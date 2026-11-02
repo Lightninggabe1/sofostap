@@ -53,6 +53,11 @@ jobs:
 
       - name: Build unsigned app
         run: |
+          # Godot 4.7's iOS libraries need the Xcode 26 SDK; pick the newest Xcode installed
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
           cd export/ios
           xcodebuild -project SOFOSTAP.xcodeproj -scheme SOFOSTAP \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
