@@ -1,0 +1,5 @@
+.claude/
+.DS_Store
+game/.godot/
+export/
+*.ipa

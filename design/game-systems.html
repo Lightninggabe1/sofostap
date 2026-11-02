@@ -1,0 +1,346 @@
+<title>SOFOSTAP Game Systems</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+/* Layout: same night-sky field guide as the lore bible; sticky chip nav, one reading column, tables scroll on their own */
+:root {
+  --sky: #141a33;
+  --sky-2: #1c2446;
+  --panel: #222b52;
+  --line: #34407a;
+  --moon: #f4ecd2;
+  --moon-dim: #b9b4a4;
+  --glow: #ffd56b;
+  --tonk: #5be38f;
+  --dark: #c58bff;
+  --ally: #8cc8ff;
+  --enemy: #ff8a7a;
+  --display: "Fraunces", Georgia, serif;
+  --body: "Nunito", "Trebuchet MS", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(circle at 85% -5%, #2b3570 0, transparent 45%);
+  color: var(--moon); font-family: var(--body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 60px; }
+.read { max-width: 70ch; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6.5vw, 3.6rem); }
+h2 { font-size: 1.9rem; color: var(--glow); }
+h3 { font-size: 1.2rem; font-weight: 500; }
+h4 { margin: 0; font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--moon-dim); }
+p { margin: 0; }
+b { color: var(--moon); }
+.eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .75rem; font-weight: 800; color: var(--moon-dim); }
+header { display: grid; gap: 14px; }
+.lede { font-size: 1.12rem; color: var(--moon-dim); max-width: 64ch; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--sky); padding-block: 10px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px dashed var(--line); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--sky); }
+nav.toc a { flex: none; color: var(--moon); text-decoration: none; font-weight: 700; font-size: .82rem; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; }
+nav.toc a:hover, nav.toc a:focus-visible { border-color: var(--glow); color: var(--glow); outline: none; }
+section { display: grid; gap: 22px; scroll-margin-top: 64px; }
+.section-head { display: grid; gap: 6px; border-bottom: 1px dashed var(--line); padding-bottom: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
+.card { background: var(--sky-2); border-radius: 14px; padding: 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.card ul, .list { margin: 0; padding-left: 18px; color: var(--moon-dim); display: grid; gap: 6px; }
+.card p { color: var(--moon-dim); }
+.note { background: var(--panel); border-radius: 10px; padding: 14px 16px; color: var(--moon-dim); }
+.why { border-left: 3px solid var(--glow); padding: 4px 0 4px 14px; color: var(--moon-dim); max-width: 70ch; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: .92rem; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .74rem; text-transform: uppercase; letter-spacing: .1em; color: var(--moon-dim); background: var(--sky-2); }
+td { color: var(--moon-dim); }
+td:first-child { color: var(--moon); font-weight: 700; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.loop { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.loop span { background: var(--panel); border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: .9rem; }
+.loop i { color: var(--glow); font-style: normal; font-weight: 800; }
+.tag { display: inline-block; font-size: .7rem; font-weight: 800; letter-spacing: .05em; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 4px; }
+.t-must { color: var(--glow); } .t-later { color: var(--ally); } .t-stretch { color: var(--dark); }
+.phases { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: ph; }
+.phases li { counter-increment: ph; display: grid; grid-template-columns: 44px 1fr; gap: 14px; }
+.phases li::before { content: counter(ph); width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--glow); color: var(--glow); display: grid; place-items: center; font-family: var(--display); font-weight: 700; }
+.phases li div { display: grid; gap: 4px; }
+.phases p { color: var(--moon-dim); }
+.qs { margin: 0; padding-left: 20px; display: grid; gap: 10px; color: var(--moon-dim); }
+footer { color: var(--moon-dim); font-size: .85rem; border-top: 1px dashed var(--line); padding-top: 16px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">SOFOSTAP · Design document 01</span>
+    <h1>Game Systems</h1>
+    <p class="lede">Every gameplay system the game needs, how each one works, and how they connect. The game has three layers: a <b>campaign map</b> where Moonlit fights the war, <b>real-time battles</b> where armies clash, and <b>SOFOSTAP missions</b> where you play the toys up close. Tags show priority: <span class="tag t-must">Core</span> needed for the first playable version, <span class="tag t-later">Later</span> needed for the full game, <span class="tag t-stretch">Stretch</span> nice to have.</p>
+  </header>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#loop">The big loop</a><a href="#campaign">Campaign</a><a href="#economy">Economy</a><a href="#battles">Battles</a><a href="#units">Units</a><a href="#missions">Missions</a><a href="#combat">Combat</a><a href="#magic">Magic</a><a href="#toys">The 33 toys</a><a href="#progress">Progression</a><a href="#ai">Enemy AI</a><a href="#coop">Co-op</a><a href="#story">Story &amp; codex</a><a href="#tech">Tech</a><a href="#order">Build order</a><a href="#questions">Decisions</a>
+  </nav>
+
+  <!-- ============ LOOP ============ -->
+  <section id="loop">
+    <div class="section-head"><span class="eyebrow">How it all fits</span><h2>The big loop</h2></div>
+    <p class="read">Each chapter of the story plays out across all three layers. The campaign map is the hub. Story beats and enemy moves create <b>missions</b> and <b>battles</b>, and their results flow back to the map as territory, resources and intelligence.</p>
+    <div class="loop"><span>Campaign turn</span><i>→</i><span>Spot a threat or opportunity</span><i>→</i><span>Send SOFOSTAP on a mission</span><i>or</i><span>Fight a battle</span><i>→</i><span>Rewards change the map</span><i>→</i><span>Next turn</span></div>
+    <div class="grid">
+      <div class="card"><h4>Missions feed the war</h4><p>Blowing up a powder bank cuts an enemy region's dark magic. Stealing documents reveals enemy armies. Hacking a factory lowers its output. Every mission has a visible effect on the map.</p></div>
+      <div class="card"><h4>The war feeds missions</h4><p>Holding more territory unlocks better gear, more toys, and Galbraith's Plot munitions. Losing a region can trigger a defence mission, like Glenwood Palace in the story.</p></div>
+      <div class="card"><h4>Toys link the two</h4><p>The same toys who run missions can drop into battles as heroes. If a toy is knocked out in a battle, they're tired for the next mission, so where you spend your heroes matters.</p></div>
+    </div>
+    <p class="why"><b>Why this matters:</b> without this link the game becomes two separate games glued together. With it, choices on the map change what happens in your hands, and the other way round.</p>
+  </section>
+
+  <!-- ============ CAMPAIGN ============ -->
+  <section id="campaign">
+    <div class="section-head"><span class="eyebrow">The strategy layer</span><h2>Campaign map</h2></div>
+    <p class="read">A turn-based map built from your drawings: the Moonlit/Hawthorne landmass up close, with the rest of the world reachable by sea and air. Each turn you move armies, build, recruit, send missions, and then every other faction takes its turn.</p>
+    <div class="grid">
+      <div class="card"><h3><span class="tag t-must">Core</span>Regions &amp; settlements</h3><ul><li>Each place on your map is a region: cities, towns, villages, forests, deserts and factories.</li><li>Settlement type sets what can be built there. Cities hold many buildings, villages a few.</li><li>Regions have owner, defences, public order and which powder bank (if any) they hold.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Armies &amp; movement</h3><ul><li>Armies are groups of up to 10–12 units, led by a general. Rai, Commander-General of the Moonlit Army, leads the main army.</li><li>Movement points per turn, slowed by forests and deserts, faster on roads.</li><li>Moving into an enemy army or settlement starts a battle (or lets you auto-resolve it).</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Turns &amp; fog of war</h3><ul><li>You only see what your regions, armies and scouts can see.</li><li>Hedwig and Paddington lift fog: Hedwig scouts a region, Paddington intercepts enemy plans.</li><li>The other kingdoms take turns between yours.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Buildings</h3><ul><li><b>Barracks, stables, foundries</b> unlock units.</li><li><b>Factories</b> like Galbraith's Plot and Beem Production Plot make munitions.</li><li><b>Mage towers</b> (rare) train Moonlit mages.</li><li><b>Defences:</b> walls, watchtowers and anti-air guns.</li><li>Buildings can be damaged and rebuilt, like Moonlit Palace.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Public order</h3><ul><li>Each region has a happiness level.</li><li>Low order brings crime, lower income, and eventually revolt.</li><li>Amour d'Amour starts with a crime problem; Minnashore has shady elements and old Hawthorne sympathisers.</li><li>The Conurbation of Cardinals and The Streak give order or fame bonuses.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Diplomacy</h3><ul><li>Relations with each kingdom: allied, friendly, neutral, hostile, at war.</li><li>Allies send armies, resources or special units (Balarian sea forces, Strattle sky units).</li><li>Mackard is neutral and can be won over with missions or trade, or pushed to the other side.</li><li>Tonkinese states after the split each have their own attitude; the Royalists hate SOFOSTAP.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Sea, air &amp; strange kingdoms</h3><ul><li>Fleets on the Sea of Glimmora move armies and fight naval battles (auto-resolved at first).</li><li>Planes give air strikes on the campaign map and air units in battle.</li><li>Balaria is underwater and Strattle floats in the sky, so they need special transport to reach.</li></ul></div>
+      <div class="card"><h3><span class="tag t-stretch">Stretch</span>Weather &amp; seasons</h3><ul><li>Rain slows armies, snow freezes rivers, storms ground planes.</li><li>Thor can change the weather in one region, for a cooldown.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Teddy, the advisor</h3><ul><li>Teddy explains new systems, warns about threats ("Wilden is massing on the border") and suggests moves.</li><li>He doubles as the tutorial, so the strategy layer isn't overwhelming.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ ECONOMY ============ -->
+  <section id="economy">
+    <div class="section-head"><span class="eyebrow">What you spend</span><h2>Economy &amp; resources</h2></div>
+    <p class="read">Keep the number of resources small, so the map stays readable on a phone. Five is enough.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Resource</th><th>Comes from</th><th>Spent on</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Gold</td><td>Taxes from regions, trade with allies</td><td>Buildings, recruiting, upkeep</td><td>Main currency. Low public order cuts it.</td></tr>
+        <tr><td>Munitions</td><td>Factories (Galbraith's Plot makes the most)</td><td>Guns, cannons, bombs, planes</td><td>Running out means your gunners fight weaker. Rudolph's bombs use it.</td></tr>
+        <tr><td>Dark powder</td><td>Captured banks</td><td>William's and Smanbow's dark magic, special upgrades</td><td>Three types (see Magic). Tonkinese is common, Tinselnee and Hawthorne are rare.</td></tr>
+        <tr><td>Supplies</td><td>Farms, villages, Cliggard trade</td><td>Feeding armies</td><td>Armies far from home slowly lose strength without supply.</td></tr>
+        <tr><td>Intel</td><td>Missions, Hedwig, Paddington</td><td>Revealing enemies, unlocking missions</td><td>Lets you choose battles instead of being surprised.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ============ BATTLES ============ -->
+  <section id="battles">
+    <div class="section-head"><span class="eyebrow">The real-time layer</span><h2>Battles</h2></div>
+    <p class="read">When armies meet, the game switches to a real-time battlefield. You command regiments from above, with pause and slow motion so it works on a phone, and you can drop a toy hero in and take direct control.</p>
+    <div class="grid">
+      <div class="card"><h3><span class="tag t-must">Core</span>Regiments</h3><ul><li>You order groups, not single soldiers: select a unit card, tap or drag where it should go.</li><li>Each regiment has soldiers count, health, morale, ammo and stamina.</li><li>Formations: line, column, square (against cavalry), loose (against artillery).</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Morale &amp; routing</h3><ul><li>Units break and run when morale hits zero, not just when they die.</li><li>Morale drops from flanking, losing the general, heavy losses and fear effects (Dragon flying overhead, dark magic).</li><li>Morale rises near heroes, banners and winning fights.</li><li>This is what makes battles feel tactical rather than a slugfest.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Flanking &amp; terrain</h3><ul><li>Attacks from the side or behind do more damage and more morale damage.</li><li>Hills give range and defence, forests hide units and block cavalry, rivers slow crossing.</li><li>Buildings in towns and villages can be garrisoned.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Hero drop-in</h3><ul><li>Tap a toy hero to switch to third-person and play them with mission controls.</li><li>The rest of the battle keeps running under the AI (or slows down) while you fight.</li><li>Heroes have big abilities with cooldowns, which can turn a fight: Rudolph blows up cannons, Snorlax holds a bridge.</li><li>Switch back to the overview at any time.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Battle types</h3><ul><li><b>Field battle:</b> two armies in open ground.</li><li><b>Siege:</b> walls, gates, ladders; defenders hold the town square.</li><li><b>Capture points:</b> hold zones for victory points (hills, bridges, banks).</li><li><b>Defence with reinforcements:</b> survive until help arrives, like the Glenwood Palace fight.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Air &amp; Dragon</h3><ul><li>Planes make strafing runs and bomb lines, and can be shot down by anti-air.</li><li>Dragon is a flying hero: strafe with fire, spot from above, scare units below.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Auto-resolve</h3><ul><li>Every battle can be skipped and resolved from army strength.</li><li>Needed so the campaign doesn't drag, and so co-op players don't wait on each other.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Phone controls</h3><ul><li>Unit cards along the bottom, like the mock-up but cleaner.</li><li>Drag on the map to give move orders; long-press for attack orders.</li><li>Pause and slow motion (0.5×) so you can give orders calmly.</li><li>Camera: one finger pans, pinch zooms, two fingers rotate.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ UNITS ============ -->
+  <section id="units">
+    <div class="section-head"><span class="eyebrow">Who fights</span><h2>Unit roster</h2></div>
+    <p class="read">No tanks, as you said. Guns, cannons and planes exist. A clear rock-paper-scissors between unit types keeps battles readable.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Unit</th><th>Role</th><th>Strong against</th><th>Weak against</th></tr></thead>
+      <tbody>
+        <tr><td colspan="4" style="color:var(--moon-dim);font-weight:600">Moonlit's soldiers are Pokémon in looks only, with no Pokémon powers.</td></tr>
+        <tr><td>Line infantry</td><td>Rifles in ranks, the backbone of an army</td><td>Cavalry (in square), other infantry at range</td><td>Artillery, flanking</td></tr>
+        <tr><td>Melee infantry</td><td>Swords, shields, bayonets; holds and charges</td><td>Gunners up close</td><td>Cavalry charges, dark magic</td></tr>
+        <tr><td>Cavalry</td><td>Fast flankers and chasers</td><td>Artillery, routing units, gunners</td><td>Infantry squares, spears</td></tr>
+        <tr><td>Artillery</td><td>Cannons, long range, slow</td><td>Packed infantry, walls</td><td>Cavalry, planes</td></tr>
+        <tr><td>Mages (rare)</td><td>Moonlit's normal magic: shields, heals, blasts</td><td>Supports everything nearby</td><td>Everything, if left alone</td></tr>
+        <tr><td>Planes</td><td>Strafing runs, scouting, bombing</td><td>Artillery, slow units</td><td>Anti-air guns, storms</td></tr>
+        <tr><td>Dark mages (enemy)</td><td>Hit hard with powder; attack only</td><td>Melee infantry, morale</td><td>Fast flankers, running out of powder</td></tr>
+        <tr><td>Toy heroes</td><td>One toy, many abilities, playable directly</td><td>Depends on the toy</td><td>Getting surrounded</td></tr>
+      </tbody>
+    </table></div>
+    <div class="grid">
+      <div class="card"><h4>Faction flavours</h4><ul><li><b>Moonlit:</b> balanced, best heroes, rare mages, captured powder.</li><li><b>Tonkinese states:</b> big numbers and green-gold dark mages, hourglass banks.</li><li><b>Hawthorne:</b> fewer but the strongest dark magic; robot units fit their history.</li><li><b>Tinselnee:</b> metal-armoured units, tough but slow.</li><li><b>Warzen:</b> rich in resources, many cannons.</li></ul></div>
+      <div class="card"><h4>Allied specials</h4><ul><li><b>Quincer:</b> medieval knights and archers.</li><li><b>Strattle:</b> sky troops who drop from above.</li><li><b>Balaria:</b> sea units that attack from water.</li><li><b>Cliggard:</b> potion-throwers and healers.</li><li><b>Opal &amp; Parasol:</b> gem-shielded and fabric-armoured troops.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ MISSIONS ============ -->
+  <section id="missions">
+    <div class="section-head"><span class="eyebrow">The squad layer</span><h2>SOFOSTAP missions</h2></div>
+    <p class="read">Third-person squad missions. The squad splits into groups, each toy has a fixed job, and the groups' jobs depend on each other. Think of it as a heist with melee combat.</p>
+    <div class="grid">
+      <div class="card"><h3><span class="tag t-must">Core</span>Groups &amp; switching</h3><ul><li>Each mission sets its groups and members (from the story).</li><li>You play one toy and can switch to any toy in your group.</li><li>In single-player you can jump to another group, and the AI runs the rest.</li><li>In co-op each player leads a group.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Linked objectives</h3><ul><li>Objectives form a chain: Rocket kills the cameras → Edith slips in → the brothers hold the courtyard → Rudolph sets the charges.</li><li>A group can be blocked until another finishes, which gives natural reasons to switch.</li><li>Timers and alarms create pressure: if the alarm goes off, reinforcements arrive.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Stealth &amp; detection</h3><ul><li>Three alert states: <b>unseen, suspicious, alerted</b>.</li><li>Guards have vision cones and hearing; cameras can be hacked.</li><li>Edith and Bruno are stealth specialists; Snorlax and Rudolph are not.</li><li>Missions can go loud, and that's fine: it's harder but still winnable.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Interactions</h3><ul><li><b>Hack</b> (Rocket): a short minigame or hold-to-hack.</li><li><b>Steal</b> (Edith): grab documents, then reach the exit.</li><li><b>Plant</b> (Rudolph): bombs with a countdown.</li><li><b>Scout</b> (Hedwig): marks enemies for the whole squad.</li><li><b>Comms</b> (Paddington): warns you about patrols over the radio.</li><li><b>Repair</b> (Smanbow): fix Snowy, gates and machines.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Mission types</h3><ul><li>Infiltrate (Minnashore bank).</li><li>Defend (Glenwood Palace).</li><li>Assassinate (the Tonkinese king).</li><li>Sabotage a factory or powder bank.</li><li>Rescue, escort, recon.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Results &amp; ratings</h3><ul><li>Rating by stealth, time, knock-outs and side objectives.</li><li>Better ratings give more intel, powder and upgrade points.</li><li>The outcome changes the campaign map either way.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ COMBAT ============ -->
+  <section id="combat">
+    <div class="section-head"><span class="eyebrow">Hands-on fighting</span><h2>Combat (melee first)</h2></div>
+    <p class="read">Melee is the main way to fight, with guns as backup. Combat should feel weighty and readable on a touchscreen: a few buttons, deep through combos and timing rather than lots of controls.</p>
+    <div class="grid">
+      <div class="card"><h3><span class="tag t-must">Core</span>Melee</h3><ul><li><b>Light attack</b>: fast combo chain.</li><li><b>Heavy attack</b>: slow, breaks guards, knocks back.</li><li>Mixing light and heavy gives different combo finishers per toy.</li><li>Hits connect with a short hit-stop pause and stuffing puffs, so they feel solid.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Defence</h3><ul><li><b>Dodge roll</b> with invincibility frames.</li><li><b>Parry</b>: block just before a hit to stagger the enemy.</li><li>Enemy attacks flash a colour before landing: one colour can be parried, another must be dodged.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Stagger &amp; finishers</h3><ul><li>Enemies have a stagger bar; filling it leaves them open.</li><li>Tap the finisher prompt for a short toy-specific move that restores a little health.</li><li>This rewards aggression, which suits a melee-first game.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Guns (backup)</h3><ul><li>Aim-assist on phones; tap to fire at the nearest target, hold to aim.</li><li>Limited ammo, so guns support melee rather than replace it.</li><li>Your rule: boys are generally better shots (more accuracy and damage), girls are generally stronger in hand-to-hand (faster combos, more stagger).</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Abilities</h3><ul><li>Each toy has 2 abilities on cooldowns plus 1 ultimate that charges in combat.</li><li>Examples: Vanilia's carrot volley, Timmy's shell spin, Thor's lightning storm.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Knock-outs &amp; revives</h3><ul><li>At zero health a toy is knocked out, never killed.</li><li>Teammates can revive them; Little Bright and Sophie do it faster and from further away.</li><li>If the whole group is knocked out, the mission restarts from the last checkpoint.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Enemy variety</h3><ul><li><b>Grunts</b>: weak and in crowds, satisfying to knock around.</li><li><b>Elites</b>: shields, heavy armour, their own parry.</li><li><b>Dark mages</b>: fragile but dangerous, so rush them.</li><li><b>Bosses</b>: chapter bosses with phases.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Team moves</h3><ul><li>Pairs who are friends get a combined attack when close together: the four brothers, Sophie and Boubou, Dragon and William, Thor and Paddington.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ MAGIC ============ -->
+  <section id="magic">
+    <div class="section-head"><span class="eyebrow">Your rules, as mechanics</span><h2>Magic system</h2></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Source</th><th>Fuel</th><th>How it plays</th></tr></thead>
+      <tbody>
+        <tr><td>Normal magic</td><td>Mana bar that refills over time</td><td>Shields, heals, blasts, repairs. Flexible support. Little Bright and Smanbow, plus rare Moonlit mage units.</td></tr>
+        <tr><td>Dark magic</td><td>Powder (ammo) + Rage (builds as you fight)</td><td>Attack only, much stronger. Each spell costs powder, and more rage means more damage. William and Smanbow, and most enemy mages.</td></tr>
+        <tr><td>Thor's gift</td><td>Cooldown only</td><td>Innate, not magic: immune to anything that blocks magic or drains powder.</td></tr>
+        <tr><td>Snowy's potions</td><td>Crafted from ingredients between missions</td><td>Science, not magic. Healing, speed, freezing and fire-resist potions carried into missions.</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Powder</th><th>Look</th><th>Power</th><th>Rarity &amp; storage</th><th>Gameplay use</th></tr></thead>
+      <tbody>
+        <tr><td>Tinselnee</td><td>Silver with white specks</td><td>Least</td><td>Rarest; all gathered; orbs</td><td>Weak but long-lasting effects, like slow shields or lingering damage.</td></tr>
+        <tr><td>Tonkinese</td><td>Green with gold specks</td><td>Strong</td><td>Most common; more produced over time; banks scattered; hourglasses; heavily guarded</td><td>The everyday powder. Enemies get stronger the longer their banks run, so hitting banks early matters.</td></tr>
+        <tr><td>Hawthorne</td><td>Black with purple</td><td>Most</td><td>Rare; all gathered; Haw Flakes</td><td>The biggest spells. Rare drops and boss loot.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="why"><b>A built-in strategy:</b> Tonkinese production rises over time, so every turn you leave a bank alone, their mages get stronger. That gives the campaign a natural clock and a reason to send SOFOSTAP on bank raids.</p>
+  </section>
+
+  <!-- ============ TOYS ============ -->
+  <section id="toys">
+    <div class="section-head"><span class="eyebrow">33 playable characters</span><h2>Character kits</h2></div>
+    <p class="read">Every toy needs a moveset: a melee style, a gun skill, two abilities, an ultimate, and a mission role. To keep 33 manageable, the toys share a few <b>body types</b> (animation skeletons) and differ in moves and abilities.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Body type</th><th>Toys</th><th>Feel</th></tr></thead>
+      <tbody>
+        <tr><td>Small &amp; nimble</td><td>Rabbits (Ellen, Elly, Eslie, Flopsy, Doudou, Boubou, Haneda, Vanilia), Pip</td><td>Fast combos, big jumps, light hits</td></tr>
+        <tr><td>Big &amp; heavy</td><td>William, Chockles, Snorlax, Rudolph, Sir Bruno Ruffles</td><td>Slow, huge hits, knockback, hard to stagger</td></tr>
+        <tr><td>Round &amp; rolling</td><td>Melon, Timmy, Lasagna, Waddle, Isabel &amp; Fortuna (penguin form)</td><td>Rolling, sliding and spinning attacks</td></tr>
+        <tr><td>Four-legged</td><td>Edith, Sophie, Grey, Pretzy, Little Bright, Smanbow</td><td>Quick, quiet, good for stealth and magic</td></tr>
+        <tr><td>Upright fighters</td><td>Sheepy, Paddington, Thor, Rocket, Snowy</td><td>Weapons, gadgets, standard sword-and-gun moves</td></tr>
+        <tr><td>Fliers</td><td>Dragon, Hedwig</td><td>Air movement, overview, strafing</td></tr>
+      </tbody>
+    </table></div>
+    <div class="grid">
+      <div class="card"><h4>Special mechanics from your lore</h4><ul><li><b>Snowy</b> shape-shifts, melts under fire attacks, and needs Smanbow to repair him.</li><li><b>Isabel &amp; Fortuna</b> have a rage meter; when it fills they become full pandas and much stronger.</li><li><b>Waddle</b> eats fish and onions (a pickup) to arm his secret weapon.</li><li><b>Sir Bruno Ruffles</b> crushes anything he lands on.</li><li><b>Vanilia</b> grows carrots between missions for ammo.</li><li><b>Rocket</b> fights with robotic arms and sets traps.</li><li><b>Dragon</b> breathes fire and flies, and leads from above.</li></ul></div>
+      <div class="card"><h4>Roles in missions</h4><ul><li><b>Leaders:</b> Dragon, Ellen, Bruno (squad buffs).</li><li><b>Stealth:</b> Edith, Bruno.</li><li><b>Tech:</b> Rocket. <b>Comms:</b> Paddington. <b>Scout:</b> Hedwig.</li><li><b>Demolition:</b> Rudolph. <b>Tank:</b> Snorlax, Chockles.</li><li><b>Healers:</b> Little Bright, Sophie. <b>Magic:</b> Smanbow, William.</li><li><b>Everyone else:</b> fighters with their own style.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ PROGRESSION ============ -->
+  <section id="progress">
+    <div class="section-head"><span class="eyebrow">Getting stronger</span><h2>Progression</h2></div>
+    <div class="grid">
+      <div class="card"><h3><span class="tag t-must">Core</span>Toy levels</h3><ul><li>Toys earn experience in missions and battles.</li><li>Each level gives a skill point for a small skill tree: three branches (combat, ability, support).</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Gear</h3><ul><li>A few slots per toy: weapon, gadget, charm.</li><li>Made at Galbraith's Plot with munitions; charms use powder.</li><li>Cosmetic outfits as rewards: sweaters, hats, armour, and Ellen's karate belt.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Army upgrades</h3><ul><li>Campaign technologies: better rifles, faster cavalry, anti-air.</li><li>Unit experience: regiments that survive battles become veterans.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>The roster grows</h3><ul><li>The story unlocks toys as SOFOSTAP grows, like the lore.</li><li>New recruits (Lasagna, Pip, Pretzy) join mid-war.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ AI ============ -->
+  <section id="ai">
+    <div class="section-head"><span class="eyebrow">Making enemies smart</span><h2>Enemy AI</h2></div>
+    <div class="grid">
+      <div class="card"><h4>Mission AI</h4><ul><li>Guards patrol, investigate noises, call for help, search when you hide.</li><li>Alerts spread by radio, so taking out the radio operator first matters.</li><li>In combat, enemies take turns attacking so you aren't swarmed unfairly.</li></ul></div>
+      <div class="card"><h4>Squadmate AI</h4><ul><li>Toys you aren't controlling follow, fight, revive and stay hidden when you're sneaking.</li><li>Simple commands: hold, follow, attack my target.</li></ul></div>
+      <div class="card"><h4>Battle AI</h4><ul><li>Keeps formation, tries to flank, protects artillery, retreats broken units.</li><li>Dark mages hang back and fire at clumped groups.</li></ul></div>
+      <div class="card"><h4>Campaign AI</h4><ul><li>Each faction has a personality: Tonkinese states expand, Hawthorne hides and strikes, Tinselnee raids Quincer.</li><li>Factions react to your moves and to story events.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ COOP ============ -->
+  <section id="coop">
+    <div class="section-head"><span class="eyebrow">Gabriel &amp; Hannah</span><h2>Co-op</h2></div>
+    <div class="grid">
+      <div class="card"><h4>Missions</h4><ul><li>Each player leads a group and switches within it.</li><li>Linked objectives mean you have to talk to each other.</li><li>Drop-in, drop-out: the AI takes over a group if one of you leaves.</li></ul></div>
+      <div class="card"><h4>Battles</h4><ul><li>Split the army: each player commands half the regiments.</li><li>Either player can drop in as a hero.</li></ul></div>
+      <div class="card"><h4>Campaign</h4><ul><li>The King and Queen share one kingdom and take turns together.</li><li>Each of you controls some armies and regions, and the turn ends when both press "Done".</li></ul></div>
+      <div class="card"><h4>The technical side</h4><ul><li>Two phones need a small server to connect them (a few pounds a month, or free tiers).</li><li>Missions and battles need real-time syncing; the campaign only needs turn syncing, which is much easier.</li><li>Build single-player first and design for co-op from the start, then switch it on.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ STORY ============ -->
+  <section id="story">
+    <div class="section-head"><span class="eyebrow">Telling the story</span><h2>Story, dialogue &amp; codex</h2></div>
+    <div class="grid">
+      <div class="card"><h3><span class="tag t-must">Core</span>Chapters</h3><ul><li>Each chapter is a story arc with set missions, a battle or two, and free campaign turns between.</li><li>Chapter 1: the Minnashore bank. Chapter 6: the Wilden attack.</li></ul></div>
+      <div class="card"><h3><span class="tag t-must">Core</span>Dialogue</h3><ul><li>Short in-game conversations and radio chatter (Paddington on comms, Teddy on the map).</li><li>Character portraits with text, voice later.</li><li>Waddle's bad English is a running joke.</li></ul></div>
+      <div class="card"><h3><span class="tag t-later">Later</span>Lore codex</h3><ul><li>An in-game database that fills in as you play.</li><li>Entries for toys, places, kingdoms, powders, the Original 5 and history.</li><li>The lore bible is its first draft.</li></ul></div>
+      <div class="card"><h3><span class="tag t-stretch">Stretch</span>Original 5 prequel</h3><ul><li>Play Sheepy, Snowy, Rudolph, Smanbow and Waddle with their elemental powers against William and Ellen's robot armies.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ TECH ============ -->
+  <section id="tech">
+    <div class="section-head"><span class="eyebrow">Under the hood</span><h2>Technical systems</h2></div>
+    <div class="grid">
+      <div class="card"><h4>Performance on phones</h4><ul><li>Big battles: draw regiments as groups (instancing), with simpler soldiers far away.</li><li>Quality settings and auto-adjust, like the look test.</li><li>Battles are meant to be big, so crowd rendering is a core system, not an extra.</li></ul></div>
+      <div class="card"><h4>Asset pipeline</h4><ul><li>Photos → TRELLIS → automatic fix (no metal, PNG textures, plush sheen) → game.</li><li>Shared skeletons per body type, so animations are reused.</li></ul></div>
+      <div class="card"><h4>Saving</h4><ul><li>Campaign saves every turn; missions save at checkpoints.</li><li>Co-op saves on the host.</li></ul></div>
+      <div class="card"><h4>Audio &amp; feel</h4><ul><li>Soft, stuffing-thump hit sounds rather than gore.</li><li>Music shifts between calm map, sneaking and fighting.</li><li>Haptics on phones for hits and explosions.</li></ul></div>
+      <div class="card"><h4>Settings &amp; accessibility</h4><ul><li>Control layouts, aim assist, text size, colour-blind modes.</li><li>Difficulty levels for missions and the campaign separately.</li></ul></div>
+      <div class="card"><h4>Platform</h4><ul><li>Browser first, so it works on both phones with nothing installed.</li><li>Move to a real app later if the game outgrows the browser.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ BUILD ORDER ============ -->
+  <section id="order">
+    <div class="section-head"><span class="eyebrow">How to actually make it</span><h2>Build order</h2></div>
+    <p class="read">This is a very big game. Each phase ends with something you can play on your phone, and the order puts the riskiest, most important parts first.</p>
+    <ol class="phases">
+      <li><div><h3>One toy that feels good</h3><p>Ellen in the Minnashore scene: move, light and heavy attacks, dodge, parry, stagger and finishers against a few grunts, with touch controls. If this isn't fun, nothing else matters.</p></div></li>
+      <li><div><h3>The squad</h3><p>A second and third toy, switching between them, AI squadmates, knock-outs and revives.</p></div></li>
+      <li><div><h3>Chapter 1 mission</h3><p>The Minnashore bank: two groups, stealth and detection, hacking, stealing, linked objectives, and an alarm that sends reinforcements.</p></div></li>
+      <li><div><h3>A small battle</h3><p>A few regiments per side, morale and routing, flanking, unit cards, pause, and a toy hero drop-in.</p></div></li>
+      <li><div><h3>A small campaign</h3><p>The Moonlit/Hawthorne landmass only: regions, armies, gold and munitions, turns, Teddy, and auto-resolve. Missions and battles launch from the map.</p></div></li>
+      <li><div><h3>Co-op</h3><p>Two phones in the same mission, then shared battles and campaign turns.</p></div></li>
+      <li><div><h3>Grow it out</h3><p>More toys, chapters 2–6, the other kingdoms, diplomacy, sea and air, the codex, progression and polish.</p></div></li>
+    </ol>
+  </section>
+
+  <!-- ============ DECISIONS ============ -->
+  <section id="questions">
+    <div class="section-head"><span class="eyebrow">Answered by Gabriel &amp; Hannah</span><h2>Design decisions</h2></div>
+    <div class="grid">
+      <div class="card"><h4>Who leads the army</h4><p><b>Rai</b>, a Pokémon, is Commander-General of the Moonlit Army, separate from SOFOSTAP. He leads Moonlit's armies on the campaign map and in battles, and can sit alongside Teddy as a second advisor voice.</p></div>
+      <div class="card"><h4>Moonlit's soldiers</h4><p>All Pokémon <b>in looks only</b>. They fight with rifles, swords and cannons like any army, and have no Pokémon powers.</p></div>
+      <div class="card"><h4>Losing</h4><p>You can lose regions and even the capital, but it should <b>feel hard and tense while actually being easy to win back</b>. See "Tension without frustration" below.</p></div>
+      <div class="card"><h4>Story</h4><p>The campaign follows the written story for now. Free campaign turns happen between story beats, but the big events always happen as written.</p></div>
+      <div class="card"><h4>Battle size</h4><p><b>Big.</b> This needs crowd tech from the start: soldiers drawn in groups, simple far-away versions, and the hero drop-in to keep things personal.</p></div>
+      <div class="card"><h4>Darkrai</h4><p>Yes: Darkrai is a boss fight in a later chapter.</p></div>
+    </div>
+    <h3>Tension without frustration</h3>
+    <p class="read">The game looks and sounds like you are on the edge of losing, while quietly making sure you rarely do. These are the tools:</p>
+    <div class="grid">
+      <div class="card"><h4>Looks scary</h4><ul><li>Enemy armies look huge on the map, with big numbers and warning banners.</li><li>Teddy and Rai sound worried: "We can't hold Glenwood much longer!"</li><li>Music swells, red alerts flash, the screen shakes during counter-attacks.</li><li>Health bars drop fast early, then slow down near the bottom.</li></ul></div>
+      <div class="card"><h4>Quietly helps you</h4><ul><li>Losing a region spawns a free counter-attack army and a "Take it back" mission.</li><li>Regions you recently lost rebel against the enemy, so they're weakly held.</li><li>Your last few soldiers and knocked-out heroes get hidden defence and damage bonuses.</li><li>Enemy AI over-extends after a win, leaving openings.</li><li>Auto-resolve leans slightly in your favour.</li></ul></div>
+      <div class="card"><h4>Comeback moments</h4><ul><li>Allies arrive at the last second ("Reinforcements from Balaria!").</li><li>A losing battle unlocks a hero ultimate early.</li><li>Losing the capital triggers a story mission to retake it, never game over.</li></ul></div>
+    </div>
+    <h3>Still open</h3>
+    <ol class="qs">
+      <li><b>Which Pokémon is Rai?</b> (Raichu, Raikou, something else?)</li>
+      <li><b>Enemy soldiers:</b> are they Pokémon in looks too, or something else (robots for Hawthorne, as in the Original 5 story)?</li>
+    </ol>
+  </section>
+
+  <footer>Design document 01 · Written by Claude for Gabriel and Hannah. Companion to the Moonlit Lore Bible.</footer>
+</div>
