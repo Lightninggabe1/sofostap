@@ -2,7 +2,10 @@ extends Control
 ## HUD and multi-touch controls, drawn by hand so the joystick and
 ## buttons can be held at the same time on a phone.
 
-var player
+var player  # the toy being controlled
+var main
+var squad_rows := []  # Rect2 per toy, for tapping to switch
+var shown_hp := {}
 var show_touch := false
 var hp_ratio := 1.0
 var hp_shown := 1.0
@@ -47,6 +50,7 @@ func _layout() -> void:
 		"dodge": {"c": Vector2(sz.x - m - 80 * u, sz.y - m - 285 * u), "r": 50 * u, "label": "DODGE"},
 		"block": {"c": Vector2(sz.x - m - 250 * u, sz.y - m - 225 * u), "r": 50 * u, "label": "BLOCK"},
 		"finisher": {"c": Vector2(sz.x - m - 420 * u, sz.y - m - 175 * u), "r": 60 * u, "label": "FINISH"},
+		"switch": {"c": Vector2(m + 150 * u, sz.y - m - 320 * u), "r": 44 * u, "label": "SWITCH"},
 	}
 	stick_home = Vector2(m + 150 * u, sz.y - m - 140 * u)
 	if not stick_active:
@@ -87,6 +91,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(i: int, p: Vector2) -> void:
+	for idx in squad_rows.size():
+		if (squad_rows[idx] as Rect2).grow(6 * u).has_point(p):
+			main.switch_to(idx)
+			touches[i] = "squad"
+			return
 	for role in buttons:
 		if role == "finisher" and not finisher_ready:
 			continue
@@ -95,6 +104,8 @@ func _touch_down(i: int, p: Vector2) -> void:
 			touches[i] = role
 			if role == "block":
 				player.set_touch_block(true)
+			elif role == "switch":
+				main.switch_next()
 			else:
 				player.press(role)
 			return
@@ -134,7 +145,10 @@ func _touch_up(i: int) -> void:
 # ---------- drawing ----------
 
 func _process(delta: float) -> void:
-	hp_shown = lerpf(hp_shown, hp_ratio, 1.0 - exp(-3.0 * delta))
+	if main:
+		for t in main.toys:
+			var target: float = t.hp / t.max_hp
+			shown_hp[t] = lerpf(shown_hp.get(t, target), target, 1.0 - exp(-3.0 * delta))
 	banner_t = maxf(banner_t - delta, 0.0)
 	combo_pop = maxf(combo_pop - delta * 4.0, 0.0)
 	finisher_ready = player != null and player.finisher_target != null
@@ -150,15 +164,28 @@ func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var m := 36.0 * u
 
-	# health
-	var hp_pos := Vector2(m, m)
-	var hp_size := Vector2(360 * u, 16 * u)
-	_text(hp_pos + Vector2(0, -6 * u), "ELLEN", int(20 * u), TEXT)
-	draw_rect(Rect2(hp_pos + Vector2(0, 4 * u), hp_size), Color(0.05, 0.04, 0.1, 0.7))
-	draw_rect(Rect2(hp_pos + Vector2(0, 4 * u), Vector2(hp_size.x * hp_shown, hp_size.y)), Color(1, 1, 1, 0.5))
-	var hp_col := Color(0.45, 0.95, 0.6) if hp_ratio > 0.35 else Color(1.0, 0.35, 0.3)
-	draw_rect(Rect2(hp_pos + Vector2(0, 4 * u), Vector2(hp_size.x * hp_ratio, hp_size.y)), hp_col)
-	draw_rect(Rect2(hp_pos + Vector2(0, 4 * u), hp_size), EDGE, false, 2.0 * u)
+	# squad: one row per toy, the controlled one highlighted; tap a row to switch
+	squad_rows.clear()
+	if main:
+		for idx in main.toys.size():
+			var t = main.toys[idx]
+			var active: bool = t == player
+			var top := Vector2(m, m + idx * 44 * u)
+			var w := (300.0 if active else 220.0) * u
+			var row := Rect2(top, Vector2(w, 36 * u))
+			squad_rows.append(row)
+			draw_rect(row, Color(0.05, 0.04, 0.1, 0.55 if active else 0.35))
+			if active:
+				draw_rect(Rect2(top, Vector2(4 * u, 36 * u)), GOLD)
+			var name_col := TEXT if not t.is_down() else Color(1.0, 0.45, 0.4)
+			var label: String = "%d  %s" % [idx + 1, t.display_name()] + ("  DOWN" if t.is_down() else "")
+			_text(top + Vector2(12 * u, 16 * u), label, int((18 if active else 15) * u), name_col)
+			var bar := Rect2(top + Vector2(12 * u, 23 * u), Vector2(w - 24 * u, 7 * u))
+			var ratio: float = t.hp / t.max_hp
+			draw_rect(bar, Color(0.02, 0.02, 0.05, 0.8))
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * shown_hp.get(t, ratio), bar.size.y)), Color(1, 1, 1, 0.45))
+			var col := Color(0.45, 0.95, 0.6) if ratio > 0.35 else Color(1.0, 0.35, 0.3)
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), col)
 
 	# wave
 	_text(Vector2(0, m + 10 * u), wave_text, int(22 * u), TEXT, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
@@ -176,7 +203,7 @@ func _draw() -> void:
 			_text(Vector2(0, sz.y * 0.32 + 46 * u), banner_sub, int(24 * u), Color(0.75, 0.72, 0.9, a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 	if not show_touch:
-		_text(Vector2(m, sz.y - m), "WASD move · J / click light · K heavy · Space dodge · L block (tap just before a hit to parry) · E finisher · right-drag camera", int(16 * u), Color(0.8, 0.78, 0.92, 0.8))
+		_text(Vector2(m, sz.y - m), "WASD move · J/click light · K heavy · Space dodge · L block (tap just before a hit to parry) · E finisher · Tab or 1-3 switch toy · right-drag camera", int(16 * u), Color(0.8, 0.78, 0.92, 0.8))
 		return
 
 	# joystick

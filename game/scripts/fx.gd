@@ -74,3 +74,45 @@ func number(pos: Vector3, text: String, color: Color, big := false) -> void:
 	t.tween_property(l, "global_position", l.global_position + Vector3(0, 0.8, 0), 0.7)
 	t.tween_property(l, "modulate:a", 0.0, 0.45).set_delay(0.3)
 	t.chain().tween_callback(l.queue_free)
+
+
+## A quick bright line for gunshots.
+func tracer(from: Vector3, to: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var length := from.distance_to(to)
+	box.size = Vector3(0.025, 0.025, length)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(3.0, 2.6, 1.4)
+	box.material = mat
+	mi.mesh = box
+	get_tree().current_scene.add_child(mi)
+	mi.global_position = (from + to) * 0.5
+	if length > 0.01:
+		mi.look_at(to, Vector3.UP)
+	puff(from, Color(1.0, 0.85, 0.4), 6, 0.04)
+	get_tree().create_timer(0.07).timeout.connect(mi.queue_free)
+
+
+## An expanding ground ring for area attacks (and their warnings).
+func ring(pos: Vector3, radius: float, color: Color, duration := 0.35) -> void:
+	var mi := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.85
+	torus.outer_radius = 1.0
+	torus.rings = 32
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color * 2.5
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	torus.material = mat
+	mi.mesh = torus
+	get_tree().current_scene.add_child(mi)
+	mi.global_position = pos
+	mi.scale = Vector3(0.2, 0.05, 0.2)
+	var t := mi.create_tween()
+	t.set_parallel(true)
+	t.tween_property(mi, "scale", Vector3(radius, 0.05, radius), duration).set_ease(Tween.EASE_OUT)
+	t.tween_property(mat, "albedo_color:a", 0.0, duration)
+	t.chain().tween_callback(mi.queue_free)

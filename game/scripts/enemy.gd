@@ -1,16 +1,36 @@
 extends CharacterBody3D
-## Tonkinese guard. Approaches, circles while waiting for an attack token,
+## Tonkinese soldier. Approaches, circles while waiting for an attack token,
 ## telegraphs each swing (yellow = can parry, red = must dodge),
 ## and becomes open to a finisher when its stagger bar fills.
+## Rank (shown by dresswear) changes how it fights:
+##   0 nothing: grunt.  1 sunglasses: tougher, blocks, rallies grunts nearby.
+##   2 top hat: heavy hitter, calls reinforcements.
+##   3 sunglasses + top hat: second-in-command mini-boss with a dark-powder blast.
+## When a leader falls, lower ranks nearby panic for a few seconds.
 
 signal died(enemy: Node3D)
 
-enum S { CHASE, WINDUP, ATTACK, RECOVER, HIT, STAGGERED, FINISHED, DEAD }
+enum S { CHASE, WINDUP, ATTACK, RECOVER, HIT, STAGGERED, FINISHED, DEAD, BLAST }
 
 const YELLOW := Color(1.0, 0.78, 0.2)
 const RED := Color(1.0, 0.15, 0.12)
 
-var elite := false
+const RANKS := [
+	{"name": "", "hp": 35.0, "stagger": 40.0, "dmg": 10.0, "windup": 0.75, "red": 0.1, "speed": 2.8, "size": 1.0},
+	{"name": "SUNGLASSES", "hp": 60.0, "stagger": 60.0, "dmg": 13.0, "windup": 0.7, "red": 0.15, "speed": 2.7, "size": 1.1},
+	{"name": "TOP HAT", "hp": 120.0, "stagger": 100.0, "dmg": 20.0, "windup": 0.9, "red": 0.35, "speed": 2.3, "size": 1.35},
+	{"name": "SECOND-IN-COMMAND", "hp": 260.0, "stagger": 160.0, "dmg": 24.0, "windup": 0.85, "red": 0.4, "speed": 2.4, "size": 1.55},
+]
+const BLAST_RADIUS := 3.4
+
+var rank := 0
+var elite := false  # top hat and above: only flinch from heavy hits
+var red_chance := 0.1
+var panic_t := 0.0
+var called_help := false
+var enraged := false
+var blast_cd := 4.0
+var retarget_t := 0.0
 var max_hp := 40.0
 var hp := 40.0
 var stagger := 0.0
@@ -58,18 +78,20 @@ void fragment() {
 """
 
 
-func setup(is_elite: bool, p, m) -> void:
-	elite = is_elite
-	player = p
+func setup(r: int, m) -> void:
+	rank = r
 	main = m
-	if elite:
-		max_hp = 130.0
-		stagger_max = 100.0
-		windup_time = 0.9
-		damage = 20.0
-		speed = 2.3
-		size = 1.45
+	var st: Dictionary = RANKS[rank]
+	elite = rank >= 2
+	max_hp = st["hp"]
+	stagger_max = st["stagger"]
+	damage = st["dmg"]
+	windup_time = st["windup"]
+	red_chance = st["red"]
+	speed = st["speed"]
+	size = st["size"]
 	hp = max_hp
+	player = main.nearest_toy(Vector3.ZERO)
 
 
 func _ready() -> void:
@@ -81,7 +103,7 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.55 * size
 	add_child(col)
-	model = Plush.make_guard(elite)
+	model = Plush.make_guard(rank)
 	model.scale = Vector3.ONE * 1.25 * size
 	add_child(model)
 	pivot = model.get_meta("pivot")
@@ -104,7 +126,7 @@ func _ready() -> void:
 
 	bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.8, 0.11) * (1.3 if elite else 1.0)
+	q.size = Vector2(0.8, 0.11) * (1.0 + 0.2 * rank)
 	bar.mesh = q
 	bar_mat = ShaderMaterial.new()
 	var sh := Shader.new()
@@ -132,29 +154,39 @@ func _physics_process(delta: float) -> void:
 	state_t += delta
 	if state != S.STAGGERED:
 		stagger = maxf(stagger - 7.0 * delta, 0.0)
+	panic_t = maxf(panic_t - delta, 0.0)
+	retarget_t -= delta
+	if retarget_t <= 0.0 or player == null or player.is_down():
+		retarget_t = 1.0
+		player = main.nearest_toy(global_position)
+	if player == null:
+		return
+	var spd := speed * (0.5 if panic_t > 0.0 else 1.0)
 
 	var to: Vector3 = player.global_position - global_position
 	to.y = 0.0
 	var dist := to.length()
 	var dir := to / maxf(dist, 0.001)
 	var desired := Vector3.ZERO
-	var reach := 1.45 * (1.2 if elite else 1.0)
+	var reach := 1.45 * (0.85 + 0.15 * size)
 
 	match state:
 		S.CHASE:
 			if player.is_down():
 				desired = Vector3.ZERO
+			elif rank == 3 and enraged and blast_cd <= 0.0 and dist < BLAST_RADIUS + 1.0:
+				_start_blast()
 			elif dist > reach + 0.5:
-				desired = dir * speed
+				desired = dir * spd
 			else:
 				# circle while waiting for a turn to attack
-				desired = dir.cross(Vector3.UP) * strafe_dir * speed * 0.45
+				desired = dir.cross(Vector3.UP) * strafe_dir * spd * 0.45
 				if dist < reach - 0.4:
-					desired -= dir * speed * 0.6
+					desired -= dir * spd * 0.6
 				think_t -= delta
 				if think_t <= 0.0:
 					think_t = randf_range(0.5, 1.4)
-					if main.request_token():
+					if panic_t <= 0.0 and main.request_token():
 						has_token = true
 						_start_windup()
 					elif randf() < 0.3:
@@ -192,6 +224,10 @@ func _physics_process(delta: float) -> void:
 				state = S.CHASE
 		S.FINISHED:
 			pass
+		S.BLAST:
+			_state_blast()
+	if enraged:
+		blast_cd -= delta
 
 	desired += _separation() * 2.0
 	velocity.x = desired.x + knock.x
@@ -210,7 +246,7 @@ func _physics_process(delta: float) -> void:
 func _start_windup() -> void:
 	state = S.WINDUP
 	state_t = 0.0
-	unblockable = randf() < (0.35 if elite else 0.15)
+	unblockable = randf() < red_chance
 	var c := RED if unblockable else YELLOW
 	skin.emission = c
 	warn.text = "!!" if unblockable else "!"
@@ -232,7 +268,10 @@ func _try_hit_player() -> void:
 		return
 	if d > 0.3 and _forward().dot(to / d) < 0.2:
 		return
-	var result: String = player.receive_hit(damage, self, unblockable)
+	var dmg := damage
+	if rank == 0 and main.leader_near(global_position):
+		dmg *= 1.25  # grunts fight harder with a leader close by
+	var result: String = player.receive_hit(dmg, self, unblockable)
 	if result == "hit" or result == "ko":
 		FX.hitstop(0.06)
 
@@ -248,8 +287,15 @@ func _release_token() -> void:
 func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool) -> void:
 	if not is_alive():
 		return
+	if rank == 1 and not heavy and state == S.CHASE and panic_t <= 0.0 and randf() < 0.3:
+		stagger += stg * 0.5
+		FX.number(global_position + Vector3(0, 1.5 * size, 0), "BLOCKED", Color(0.75, 0.8, 1.0))
+		FX.puff(global_position + Vector3(0, 0.8 * size, 0), Color(0.8, 0.85, 1.0), 6, 0.04)
+		return
 	if state == S.STAGGERED:
 		dmg *= 1.5
+	if panic_t > 0.0:
+		stg *= 1.6
 	hp -= dmg
 	bar.visible = true
 	FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 12)
@@ -258,6 +304,17 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool) -> void:
 	if hp <= 0.0:
 		_die(knock_v)
 		return
+	if rank == 2 and not called_help and hp < max_hp * 0.5:
+		called_help = true
+		FX.number(global_position + Vector3(0, 1.9 * size, 0), "REINFORCEMENTS!", Color(1.0, 0.5, 0.4), true)
+		main.call_reinforcements(global_position, 2)
+	if rank == 3 and not enraged and hp < max_hp * 0.5:
+		enraged = true
+		blast_cd = 1.0
+		FX.number(global_position + Vector3(0, 2.0 * size, 0), "ENRAGED", Color(0.4, 1.0, 0.6), true)
+		FX.puff(global_position + Vector3(0, 1.0, 0), Color(0.3, 1.0, 0.55), 30, 0.07)
+	if state == S.BLAST:
+		return  # the mini-boss can't be interrupted mid-blast
 	if state != S.STAGGERED:
 		stagger += stg
 		if stagger >= stagger_max:
@@ -311,6 +368,8 @@ func _die(push: Vector3) -> void:
 		if c is CollisionShape3D:
 			c.set_deferred("disabled", true)
 	died.emit(self)
+	if rank >= 1:
+		main.leader_down(self)
 	var flat := push
 	flat.y = 0.0
 	var t := create_tween()
@@ -320,6 +379,49 @@ func _die(push: Vector3) -> void:
 	t.tween_property(model, "scale", Vector3(1.3, 0.2, 1.3) * 1.25 * size, 0.35).set_delay(0.35)
 	t.tween_property(model, "scale", Vector3.ZERO, 0.25).set_delay(0.75)
 	t.chain().tween_callback(queue_free)
+
+
+func panic(secs: float) -> void:
+	if not is_alive() or state == S.STAGGERED:
+		return
+	panic_t = secs
+	_release_token()
+	if state == S.WINDUP:
+		_clear_warning()
+		state = S.CHASE
+	FX.number(global_position + Vector3(0, 1.5 * size, 0), "PANIC", Color(0.8, 0.8, 0.85))
+
+
+func is_winding_up() -> bool:
+	return state == S.WINDUP or state == S.BLAST
+
+
+# Second-in-command's dark-powder blast: a red ring warns, then everything close is hit.
+func _start_blast() -> void:
+	state = S.BLAST
+	state_t = 0.0
+	hit_done = false
+	skin.emission = RED
+	warn.text = "!!"
+	warn.modulate = RED * 1.6
+	warn.visible = true
+	FX.ring(global_position + Vector3(0, 0.05, 0), BLAST_RADIUS, RED, 1.1)
+
+
+func _state_blast() -> void:
+	skin.emission_energy_multiplier = pow(minf(state_t / 1.1, 1.0), 2.0) * 4.0
+	if not hit_done and state_t >= 1.1:
+		hit_done = true
+		FX.ring(global_position + Vector3(0, 0.05, 0), BLAST_RADIUS + 0.4, Color(0.3, 1.0, 0.55), 0.3)
+		FX.puff(global_position + Vector3(0, 0.6, 0), Color(0.3, 1.0, 0.55), 40, 0.09)
+		FX.shake(0.6)
+		for t in main.toys:
+			if not t.is_down() and (t.global_position - global_position).length() < BLAST_RADIUS:
+				t.receive_hit(18.0, self, true)
+	if state_t >= 1.6:
+		blast_cd = randf_range(5.0, 7.0)
+		_clear_warning()
+		state = S.CHASE
 
 
 # ---------- helpers ----------
@@ -374,6 +476,13 @@ func _animate(delta: float) -> void:
 			arm_r = Vector3(0.2, 0, 1.0)
 		S.FINISHED:
 			piv = Vector3(0.3, 0, 0)
+		S.BLAST:
+			var p2 := minf(state_t / 1.1, 1.0)
+			piv = Vector3(0.3 * p2, 0, 0) if state_t < 1.1 else Vector3(-0.5, 0, 0)
+			arm_l = Vector3(-2.8 * p2, 0, -0.8)
+			arm_r = Vector3(-2.8 * p2, 0, 0.8)
+	if panic_t > 0.0 and state == S.CHASE:
+		piv.z = sin(anim_t * 3.0) * 0.15
 	pivot.rotation = pivot.rotation.lerp(piv, k)
 	pivot.position.y = 0.35 + absf(sin(anim_t)) * 0.04 * moving
 	(arms[0] as Node3D).rotation = (arms[0] as Node3D).rotation.lerp(arm_l, k)

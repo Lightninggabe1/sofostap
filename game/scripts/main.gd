@@ -1,18 +1,26 @@
 extends Node3D
-## Phase 1 prototype: Ellen vs. waves of Tonkinese guards in the
+## v0.2 prototype: Ellen, William and Sheepy vs. ranked Tonkinese soldiers in the
 ## courtyard of the Minnashore powder bank, at night in the rain.
 
-const PlayerScript := preload("res://scripts/player.gd")
+const ToyScript := preload("res://scripts/toy.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
 const CameraScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 
 const ARENA := 12.0
-# each wave: number of guards, number of elites
-const WAVES := [[3, 0], [5, 0], [4, 1], [6, 2]]
-const MAX_ATTACKERS := 2
+# each wave lists soldier ranks: 0 grunt, 1 sunglasses, 2 top hat, 3 sunglasses + top hat
+const WAVES := [
+	[0, 0, 0, 0],
+	[0, 0, 0, 0, 1, 1],
+	[0, 0, 0, 0, 1, 2],
+	[0, 0, 0, 0, 1, 1, 2, 3],
+]
+const SQUAD := ["ellen", "william", "sheepy"]
+const MAX_ATTACKERS := 3
 
-var player
+var toys: Array = []
+var controlled := 0
+var player  # the toy currently being controlled
 var camera_rig
 var hud
 var rain: CPUParticles3D
@@ -32,26 +40,29 @@ func _ready() -> void:
 	_build_city()
 	_build_props()
 
-	player = PlayerScript.new()
-	add_child(player)
-	player.global_position = Vector3(0, 0.1, 4)
-	player.face_yaw = 0.0
-
 	camera_rig = CameraScript.new()
 	add_child(camera_rig)
-	camera_rig.target = player
-	camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
-	player.camera_rig = camera_rig
-	camera_rig.arm.add_excluded_object(player.get_rid())
+
+	var starts := [Vector3(0, 0.1, 4), Vector3(-1.6, 0.1, 5), Vector3(1.6, 0.1, 5)]
+	for i in SQUAD.size():
+		var t = ToyScript.new()
+		t.setup(SQUAD[i], self)
+		add_child(t)
+		t.global_position = starts[i]
+		t.camera_rig = camera_rig
+		t.knocked_out.connect(_on_toy_ko)
+		camera_rig.arm.add_excluded_object(t.get_rid())
+		toys.append(t)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = HudScript.new()
-	hud.player = player
+	hud.main = self
 	layer.add_child(hud)
-	player.health_changed.connect(hud.set_health)
-	player.combo_changed.connect(hud.set_combo)
-	player.knocked_out.connect(_on_player_ko)
+	for t in toys:
+		t.combo_changed.connect(hud.set_combo)
+	switch_to(0)
+	camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
 
 	_build_weather()
 	hud.show_banner("MINNASHORE", "The Tonkinese powder bank · Chapter 1", 3.0)
@@ -66,7 +77,69 @@ func _process(_delta: float) -> void:
 		rain.global_position = player.global_position + Vector3(0, 9, 0)
 
 
-# ---------- attack tokens: only a couple of guards swing at once ----------
+# ---------- squad ----------
+
+func controlled_toy():
+	return player
+
+
+func switch_to(index: int) -> void:
+	if index < 0 or index >= toys.size() or toys[index].is_down():
+		return
+	if player:
+		player.controlled = false
+		player.move_input = Vector2.ZERO
+		player.set_touch_block(false)
+	controlled = index
+	player = toys[index]
+	player.controlled = true
+	camera_rig.target = player
+	hud.player = player
+
+
+func switch_next() -> void:
+	for step in range(1, toys.size()):
+		var i := (controlled + step) % toys.size()
+		if not toys[i].is_down():
+			switch_to(i)
+			return
+
+
+func nearest_toy(pos: Vector3):
+	var best = null
+	var best_d := INF
+	for t in toys:
+		if t.is_down():
+			continue
+		var d: float = (t.global_position - pos).length()
+		if d < best_d:
+			best_d = d
+			best = t
+	return best
+
+
+func _on_toy_ko() -> void:
+	# if the controlled toy goes down, hop to a teammate who's still standing
+	if player.is_down():
+		switch_next()
+	for t in toys:
+		if not t.is_down():
+			return
+	# Tension without frustration: a full wipe costs a little time, never progress.
+	busy = true
+	hud.show_banner("SQUAD DOWN!", "Little Bright is on her way...", 2.6)
+	await get_tree().create_timer(2.6).timeout
+	for t in toys:
+		t.revive(1.0)
+	switch_to(controlled)
+	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	for e in enemies:
+		e.knock = (e.global_position - player.global_position).normalized() * 9.0
+	hud.show_banner("BACK ON THEIR FEET", "", 1.5)
+	busy = false
+
+
+# ---------- attack tokens: only a few soldiers swing at once ----------
 
 func request_token() -> bool:
 	if tokens_used < MAX_ATTACKERS:
@@ -77,6 +150,31 @@ func request_token() -> bool:
 
 func release_token() -> void:
 	tokens_used = maxi(tokens_used - 1, 0)
+
+
+# ---------- ranks ----------
+
+func leader_near(pos: Vector3) -> bool:
+	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	for e in enemies:
+		if e.rank >= 1 and e.is_alive() and (e.global_position - pos).length() < 5.0:
+			return true
+	return false
+
+
+func leader_down(leader) -> void:
+	# lower ranks near a fallen leader lose their nerve for a moment
+	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	for e in enemies:
+		if e.rank < leader.rank and (e.global_position - leader.global_position).length() < 7.0:
+			e.panic(3.0)
+
+
+func call_reinforcements(pos: Vector3, count: int) -> void:
+	for i in count:
+		var a := randf() * TAU
+		_spawn_enemy(Vector3(sin(a), 0, cos(a)) * 9.0, 0)
+		await get_tree().create_timer(0.4).timeout
 
 
 # ---------- waves ----------
@@ -96,23 +194,22 @@ func _next_wave() -> void:
 
 
 func _spawn_wave(index: int) -> void:
-	var guards: int = WAVES[index][0]
-	var elites: int = WAVES[index][1]
+	var ranks: Array = WAVES[index]
 	hud.wave_text = "WAVE %d / %d" % [index + 1, WAVES.size()]
 	if index > 0:
-		hud.show_banner("WAVE %d" % (index + 1), "More guards pour out of the bank", 2.0)
+		var sub := "A second-in-command leads them!" if ranks.has(3) else "More soldiers pour out of the bank"
+		hud.show_banner("WAVE %d" % (index + 1), sub, 2.2)
 	tokens_used = 0
-	var total := guards + elites
-	for i in total:
-		var a := TAU * float(i) / float(total) + randf_range(-0.3, 0.3)
+	for i in ranks.size():
+		var a := TAU * float(i) / float(ranks.size()) + randf_range(-0.3, 0.3)
 		var pos := Vector3(sin(a), 0, cos(a)) * randf_range(7.5, 9.5)
-		_spawn_enemy(pos, i >= guards)
+		_spawn_enemy(pos, ranks[i])
 		await get_tree().create_timer(0.25).timeout
 
 
-func _spawn_enemy(pos: Vector3, elite: bool) -> void:
+func _spawn_enemy(pos: Vector3, rank: int) -> void:
 	var e = EnemyScript.new()
-	e.setup(elite, player, self)
+	e.setup(rank, self)
 	add_child(e)
 	e.global_position = pos + Vector3(0, 0.1, 0)
 	e.died.connect(_on_enemy_died)
@@ -130,20 +227,6 @@ func _on_enemy_died(_e) -> void:
 		_next_wave()
 
 
-func _on_player_ko() -> void:
-	# Tension without frustration: a knock-out costs a little time, never progress.
-	busy = true
-	hud.show_banner("ELLEN IS DOWN!", "Little Bright is on her way...", 2.6)
-	await get_tree().create_timer(2.6).timeout
-	FX.puff(player.global_position + Vector3(0, 0.6, 0), Color(0.6, 1.0, 0.75), 24)
-	player.revive()
-	var enemies: Array = get_tree().get_nodes_in_group("enemies")
-	for e in enemies:
-		e.knock = (e.global_position - player.global_position).normalized() * 9.0
-	hud.show_banner("BACK ON HER FEET", "", 1.5)
-	busy = false
-
-
 # ---------- input ----------
 
 func _setup_input() -> void:
@@ -152,6 +235,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE],
 		"block": [KEY_L, KEY_SHIFT], "finisher": [KEY_E],
+		"switch": [KEY_TAB, KEY_Q], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -163,6 +247,14 @@ func _setup_input() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("light", click)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("switch"):
+		switch_next()
+	for i in 3:
+		if event.is_action_pressed("toy_%d" % (i + 1)):
+			switch_to(i)
 
 
 # ---------- world ----------
@@ -520,9 +612,12 @@ func _build_weather() -> void:
 func _autotest() -> void:
 	var shot_path := OS.get_environment("SOFO_SHOT")
 	var t := 0.0
-	while t < 14.0:
+	var secs := float(OS.get_environment("SOFO_TEST_SECS")) if OS.get_environment("SOFO_TEST_SECS") != "" else 14.0
+	while t < secs:
 		await get_tree().create_timer(0.2).timeout
 		t += 0.2
+		if absf(fmod(t, 4.0)) < 0.1:
+			switch_next()
 		var target = player._nearest_enemy(30.0)
 		if target:
 			var to: Vector3 = target.global_position - player.global_position
@@ -540,9 +635,7 @@ func _autotest() -> void:
 				player.press("heavy")
 			elif r < 0.78:
 				player.press("dodge")
-		if shot_path != "" and absf(t - 6.0) < 0.1:
-			get_viewport().get_texture().get_image().save_png(shot_path)
-		if shot_path != "" and absf(t - 13.0) < 0.1:
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_b.png"))
-	print("AUTOTEST done: wave=%d kills=%d hp=%.0f" % [wave + 1, kills, player.hp])
+		if shot_path != "" and absf(fmod(t, 10.0) - 6.0) < 0.1:
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_%d.png" % int(t)))
+	print("AUTOTEST done: wave=%d kills=%d controlled=%s hp=%.0f" % [wave + 1, kills, player.display_name(), player.hp])
 	get_tree().quit()

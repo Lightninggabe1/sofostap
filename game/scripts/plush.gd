@@ -62,6 +62,7 @@ static func _frame(root: Node3D, hip: float) -> Node3D:
 	body.position.y = -hip
 	pivot.add_child(body)
 	root.set_meta("pivot", pivot)
+	root.set_meta("hip", hip)
 	root.set_meta("body", body)
 	return body
 
@@ -118,33 +119,142 @@ static func make_rabbit(fur_col: Color) -> Node3D:
 	return root
 
 
-## Tonkinese guard. All soldiers are Pokémon in looks; this is a round stand-in
-## until their models exist. Returns the body material so the AI can flash it.
-static func make_guard(elite: bool) -> Node3D:
+## William: tall teddy bear with massive fists.
+static func make_teddy() -> Node3D:
+	var root := Node3D.new()
+	var body := _frame(root, 0.4)
+	var fur := fabric(Color(0.48, 0.32, 0.2))
+	var light := fabric(Color(0.78, 0.6, 0.42))
+	var eye := gloss(Color(0.03, 0.03, 0.05))
+	blob(body, fur, Vector3(0, 0.38, 0), Vector3(0.27, 0.33, 0.24))
+	blob(body, light, Vector3(0, 0.36, -0.15), Vector3(0.17, 0.21, 0.1))
+	var head := Node3D.new()
+	head.position = Vector3(0, 0.82, 0)
+	body.add_child(head)
+	blob(head, fur, Vector3.ZERO, Vector3(0.21, 0.19, 0.19))
+	blob(head, light, Vector3(0, -0.05, -0.15), Vector3(0.09, 0.07, 0.07))
+	blob(head, eye, Vector3(-0.075, 0.035, -0.165), Vector3(0.024, 0.026, 0.012), 12)
+	blob(head, eye, Vector3(0.075, 0.035, -0.165), Vector3(0.024, 0.026, 0.012), 12)
+	blob(head, eye, Vector3(0, -0.02, -0.215), Vector3(0.03, 0.02, 0.018), 12)
+	for side in [-1.0, 1.0]:
+		blob(head, fur, Vector3(side * 0.15, 0.15, 0.01), Vector3(0.07, 0.07, 0.045))
+		blob(head, light, Vector3(side * 0.15, 0.15, -0.02), Vector3(0.045, 0.045, 0.02))
+	var arms: Array[Node3D] = []
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.28, 0.55, 0)
+		body.add_child(arm)
+		capsule(arm, fur, Vector3(0, -0.13, 0), 0.075, 0.3)
+		blob(arm, fur, Vector3(0, -0.3, 0), Vector3(0.11, 0.11, 0.11))  # the massive fists
+		arm.rotation = Vector3(0, 0, side * 0.35)
+		arms.append(arm)
+	for side in [-1.0, 1.0]:
+		blob(body, fur, Vector3(side * 0.13, 0.07, -0.05), Vector3(0.11, 0.075, 0.15))
+		blob(body, light, Vector3(side * 0.13, 0.06, -0.19), Vector3(0.07, 0.05, 0.02))
+	root.set_meta("head", head)
+	root.set_meta("arms", arms)
+	return root
+
+
+## Sheepy: woolly sheep with dual blades.
+static func make_sheep() -> Node3D:
+	var root := Node3D.new()
+	var body := _frame(root, 0.32)
+	var wool := fabric(Color(0.93, 0.91, 0.86), 0.7)
+	var face := fabric(Color(0.2, 0.18, 0.2))
+	var eye := gloss(Color(0.95, 0.95, 0.95))
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.8, 0.85, 0.95)
+	steel.metallic = 0.9
+	steel.roughness = 0.25
+	# lumpy wool: a cluster of puffs
+	for p in [Vector3(0, 0.3, 0), Vector3(0.1, 0.36, 0.06), Vector3(-0.1, 0.36, 0.06), Vector3(0.08, 0.22, -0.08), Vector3(-0.08, 0.22, -0.08), Vector3(0, 0.42, 0.05)]:
+		blob(body, wool, p, Vector3(0.16, 0.16, 0.16), 16)
+	var head := Node3D.new()
+	head.position = Vector3(0, 0.62, -0.03)
+	body.add_child(head)
+	blob(head, face, Vector3(0, -0.02, -0.03), Vector3(0.12, 0.14, 0.13))
+	for p in [Vector3(0, 0.1, 0.02), Vector3(0.07, 0.08, 0.04), Vector3(-0.07, 0.08, 0.04)]:
+		blob(head, wool, p, Vector3(0.08, 0.07, 0.08), 12)
+	blob(head, eye, Vector3(-0.05, 0.01, -0.14), Vector3(0.02, 0.024, 0.01), 10)
+	blob(head, eye, Vector3(0.05, 0.01, -0.14), Vector3(0.02, 0.024, 0.01), 10)
+	for side in [-1.0, 1.0]:
+		var ear := blob(head, face, Vector3(side * 0.14, 0.0, 0.0), Vector3(0.06, 0.025, 0.035), 10)
+		ear.rotation.z = side * -0.4
+	var arms: Array[Node3D] = []
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.2, 0.4, 0)
+		body.add_child(arm)
+		capsule(arm, face, Vector3(0, -0.09, 0), 0.04, 0.2)
+		var blade := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.015, 0.035, 0.36)
+		blade.mesh = bm
+		blade.material_override = steel
+		blade.position = Vector3(0, -0.19, -0.16)
+		arm.add_child(blade)
+		arm.rotation = Vector3(0, 0, side * 0.35)
+		arms.append(arm)
+	for side in [-1.0, 1.0]:
+		blob(body, face, Vector3(side * 0.09, 0.05, -0.02), Vector3(0.05, 0.05, 0.07), 10)
+	root.set_meta("head", head)
+	root.set_meta("arms", arms)
+	return root
+
+
+## Tonkinese soldier. All soldiers are Pokémon in looks; this is a round stand-in
+## until their models exist. Rank is shown by dresswear:
+## 0 nothing, 1 sunglasses, 2 top hat, 3 sunglasses + top hat.
+static func make_guard(rank: int) -> Node3D:
 	var root := Node3D.new()
 	var body := _frame(root, 0.35)
-	var skin := fabric(Color(0.3, 0.42, 0.3) if not elite else Color(0.2, 0.28, 0.24))
+	var tones := [Color(0.34, 0.46, 0.32), Color(0.3, 0.42, 0.34), Color(0.24, 0.33, 0.28), Color(0.18, 0.26, 0.22)]
+	var skin := fabric(tones[rank])
 	var belly := fabric(Color(0.86, 0.8, 0.6))
-	var gold := fabric(Color(0.85, 0.66, 0.2), 0.3)
-	gold.roughness = 0.5
-	gold.metallic = 0.6
+	var black := gloss(Color(0.03, 0.03, 0.04))
 	var eye := gloss(Color(0.03, 0.03, 0.05))
+	var powder := StandardMaterial3D.new()
+	powder.albedo_color = Color(0.2, 1.0, 0.5)
+	powder.emission_enabled = true
+	powder.emission = Color(0.25, 1.0, 0.55)
+	powder.emission_energy_multiplier = 2.5
 	blob(body, skin, Vector3(0, 0.36, 0), Vector3(0.27, 0.31, 0.25))
 	blob(body, belly, Vector3(0, 0.32, -0.15), Vector3(0.17, 0.2, 0.1))
+	blob(body, powder, Vector3(0, 0.5, -0.24), Vector3(0.03, 0.03, 0.012), 10)  # Tonkinese badge
 	var head := Node3D.new()
 	head.position = Vector3(0, 0.78, 0)
 	body.add_child(head)
 	blob(head, skin, Vector3.ZERO, Vector3(0.19, 0.17, 0.17))
-	blob(head, eye, Vector3(-0.07, 0.01, -0.15), Vector3(0.025, 0.03, 0.012), 12)
-	blob(head, eye, Vector3(0.07, 0.01, -0.15), Vector3(0.025, 0.03, 0.012), 12)
-	# gold helmet with a green powder badge: Tonkinese colours
-	blob(head, gold, Vector3(0, 0.07, 0.01), Vector3(0.2, 0.12, 0.19))
-	var badge := StandardMaterial3D.new()
-	badge.albedo_color = Color(0.2, 1.0, 0.5)
-	badge.emission_enabled = true
-	badge.emission = Color(0.25, 1.0, 0.55)
-	badge.emission_energy_multiplier = 2.5
-	blob(head, badge, Vector3(0, 0.1, -0.18), Vector3(0.035, 0.035, 0.015), 12)
+	if rank == 1 or rank == 3:
+		for side in [-1.0, 1.0]:
+			blob(head, black, Vector3(side * 0.07, 0.015, -0.155), Vector3(0.055, 0.035, 0.015), 12)
+		var bridge := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(0.05, 0.012, 0.012)
+		bridge.mesh = bb
+		bridge.material_override = black
+		bridge.position = Vector3(0, 0.025, -0.165)
+		head.add_child(bridge)
+	else:
+		blob(head, eye, Vector3(-0.07, 0.01, -0.15), Vector3(0.025, 0.03, 0.012), 12)
+		blob(head, eye, Vector3(0.07, 0.01, -0.15), Vector3(0.025, 0.03, 0.012), 12)
+	if rank >= 2:
+		var hat := Node3D.new()
+		hat.position = Vector3(0, 0.13, 0.01)
+		hat.rotation.z = 0.08
+		head.add_child(hat)
+		var felt := fabric(Color(0.06, 0.05, 0.08), 0.25)
+		for spec in [[0.21, 0.02, 0.0, felt], [0.13, 0.24, 0.13, felt], [0.133, 0.045, 0.04, powder]]:
+			var mi := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = spec[0]
+			cyl.bottom_radius = spec[0]
+			cyl.height = spec[1]
+			mi.mesh = cyl
+			mi.material_override = spec[3]
+			mi.position.y = spec[2]
+			hat.add_child(mi)
 	var arms: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
@@ -156,9 +266,6 @@ static func make_guard(elite: bool) -> Node3D:
 		arms.append(arm)
 	for side in [-1.0, 1.0]:
 		blob(body, skin, Vector3(side * 0.13, 0.07, -0.03), Vector3(0.1, 0.07, 0.13))
-	if elite:
-		for side in [-1.0, 1.0]:
-			blob(body, gold, Vector3(side * 0.24, 0.6, 0), Vector3(0.12, 0.07, 0.12))
 	root.set_meta("head", head)
 	root.set_meta("arms", arms)
 	root.set_meta("skin", skin)
