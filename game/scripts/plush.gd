@@ -161,8 +161,8 @@ static func make_sheep() -> Node3D:
 	var root := Node3D.new()
 	var body := _frame(root, 0.32)
 	var wool := fabric(Color(0.93, 0.91, 0.86), 0.7)
-	var face := fabric(Color(0.2, 0.18, 0.2))
-	var eye := gloss(Color(0.95, 0.95, 0.95))
+	var face := fabric(Color(0.74, 0.6, 0.45))  # tan face, ears and feet like the real Sheepy
+	var eye := gloss(Color(0.03, 0.03, 0.05))
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color(0.8, 0.85, 0.95)
 	steel.metallic = 0.9
@@ -186,7 +186,7 @@ static func make_sheep() -> Node3D:
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.2, 0.4, 0)
 		body.add_child(arm)
-		capsule(arm, face, Vector3(0, -0.09, 0), 0.04, 0.2)
+		capsule(arm, wool, Vector3(0, -0.09, 0), 0.045, 0.2)
 		var blade := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.015, 0.035, 0.36)
@@ -198,6 +198,14 @@ static func make_sheep() -> Node3D:
 		arms.append(arm)
 	for side in [-1.0, 1.0]:
 		blob(body, face, Vector3(side * 0.09, 0.05, -0.02), Vector3(0.05, 0.05, 0.07), 10)
+	var collar := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.09
+	tm.outer_radius = 0.12
+	collar.mesh = tm
+	collar.material_override = fabric(Color(0.05, 0.05, 0.07), 0.2)
+	collar.position = Vector3(0, 0.52, -0.02)
+	body.add_child(collar)
 	root.set_meta("head", head)
 	root.set_meta("arms", arms)
 	return root
@@ -375,7 +383,7 @@ static func make_simple(spec: Dictionary) -> Node3D:
 				scarf.position = Vector3(0, bs.y * 2.0, 0)
 				body.add_child(scarf)
 			"beak":
-				blob(head, fabric(Color(1.0, 0.6, 0.15)), Vector3(0, -hr * 0.2, -hr * 0.95), Vector3(hr * 0.35, hr * 0.15, hr * 0.35), 12)
+				blob(head, fabric(spec.get("beak", Color(1.0, 0.6, 0.15))), Vector3(0, -hr * 0.2, -hr * 0.95), Vector3(hr * 0.35, hr * 0.15, hr * 0.35), 12)
 			"horn":
 				var horn := MeshInstance3D.new()
 				var hm2 := CylinderMesh.new()
@@ -400,7 +408,7 @@ static func make_simple(spec: Dictionary) -> Node3D:
 		arm.rotation = Vector3(0, 0, side * 0.35)
 		arms.append(arm)
 	for side in [-1.0, 1.0]:
-		blob(body, fur, Vector3(side * bs.x * 0.45, 0.055, -0.04), Vector3(bs.x * 0.36, 0.055, bs.z * 0.55), 12)
+		blob(body, fabric(spec.get("feet", col)), Vector3(side * bs.x * 0.45, 0.055, -0.04), Vector3(bs.x * 0.36, 0.055, bs.z * 0.55), 12)
 	root.set_meta("head", head)
 	root.set_meta("arms", arms)
 	root.set_meta("ears", ears)

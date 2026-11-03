@@ -112,7 +112,7 @@ const KITS := {
 	},
 	"waddle": {
 		"name": "WADDLE", "el": "stink", "hp": 90.0, "speed": 4.8, "scale": 1.15, "model": "simple",
-		"spec": {"col": Color(0.12, 0.12, 0.16), "belly": Color(0.97, 0.97, 0.95), "body": Vector3(0.21, 0.25, 0.19), "head_r": 0.15, "extras": ["beak"]},
+		"spec": {"col": Color(0.1, 0.12, 0.22), "belly": Color(0.95, 0.94, 0.9), "feet": Color(0.85, 0.72, 0.55), "beak": Color(0.08, 0.08, 0.1), "body": Vector3(0.21, 0.27, 0.19), "head_r": 0.15, "extras": ["beak"]},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "SLIDE", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 14.0, "stagger": 25.0, "launch": 5.0}]},
