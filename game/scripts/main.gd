@@ -1,6 +1,7 @@
 extends Node3D
-## v0.2 prototype: Ellen, William and Sheepy vs. ranked Tonkinese soldiers in the
-## courtyard of the Minnashore powder bank, at night in the rain.
+## Battle-test prototype. Default level: Seh'b Shore, an open beach sandbox where
+## any soldier can be spawned from the menu. SOFO_LEVEL=minnashore runs the
+## v0.2 wave mode in the Minnashore bank courtyard instead.
 
 const ToyScript := preload("res://scripts/toy.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
@@ -29,32 +30,35 @@ var alive := 0
 var tokens_used := 0
 var kills := 0
 var busy := false
+var level := "shore"
+var infinite_ult := false
+var passive_enemies := false  # sandbox: soldiers stand still as training dummies
+var sea: MeshInstance3D
 
 
 func _ready() -> void:
 	randomize()
+	if OS.get_environment("SOFO_LEVEL") != "":
+		level = OS.get_environment("SOFO_LEVEL")
 	_setup_input()
-	_build_environment()
-	_build_arena()
-	_build_bank()
-	_build_city()
-	_build_props()
+	if level == "minnashore":
+		_build_environment()
+		_build_arena()
+		_build_bank()
+		_build_city()
+		_build_props()
+	else:
+		_build_shore()
 
 	camera_rig = CameraScript.new()
 	add_child(camera_rig)
 
 	var starts := [Vector3(0, 0.1, 4), Vector3(-1.6, 0.1, 5), Vector3(1.6, 0.1, 5)]
 	for i in SQUAD.size():
-		var t = ToyScript.new()
-		t.setup(SQUAD[i], self)
-		add_child(t)
-		t.global_position = starts[i]
-		t.camera_rig = camera_rig
-		t.knocked_out.connect(_on_toy_ko)
-		camera_rig.arm.add_excluded_object(t.get_rid())
-		toys.append(t)
+		_add_toy(SQUAD[i], starts[i])
 
 	var layer := CanvasLayer.new()
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS  # the menu works while paused
 	add_child(layer)
 	hud = HudScript.new()
 	hud.main = self
@@ -64,17 +68,42 @@ func _ready() -> void:
 	switch_to(0)
 	camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
 
-	_build_weather()
-	hud.show_banner("MINNASHORE", "The Tonkinese powder bank · Chapter 1", 3.0)
-	await get_tree().create_timer(2.0).timeout
-	_next_wave()
+	if level == "minnashore":
+		_build_weather()
+		hud.show_banner("MINNASHORE", "The Tonkinese powder bank · Chapter 1", 3.0)
+		await get_tree().create_timer(2.0).timeout
+		_next_wave()
+	else:
+		hud.show_banner("SEH'B SHORE", "Sandbox · open MENU to spawn soldiers and swap toys", 3.5)
+		await get_tree().create_timer(1.5).timeout
+		spawn("mixed")
 	if OS.get_environment("SOFO_AUTOTEST") == "1":
 		_autotest()
 
 
-func _process(_delta: float) -> void:
+func _add_toy(id: String, pos: Vector3, slot := -1):
+	var t = ToyScript.new()
+	t.setup(id, self)
+	add_child(t)
+	t.global_position = pos
+	t.camera_rig = camera_rig
+	t.knocked_out.connect(_on_toy_ko)
+	camera_rig.arm.add_excluded_object(t.get_rid())
+	if slot < 0:
+		toys.append(t)
+	else:
+		toys[slot] = t
+	if hud:
+		t.combo_changed.connect(hud.set_combo)
+	return t
+
+
+func _process(delta: float) -> void:
 	if rain and player:
 		rain.global_position = player.global_position + Vector3(0, 9, 0)
+	if sea:
+		var m: StandardMaterial3D = sea.material_override
+		m.uv1_offset += Vector3(delta * 0.01, delta * 0.02, 0)
 
 
 # ---------- squad ----------
@@ -142,6 +171,8 @@ func _on_toy_ko() -> void:
 # ---------- attack tokens: only a few soldiers swing at once ----------
 
 func request_token() -> bool:
+	if passive_enemies:
+		return false
 	if tokens_used < MAX_ATTACKERS:
 		tokens_used += 1
 		return true
@@ -207,9 +238,9 @@ func _spawn_wave(index: int) -> void:
 		await get_tree().create_timer(0.25).timeout
 
 
-func _spawn_enemy(pos: Vector3, rank: int) -> void:
+func _spawn_enemy(pos: Vector3, rank: int, kind := "melee") -> void:
 	var e = EnemyScript.new()
-	e.setup(rank, self)
+	e.setup(rank, self, kind)
 	add_child(e)
 	e.global_position = pos + Vector3(0, 0.1, 0)
 	e.died.connect(_on_enemy_died)
@@ -220,11 +251,66 @@ func _spawn_enemy(pos: Vector3, rank: int) -> void:
 func _on_enemy_died(_e) -> void:
 	alive -= 1
 	kills += 1
-	if alive <= 0 and not busy:
+	if level == "minnashore" and alive <= 0 and not busy:
 		busy = true
 		await get_tree().create_timer(1.2).timeout
 		busy = false
 		_next_wave()
+
+
+# ---------- sandbox ----------
+
+const SPAWNS := {
+	"grunt": [[0, "melee"], [0, "melee"], [0, "melee"]],
+	"sunglasses": [[1, "melee"]],
+	"tophat": [[2, "melee"]],
+	"boss": [[3, "melee"]],
+	"ranged": [[0, "ranged"], [0, "ranged"]],
+	"shield": [[0, "shield"], [0, "shield"]],
+	"mixed": [[0, "melee"], [0, "melee"], [0, "shield"], [0, "ranged"], [1, "melee"], [2, "melee"]],
+}
+
+
+func spawn(key: String) -> void:
+	var group: Array = SPAWNS[key]
+	var fwd := Vector3(0, 0, -1)
+	if player:
+		fwd = player._forward()
+	var centre: Vector3 = (player.global_position if player else Vector3.ZERO) + fwd * 7.0
+	for i in group.size():
+		var a := TAU * float(i) / float(group.size())
+		var pos := centre + Vector3(sin(a), 0, cos(a)) * (1.5 if group.size() > 1 else 0.0)
+		pos.x = clampf(pos.x, -20, 20)
+		pos.z = clampf(pos.z, -12, 20)
+		_spawn_enemy(Vector3(pos.x, 0, pos.z), group[i][0], group[i][1])
+
+
+func clear_enemies() -> void:
+	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	for e in enemies:
+		e.queue_free()
+	alive = 0
+	tokens_used = 0
+
+
+func heal_squad() -> void:
+	for t in toys:
+		t.revive(1.0)
+		t.cooldowns = [0.0, 0.0]
+
+
+func replace_toy(id: String) -> void:
+	# swap the controlled toy for another one from the roster
+	var old = player
+	var slot := controlled
+	var pos: Vector3 = old.global_position
+	camera_rig.arm.remove_excluded_object(old.get_rid())
+	old.remove_from_group("toys")
+	old.queue_free()
+	player = null
+	var t = _add_toy(id, pos, slot)
+	FX.puff(pos + Vector3(0, 0.6, 0), Color(1, 1, 1), 20)
+	switch_to(slot)
 
 
 # ---------- input ----------
@@ -235,7 +321,8 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE],
 		"block": [KEY_L, KEY_SHIFT], "finisher": [KEY_E],
-		"switch": [KEY_TAB, KEY_Q], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3],
+		"switch": [KEY_TAB, KEY_Q],
+		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -250,6 +337,8 @@ func _setup_input() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("menu"):
+		hud.toggle_menu()
 	if event.is_action_pressed("switch"):
 		switch_next()
 	for i in 3:
@@ -566,6 +655,234 @@ func _build_props() -> void:
 		add_child(l)
 
 
+# ---------- Seh'b Shore: the soft toys' holiday beach, at sunset ----------
+
+func _build_shore() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.22, 0.27, 0.55)
+	sky_mat.sky_horizon_color = Color(1.0, 0.62, 0.42)
+	sky_mat.ground_horizon_color = Color(0.95, 0.6, 0.45)
+	sky_mat.ground_bottom_color = Color(0.3, 0.22, 0.28)
+	sky_mat.sun_angle_max = 30.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_hdr_threshold = 1.3
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.95, 0.66, 0.55)
+	env.fog_density = 0.006
+	env.fog_sky_affect = 0.3
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.78, 0.55)
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40.0
+	add_child(sun)
+	sun.look_at_from_position(Vector3(-20, 9, -30), Vector3.ZERO)
+
+	# sand
+	var ground := StaticBody3D.new()
+	add_child(ground)
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(140, 1, 140)
+	col.shape = sh
+	col.position.y = -0.5
+	ground.add_child(col)
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(140, 140)
+	mi.mesh = pm
+	var sand := _mat(Color(0.86, 0.76, 0.6), 1.0)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.05
+	var tex := NoiseTexture2D.new()
+	tex.noise = noise
+	tex.seamless = true
+	tex.width = 256
+	tex.height = 256
+	tex.as_normal_map = true
+	tex.bump_strength = 4.0
+	sand.normal_enabled = true
+	sand.normal_texture = tex
+	sand.normal_scale = 0.4
+	sand.uv1_scale = Vector3(30, 30, 30)
+	mi.material_override = sand
+	ground.add_child(mi)
+
+	# the sea along the north edge, with a strip of wet sand and foam
+	sea = MeshInstance3D.new()
+	var sp := PlaneMesh.new()
+	sp.size = Vector2(160, 70)
+	sea.mesh = sp
+	var water := _mat(Color(0.12, 0.42, 0.55), 0.08, 0.2)
+	water.metallic_specular = 1.0
+	var wn := NoiseTexture2D.new()
+	var wnoise := FastNoiseLite.new()
+	wnoise.frequency = 0.08
+	wn.noise = wnoise
+	wn.seamless = true
+	wn.as_normal_map = true
+	water.normal_enabled = true
+	water.normal_texture = wn
+	water.normal_scale = 0.5
+	water.uv1_scale = Vector3(20, 10, 1)
+	sea.material_override = water
+	sea.position = Vector3(0, 0.03, -50)
+	add_child(sea)
+	_box(Vector3(160, 0.02, 3), Vector3(0, 0.015, -14.2), _mat(Color(0.7, 0.58, 0.45), 0.3), false)
+	_box(Vector3(160, 0.03, 0.5), Vector3(0, 0.03, -15.4), _mat(Color(0.97, 0.97, 0.95), 0.6), false)
+
+	# keep the fight on the beach: water to the north, dunes elsewhere
+	for w in [[Vector3(0, 1, -15.5), Vector3(80, 2, 0.5)], [Vector3(0, 1, 26), Vector3(80, 2, 0.5)],
+			[Vector3(-26, 1, 5), Vector3(0.5, 2, 44)], [Vector3(26, 1, 5), Vector3(0.5, 2, 44)]]:
+		var sb := StaticBody3D.new()
+		sb.position = w[0]
+		add_child(sb)
+		var c := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = w[1]
+		c.shape = b
+		sb.add_child(c)
+	var dune := _mat(Color(0.88, 0.74, 0.56), 1.0)
+	for p in [Vector3(-30, 0, 10), Vector3(30, 0, 6), Vector3(0, 0, 32), Vector3(-22, 0, 30), Vector3(22, 0, 30)]:
+		var d := MeshInstance3D.new()
+		var ds := SphereMesh.new()
+		d.mesh = ds
+		d.material_override = dune
+		d.position = p
+		d.scale = Vector3(9, 2.5, 7)
+		add_child(d)
+
+	_build_holiday_home(Vector3(15, 0, 14))
+	var rock := _mat(Color(0.48, 0.45, 0.47), 0.9)
+	for r in [[Vector3(-9, 0, -6), 1.4], [Vector3(-10.5, 0, -4.8), 0.8], [Vector3(10, 0, -8), 1.1], [Vector3(-16, 0, 9), 1.6], [Vector3(6, 0, 12), 0.7]]:
+		var size: float = r[1]
+		var sb := StaticBody3D.new()
+		sb.position = r[0]
+		add_child(sb)
+		var c := CollisionShape3D.new()
+		var cs := CylinderShape3D.new()
+		cs.radius = size * 0.9
+		cs.height = size * 1.4
+		c.shape = cs
+		c.position.y = size * 0.5
+		sb.add_child(c)
+		var rm := MeshInstance3D.new()
+		var rs := SphereMesh.new()
+		rs.radial_segments = 9
+		rs.rings = 5
+		rm.mesh = rs
+		rm.material_override = rock
+		rm.scale = Vector3(size * 1.1, size * 0.75, size)
+		rm.position.y = size * 0.35
+		rm.rotation.y = randf() * TAU
+		sb.add_child(rm)
+	for p in [Vector3(-6, 0, 10), Vector3(-19, 0, -2), Vector3(18, 0, -3)]:
+		_umbrella(p)
+	for p in [Vector3(-21, 0, 16), Vector3(21, 0, 4), Vector3(9, 0, 20)]:
+		_palm(p)
+
+
+func _umbrella(p: Vector3) -> void:
+	var pole := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.04
+	cyl.bottom_radius = 0.04
+	cyl.height = 2.6
+	pole.mesh = cyl
+	pole.material_override = _mat(Color(0.95, 0.95, 0.92))
+	pole.position = p + Vector3(0, 1.3, 0)
+	add_child(pole)
+	var colours := [Color(0.95, 0.35, 0.35), Color(0.98, 0.95, 0.9), Color(0.35, 0.6, 0.95)]
+	var top := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.05
+	cone.bottom_radius = 1.5
+	cone.height = 0.6
+	cone.radial_segments = 12
+	top.mesh = cone
+	top.material_override = Plush.fabric(colours[randi() % colours.size()])
+	top.position = p + Vector3(0, 2.7, 0)
+	add_child(top)
+	_box(Vector3(0.9, 0.03, 1.8), p + Vector3(0.9, 0.02, 0.6), Plush.fabric(colours[randi() % colours.size()]), false)
+
+
+func _palm(p: Vector3) -> void:
+	var trunk_mat := _mat(Color(0.5, 0.36, 0.24))
+	var leaf_mat := Plush.fabric(Color(0.25, 0.55, 0.3))
+	var top := p
+	for i in 6:
+		var seg := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.16
+		cyl.bottom_radius = 0.2
+		cyl.height = 0.9
+		seg.mesh = cyl
+		seg.material_override = trunk_mat
+		top += Vector3(0.12 * i * 0.3, 0.85, 0)
+		seg.position = top
+		seg.rotation.z = -0.08 * i
+		add_child(seg)
+	for i in 6:
+		var leaf := MeshInstance3D.new()
+		var ls := SphereMesh.new()
+		leaf.mesh = ls
+		leaf.material_override = leaf_mat
+		var a := TAU * i / 6.0
+		leaf.position = top + Vector3(sin(a) * 1.0, 0.3, cos(a) * 1.0)
+		leaf.scale = Vector3(0.35, 0.08, 1.2)
+		leaf.rotation = Vector3(0.35, a, 0)
+		add_child(leaf)
+
+
+func _build_holiday_home(p: Vector3) -> void:
+	# the soft toys' holiday home: a pastel beach house with warm windows
+	var wall := Plush.fabric(Color(0.98, 0.86, 0.8), 0.2)
+	_box(Vector3(6, 3.2, 5), p + Vector3(0, 1.6, 0), wall)
+	var roof := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.0
+	rm.bottom_radius = 4.6
+	rm.height = 2.2
+	rm.radial_segments = 4
+	roof.mesh = rm
+	roof.material_override = Plush.fabric(Color(0.35, 0.6, 0.75), 0.2)
+	roof.position = p + Vector3(0, 4.3, 0)
+	roof.rotation.y = PI / 4
+	roof.scale = Vector3(1.0, 1.0, 0.85)
+	add_child(roof)
+	var glow := _glow(Color(1.0, 0.78, 0.45), 2.2)
+	for x in [-1.6, 1.6]:
+		_box(Vector3(1.0, 1.0, 0.05), p + Vector3(x, 1.9, -2.52), glow, false)
+	_box(Vector3(1.1, 2.0, 0.05), p + Vector3(0, 1.0, -2.52), _mat(Color(0.45, 0.3, 0.25)), false)
+	var porch := OmniLight3D.new()
+	porch.light_color = Color(1.0, 0.75, 0.45)
+	porch.light_energy = 1.5
+	porch.omni_range = 6.0
+	porch.position = p + Vector3(0, 2.6, -3.3)
+	add_child(porch)
+	var sign := Label3D.new()
+	sign.text = "SEH'B SHORE"
+	sign.font_size = 90
+	sign.pixel_size = 0.008
+	sign.modulate = Color(0.25, 0.3, 0.45)
+	sign.position = p + Vector3(0, 3.0, -2.56)
+	sign.rotation.y = PI
+	add_child(sign)
+
+
 func _build_weather() -> void:
 	rain = CPUParticles3D.new()
 	rain.amount = 1400
@@ -618,6 +935,23 @@ func _autotest() -> void:
 		t += 0.2
 		if absf(fmod(t, 4.0)) < 0.1:
 			switch_next()
+		if level == "shore" and alive < 3 and absf(fmod(t, 3.0)) < 0.1:
+			spawn(["mixed", "boss", "shield", "ranged"][int(t / 3.0) % 4])
+		if absf(fmod(t, 5.0) - 2.0) < 0.1:
+			player.press(["ability_1", "ability_2", "ultimate"][int(t) % 3])
+		if absf(t - 20.0) < 0.1:
+			replace_toy("snowy")
+		if absf(t - 30.0) < 0.1:
+			replace_toy("rudolph")
+		if absf(t - 8.0) < 0.1:
+			infinite_ult = true
+		if shot_path != "" and absf(t - (secs - 1.0)) < 0.1:
+			hud.toggle_menu()
+		if shot_path != "" and absf(t - (secs - 0.6)) < 0.1:
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_menu.png"))
+		if OS.get_environment("SOFO_DEBUG") == "1" and absf(fmod(t, 2.0)) < 0.1:
+			var dbg: Array = get_tree().get_nodes_in_group("enemies")
+			print("t=%.0f alive=%d player=%s %s" % [t, alive, player.global_position.snapped(Vector3.ONE * 0.1), ", ".join(dbg.map(func(e): return str(e.global_position.snapped(Vector3.ONE * 0.1)) + str(e.state))) ])
 		var target = player._nearest_enemy(30.0)
 		if target:
 			var to: Vector3 = target.global_position - player.global_position

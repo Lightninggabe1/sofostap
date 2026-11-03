@@ -7,45 +7,146 @@ signal health_changed(hp: float, max_hp: float)
 signal combo_changed(count: int)
 signal knocked_out
 
-enum S { FREE, ATTACK, DODGE, HIT, FINISHER, KO }
+enum S { FREE, ATTACK, DODGE, HIT, FINISHER, KO, ABILITY }
 
 const GRAVITY := 20.0
+const ProjectileScript := preload("res://scripts/projectile.gd")
 const PARRY_WINDOW := 0.22
 const DODGE_TIME := 0.42
 const REVIVE_TIME := 2.0
+const CHARGE_TIME := 0.7
+const PERFECT_WINDOW := 0.15
 
 # start / active / recover are seconds; arm: 0 left, 1 right, 2 both.
-# heavy "type": melee (default), slam (hits all around), shot (ranged, nearest in front)
+# heavy "type": melee (default), slam (hits all around), shot (ranged, nearest in front).
+# Each toy has two abilities (cooldowns) and an ultimate (charged by dealing damage).
+# An ability is a short timeline: each effect fires "at" seconds in.
+#   dash: rush forward hitting everything on the way    proj: throw / fire projectiles
+#   aoe: hit everything within a radius (can tick)      leap: jump onto the nearest enemy
+#   buff: boost damage / toughness / speed, heal         barrage: a volley at nearby enemies
+const PINK := Color(1.0, 0.45, 0.7)
+const PURPLE := Color(0.7, 0.3, 1.0)
+const ICE := Color(0.55, 0.85, 1.0)
+const FIRE := Color(1.0, 0.55, 0.2)
+const STINK := Color(0.55, 0.9, 0.25)
+const CARROT := Color(1.0, 0.5, 0.1)
+
+const L_FAST := [
+	{"dmg": 9.0, "stagger": 12.0, "start": 0.07, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 1.5, "arm": 1},
+	{"dmg": 9.0, "stagger": 12.0, "start": 0.07, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 1.5, "arm": 0},
+	{"dmg": 16.0, "stagger": 24.0, "start": 0.13, "active": 0.12, "recover": 0.36, "lunge": 4.2, "range": 1.7, "arm": 2, "knock": 4.0},
+]
+const L_HEAVY := [
+	{"dmg": 15.0, "stagger": 20.0, "start": 0.14, "active": 0.12, "recover": 0.3, "lunge": 2.0, "range": 1.8, "arm": 1},
+	{"dmg": 15.0, "stagger": 20.0, "start": 0.14, "active": 0.12, "recover": 0.3, "lunge": 2.0, "range": 1.8, "arm": 0},
+	{"dmg": 26.0, "stagger": 40.0, "start": 0.22, "active": 0.14, "recover": 0.45, "lunge": 3.0, "range": 2.0, "arm": 2, "knock": 6.0},
+]
+const H_MELEE := {"dmg": 22.0, "stagger": 40.0, "start": 0.3, "active": 0.14, "recover": 0.42, "lunge": 4.8, "range": 1.9, "arm": 2, "knock": 7.0}
+const H_SLAM := {"type": "slam", "dmg": 28.0, "stagger": 55.0, "start": 0.45, "active": 0.15, "recover": 0.55, "lunge": 1.0, "range": 2.9, "arm": 2, "knock": 8.0}
+
 const KITS := {
 	"ellen": {
-		"name": "ELLEN", "hp": 100.0, "speed": 5.0, "scale": 1.35, "model": "rabbit",
-		"light": [
-			{"dmg": 9.0, "stagger": 12.0, "start": 0.07, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 1.5, "arm": 1},
-			{"dmg": 9.0, "stagger": 12.0, "start": 0.07, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 1.5, "arm": 0},
-			{"dmg": 16.0, "stagger": 24.0, "start": 0.13, "active": 0.12, "recover": 0.36, "lunge": 4.2, "range": 1.7, "arm": 2, "knock": 4.0},
+		"name": "ELLEN", "hp": 100.0, "speed": 5.2, "scale": 1.35, "model": "rabbit",
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "KICK", "cd": 5.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 6.0, "dmg": 18.0, "stagger": 30.0, "launch": 7.0}]},
+			{"name": "WHIRL", "cd": 7.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.4, "dmg": 8.0, "stagger": 12.0, "ticks": 3, "interval": 0.14, "color": PINK}]},
 		],
-		"heavy": {"dmg": 22.0, "stagger": 40.0, "start": 0.3, "active": 0.14, "recover": 0.42, "lunge": 4.8, "range": 1.9, "arm": 2, "knock": 7.0},
+		"ult": {"name": "100 KICKS", "dur": 1.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.8, "dmg": 9.0, "stagger": 18.0, "ticks": 10, "interval": 0.13, "color": PINK}, {"t": "aoe", "at": 1.45, "radius": 3.2, "dmg": 25.0, "stagger": 60.0, "launch": 8.0, "color": Color(1, 0.85, 0.3)}]},
 	},
 	"william": {
-		"name": "WILLIAM", "hp": 150.0, "speed": 4.1, "scale": 1.45, "model": "teddy",
-		"light": [
-			{"dmg": 15.0, "stagger": 20.0, "start": 0.14, "active": 0.12, "recover": 0.3, "lunge": 2.0, "range": 1.75, "arm": 1},
-			{"dmg": 15.0, "stagger": 20.0, "start": 0.14, "active": 0.12, "recover": 0.3, "lunge": 2.0, "range": 1.75, "arm": 0},
-			{"dmg": 26.0, "stagger": 40.0, "start": 0.22, "active": 0.14, "recover": 0.45, "lunge": 3.0, "range": 1.95, "arm": 2, "knock": 6.0},
+		"name": "WILLIAM", "hp": 150.0, "speed": 4.2, "scale": 1.45, "model": "teddy",
+		"light": L_HEAVY, "heavy": H_SLAM,
+		"abilities": [
+			{"name": "DARK FIST", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 25.0, "stagger": 35.0, "speed": 16.0, "color": PURPLE, "size": 0.16}]},
+			{"name": "RAGE", "cd": 14.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "dmg_mult": 1.6, "dur": 6.0, "color": PURPLE}]},
 		],
-		# dark-magic ground slam: purple burst that hits everyone around him
-		"heavy": {"type": "slam", "dmg": 28.0, "stagger": 55.0, "start": 0.45, "active": 0.15, "recover": 0.55, "lunge": 1.0, "range": 2.9, "arm": 2, "knock": 8.0},
+		"ult": {"name": "ERUPTION", "dur": 1.2, "anim": "slam", "fx": [{"t": "aoe", "at": 0.6, "radius": 4.5, "dmg": 55.0, "stagger": 90.0, "launch": 9.0, "color": PURPLE}]},
 	},
 	"sheepy": {
-		"name": "SHEEPY", "hp": 110.0, "speed": 5.4, "scale": 1.35, "model": "sheep",
+		"name": "SHEEPY", "hp": 110.0, "speed": 5.5, "scale": 1.35, "model": "sheep",
 		"light": [
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 1},
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 0},
 			{"dmg": 8.0, "stagger": 10.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 1},
 			{"dmg": 14.0, "stagger": 20.0, "start": 0.1, "active": 0.12, "recover": 0.32, "lunge": 3.8, "range": 1.9, "arm": 2, "knock": 4.0},
 		],
-		# the boys are the better shots: a quick pistol shot at range
 		"heavy": {"type": "shot", "dmg": 18.0, "stagger": 22.0, "start": 0.16, "active": 0.05, "recover": 0.28, "lunge": 0.0, "range": 13.0, "arm": 1, "knock": 3.0},
+		"abilities": [
+			{"name": "FLURRY", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.35, "radius": 2.0, "dmg": 10.0, "stagger": 14.0, "ticks": 2, "interval": 0.08, "color": Color(0.85, 0.9, 1.0)}]},
+			{"name": "DOUBLE TAP", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.1, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}, {"t": "proj", "at": 0.25, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
+		],
+		"ult": {"name": "STAMPEDE", "dur": 1.6, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 10, "interval": 0.13, "dmg": 16.0, "stagger": 20.0, "speed": 32.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
+	},
+	"snowy": {
+		"name": "SNOWY", "hp": 110.0, "speed": 4.8, "scale": 1.35, "model": "simple",
+		"spec": {"col": Color(0.86, 0.88, 0.92), "body": Vector3(0.22, 0.24, 0.21), "head_r": 0.15, "extras": ["snowman", "carrot_nose", "top_hat", "scarf"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "SNOWBALL", "cd": 3.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.18, "dmg": 12.0, "stagger": 10.0, "speed": 15.0, "freeze": 2.0, "color": ICE, "size": 0.13}]},
+			{"name": "FROST", "cd": 9.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 3.0, "dmg": 10.0, "stagger": 10.0, "freeze": 1.8, "color": ICE}]},
+		],
+		"ult": {"name": "BLIZZARD", "dur": 1.4, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 5.5, "dmg": 8.0, "stagger": 10.0, "freeze": 3.5, "ticks": 4, "interval": 0.3, "color": ICE}]},
+	},
+	"rudolph": {
+		"name": "RUDOLPH", "hp": 130.0, "speed": 4.6, "scale": 1.45, "model": "simple",
+		"spec": {"col": Color(0.55, 0.36, 0.22), "belly": Color(0.86, 0.72, 0.55), "body": Vector3(0.26, 0.27, 0.24), "head_r": 0.16, "ears": "pointy", "extras": ["antlers", "red_nose"]},
+		"light": L_HEAVY, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "BOMB", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 30.0, "stagger": 40.0, "speed": 9.0, "lob": true, "radius": 2.4, "launch": 6.0, "color": FIRE, "size": 0.15}]},
+			{"name": "CHARGE", "cd": 6.0, "dur": 0.7, "anim": "lunge", "fx": [{"t": "dash", "at": 0.1, "dist": 8.0, "dmg": 22.0, "stagger": 40.0, "launch": 6.0}]},
+		],
+		"ult": {"name": "CARPET BOMB", "dur": 1.8, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 8, "interval": 0.18, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "lob": true, "radius": 2.2, "launch": 5.0, "color": FIRE, "size": 0.14}]},
+	},
+	"smanbow": {
+		"name": "SMANBOW", "hp": 95.0, "speed": 5.0, "scale": 1.35, "model": "simple",
+		"spec": {"col": Color(0.98, 0.94, 1.0), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "extras": ["horn", "mane"]},
+		"light": L_FAST, "heavy": {"type": "shot", "dmg": 16.0, "stagger": 20.0, "start": 0.2, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 12.0, "arm": 2, "knock": 3.0},
+		"abilities": [
+			{"name": "BLAST", "cd": 3.0, "dur": 0.45, "anim": "raise", "fx": [{"t": "proj", "at": 0.15, "dmg": 22.0, "stagger": 28.0, "speed": 20.0, "radius": 1.6, "color": PINK, "size": 0.14}]},
+			{"name": "SHIELD", "cd": 15.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "dr": 0.6, "dur": 6.0, "allies": 6.0, "color": Color(0.5, 0.8, 1.0)}]},
+		],
+		"ult": {"name": "DARK NOVA", "dur": 1.3, "anim": "raise", "fx": [{"t": "aoe", "at": 0.7, "radius": 5.0, "dmg": 50.0, "stagger": 80.0, "launch": 7.0, "color": PURPLE}]},
+	},
+	"waddle": {
+		"name": "WADDLE", "hp": 90.0, "speed": 4.8, "scale": 1.15, "model": "simple",
+		"spec": {"col": Color(0.12, 0.12, 0.16), "belly": Color(0.97, 0.97, 0.95), "body": Vector3(0.21, 0.25, 0.19), "head_r": 0.15, "extras": ["beak"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "SLIDE", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 14.0, "stagger": 25.0, "launch": 5.0}]},
+			{"name": "FISH+ONION", "cd": 12.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "ult": 45.0, "heal": 20.0, "color": STINK}]},
+		],
+		"ult": {"name": "SECRET WEAPON", "dur": 1.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 12.0, "stagger": 25.0, "panic": 4.0, "ticks": 5, "interval": 0.22, "color": STINK}]},
+	},
+	"bruno": {
+		"name": "BRUNO", "hp": 160.0, "speed": 4.4, "scale": 1.5, "model": "simple",
+		"spec": {"col": Color(0.62, 0.55, 0.45), "head": Color(0.68, 0.6, 0.5), "belly": Color(0.85, 0.8, 0.7), "body": Vector3(0.27, 0.27, 0.25), "head_r": 0.17, "ears": "floppy"},
+		"light": L_HEAVY, "heavy": H_SLAM,
+		"abilities": [
+			{"name": "POUNCE", "cd": 5.0, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.2, "dmg": 35.0, "stagger": 55.0, "launch": 5.0, "color": Color(0.9, 0.85, 0.7)}]},
+			{"name": "GROWL", "cd": 10.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 6.0, "dmg": 0.0, "stagger": 25.0, "panic": 3.5, "color": Color(0.95, 0.7, 0.4)}]},
+		],
+		"ult": {"name": "OLD DOG'S FURY", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.8, "speed": 1.35, "dr": 0.4, "heal": 40.0, "dur": 8.0, "color": Color(1, 0.6, 0.3)}]},
+	},
+	"vanilia": {
+		"name": "VANILIA", "hp": 120.0, "speed": 4.6, "scale": 1.4, "model": "simple",
+		"spec": {"col": Color(0.96, 0.9, 0.78), "body": Vector3(0.27, 0.26, 0.24), "head_r": 0.16, "ears": "long"},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "CARROTS", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "count": 3, "spread": 0.25, "dmg": 14.0, "stagger": 16.0, "speed": 18.0, "color": CARROT, "size": 0.08}]},
+			{"name": "NUNCHUCKS", "cd": 6.0, "dur": 0.7, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.3, "dmg": 11.0, "stagger": 16.0, "ticks": 4, "interval": 0.12, "color": Color(0.96, 0.9, 0.78)}]},
+		],
+		"ult": {"name": "CARROT RAIN", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 12, "interval": 0.12, "dmg": 18.0, "stagger": 20.0, "speed": 9.0, "lob": true, "radius": 1.4, "color": CARROT, "size": 0.09}]},
+	},
+	"snorlax": {
+		"name": "SNORLAX", "hp": 200.0, "speed": 3.6, "scale": 1.85, "model": "simple",
+		"spec": {"col": Color(0.15, 0.32, 0.38), "head": Color(0.15, 0.32, 0.38), "belly": Color(0.93, 0.88, 0.74), "body": Vector3(0.3, 0.28, 0.26), "head_r": 0.17, "ears": "pointy"},
+		"light": L_HEAVY, "heavy": H_SLAM,
+		"abilities": [
+			{"name": "BODY SLAM", "cd": 6.0, "dur": 0.85, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 6.0}, {"t": "aoe", "at": 0.5, "radius": 3.0, "dmg": 32.0, "stagger": 60.0, "launch": 8.0, "color": Color(0.9, 0.88, 0.75)}]},
+			{"name": "BELLY", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "dr": 0.7, "dur": 5.0, "color": Color(0.9, 0.88, 0.75)}]},
+		],
+		"ult": {"name": "SLEEP QUAKE", "dur": 1.4, "anim": "slam", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.5, "dmg": 30.0, "stagger": 120.0, "launch": 6.0, "color": Color(0.9, 0.88, 0.75)}, {"t": "buff", "at": 0.6, "heal": 50.0}]},
 	},
 }
 
@@ -80,6 +181,25 @@ var revive_progress := 0.0
 var ai_cd := 0.0
 var ai_dir := Vector3.ZERO
 
+var ult := 0.0  # 0..100
+var cooldowns := [0.0, 0.0]
+var ability: Dictionary = {}
+var ability_done: Array = []
+var dash_dir := Vector3.ZERO
+var dash_speed := 0.0
+var dash_t := 0.0
+var dash_fx: Dictionary = {}
+var dash_hit: Array = []
+var leap_target := Vector3.ZERO
+var buff_t := 0.0
+var buff_dmg := 1.0
+var buff_dr := 0.0
+var buff_speed := 1.0
+var touch_heavy := false
+var charge := 0.0
+var charged := false
+var aura: OmniLight3D
+
 var model: Node3D
 var pivot: Node3D
 var body: Node3D
@@ -113,6 +233,8 @@ func _ready() -> void:
 			model = Plush.make_teddy()
 		"sheep":
 			model = Plush.make_sheep()
+		"simple":
+			model = Plush.make_simple(kit["spec"])
 		_:
 			model = Plush.make_rabbit(Color(0.74, 0.62, 0.48))
 	model.scale = Vector3.ONE * kit["scale"]
@@ -122,6 +244,12 @@ func _ready() -> void:
 	hip = model.get_meta("hip")
 	arms = model.get_meta("arms")
 	ears = model.get_meta("ears", [])
+
+	aura = OmniLight3D.new()
+	aura.omni_range = 2.5
+	aura.light_energy = 0.0
+	aura.position.y = 0.8
+	add_child(aura)
 
 	tag = Label3D.new()
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -146,6 +274,16 @@ func press(action: String) -> void:
 	queued_t = 0.35
 
 
+func set_touch_heavy(on: bool) -> void:
+	touch_heavy = on
+
+
+func heavy_held() -> bool:
+	if controlled:
+		return Input.is_action_pressed("heavy") or touch_heavy
+	return false
+
+
 func set_touch_block(on: bool) -> void:
 	if on and not touch_block:
 		block_time = 0.0
@@ -155,7 +293,7 @@ func set_touch_block(on: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not controlled:
 		return
-	for a in ["light", "heavy", "dodge", "finisher"]:
+	for a in ["light", "heavy", "dodge", "finisher", "ability_1", "ability_2", "ultimate"]:
 		if event.is_action_pressed(a):
 			press(a)
 	if event.is_action_pressed("block"):
@@ -192,6 +330,17 @@ func _physics_process(delta: float) -> void:
 	state_t += delta
 	block_time += delta
 	invuln = maxf(invuln - delta, 0.0)
+	for i in cooldowns.size():
+		cooldowns[i] = maxf(cooldowns[i] - delta, 0.0)
+	if main.infinite_ult:
+		ult = 100.0
+	if buff_t > 0.0:
+		buff_t -= delta
+		if buff_t <= 0.0:
+			buff_dmg = 1.0
+			buff_dr = 0.0
+			buff_speed = 1.0
+			aura.light_energy = 0.0
 	if queued_t > 0.0:
 		queued_t -= delta
 		if queued_t <= 0.0:
@@ -221,6 +370,8 @@ func _physics_process(delta: float) -> void:
 		S.KO:
 			_damp(delta, 10.0)
 			_state_down(delta)
+		S.ABILITY:
+			_state_ability(delta)
 
 	if is_on_floor():
 		velocity.y = -0.5
@@ -238,7 +389,7 @@ func _damp(delta: float, rate: float) -> void:
 
 
 func _state_free(delta: float, dir: Vector3) -> void:
-	var spd: float = speed * (0.4 if is_blocking() else 1.0)
+	var spd: float = speed * buff_speed * (0.4 if is_blocking() else 1.0)
 	var k := 1.0 - exp(-12.0 * delta)
 	velocity.x = lerpf(velocity.x, dir.x * spd, k)
 	velocity.z = lerpf(velocity.z, dir.z * spd, k)
@@ -251,7 +402,9 @@ func _state_free(delta: float, dir: Vector3) -> void:
 	match queued:
 		"light":
 			combo_step = 0
-			_start_attack(kit["light"][0])
+			# attacking while running turns the opener into a longer dash strike
+			var running := Vector2(velocity.x, velocity.z).length() > speed * 0.7
+			_start_attack(kit["light"][0], running)
 		"heavy":
 			_start_attack(kit["heavy"])
 		"dodge":
@@ -259,6 +412,15 @@ func _state_free(delta: float, dir: Vector3) -> void:
 		"finisher":
 			if finisher_target:
 				_start_finisher()
+		"ability_1":
+			_try_ability(0)
+		"ability_2":
+			_try_ability(1)
+		"ultimate":
+			if ult >= 100.0:
+				ult = 0.0
+				_start_ability(kit["ult"])
+				FX.number(global_position + Vector3(0, 1.9, 0), kit["ult"]["name"] + "!", Color(1.0, 0.85, 0.3), true)
 
 
 # ---------- squad AI ----------
@@ -283,6 +445,17 @@ func _ai(delta: float) -> void:
 		to2.y = 0.0
 		var d := to2.length()
 		var reach: float = kit["light"][0]["range"]
+		if ai_cd <= 0.0 and state == S.FREE and d < 7.0:
+			if ult >= 100.0:
+				press("ultimate")
+				ai_cd = 1.2
+				return
+			for i in 2:
+				if ability_ready(i) and randf() < 0.12:
+					face_yaw = _yaw_of(to2)
+					press("ability_%d" % (i + 1))
+					ai_cd = 0.9
+					return
 		if kit["heavy"].get("type", "") == "shot" and d > 3.0 and d < 11.0 and ai_cd <= 0.0 and randf() < 0.4:
 			face_yaw = _yaw_of(to2)
 			press("heavy")
@@ -323,11 +496,13 @@ func _nearest_downed_ally(max_dist: float):
 
 # ---------- attacks ----------
 
-func _start_attack(a: Dictionary) -> void:
+func _start_attack(a: Dictionary, running := false) -> void:
 	attack = a
 	state = S.ATTACK
 	state_t = 0.0
 	attack_hit = false
+	charge = 0.0
+	charged = false
 	queued = ""
 	var max_lock := 14.0 if a.get("type", "") == "shot" else 3.5
 	var t := _nearest_enemy(max_lock)  # soft lock-on: turn toward the closest enemy
@@ -335,8 +510,9 @@ func _start_attack(a: Dictionary) -> void:
 		face_yaw = _yaw_to(t.global_position)
 		model.rotation.y = face_yaw
 	var fwd := _forward()
-	velocity.x = fwd.x * a["lunge"]
-	velocity.z = fwd.z * a["lunge"]
+	var lunge: float = a["lunge"] * (2.2 if running else 1.0)
+	velocity.x = fwd.x * lunge
+	velocity.z = fwd.z * lunge
 
 
 func _is_heavy(a: Dictionary) -> bool:
@@ -346,6 +522,16 @@ func _is_heavy(a: Dictionary) -> bool:
 func _state_attack(delta: float, dir: Vector3) -> void:
 	_damp(delta, 9.0)
 	var a := attack
+	# hold heavy to charge it: stronger, launches, and breaks shields
+	if _is_heavy(a) and not attack_hit and state_t >= a["start"] * 0.9 and heavy_held() and charge < CHARGE_TIME:
+		charge += delta
+		state_t = a["start"] * 0.9
+		aura.light_color = Color(1.0, 0.85, 0.3)
+		aura.light_energy = 2.0 * charge / CHARGE_TIME
+		if charge >= CHARGE_TIME and not charged:
+			charged = true
+			FX.puff(global_position + Vector3(0, 0.9, 0), Color(1.0, 0.85, 0.3), 14, 0.05)
+		return
 	if not attack_hit and state_t >= a["start"]:
 		attack_hit = true
 		_do_hit(a)
@@ -373,6 +559,10 @@ func _do_hit(a: Dictionary) -> void:
 	var heavy := _is_heavy(a)
 	var kind: String = a.get("type", "melee")
 	var hits := 0
+	var power := buff_dmg * (1.8 if heavy and charged else 1.0)
+	var extra := {"source": self, "launch": 7.5 if heavy and charged else 0.0}
+	if heavy and charged:
+		aura.light_energy = 0.0
 	if kind == "shot":
 		var best = null
 		var best_d: float = a["range"]
@@ -389,7 +579,7 @@ func _do_hit(a: Dictionary) -> void:
 		var end: Vector3 = muzzle + fwd * a["range"]
 		if best:
 			end = best.global_position + Vector3(0, 0.7, 0)
-			best.take_hit(a["dmg"], a["stagger"], fwd * a.get("knock", 1.5), true)
+			best.take_hit(a["dmg"] * power, a["stagger"] * power, fwd * a.get("knock", 1.5), true, extra)
 			hits = 1
 		FX.tracer(muzzle, end)
 	else:
@@ -404,7 +594,7 @@ func _do_hit(a: Dictionary) -> void:
 			if kind != "slam" and d > 0.3 and fwd.dot(to / d) < 0.3:
 				continue
 			var push: Vector3 = (to / maxf(d, 0.01)) if kind == "slam" else fwd
-			e.take_hit(a["dmg"], a["stagger"], push * a.get("knock", 1.5), heavy)
+			e.take_hit(a["dmg"] * power, a["stagger"] * power, push * a.get("knock", 1.5), heavy, extra)
 			hits += 1
 		if kind == "slam":
 			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], Color(0.7, 0.3, 1.0))
@@ -417,6 +607,187 @@ func _do_hit(a: Dictionary) -> void:
 		if controlled:
 			FX.hitstop(0.09 if heavy else 0.05)
 			FX.shake(0.4 if heavy else 0.18)
+
+
+# ---------- abilities ----------
+
+func add_ult(amount: float) -> void:
+	ult = minf(ult + amount, 100.0)
+
+
+func ability_ready(i: int) -> bool:
+	return cooldowns[i] <= 0.0
+
+
+func _try_ability(i: int) -> void:
+	if not ability_ready(i):
+		return
+	var ab: Dictionary = kit["abilities"][i]
+	cooldowns[i] = ab["cd"]
+	_start_ability(ab)
+
+
+func _start_ability(ab: Dictionary) -> void:
+	ability = ab
+	ability_done = []
+	state = S.ABILITY
+	state_t = 0.0
+	queued = ""
+	dash_t = 0.0
+	var t := _nearest_enemy(14.0)
+	if t:
+		face_yaw = _yaw_to(t.global_position)
+		model.rotation.y = face_yaw
+
+
+func _state_ability(delta: float) -> void:
+	var effects: Array = ability["fx"]
+	for i in effects.size():
+		var fx: Dictionary = effects[i]
+		if not ability_done.has(i) and state_t >= fx.get("at", 0.0):
+			ability_done.append(i)
+			_run_effect(fx)
+	if dash_t > 0.0:
+		dash_t -= delta
+		velocity.x = dash_dir.x * dash_speed
+		velocity.z = dash_dir.z * dash_speed
+		for e in _enemies():
+			if e.is_alive() and not dash_hit.has(e) and (e.global_position - global_position).length() < 1.3:
+				dash_hit.append(e)
+				e.take_hit(dash_fx["dmg"] * buff_dmg, dash_fx["stagger"], dash_dir * 4.0, true, {"source": self, "launch": dash_fx.get("launch", 0.0)})
+				if controlled:
+					FX.hitstop(0.04)
+	else:
+		_damp(delta, 10.0)
+	if state_t >= ability["dur"]:
+		state = S.FREE
+
+
+func _run_effect(fx: Dictionary) -> void:
+	var fwd := _forward()
+	var col: Color = fx.get("color", Color.WHITE)
+	match fx["t"]:
+		"dash":
+			dash_dir = fwd
+			dash_t = 0.28
+			dash_speed = fx["dist"] / dash_t
+			dash_fx = fx
+			dash_hit = []
+			invuln = maxf(invuln, 0.3)
+		"leap":
+			var t := _nearest_enemy(fx["range"])
+			var goal: Vector3 = t.global_position if t else global_position + fwd * 3.0
+			var to := goal - global_position
+			to.y = 0.0
+			var d := maxf(to.length() - 0.8, 0.0)
+			dash_dir = to.normalized() if to.length() > 0.01 else fwd
+			dash_t = 0.4
+			dash_speed = d / dash_t
+			dash_fx = {"dmg": 0.0, "stagger": 0.0}
+			dash_hit = []
+			invuln = maxf(invuln, 0.45)
+		"proj":
+			var count: int = fx.get("count", 1)
+			var spread: float = fx.get("spread", 0.0)
+			for k in count:
+				var off := (k - (count - 1) / 2.0) * spread
+				_fire(fwd.rotated(Vector3.UP, off), fx, _nearest_enemy(16.0))
+		"barrage":
+			for k in int(fx["count"]):
+				get_tree().create_timer(fx["interval"] * k).timeout.connect(_barrage_shot.bind(fx))
+		"aoe":
+			var ticks: int = fx.get("ticks", 1)
+			for k in ticks:
+				get_tree().create_timer(fx.get("interval", 0.0) * k).timeout.connect(_aoe_tick.bind(fx))
+		"buff":
+			var radius: float = fx.get("allies", 0.0)
+			for t in _toys():
+				if t == self or (radius > 0.0 and not t.is_down() and (t.global_position - global_position).length() < radius):
+					t.apply_buff(fx)
+			add_ult(fx.get("ult", 0.0))
+	if fx["t"] != "buff" and fx["t"] != "leap":
+		FX.puff(global_position + Vector3(0, 0.8, 0) + fwd * 0.4, col, 8, 0.05)
+
+
+func apply_buff(fx: Dictionary) -> void:
+	if fx.has("dur"):
+		buff_t = fx["dur"]
+		buff_dmg = fx.get("dmg_mult", 1.0)
+		buff_dr = fx.get("dr", 0.0)
+		buff_speed = fx.get("speed", 1.0)
+		aura.light_color = fx.get("color", Color.WHITE)
+		aura.light_energy = 1.8
+	if fx.has("heal"):
+		hp = minf(hp + fx["heal"], max_hp)
+		health_changed.emit(hp, max_hp)
+		FX.number(global_position + Vector3(0, 1.5, 0), "+%d" % int(fx["heal"]), Color(0.5, 1.0, 0.6))
+	FX.puff(global_position + Vector3(0, 0.6, 0), fx.get("color", Color.WHITE), 16, 0.06)
+
+
+func _fire(dir: Vector3, fx: Dictionary, target) -> void:
+	var p = ProjectileScript.new()
+	p.source = self
+	p.dmg = fx["dmg"] * buff_dmg
+	p.stagger = fx["stagger"]
+	p.radius = fx.get("radius", 0.0)
+	p.freeze = fx.get("freeze", 0.0)
+	p.launch = fx.get("launch", 0.0)
+	p.color = fx.get("color", Color.WHITE)
+	p.size = fx.get("size", 0.1)
+	var spd: float = fx["speed"]
+	if fx.get("lob", false):
+		# arc it onto the target (or a spot ahead)
+		var goal: Vector3 = target.global_position if target else global_position + dir * 6.0
+		var flat := goal - global_position
+		flat.y = 0.0
+		var tt := clampf(flat.length() / spd, 0.35, 1.2)
+		p.gravity = 18.0
+		p.vel = flat / tt + Vector3(0, 0.5 * 18.0 * tt - 0.9 / tt, 0)
+		p.life = 3.0
+	else:
+		p.vel = dir * spd
+	get_tree().current_scene.add_child(p)
+	p.global_position = global_position + Vector3(0, 0.9, 0) + dir * 0.5
+
+
+func _barrage_shot(fx: Dictionary) -> void:
+	if state == S.KO or not is_inside_tree():
+		return
+	var enemies: Array = _enemies().filter(func(e): return e.is_alive() and (e.global_position - global_position).length() < 14.0)
+	var target = enemies.pick_random() if not enemies.is_empty() else null
+	var dir := _forward()
+	if target:
+		var to: Vector3 = target.global_position - global_position
+		to.y = 0.0
+		dir = to.normalized()
+		face_yaw = _yaw_of(dir)
+	_fire(dir, fx, target)
+
+
+func _aoe_tick(fx: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	var radius: float = fx["radius"]
+	var col: Color = fx.get("color", Color.WHITE)
+	FX.ring(global_position + Vector3(0, 0.05, 0), radius, col)
+	FX.puff(global_position + Vector3(0, 0.4, 0), col, 14, 0.07)
+	if controlled:
+		FX.shake(0.25)
+	var hit := false
+	for e in _enemies():
+		if not e.is_alive():
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		if to.length() > radius:
+			continue
+		hit = true
+		if fx.get("panic", 0.0) > 0.0:
+			e.panic(fx["panic"])
+		if fx["dmg"] > 0.0 or fx["stagger"] > 0.0:
+			e.take_hit(fx["dmg"] * buff_dmg, fx["stagger"], to.normalized() * 3.0, true, {"source": self, "launch": fx.get("launch", 0.0), "freeze": fx.get("freeze", 0.0), "quiet": fx["dmg"] <= 0.0})
+	if hit and controlled:
+		FX.hitstop(0.04)
 
 
 # ---------- dodge ----------
@@ -448,7 +819,13 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 		return "none"
 	var head := global_position + Vector3(0, 1.3, 0)
 	if invuln > 0.0:
-		FX.number(head, "DODGED", Color(0.5, 0.95, 1.0))
+		if state == S.DODGE and state_t < PERFECT_WINDOW:
+			# perfect dodge: time slows and the ultimate charges
+			FX.number(head, "PERFECT!", Color(0.5, 0.95, 1.0), true)
+			FX.hitstop(0.6, 0.3)
+			add_ult(15.0)
+		else:
+			FX.number(head, "DODGED", Color(0.5, 0.95, 1.0))
 		return "dodged"
 	var blocking := is_blocking()
 	if blocking and not unblockable:
@@ -467,6 +844,7 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 		dmg *= 0.5
 	if not controlled:
 		dmg *= 0.6
+	dmg *= 1.0 - buff_dr
 	hp = maxf(hp - dmg, 0.0)
 	health_changed.emit(hp, max_hp)
 	FX.puff(global_position + Vector3(0, 0.6, 0), Color(1, 1, 1), 10)
@@ -672,13 +1050,41 @@ func _animate(delta: float) -> void:
 			piv.x = 1.45
 			piv_y = hip * 0.6
 			ear_x = -0.6
+		S.ABILITY:
+			var p := clampf(state_t / maxf(ability["dur"], 0.01), 0.0, 1.0)
+			match ability.get("anim", "raise"):
+				"lunge":
+					piv.x = -0.7
+					arm_l = Vector3(1.6, 0, -0.5)
+					arm_r = Vector3(1.6, 0, 0.5)
+				"spin":
+					piv.y = -TAU * 2.0 * p
+					arm_l = Vector3(0.3, 0, -1.4)
+					arm_r = Vector3(0.3, 0, 1.4)
+				"throw":
+					arm_r = Vector3(-2.4 + 4.0 * clampf(p * 2.5, 0.0, 1.0), 0, 0.2)
+					piv.x = -0.2 * p
+				"slam":
+					var up := clampf(p * 2.0, 0.0, 1.0)
+					arm_l = Vector3(-2.8 * up if p < 0.5 else 1.6, 0, -0.3)
+					arm_r = Vector3(-2.8 * up if p < 0.5 else 1.6, 0, 0.3)
+					piv_y = hip + (0.4 * up if p < 0.5 else 0.0)
+				"leap":
+					piv_y = hip + sin(clampf(state_t / 0.45, 0.0, 1.0) * PI) * 1.2
+					piv.x = -0.5
+					arm_l = Vector3(-1.5, 0, -0.6)
+					arm_r = Vector3(-1.5, 0, 0.6)
+				_:
+					arm_l = Vector3(-2.6, 0, -0.5)
+					arm_r = Vector3(-2.6, 0, 0.5)
+			ear_x = 0.9
 	if is_blocking():
 		arm_l = Vector3(1.4, 0, 0.9)
 		arm_r = Vector3(1.4, 0, -0.9)
 		piv.x = -0.1
 		ear_x = -0.2
 
-	if state == S.DODGE or state == S.FINISHER:
+	if state == S.DODGE or state == S.FINISHER or (state == S.ABILITY and ability.get("anim", "") == "spin"):
 		pivot.rotation = piv  # spins need to be exact, not smoothed
 	else:
 		# after a full spin, wrap so it doesn't unwind backwards

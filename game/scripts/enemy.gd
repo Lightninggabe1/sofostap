@@ -10,6 +10,8 @@ extends CharacterBody3D
 
 signal died(enemy: Node3D)
 
+const ProjectileScript := preload("res://scripts/projectile.gd")
+
 enum S { CHASE, WINDUP, ATTACK, RECOVER, HIT, STAGGERED, FINISHED, DEAD, BLAST }
 
 const YELLOW := Color(1.0, 0.78, 0.2)
@@ -24,6 +26,10 @@ const RANKS := [
 const BLAST_RADIUS := 3.4
 
 var rank := 0
+var kind := "melee"  # melee | ranged (throws powder shots) | shield (blocks from the front)
+var frozen_t := 0.0
+var airborne := false
+var air_t := 0.0
 var elite := false  # top hat and above: only flinch from heavy hits
 var red_chance := 0.1
 var panic_t := 0.0
@@ -78,9 +84,10 @@ void fragment() {
 """
 
 
-func setup(r: int, m) -> void:
+func setup(r: int, m, k := "melee") -> void:
 	rank = r
 	main = m
+	kind = k
 	var st: Dictionary = RANKS[rank]
 	elite = rank >= 2
 	max_hp = st["hp"]
@@ -90,6 +97,12 @@ func setup(r: int, m) -> void:
 	red_chance = st["red"]
 	speed = st["speed"]
 	size = st["size"]
+	if kind == "ranged":
+		max_hp *= 0.8
+		speed *= 1.1
+	elif kind == "shield":
+		max_hp *= 1.3
+		speed *= 0.9
 	hp = max_hp
 	player = main.nearest_toy(Vector3.ZERO)
 
@@ -108,6 +121,7 @@ func _ready() -> void:
 	add_child(model)
 	pivot = model.get_meta("pivot")
 	arms = model.get_meta("arms")
+	_add_gear(model.get_meta("body"))
 	skin = model.get_meta("skin")
 	skin.emission_enabled = true
 	skin.emission = YELLOW
@@ -161,6 +175,19 @@ func _physics_process(delta: float) -> void:
 		player = main.nearest_toy(global_position)
 	if player == null:
 		return
+	if frozen_t > 0.0:
+		frozen_t -= delta
+		if frozen_t <= 0.0:
+			skin.emission_energy_multiplier = 0.0
+			FX.puff(global_position + Vector3(0, 0.7, 0), Color(0.7, 0.9, 1.0), 10, 0.05)
+		velocity.x = knock.x
+		velocity.z = knock.z
+		knock = knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
+		_vertical(delta)
+		move_and_slide()
+		bar_mat.set_shader_parameter("hp", hp / max_hp)
+		bar_mat.set_shader_parameter("stagger", stagger / stagger_max)
+		return
 	var spd := speed * (0.5 if panic_t > 0.0 else 1.0)
 
 	var to: Vector3 = player.global_position - global_position
@@ -174,6 +201,20 @@ func _physics_process(delta: float) -> void:
 		S.CHASE:
 			if player.is_down():
 				desired = Vector3.ZERO
+			elif kind == "ranged":
+				# keep a throwing distance and pepper the toys with powder shots
+				if dist < 5.0:
+					desired = -dir * spd
+				elif dist > 9.0:
+					desired = dir * spd
+				else:
+					desired = dir.cross(Vector3.UP) * strafe_dir * spd * 0.5
+					think_t -= delta
+					if think_t <= 0.0:
+						think_t = randf_range(0.9, 1.8)
+						if panic_t <= 0.0 and main.request_token():
+							has_token = true
+							_start_windup()
 			elif rank == 3 and enraged and blast_cd <= 0.0 and dist < BLAST_RADIUS + 1.0:
 				_start_blast()
 			elif dist > reach + 0.5:
@@ -194,7 +235,7 @@ func _physics_process(delta: float) -> void:
 			face_yaw = _turn_to(dir, face_yaw, delta, 8.0)
 		S.WINDUP:
 			face_yaw = _turn_to(dir, face_yaw, delta, 5.0)
-			if dist > reach:
+			if dist > reach and kind != "ranged":
 				desired = dir * speed * 0.6
 			skin.emission_energy_multiplier = pow(state_t / windup_time, 2.0) * 3.0
 			if state_t >= windup_time:
@@ -215,7 +256,7 @@ func _physics_process(delta: float) -> void:
 				_release_token()
 				state = S.CHASE
 		S.HIT:
-			if state_t >= 0.35:
+			if state_t >= 0.35 and not airborne:
 				state = S.CHASE
 		S.STAGGERED:
 			if state_t >= 3.2:
@@ -229,14 +270,13 @@ func _physics_process(delta: float) -> void:
 	if enraged:
 		blast_cd -= delta
 
+	if airborne:
+		desired = Vector3.ZERO
 	desired += _separation() * 2.0
 	velocity.x = desired.x + knock.x
 	velocity.z = desired.z + knock.z
 	knock = knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
-	if is_on_floor():
-		velocity.y = -0.5
-	else:
-		velocity.y -= 20.0 * delta
+	_vertical(delta)
 	move_and_slide()
 	_animate(delta)
 	bar_mat.set_shader_parameter("hp", hp / max_hp)
@@ -264,9 +304,12 @@ func _try_hit_player() -> void:
 	var to: Vector3 = player.global_position - global_position
 	to.y = 0.0
 	var d := to.length()
-	if d > 1.75 * size:
+	if d > 1.75 * size and kind != "ranged":
 		return
-	if d > 0.3 and _forward().dot(to / d) < 0.2:
+	if kind != "ranged" and d > 0.3 and _forward().dot(to / d) < 0.2:
+		return
+	if kind == "ranged":
+		_throw_shot()
 		return
 	var dmg := damage
 	if rank == 0 and main.leader_near(global_position):
@@ -284,8 +327,15 @@ func _release_token() -> void:
 
 # ---------- reacting to Ellen ----------
 
-func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool) -> void:
+func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}) -> void:
 	if not is_alive():
+		return
+	# shield-bearers stop light hits from the front: go round them, or hit heavy
+	if kind == "shield" and not heavy and not airborne and frozen_t <= 0.0 and state != S.STAGGERED \
+			and knock_v.length() > 0.01 and knock_v.normalized().dot(_forward()) < -0.3:
+		stagger += stg * 0.35
+		FX.number(global_position + Vector3(0, 1.5 * size, 0), "SHIELD", Color(0.75, 0.8, 1.0))
+		FX.puff(global_position + _forward() * 0.5 + Vector3(0, 0.7, 0), Color(0.8, 0.85, 1.0), 6, 0.04)
 		return
 	if rank == 1 and not heavy and state == S.CHASE and panic_t <= 0.0 and randf() < 0.3:
 		stagger += stg * 0.5
@@ -296,11 +346,39 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool) -> void:
 		dmg *= 1.5
 	if panic_t > 0.0:
 		stg *= 1.6
+	if frozen_t > 0.0:
+		dmg *= 1.25
 	hp -= dmg
 	bar.visible = true
-	FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 12)
-	FX.number(global_position + Vector3(0, 1.5 * size, 0), str(int(round(dmg))), Color(1, 0.95, 0.8), heavy)
+	var src = extra.get("source")
+	if src != null and is_instance_valid(src) and dmg > 0.0:
+		src.add_ult(dmg * 0.5)
+	if not extra.get("quiet", false):
+		FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 12)
+		FX.number(global_position + Vector3(0, 1.5 * size, 0), str(int(round(dmg))), Color(1, 0.95, 0.8), heavy)
 	knock = knock_v * (0.45 if elite else 1.0)
+	var fz: float = extra.get("freeze", 0.0)
+	if fz > 0.0 and hp > 0.0:
+		frozen_t = maxf(frozen_t, fz * (0.5 if rank >= 2 else 1.0))
+		_release_token()
+		skin.emission = Color(0.55, 0.85, 1.0)
+		skin.emission_energy_multiplier = 1.2
+		warn.visible = state == S.STAGGERED
+		if state == S.WINDUP or state == S.ATTACK:
+			state = S.CHASE
+	var up: float = extra.get("launch", 0.0)
+	if hp > 0.0 and rank < 3 and state != S.BLAST:
+		if airborne:
+			velocity.y = maxf(velocity.y, 4.0)  # juggle: hits keep them up
+			knock *= 0.3
+		elif up > 0.0 and (not elite or heavy):
+			airborne = true
+			air_t = 0.0
+			velocity.y = up / (1.3 if elite else 1.0)
+			_release_token()
+			_clear_warning()
+			state = S.HIT
+			state_t = 0.0
 	if hp <= 0.0:
 		_die(knock_v)
 		return
@@ -379,6 +457,71 @@ func _die(push: Vector3) -> void:
 	t.tween_property(model, "scale", Vector3(1.3, 0.2, 1.3) * 1.25 * size, 0.35).set_delay(0.35)
 	t.tween_property(model, "scale", Vector3.ZERO, 0.25).set_delay(0.75)
 	t.chain().tween_callback(queue_free)
+
+
+func _vertical(delta: float) -> void:
+	air_t += delta
+	if airborne:
+		velocity.y -= 13.0 * delta  # floaty, so they can be juggled
+		if is_on_floor() and air_t > 0.15 and velocity.y <= 0.0:
+			airborne = false
+			FX.puff(global_position + Vector3(0, 0.1, 0), Color(0.9, 0.85, 0.7), 10, 0.06)
+			FX.shake(0.1)
+	elif is_on_floor():
+		velocity.y = -0.5
+	else:
+		velocity.y -= 20.0 * delta
+
+
+func _throw_shot() -> void:
+	var p = ProjectileScript.new()
+	p.hostile = true
+	p.dmg = damage * 0.8
+	p.color = Color(0.3, 1.0, 0.55)
+	p.size = 0.11
+	var from := global_position + Vector3(0, 0.9 * size, 0)
+	var aim: Vector3 = player.global_position + Vector3(0, 0.6, 0) - from
+	p.vel = aim.normalized() * 11.0
+	p.life = 2.5
+	get_tree().current_scene.add_child(p)
+	p.global_position = from + _forward() * 0.4
+
+
+func _add_gear(body: Node3D) -> void:
+	if kind == "shield":
+		var shield := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.46, 0.56, 0.05)
+		shield.mesh = bm
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color = Color(0.32, 0.36, 0.34)
+		steel.metallic = 0.7
+		steel.roughness = 0.35
+		shield.material_override = steel
+		shield.position = Vector3(-0.08, 0.4, -0.33)
+		body.add_child(shield)
+		var emblem := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = 0.07
+		em.height = 0.04
+		emblem.mesh = em
+		emblem.material_override = Plush.fabric(Color(0.3, 1.0, 0.55))
+		emblem.position = Vector3(-0.08, 0.42, -0.37)
+		body.add_child(emblem)
+	elif kind == "ranged":
+		var pouch := MeshInstance3D.new()
+		var pm := SphereMesh.new()
+		pm.radius = 0.09
+		pm.height = 0.18
+		pouch.mesh = pm
+		var glow := StandardMaterial3D.new()
+		glow.albedo_color = Color(0.3, 1.0, 0.55)
+		glow.emission_enabled = true
+		glow.emission = Color(0.3, 1.0, 0.55)
+		glow.emission_energy_multiplier = 2.0
+		pouch.material_override = glow
+		pouch.position = Vector3(0.22, 0.25, -0.12)
+		body.add_child(pouch)
 
 
 func panic(secs: float) -> void:
@@ -481,6 +624,12 @@ func _animate(delta: float) -> void:
 			piv = Vector3(0.3 * p2, 0, 0) if state_t < 1.1 else Vector3(-0.5, 0, 0)
 			arm_l = Vector3(-2.8 * p2, 0, -0.8)
 			arm_r = Vector3(-2.8 * p2, 0, 0.8)
+	if airborne:
+		piv = Vector3(sin(air_t * 9.0) * 0.7 + 0.4, 0, 0.3)
+		arm_l = Vector3(-2.0, 0, -1.0)
+		arm_r = Vector3(-2.0, 0, 1.0)
+	elif frozen_t > 0.0:
+		return  # frozen solid: hold the pose
 	if panic_t > 0.0 and state == S.CHASE:
 		piv.z = sin(anim_t * 3.0) * 0.15
 	pivot.rotation = pivot.rotation.lerp(piv, k)
