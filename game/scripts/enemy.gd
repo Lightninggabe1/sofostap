@@ -37,6 +37,8 @@ var called_help := false
 var enraged := false
 var blast_cd := 4.0
 var retarget_t := 0.0
+var hit_flash := 0.0
+var ice_block: MeshInstance3D
 var max_hp := 40.0
 var hp := 40.0
 var stagger := 0.0
@@ -169,6 +171,10 @@ func _physics_process(delta: float) -> void:
 	if state != S.STAGGERED:
 		stagger = maxf(stagger - 7.0 * delta, 0.0)
 	panic_t = maxf(panic_t - delta, 0.0)
+	if hit_flash > 0.0:
+		hit_flash -= delta
+		if hit_flash <= 0.0 and frozen_t <= 0.0 and state != S.WINDUP and state != S.BLAST:
+			skin.emission_energy_multiplier = 0.0
 	retarget_t -= delta
 	if retarget_t <= 0.0 or player == null or player.is_down():
 		retarget_t = 1.0
@@ -179,7 +185,10 @@ func _physics_process(delta: float) -> void:
 		frozen_t -= delta
 		if frozen_t <= 0.0:
 			skin.emission_energy_multiplier = 0.0
-			FX.puff(global_position + Vector3(0, 0.7, 0), Color(0.7, 0.9, 1.0), 10, 0.05)
+			FX.burst(global_position + Vector3(0, 0.7, 0), "ice")
+			if ice_block:
+				ice_block.queue_free()
+				ice_block = null
 		velocity.x = knock.x
 		velocity.z = knock.z
 		knock = knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
@@ -355,11 +364,26 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 		src.add_ult(dmg * 0.5)
 	if not extra.get("quiet", false):
 		FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 12)
+		if frozen_t <= 0.0:
+			skin.emission = Color(1, 1, 1)  # brief white flash so every hit reads
+			skin.emission_energy_multiplier = 1.4
+			hit_flash = 0.08
 		FX.number(global_position + Vector3(0, 1.5 * size, 0), str(int(round(dmg))), Color(1, 0.95, 0.8), heavy)
 	knock = knock_v * (0.45 if elite else 1.0)
 	var fz: float = extra.get("freeze", 0.0)
 	if fz > 0.0 and hp > 0.0:
 		frozen_t = maxf(frozen_t, fz * (0.5 if rank >= 2 else 1.0))
+		if ice_block == null:
+			# encase them in a block of ice so the freeze is obvious
+			ice_block = MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.95, 1.35, 0.95) * size
+			ice_block.mesh = bm
+			ice_block.material_override = FX._mat(Color(0.7, 0.92, 1.0), 0.6, 0.45)
+			ice_block.position.y = 0.65 * size
+			ice_block.rotation.y = randf() * TAU
+			add_child(ice_block)
+			FX.word(global_position + Vector3(0, 1.6 * size, 0), "ice")
 		_release_token()
 		skin.emission = Color(0.55, 0.85, 1.0)
 		skin.emission_energy_multiplier = 1.2
@@ -441,6 +465,10 @@ func _die(push: Vector3) -> void:
 	state = S.DEAD
 	remove_from_group("enemies")
 	warn.visible = false
+	if ice_block:
+		FX.burst(global_position + Vector3(0, 0.7, 0), "ice", true)
+		ice_block.queue_free()
+		ice_block = null
 	bar.visible = false
 	for c in get_children():
 		if c is CollisionShape3D:

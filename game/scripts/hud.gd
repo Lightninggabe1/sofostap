@@ -23,8 +23,11 @@ var stick_center := Vector2.ZERO
 var stick_pos := Vector2.ZERO
 var stick_active := false
 var u := 1.0
+var ts := 1.0  # touch-control scale
 var font: Font
 var menu_open := false
+var flash_col := Color.WHITE
+var flash_t := 0.0
 var menu_items := []  # {rect, label, action}
 
 const INK := Color(0.055, 0.045, 0.12, 0.6)
@@ -35,6 +38,7 @@ const GOLD := Color(1.0, 0.84, 0.35)
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	FX.hud = self
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = get_theme_default_font()
 	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("SOFO_TOUCH_UI") == "1"
@@ -45,23 +49,30 @@ func _ready() -> void:
 func _layout() -> void:
 	var sz := get_viewport_rect().size
 	u = minf(sz.y / 720.0, sz.x / 1280.0)
+	# touch controls are sized for thumbs: ~1.5x, but never wider than half the screen
+	ts = minf(u * 1.55, sz.x * 0.55 / 520.0) if show_touch else u
 	var m := 36.0 * u  # keeps clear of phone notches and rounded corners
 	buttons = {
-		"light": {"c": Vector2(sz.x - m - 115 * u, sz.y - m - 110 * u), "r": 70 * u, "label": "LIGHT"},
-		"heavy": {"c": Vector2(sz.x - m - 280 * u, sz.y - m - 58 * u), "r": 50 * u, "label": "HEAVY"},
-		"block": {"c": Vector2(sz.x - m - 250 * u, sz.y - m - 210 * u), "r": 46 * u, "label": "BLOCK"},
-		"dodge": {"c": Vector2(sz.x - m - 90 * u, sz.y - m - 280 * u), "r": 46 * u, "label": "DODGE"},
-		"ability_1": {"c": Vector2(sz.x - m - 420 * u, sz.y - m - 55 * u), "r": 44 * u, "label": "1"},
-		"ability_2": {"c": Vector2(sz.x - m - 395 * u, sz.y - m - 170 * u), "r": 44 * u, "label": "2"},
-		"ultimate": {"c": Vector2(sz.x - m - 250 * u, sz.y - m - 345 * u), "r": 50 * u, "label": "ULT"},
-		"finisher": {"c": Vector2(sz.x - m - 430 * u, sz.y - m - 300 * u), "r": 54 * u, "label": "FINISH"},
-		"switch": {"c": Vector2(m + 150 * u, sz.y - m - 320 * u), "r": 44 * u, "label": "SWITCH"},
-		"menu": {"c": Vector2(sz.x - m - 50 * u, m + 30 * u), "r": 34 * u, "label": "MENU"},
+		"light": {"c": Vector2(sz.x - m - 115 * ts, sz.y - m - 110 * ts), "r": 70 * ts, "label": "LIGHT"},
+		"heavy": {"c": Vector2(sz.x - m - 280 * ts, sz.y - m - 58 * ts), "r": 50 * ts, "label": "HEAVY"},
+		"block": {"c": Vector2(sz.x - m - 250 * ts, sz.y - m - 210 * ts), "r": 46 * ts, "label": "BLOCK"},
+		"dodge": {"c": Vector2(sz.x - m - 90 * ts, sz.y - m - 280 * ts), "r": 46 * ts, "label": "DODGE"},
+		"ability_1": {"c": Vector2(sz.x - m - 420 * ts, sz.y - m - 55 * ts), "r": 44 * ts, "label": "1"},
+		"ability_2": {"c": Vector2(sz.x - m - 395 * ts, sz.y - m - 170 * ts), "r": 44 * ts, "label": "2"},
+		"ultimate": {"c": Vector2(sz.x - m - 250 * ts, sz.y - m - 345 * ts), "r": 50 * ts, "label": "ULT"},
+		"finisher": {"c": Vector2(sz.x - m - 430 * ts, sz.y - m - 300 * ts), "r": 54 * ts, "label": "FINISH"},
+		"switch": {"c": Vector2(m + 150 * ts, sz.y - m - 320 * ts), "r": 44 * ts, "label": "SWITCH"},
+		"menu": {"c": Vector2(sz.x - m - 50 * ts, m + 30 * ts), "r": 34 * ts, "label": "MENU"},
 	}
-	stick_home = Vector2(m + 150 * u, sz.y - m - 140 * u)
+	stick_home = Vector2(m + 150 * ts, sz.y - m - 140 * ts)
 	if not stick_active:
 		stick_center = stick_home
 		stick_pos = stick_home
+
+
+func flash(color: Color) -> void:
+	flash_col = color
+	flash_t = 0.35
 
 
 func show_banner(title: String, sub := "", secs := 2.5) -> void:
@@ -137,6 +148,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch and not show_touch:
 		show_touch = true  # first touch on a device that didn't report a touchscreen
+		_layout()
 	if not show_touch or player == null:
 		return
 	if event is InputEventScreenTouch:
@@ -187,7 +199,7 @@ func _touch_move(i: int, p: Vector2, rel: Vector2) -> void:
 	var role: String = touches.get(i, "")
 	if role == "stick":
 		stick_pos = p
-		var v := (stick_pos - stick_center) / (85.0 * u)
+		var v := (stick_pos - stick_center) / (85.0 * ts)
 		if v.length() > 1.0:
 			v = v.normalized()
 		player.move_input = v
@@ -217,6 +229,7 @@ func _process(delta: float) -> void:
 			var target: float = t.hp / t.max_hp
 			shown_hp[t] = lerpf(shown_hp.get(t, target), target, 1.0 - exp(-3.0 * delta))
 	banner_t = maxf(banner_t - delta, 0.0)
+	flash_t = maxf(flash_t - delta, 0.0)
 	combo_pop = maxf(combo_pop - delta * 4.0, 0.0)
 	finisher_ready = player != null and player.finisher_target != null
 	queue_redraw()
@@ -229,6 +242,8 @@ func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_A
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size
+	if flash_t > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(flash_col, flash_t * 1.2))
 	if sz.x < sz.y:
 		# the game is played sideways; ask portrait phones to rotate
 		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.04, 0.035, 0.1, 0.94))
@@ -279,17 +294,17 @@ func _draw() -> void:
 	var mb: Dictionary = buttons["menu"]
 	draw_circle(mb["c"], mb["r"], INK)
 	draw_arc(mb["c"], mb["r"], 0, TAU, 40, EDGE, 2.0 * u, true)
-	_text(mb["c"] + Vector2(-mb["r"], 5 * u), "MENU", int(14 * u), TEXT, HORIZONTAL_ALIGNMENT_CENTER, mb["r"] * 2.0)
+	_text(mb["c"] + Vector2(-mb["r"], 5 * ts), "MENU", int(14 * ts), TEXT, HORIZONTAL_ALIGNMENT_CENTER, mb["r"] * 2.0)
 
 	if not show_touch:
 		_text(Vector2(m, sz.y - m), "WASD move · J/click light · K heavy (hold to charge) · Space dodge · L block/parry · U, I abilities · O ultimate · E finisher · Tab switch · M menu · right-drag camera", int(15 * u), Color(0.8, 0.78, 0.92, 0.8))
 		_draw_ability_strip(sz, m)
 	else:
 		# joystick
-		draw_circle(stick_center, 85 * u, INK)
-		draw_arc(stick_center, 85 * u, 0, TAU, 48, EDGE, 2.0 * u, true)
-		var knob := stick_center + (stick_pos - stick_center).limit_length(85 * u)
-		draw_circle(knob, 34 * u, Color(0.95, 0.9, 1.0, 0.55))
+		draw_circle(stick_center, 85 * ts, INK)
+		draw_arc(stick_center, 85 * ts, 0, TAU, 48, EDGE, 2.0 * u, true)
+		var knob := stick_center + (stick_pos - stick_center).limit_length(85 * ts)
+		draw_circle(knob, 34 * ts, Color(0.95, 0.9, 1.0, 0.55))
 		for role in buttons:
 			if role == "menu":
 				continue
@@ -348,7 +363,7 @@ func _draw_button(role: String, b: Dictionary) -> void:
 	else:
 		draw_circle(c, r, Color(0.95, 0.9, 1.0, 0.3) if held else INK)
 		draw_arc(c, r, 0, TAU, 48, EDGE, 2.0 * u, true)
-	var fs := int((20 if role == "light" else (12 if label.length() > 7 else 15)) * u)
+	var fs := int((20 if role == "light" else (12 if label.length() > 7 else 15)) * ts)
 	_text(c + Vector2(-r, fs * 0.35), label, fs, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
 
 

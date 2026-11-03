@@ -48,7 +48,7 @@ const H_SLAM := {"type": "slam", "dmg": 28.0, "stagger": 55.0, "start": 0.45, "a
 
 const KITS := {
 	"ellen": {
-		"name": "ELLEN", "hp": 100.0, "speed": 5.2, "scale": 1.35, "model": "rabbit",
+		"name": "ELLEN", "el": "karate", "hp": 100.0, "speed": 5.2, "scale": 1.35, "model": "rabbit",
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "KICK", "cd": 5.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 6.0, "dmg": 18.0, "stagger": 30.0, "launch": 7.0}]},
@@ -57,7 +57,7 @@ const KITS := {
 		"ult": {"name": "100 KICKS", "dur": 1.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.8, "dmg": 9.0, "stagger": 18.0, "ticks": 10, "interval": 0.13, "color": PINK}, {"t": "aoe", "at": 1.45, "radius": 3.2, "dmg": 25.0, "stagger": 60.0, "launch": 8.0, "color": Color(1, 0.85, 0.3)}]},
 	},
 	"william": {
-		"name": "WILLIAM", "hp": 150.0, "speed": 4.2, "scale": 1.45, "model": "teddy",
+		"name": "WILLIAM", "el": "dark", "hp": 150.0, "speed": 4.2, "scale": 1.45, "model": "teddy",
 		"light": L_HEAVY, "heavy": H_SLAM,
 		"abilities": [
 			{"name": "DARK FIST", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 25.0, "stagger": 35.0, "speed": 16.0, "color": PURPLE, "size": 0.16}]},
@@ -66,7 +66,7 @@ const KITS := {
 		"ult": {"name": "ERUPTION", "dur": 1.2, "anim": "slam", "fx": [{"t": "aoe", "at": 0.6, "radius": 4.5, "dmg": 55.0, "stagger": 90.0, "launch": 9.0, "color": PURPLE}]},
 	},
 	"sheepy": {
-		"name": "SHEEPY", "hp": 110.0, "speed": 5.5, "scale": 1.35, "model": "sheep",
+		"name": "SHEEPY", "el": "gun", "hp": 110.0, "speed": 5.5, "scale": 1.35, "model": "sheep",
 		"light": [
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 1},
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 0},
@@ -81,7 +81,7 @@ const KITS := {
 		"ult": {"name": "STAMPEDE", "dur": 1.6, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 10, "interval": 0.13, "dmg": 16.0, "stagger": 20.0, "speed": 32.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
 	},
 	"snowy": {
-		"name": "SNOWY", "hp": 110.0, "speed": 4.8, "scale": 1.35, "model": "simple",
+		"name": "SNOWY", "el": "ice", "hp": 110.0, "speed": 4.8, "scale": 1.35, "model": "simple",
 		"spec": {"col": Color(0.86, 0.88, 0.92), "body": Vector3(0.22, 0.24, 0.21), "head_r": 0.15, "extras": ["snowman", "carrot_nose", "top_hat", "scarf"]},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
@@ -91,7 +91,7 @@ const KITS := {
 		"ult": {"name": "BLIZZARD", "dur": 1.4, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 5.5, "dmg": 8.0, "stagger": 10.0, "freeze": 3.5, "ticks": 4, "interval": 0.3, "color": ICE}]},
 	},
 	"rudolph": {
-		"name": "RUDOLPH", "hp": 130.0, "speed": 4.6, "scale": 1.45, "model": "simple",
+		"name": "RUDOLPH", "el": "fire", "hp": 130.0, "speed": 4.6, "scale": 1.45, "model": "simple",
 		"spec": {"col": Color(0.55, 0.36, 0.22), "belly": Color(0.86, 0.72, 0.55), "body": Vector3(0.26, 0.27, 0.24), "head_r": 0.16, "ears": "pointy", "extras": ["antlers", "red_nose"]},
 		"light": L_HEAVY, "heavy": H_MELEE,
 		"abilities": [
@@ -101,7 +101,7 @@ const KITS := {
 		"ult": {"name": "CARPET BOMB", "dur": 1.8, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 8, "interval": 0.18, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "lob": true, "radius": 2.2, "launch": 5.0, "color": FIRE, "size": 0.14}]},
 	},
 	"smanbow": {
-		"name": "SMANBOW", "hp": 95.0, "speed": 5.0, "scale": 1.35, "model": "simple",
+		"name": "SMANBOW", "el": "magic", "hp": 95.0, "speed": 5.0, "scale": 1.35, "model": "simple",
 		"spec": {"col": Color(0.98, 0.94, 1.0), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "extras": ["horn", "mane"]},
 		"light": L_FAST, "heavy": {"type": "shot", "dmg": 16.0, "stagger": 20.0, "start": 0.2, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 12.0, "arm": 2, "knock": 3.0},
 		"abilities": [
@@ -111,7 +111,7 @@ const KITS := {
 		"ult": {"name": "DARK NOVA", "dur": 1.3, "anim": "raise", "fx": [{"t": "aoe", "at": 0.7, "radius": 5.0, "dmg": 50.0, "stagger": 80.0, "launch": 7.0, "color": PURPLE}]},
 	},
 	"waddle": {
-		"name": "WADDLE", "hp": 90.0, "speed": 4.8, "scale": 1.15, "model": "simple",
+		"name": "WADDLE", "el": "stink", "hp": 90.0, "speed": 4.8, "scale": 1.15, "model": "simple",
 		"spec": {"col": Color(0.12, 0.12, 0.16), "belly": Color(0.97, 0.97, 0.95), "body": Vector3(0.21, 0.25, 0.19), "head_r": 0.15, "extras": ["beak"]},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
@@ -121,7 +121,7 @@ const KITS := {
 		"ult": {"name": "SECRET WEAPON", "dur": 1.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 12.0, "stagger": 25.0, "panic": 4.0, "ticks": 5, "interval": 0.22, "color": STINK}]},
 	},
 	"bruno": {
-		"name": "BRUNO", "hp": 160.0, "speed": 4.4, "scale": 1.5, "model": "simple",
+		"name": "BRUNO", "el": "dust", "hp": 160.0, "speed": 4.4, "scale": 1.5, "model": "simple",
 		"spec": {"col": Color(0.62, 0.55, 0.45), "head": Color(0.68, 0.6, 0.5), "belly": Color(0.85, 0.8, 0.7), "body": Vector3(0.27, 0.27, 0.25), "head_r": 0.17, "ears": "floppy"},
 		"light": L_HEAVY, "heavy": H_SLAM,
 		"abilities": [
@@ -131,7 +131,7 @@ const KITS := {
 		"ult": {"name": "OLD DOG'S FURY", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.8, "speed": 1.35, "dr": 0.4, "heal": 40.0, "dur": 8.0, "color": Color(1, 0.6, 0.3)}]},
 	},
 	"vanilia": {
-		"name": "VANILIA", "hp": 120.0, "speed": 4.6, "scale": 1.4, "model": "simple",
+		"name": "VANILIA", "el": "carrot", "hp": 120.0, "speed": 4.6, "scale": 1.4, "model": "simple",
 		"spec": {"col": Color(0.96, 0.9, 0.78), "body": Vector3(0.27, 0.26, 0.24), "head_r": 0.16, "ears": "long"},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
@@ -141,7 +141,7 @@ const KITS := {
 		"ult": {"name": "CARROT RAIN", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 12, "interval": 0.12, "dmg": 18.0, "stagger": 20.0, "speed": 9.0, "lob": true, "radius": 1.4, "color": CARROT, "size": 0.09}]},
 	},
 	"snorlax": {
-		"name": "SNORLAX", "hp": 200.0, "speed": 3.6, "scale": 1.85, "model": "simple",
+		"name": "SNORLAX", "el": "dust", "hp": 200.0, "speed": 3.6, "scale": 1.85, "model": "simple",
 		"spec": {"col": Color(0.15, 0.32, 0.38), "head": Color(0.15, 0.32, 0.38), "belly": Color(0.93, 0.88, 0.74), "body": Vector3(0.3, 0.28, 0.26), "head_r": 0.17, "ears": "pointy"},
 		"light": L_HEAVY, "heavy": H_SLAM,
 		"abilities": [
@@ -201,6 +201,7 @@ var touch_heavy := false
 var charge := 0.0
 var charged := false
 var aura: OmniLight3D
+var word_cd := 0.0
 
 var model: Node3D
 var pivot: Node3D
@@ -332,6 +333,7 @@ func _physics_process(delta: float) -> void:
 	state_t += delta
 	block_time += delta
 	invuln = maxf(invuln - delta, 0.0)
+	word_cd -= delta
 	for i in cooldowns.size():
 		cooldowns[i] = maxf(cooldowns[i] - delta, 0.0)
 	if main.infinite_ult:
@@ -424,6 +426,8 @@ func _state_free(delta: float, dir: Vector3) -> void:
 			if ult >= 100.0:
 				ult = 0.0
 				_start_ability(kit["ult"])
+				if controlled:
+					FX.big_moment(FX.el_color(_el(kit["ult"]["fx"][0])))
 				FX.number(global_position + Vector3(0, 1.9, 0), kit["ult"]["name"] + "!", Color(1.0, 0.85, 0.3), true)
 
 
@@ -584,8 +588,10 @@ func _do_hit(a: Dictionary) -> void:
 		if best:
 			end = best.global_position + Vector3(0, 0.7, 0)
 			best.take_hit(a["dmg"] * power, a["stagger"] * power, fwd * a.get("knock", 1.5), true, extra)
+			FX.burst(best.global_position + Vector3(0, 0.7, 0), "gun")
 			hits = 1
 		FX.tracer(muzzle, end)
+		FX.flash(muzzle, Color(1.0, 0.85, 0.5), 3.0, 3.0, 0.08)
 	else:
 		for e in _enemies():
 			if not e.is_alive():
@@ -599,10 +605,14 @@ func _do_hit(a: Dictionary) -> void:
 				continue
 			var push: Vector3 = (to / maxf(d, 0.01)) if kind == "slam" else fwd
 			e.take_hit(a["dmg"] * power, a["stagger"] * power, push * a.get("knock", 1.5), heavy, extra)
+			if hits == 0:
+				FX.burst(e.global_position + Vector3(0, 0.7, 0), _el(), heavy and charged)
+				if heavy:
+					FX.word(e.global_position + Vector3(0, 1.4, 0), _el(), charged)
 			hits += 1
 		if kind == "slam":
-			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], Color(0.7, 0.3, 1.0))
-			FX.puff(global_position + Vector3(0, 0.3, 0), Color(0.75, 0.4, 1.0), 24, 0.08)
+			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], FX.el_color(_el()))
+			FX.burst(global_position + Vector3(0, 0.3, 0), _el(), true)
 			FX.shake(0.5 if controlled else 0.2)
 	if hits > 0:
 		combo += hits
@@ -614,6 +624,31 @@ func _do_hit(a: Dictionary) -> void:
 
 
 # ---------- abilities ----------
+
+## Which element an effect looks like: its colour if it has a signature one, else the toy's own.
+func _el(fx: Dictionary = {}) -> String:
+	if fx.has("color"):
+		var c: Color = fx["color"]
+		for el in ["dark", "ice", "fire", "stink", "carrot"]:
+			if c.is_equal_approx(FX.el_color(el)) or c.is_equal_approx(_legacy_color(el)):
+				return el
+	return kit.get("el", "dust")
+
+
+func _legacy_color(el: String) -> Color:
+	match el:
+		"dark":
+			return PURPLE
+		"ice":
+			return ICE
+		"fire":
+			return FIRE
+		"stink":
+			return STINK
+		"carrot":
+			return CARROT
+	return Color.BLACK
+
 
 func add_ult(amount: float) -> void:
 	ult = minf(ult + amount, 100.0)
@@ -659,6 +694,9 @@ func _state_ability(delta: float) -> void:
 			if e.is_alive() and not dash_hit.has(e) and (e.global_position - global_position).length() < 1.3:
 				dash_hit.append(e)
 				e.take_hit(dash_fx["dmg"] * buff_dmg, dash_fx["stagger"], dash_dir * 4.0, true, {"source": self, "launch": dash_fx.get("launch", 0.0)})
+				FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())
+				if dash_hit.size() == 1:
+					FX.word(e.global_position + Vector3(0, 1.4, 0), _el())
 				if controlled:
 					FX.hitstop(0.04)
 	else:
@@ -725,7 +763,7 @@ func apply_buff(fx: Dictionary) -> void:
 		hp = minf(hp + fx["heal"], max_hp)
 		health_changed.emit(hp, max_hp)
 		FX.number(global_position + Vector3(0, 1.5, 0), "+%d" % int(fx["heal"]), Color(0.5, 1.0, 0.6))
-	FX.puff(global_position + Vector3(0, 0.6, 0), fx.get("color", Color.WHITE), 16, 0.06)
+	FX.burst(global_position + Vector3(0, 0.6, 0), _el(fx) if fx.has("color") else "magic")
 
 
 func _fire(dir: Vector3, fx: Dictionary, target) -> void:
@@ -738,6 +776,7 @@ func _fire(dir: Vector3, fx: Dictionary, target) -> void:
 	p.launch = fx.get("launch", 0.0)
 	p.color = fx.get("color", Color.WHITE)
 	p.size = fx.get("size", 0.1)
+	p.el = _el(fx)
 	var spd: float = fx["speed"]
 	if fx.get("lob", false):
 		# arc it onto the target (or a spot ahead)
@@ -773,8 +812,9 @@ func _aoe_tick(fx: Dictionary) -> void:
 		return
 	var radius: float = fx["radius"]
 	var col: Color = fx.get("color", Color.WHITE)
-	FX.ring(global_position + Vector3(0, 0.05, 0), radius, col)
-	FX.puff(global_position + Vector3(0, 0.4, 0), col, 14, 0.07)
+	var el := _el(fx)
+	FX.ring(global_position + Vector3(0, 0.05, 0), radius, FX.el_color(el))
+	FX.burst(global_position + Vector3(0, 0.4, 0), el, radius > 3.0)
 	if controlled:
 		FX.shake(0.25)
 	var hit := false
@@ -790,8 +830,12 @@ func _aoe_tick(fx: Dictionary) -> void:
 			e.panic(fx["panic"])
 		if fx["dmg"] > 0.0 or fx["stagger"] > 0.0:
 			e.take_hit(fx["dmg"] * buff_dmg, fx["stagger"], to.normalized() * 3.0, true, {"source": self, "launch": fx.get("launch", 0.0), "freeze": fx.get("freeze", 0.0), "quiet": fx["dmg"] <= 0.0})
-	if hit and controlled:
-		FX.hitstop(0.04)
+	if hit:
+		if word_cd <= 0.0:
+			word_cd = 0.6  # one word per ability, not one per tick (kit dictionaries are read-only)
+			FX.word(global_position + Vector3(0, 1.8, 0), el, radius > 3.0)
+		if controlled:
+			FX.hitstop(0.04)
 
 
 # ---------- dodge ----------

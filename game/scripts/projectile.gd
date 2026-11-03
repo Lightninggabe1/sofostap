@@ -16,23 +16,95 @@ var color := Color.WHITE
 var size := 0.1
 var hit_r := 0.65
 var done := false
+var el := ""  # element look: carrot, fire, ice, dark, magic, gun... (hostile shots: powder)
+var body: Node3D
 
 
 func _ready() -> void:
+	body = Node3D.new()
+	add_child(body)
+	match el:
+		"carrot":
+			var cone := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.0
+			cm.bottom_radius = size * 0.8
+			cm.height = size * 4.0
+			cone.mesh = cm
+			cone.material_override = FX._mat(Color(1.0, 0.5, 0.1), 0.3)
+			cone.rotation.x = PI / 2
+			body.add_child(cone)
+			for k in 3:
+				var leaf := MeshInstance3D.new()
+				var lm := BoxMesh.new()
+				lm.size = Vector3(size * 0.25, size * 0.25, size * 1.4)
+				leaf.mesh = lm
+				leaf.material_override = FX._mat(Color(0.3, 0.8, 0.3))
+				leaf.position = Vector3(0, 0, size * 2.4)
+				leaf.rotation = Vector3(0.4 * (k - 1), 0.4 * (k - 1), 0)
+				body.add_child(leaf)
+		"fire":
+			_ball(Color(0.1, 0.1, 0.12), 0.0, size)  # a round black bomb with a lit fuse
+			var fuse := MeshInstance3D.new()
+			var fm := SphereMesh.new()
+			fm.radius = size * 0.3
+			fm.height = size * 0.6
+			fuse.mesh = fm
+			fuse.material_override = FX._mat(Color(1.0, 0.7, 0.2), 6.0)
+			fuse.position.y = size * 1.1
+			body.add_child(fuse)
+			_trail(Color(1.0, 0.6, 0.2), 0.03)
+		"ice":
+			_ball(Color(0.95, 0.98, 1.0), 0.4, size)
+			_trail(Color(0.85, 0.95, 1.0), 0.03)
+		"gun":
+			var streak := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(size * 0.6, size * 0.6, size * 8.0)
+			streak.mesh = sm
+			streak.material_override = FX._mat(Color(1.0, 0.85, 0.4), 5.0)
+			body.add_child(streak)
+		_:
+			_ball(color, 2.5, size)
+			_trail(color, size * 0.4)
+			var glow := OmniLight3D.new()
+			glow.light_color = color
+			glow.light_energy = 1.5
+			glow.omni_range = 2.5
+			body.add_child(glow)
+
+
+func _ball(c: Color, glow: float, r: float) -> void:
 	var mi := MeshInstance3D.new()
 	var s := SphereMesh.new()
-	s.radius = size
-	s.height = size * 2.0
+	s.radius = r
+	s.height = r * 2.0
 	s.radial_segments = 12
 	s.rings = 6
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 2.0
-	s.material = mat
 	mi.mesh = s
-	add_child(mi)
+	mi.material_override = FX._mat(c, glow)
+	body.add_child(mi)
+
+
+func _trail(c: Color, r: float) -> void:
+	var p := CPUParticles3D.new()
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 6
+	s.rings = 3
+	s.material = FX._mat(c, 2.0)
+	p.mesh = s
+	p.amount = 24
+	p.lifetime = 0.35
+	p.local_coords = false
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_max = 0.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1))
+	curve.add_point(Vector2(1, 0))
+	p.scale_amount_curve = curve
+	add_child(p)
 
 
 func _physics_process(delta: float) -> void:
@@ -41,6 +113,10 @@ func _physics_process(delta: float) -> void:
 	life -= delta
 	vel.y -= gravity * delta
 	global_position += vel * delta
+	if vel.length() > 0.1:
+		body.look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.95 else Vector3.FORWARD)
+		if el == "carrot":
+			body.rotate_object_local(Vector3.FORWARD, 18.0 * delta)
 	if gravity > 0.0 and global_position.y <= 0.1:
 		_finish(null)
 		return
@@ -61,9 +137,10 @@ func _physics_process(delta: float) -> void:
 func _finish(target) -> void:
 	done = true
 	if radius > 0.0:
-		FX.ring(Vector3(global_position.x, 0.05, global_position.z), radius, color)
-		FX.puff(global_position, color, 22, 0.08)
-		FX.shake(0.3)
+		FX.ring(Vector3(global_position.x, 0.05, global_position.z), radius, FX.el_color(el) if el != "" else color)
+		FX.burst(global_position, el if el != "" else "powder", true)
+		FX.word(global_position + Vector3(0, 0.8, 0), el if el != "" else "powder", radius > 2.0)
+		FX.shake(0.35)
 		var targets: Array = get_tree().get_nodes_in_group("toys" if hostile else "enemies")
 		for t in targets:
 			var flat: Vector3 = t.global_position - global_position
@@ -73,7 +150,7 @@ func _finish(target) -> void:
 	elif target != null:
 		if _hit(target, Vector3(vel.x, 0, vel.z).normalized()):
 			return  # parried: it's flying back now
-		FX.puff(global_position, color, 8, 0.05)
+		FX.burst(global_position, el if el != "" else "powder")
 	queue_free()
 
 
@@ -95,3 +172,4 @@ func parried() -> void:
 	dmg *= 2.0
 	color = Color(1.0, 0.85, 0.3)
 	done = false
+	FX.word(global_position + Vector3(0, 0.6, 0), "magic")

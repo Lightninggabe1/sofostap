@@ -81,6 +81,8 @@ func _ready() -> void:
 		spawn("mixed")
 	if OS.get_environment("SOFO_AUTOTEST") == "1":
 		_autotest()
+	if OS.get_environment("SOFO_SHOWCASE") != "":
+		_showcase(OS.get_environment("SOFO_SHOWCASE"))
 
 
 func _add_toy(id: String, pos: Vector3, slot := -1):
@@ -977,7 +979,35 @@ func _autotest() -> void:
 				player.press("heavy")
 			elif r < 0.78:
 				player.press("dodge")
-		if shot_path != "" and absf(fmod(t, 10.0) - 6.0) < 0.1:
+		if shot_path != "" and absf(fmod(t, 5.0) - 2.4) < 0.1:
 			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_%d.png" % int(t)))
 	print("AUTOTEST done: wave=%d kills=%d controlled=%s hp=%.0f" % [wave + 1, kills, player.display_name(), player.hp])
+	get_tree().quit()
+
+
+# ---------- effects showcase (SOFO_SHOWCASE=<folder>): each toy fires at dummies, screenshot each ----------
+
+func _showcase(folder: String) -> void:
+	passive_enemies = true
+	infinite_ult = true
+	clear_enemies()
+	var shots := [["ellen", "ability_1"], ["william", "ultimate"], ["sheepy", "ability_2"], ["snowy", "ability_2"],
+		["rudolph", "ability_1"], ["smanbow", "ultimate"], ["waddle", "ultimate"], ["bruno", "ability_1"],
+		["vanilia", "ability_1"], ["snorlax", "ultimate"]]
+	for shot in shots:
+		clear_enemies()
+		replace_toy(shot[0])
+		player.global_position = Vector3(0, 0.1, 2)
+		camera_rig.yaw = 0.0
+		camera_rig.global_position = player.global_position + Vector3(0, 1.15, 0)
+		for k in 3:
+			_spawn_enemy(Vector3(-1.2 + k * 1.2, 0, -1.5 - (k % 2) * 1.5), 0)
+		await get_tree().create_timer(0.6).timeout
+		player.cooldowns = [0.0, 0.0]
+		player.press(shot[1])
+		var wait := 0.75 if shot[1] == "ultimate" else 0.45
+		if shot[0] == "rudolph" or shot[0] == "vanilia":
+			wait = 0.9
+		await get_tree().create_timer(wait).timeout
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, shot[0]])
 	get_tree().quit()

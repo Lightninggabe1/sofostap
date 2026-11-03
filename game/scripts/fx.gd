@@ -117,3 +117,190 @@ func ring(pos: Vector3, radius: float, color: Color, duration := 0.35) -> void:
 	t.tween_property(mi, "scale", Vector3(radius, 0.05, radius), duration).set_ease(Tween.EASE_OUT)
 	t.tween_property(mat, "albedo_color:a", 0.0, duration)
 	t.chain().tween_callback(mi.queue_free)
+
+
+# ---------- elements: every toy's hits look and feel different ----------
+# karate (pink stars) · dark (purple shards + smoke) · fire (explosion) · ice (shards + frost)
+# stink (lingering green cloud) · carrot (orange chunks + leaves) · dust (dust + rocks)
+# gun (sparks) · magic (sparkles)
+
+var hud = null  # untyped: calls flash() on the HUD
+
+const EL_COLOR := {
+	"karate": Color(1.0, 0.45, 0.7), "dark": Color(0.65, 0.25, 1.0), "fire": Color(1.0, 0.55, 0.15),
+	"ice": Color(0.6, 0.9, 1.0), "stink": Color(0.55, 0.9, 0.2), "carrot": Color(1.0, 0.5, 0.1),
+	"dust": Color(0.85, 0.75, 0.58), "gun": Color(1.0, 0.85, 0.4), "magic": Color(1.0, 0.6, 0.9),
+	"powder": Color(0.3, 1.0, 0.55),
+}
+const EL_WORDS := {
+	"karate": ["THWACK!", "HI-YAH!", "WHAP!"], "dark": ["DOOM!", "KRAKK!"], "fire": ["BOOM!", "KA-BOOM!"],
+	"ice": ["FREEZE!", "CRACK!"], "stink": ["PEE-YEW!", "STINKY!"], "carrot": ["CRUNCH!", "THUNK!"],
+	"dust": ["THUD!", "BONK!", "WHUMP!"], "gun": ["BANG!", "POW!"], "magic": ["ZING!", "SHIMMER!"],
+	"powder": ["FZZT!"],
+}
+
+
+func el_color(el: String) -> Color:
+	return EL_COLOR.get(el, Color.WHITE)
+
+
+## A short burst of light at a point, so impacts light up the toys and sand around them.
+func flash(pos: Vector3, color: Color, energy := 4.0, radius := 6.0, duration := 0.25) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = radius
+	get_tree().current_scene.add_child(l)
+	l.global_position = pos + Vector3(0, 0.6, 0)
+	var t := l.create_tween()
+	t.tween_property(l, "light_energy", 0.0, duration)
+	t.tween_callback(l.queue_free)
+
+
+func _mat(color: Color, glow := 0.0, alpha := 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color, alpha)
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = glow
+	m.roughness = 1.0
+	return m
+
+
+func _shape(kind: String, size: float) -> Mesh:
+	match kind:
+		"shard":
+			var b := BoxMesh.new()
+			b.size = Vector3(size * 0.35, size * 2.2, size * 0.35)
+			return b
+		"chunk":
+			var c := BoxMesh.new()
+			c.size = Vector3.ONE * size
+			return c
+		"star":
+			var p := PrismMesh.new()
+			p.size = Vector3(size, size, size * 0.3)
+			return p
+	var s := SphereMesh.new()
+	s.radius = size
+	s.height = size * 2.0
+	s.radial_segments = 8
+	s.rings = 4
+	return s
+
+
+## One configurable particle burst. Shapes: ball, shard, chunk, star.
+func particles(pos: Vector3, shape: String, mat: Material, amount: int, size: float,
+		speed: Vector2, gravity: float, lifetime: float, spread := 180.0, dir := Vector3.UP,
+		grow := false, align := false, emit_radius := 0.0) -> void:
+	var p := CPUParticles3D.new()
+	var mesh := _shape(shape, size)
+	mesh.material = mat
+	p.mesh = mesh
+	p.amount = amount
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.lifetime = lifetime
+	p.direction = dir
+	p.spread = spread
+	p.initial_velocity_min = speed.x
+	p.initial_velocity_max = speed.y
+	p.gravity = Vector3(0, -gravity, 0)
+	p.damping_min = 1.0
+	p.damping_max = 3.0
+	p.angular_velocity_min = -360.0
+	p.angular_velocity_max = 360.0
+	p.particle_flag_align_y = align
+	if emit_radius > 0.0:
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = emit_radius
+	var curve := Curve.new()
+	if grow:
+		curve.add_point(Vector2(0, 0.4))
+		curve.add_point(Vector2(0.4, 1.0))
+		curve.add_point(Vector2(1, 0.0))
+	else:
+		curve.add_point(Vector2(0, 1))
+		curve.add_point(Vector2(1, 0))
+	p.scale_amount_curve = curve
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	get_tree().current_scene.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(lifetime + 0.3).timeout.connect(p.queue_free)
+
+
+## The signature look of an element at a point. big = ability / explosion sized.
+func burst(pos: Vector3, el: String, big := false) -> void:
+	var c := el_color(el)
+	var k := 1.6 if big else 1.0
+	match el:
+		"karate":
+			particles(pos, "star", _mat(c, 2.5), int(10 * k), 0.08, Vector2(3, 6) * k, 2.0, 0.4)
+			particles(pos, "star", _mat(Color.WHITE, 2.0), int(5 * k), 0.06, Vector2(4, 7) * k, 2.0, 0.3)
+		"dark":
+			particles(pos, "shard", _mat(c, 3.0), int(12 * k), 0.06, Vector2(2, 5) * k, -3.0, 0.6, 60.0, Vector3.UP, false, true)
+			particles(pos, "ball", _mat(Color(0.15, 0.05, 0.25), 0.0, 0.6), int(8 * k), 0.25 * k, Vector2(0.5, 1.5), -0.5, 0.9, 180.0, Vector3.UP, true)
+		"fire":
+			particles(pos, "ball", _mat(Color(1.0, 0.75, 0.3), 4.0), int(14 * k), 0.22 * k, Vector2(1, 3) * k, -1.0, 0.45, 180.0, Vector3.UP, true)
+			particles(pos, "ball", _mat(c, 3.0), int(18 * k), 0.04, Vector2(6, 11) * k, 12.0, 0.6, 70.0, Vector3.UP, false, true)
+			particles(pos, "ball", _mat(Color(0.25, 0.22, 0.22), 0.0, 0.55), int(10 * k), 0.3 * k, Vector2(0.5, 1.5), -1.2, 1.2, 180.0, Vector3.UP, true)
+		"ice":
+			particles(pos, "shard", _mat(c, 1.5), int(14 * k), 0.07, Vector2(3, 7) * k, 9.0, 0.6, 90.0, Vector3.UP, false, true)
+			particles(pos, "ball", _mat(Color(0.9, 0.97, 1.0), 0.3, 0.45), int(8 * k), 0.2 * k, Vector2(0.3, 1.0), 0.0, 0.8, 180.0, Vector3.UP, true)
+		"stink":
+			particles(pos, "ball", _mat(c, 0.6, 0.55), int(14 * k), 0.3 * k, Vector2(0.3, 1.2) * k, -0.4, 1.8, 180.0, Vector3.UP, true, false, 0.8 * k)
+			particles(pos, "ball", _mat(Color(0.2, 0.25, 0.1)), int(8 * k), 0.025, Vector2(1, 2), -0.5, 1.6, 180.0)  # flies
+		"carrot":
+			particles(pos, "chunk", _mat(c, 0.5), int(12 * k), 0.07, Vector2(3, 6) * k, 12.0, 0.7, 80.0)
+			particles(pos, "shard", _mat(Color(0.3, 0.8, 0.3), 0.5), int(6 * k), 0.05, Vector2(2, 4) * k, 6.0, 0.7, 80.0)
+		"dust":
+			particles(pos, "ball", _mat(c, 0.0, 0.6), int(12 * k), 0.25 * k, Vector2(2, 4) * k, 0.0, 0.8, 85.0, Vector3.UP, true)
+			particles(pos, "chunk", _mat(Color(0.45, 0.42, 0.42)), int(8 * k), 0.08, Vector2(4, 7) * k, 16.0, 0.8, 60.0)
+		"gun":
+			particles(pos, "ball", _mat(c, 4.0), int(10 * k), 0.025, Vector2(4, 8), 10.0, 0.3, 60.0, Vector3.UP, false, true)
+		"magic":
+			particles(pos, "star", _mat(c, 3.0), int(14 * k), 0.06, Vector2(1, 4) * k, -1.0, 0.8, 180.0)
+			particles(pos, "star", _mat(Color(0.6, 0.85, 1.0), 3.0), int(8 * k), 0.05, Vector2(1, 3) * k, -1.0, 0.8, 180.0)
+		_:
+			puff(pos, c, 10)
+	flash(pos, c, 5.0 if big else 2.5, 7.0 if big else 4.0)
+
+
+## A comic-book impact word that pops and floats up.
+func word(pos: Vector3, el: String, big := false) -> void:
+	var options: Array = EL_WORDS.get(el, ["POW!"])
+	var l := Label3D.new()
+	l.text = options.pick_random()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.font_size = 110 if big else 80
+	l.outline_size = 22
+	l.outline_modulate = Color(0.08, 0.03, 0.12)
+	l.modulate = el_color(el).lightened(0.25)
+	l.pixel_size = 0.004
+	l.rotation.z = randf_range(-0.25, 0.25)
+	get_tree().current_scene.add_child(l)
+	l.global_position = pos + Vector3(randf_range(-0.4, 0.4), 0.4, 0)
+	l.scale = Vector3.ONE * 0.3
+	var t := l.create_tween()
+	t.tween_property(l, "scale", Vector3.ONE * 1.25, 0.08)
+	t.tween_property(l, "scale", Vector3.ONE, 0.08)
+	t.tween_interval(0.25)
+	t.set_parallel(true)
+	t.tween_property(l, "global_position", l.global_position + Vector3(0, 0.6, 0), 0.35)
+	t.tween_property(l, "modulate:a", 0.0, 0.35)
+	t.chain().tween_callback(l.queue_free)
+
+
+## Full-screen colour flash and a camera zoom punch, for ultimates.
+func big_moment(color: Color) -> void:
+	if hud:
+		hud.flash(color)
+	if camera_rig:
+		camera_rig.punch(10.0)
+	shake(0.6)

@@ -16,6 +16,7 @@ var cam: Camera3D
 var arm: SpringArm3D
 var noise_t := 0.0
 var since_look := 99.0
+var fov_kick := 0.0
 
 
 func _ready() -> void:
@@ -29,6 +30,11 @@ func _ready() -> void:
 	arm.add_child(cam)
 	cam.make_current()
 	FX.camera_rig = self
+
+
+## Quick zoom-in that eases back out, for big moments.
+func punch(amount: float) -> void:
+	fov_kick = amount
 
 
 func add_trauma(amount: float) -> void:
@@ -59,6 +65,8 @@ func _process(delta: float) -> void:
 	rotation = Vector3(0, yaw, 0)
 	arm.rotation = Vector3(pitch, 0, 0)
 	trauma = maxf(trauma - delta * 1.6, 0.0)
+	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
+	cam.fov = 66.0 - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
 	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s
