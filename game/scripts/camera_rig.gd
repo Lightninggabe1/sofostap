@@ -4,8 +4,8 @@ extends Node3D
 ## Desktop: hold right mouse to look around. Phone: right-side drags look around,
 ## and the camera gently swings round to follow joystick steering.
 
-const SHOULDER := 0.6  # how far right of the toy the camera sits
-const DISTANCE := 2.3  # close, like Helldivers
+const SHOULDER := 0.5  # how far right of the toy the camera sits
+const DISTANCE := 1.6  # close, like Helldivers
 const FOLLOW_RATE := 0.8  # phones only: how quickly the camera swings round behind sideways movement
 const FOLLOW_PAUSE := 2.5  # seconds after a manual look before auto-follow resumes
 
