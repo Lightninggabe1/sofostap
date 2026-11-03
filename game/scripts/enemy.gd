@@ -118,6 +118,8 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.55 * size
 	add_child(col)
+	collision_layer = 2
+	collision_mask = 3
 	model = Plush.make_guard(rank)
 	model.scale = Vector3.ONE * 1.25 * size
 	add_child(model)

@@ -17,7 +17,7 @@ const REVIVE_TIME := 2.0
 const CHARGE_TIME := 0.7
 const PERFECT_WINDOW := 0.15
 # the controlled toy turns this far toward the camera so a bit of its face shows
-const FACE_TILT := -0.7
+const FACE_TILT := -0.25
 
 # start / active / recover are seconds; arm: 0 left, 1 right, 2 both.
 # heavy "type": melee (default), slam (hits all around), shot (ranged, nearest in front).
@@ -231,6 +231,8 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.5
 	add_child(col)
+	collision_layer = 2  # characters: the camera's spring arm only collides with the world (layer 1)
+	collision_mask = 3
 	match kit["model"]:
 		"teddy":
 			model = Plush.make_teddy()
@@ -515,10 +517,7 @@ func _start_attack(a: Dictionary, running := false) -> void:
 	charged = false
 	queued = ""
 	var max_lock := 14.0 if a.get("type", "") == "shot" else 3.5
-	var t := _nearest_enemy(max_lock)  # soft lock-on: turn toward the closest enemy
-	if t:
-		face_yaw = _yaw_to(t.global_position)
-		model.rotation.y = face_yaw
+	_aim(max_lock)
 	var fwd := _forward()
 	var lunge: float = a["lunge"] * (2.2 if running else 1.0)
 	velocity.x = fwd.x * lunge
@@ -675,10 +674,7 @@ func _start_ability(ab: Dictionary) -> void:
 	state_t = 0.0
 	queued = ""
 	dash_t = 0.0
-	var t := _nearest_enemy(14.0)
-	if t:
-		face_yaw = _yaw_to(t.global_position)
-		model.rotation.y = face_yaw
+	_aim(14.0)
 
 
 func _state_ability(delta: float) -> void:
@@ -1020,6 +1016,33 @@ func _yaw_of(dir: Vector3) -> float:
 
 func _yaw_to(p: Vector3) -> float:
 	return _yaw_of(p - global_position)
+
+
+## Soft lock-on before an attack. The controlled toy only locks onto enemies in
+## front of the camera, so it never swings round to face the screen; with no one
+## there it attacks where the camera looks.
+func _aim(max_dist: float) -> void:
+	var t: Node3D = null
+	if controlled and camera_rig:
+		var cam_fwd: Vector3 = camera_rig.forward()
+		var best_d := max_dist
+		for e in _enemies():
+			if not e.is_alive():
+				continue
+			var to: Vector3 = e.global_position - global_position
+			to.y = 0.0
+			var d := to.length()
+			if d < best_d and (d < 0.6 or cam_fwd.dot(to / d) > 0.35):
+				best_d = d
+				t = e
+		if t == null:
+			face_yaw = camera_rig.yaw
+			return
+	else:
+		t = _nearest_enemy(max_dist)
+	if t:
+		face_yaw = _yaw_to(t.global_position)
+		model.rotation.y = face_yaw
 
 
 func _nearest_enemy(max_dist: float) -> Node3D:

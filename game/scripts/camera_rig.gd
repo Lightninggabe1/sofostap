@@ -4,13 +4,14 @@ extends Node3D
 ## Desktop: hold right mouse to look around. Phone: right-side drags look around,
 ## and the camera gently swings round to follow joystick steering.
 
-const SHOULDER := 0.9  # how far right of the toy the camera sits
-const FOLLOW_RATE := 1.6  # how quickly the camera swings round behind sideways movement
-const FOLLOW_PAUSE := 1.2  # seconds after a manual look before auto-follow resumes
+const SHOULDER := 0.6  # how far right of the toy the camera sits
+const DISTANCE := 2.3  # close, like Helldivers
+const FOLLOW_RATE := 0.8  # phones only: how quickly the camera swings round behind sideways movement
+const FOLLOW_PAUSE := 2.5  # seconds after a manual look before auto-follow resumes
 
 var target: Node3D
 var yaw := 0.0
-var pitch := -0.2
+var pitch := -0.14
 var trauma := 0.0
 var cam: Camera3D
 var arm: SpringArm3D
@@ -21,11 +22,12 @@ var fov_kick := 0.0
 
 func _ready() -> void:
 	arm = SpringArm3D.new()
-	arm.spring_length = 3.4
+	arm.spring_length = DISTANCE
 	arm.margin = 0.2
+	arm.collision_mask = 1  # only walls, rocks and buildings pull the camera in, never toys or soldiers
 	add_child(arm)
 	cam = Camera3D.new()
-	cam.fov = 66.0
+	cam.fov = 64.0
 	cam.far = 200.0
 	arm.add_child(cam)
 	cam.make_current()
@@ -59,14 +61,14 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	since_look += delta
 	if target:
-		var goal := target.global_position + Vector3(0, 1.15, 0)
+		var goal := target.global_position + Vector3(0, 1.0, 0)
 		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
 		_follow(delta)
 	rotation = Vector3(0, yaw, 0)
 	arm.rotation = Vector3(pitch, 0, 0)
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
-	cam.fov = 66.0 - fov_kick
+	cam.fov = 64.0 - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
 	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s
@@ -78,6 +80,8 @@ func _process(delta: float) -> void:
 func _follow(delta: float) -> void:
 	if since_look < FOLLOW_PAUSE or not ("velocity" in target):
 		return
+	if FX.hud == null or not FX.hud.show_touch:
+		return  # with a mouse you steer the camera yourself
 	var v: Vector3 = target.velocity
 	v.y = 0.0
 	if v.length() < 1.0:
