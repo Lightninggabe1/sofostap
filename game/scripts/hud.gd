@@ -35,14 +35,14 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = get_theme_default_font()
-	show_touch = DisplayServer.is_touchscreen_available() or OS.get_environment("SOFO_TOUCH_UI") == "1"
+	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("SOFO_TOUCH_UI") == "1"
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
 
 func _layout() -> void:
 	var sz := get_viewport_rect().size
-	u = sz.y / 720.0
+	u = minf(sz.y / 720.0, sz.x / 1280.0)
 	var m := 36.0 * u  # keeps clear of phone notches and rounded corners
 	buttons = {
 		"light": {"c": Vector2(sz.x - m - 120 * u, sz.y - m - 110 * u), "r": 72 * u, "label": "LIGHT"},
@@ -77,6 +77,8 @@ func set_combo(c: int) -> void:
 # ---------- touch ----------
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not show_touch:
+		show_touch = true  # first touch on a device that didn't report a touchscreen
 	if not show_touch or player == null:
 		return
 	if event is InputEventScreenTouch:
@@ -162,6 +164,13 @@ func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_A
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size
+	if sz.x < sz.y:
+		# the game is played sideways; ask portrait phones to rotate
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.04, 0.035, 0.1, 0.94))
+		var fs := int(sz.x / 14.0)
+		_text(Vector2(0, sz.y * 0.47), "Turn your phone", fs, TEXT, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		_text(Vector2(0, sz.y * 0.47 + fs * 1.3), "sideways to play", fs, TEXT, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		return
 	var m := 36.0 * u
 
 	# squad: one row per toy, the controlled one highlighted; tap a row to switch
