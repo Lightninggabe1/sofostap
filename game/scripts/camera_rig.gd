@@ -18,18 +18,27 @@ var arm: SpringArm3D
 var noise_t := 0.0
 var since_look := 99.0
 var fov_kick := 0.0
+var tip: Node3D  # where the spring arm says the camera should be; the camera eases toward it
 
 
 func _ready() -> void:
 	arm = SpringArm3D.new()
 	arm.spring_length = DISTANCE
-	arm.margin = 0.2
-	arm.collision_mask = 1  # only walls, rocks and buildings pull the camera in, never toys or soldiers
+	arm.margin = 0.25
+	# walls and soldiers pull the camera in (so it never ends up inside someone);
+	# our own toys are excluded, and the camera eases toward the arm's tip so it never jumps
+	arm.collision_mask = 3
+	var probe := SphereShape3D.new()
+	probe.radius = 0.25
+	arm.shape = probe
 	add_child(arm)
+	tip = Node3D.new()
+	arm.add_child(tip)
 	cam = Camera3D.new()
 	cam.fov = 64.0
+	cam.near = 0.05
 	cam.far = 200.0
-	arm.add_child(cam)
+	add_child(cam)
 	cam.make_current()
 	FX.camera_rig = self
 
@@ -66,6 +75,9 @@ func _process(delta: float) -> void:
 		_follow(delta)
 	rotation = Vector3(0, yaw, 0)
 	arm.rotation = Vector3(pitch, 0, 0)
+	var want := tip.global_transform
+	var k := 1.0 - exp(-14.0 * delta)
+	cam.global_transform = Transform3D(want.basis, cam.global_position.lerp(want.origin, k)) if cam.global_position.distance_to(want.origin) < 6.0 else want
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
 	cam.fov = 64.0 - fov_kick

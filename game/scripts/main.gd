@@ -7,6 +7,7 @@ const ToyScript := preload("res://scripts/toy.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
 const CameraScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const BattleScript := preload("res://scripts/battle.gd")
 
 const ARENA := 12.0
 # each wave lists soldier ranks: 0 grunt, 1 sunglasses, 2 top hat, 3 sunglasses + top hat
@@ -34,6 +35,7 @@ var level := "shore"
 var infinite_ult := false
 var passive_enemies := false  # sandbox: soldiers stand still as training dummies
 var sea: MeshInstance3D
+var battle  # the field battle manager, only on the battle level
 
 
 func _ready() -> void:
@@ -49,15 +51,18 @@ func _ready() -> void:
 		_build_bank()
 		_build_city()
 		_build_props()
+	elif level == "battle":
+		_build_battlefield()
 	else:
 		_build_shore()
 
 	camera_rig = CameraScript.new()
 	add_child(camera_rig)
 
-	var starts := [Vector3(0, 0.1, 4), Vector3(-1.6, 0.1, 5), Vector3(1.6, 0.1, 5)]
-	for i in SQUAD.size():
-		_add_toy(SQUAD[i], starts[i])
+	if level != "battle":  # in battle, toys only appear when dropped in
+		var starts := [Vector3(0, 0.1, 4), Vector3(-1.6, 0.1, 5), Vector3(1.6, 0.1, 5)]
+		for i in SQUAD.size():
+			_add_toy(SQUAD[i], starts[i])
 
 	var layer := CanvasLayer.new()
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS  # the menu works while paused
@@ -67,10 +72,18 @@ func _ready() -> void:
 	layer.add_child(hud)
 	for t in toys:
 		t.combo_changed.connect(hud.set_combo)
-	switch_to(0)
-	camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
+	if level == "battle":
+		hud.mode = "rts"
+		battle = BattleScript.new()
+		battle.setup(self)
+		add_child(battle)
+	else:
+		switch_to(0)
+		camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
 
-	if level == "minnashore":
+	if level == "battle":
+		pass
+	elif level == "minnashore":
 		_build_weather()
 		hud.show_banner("MINNASHORE", "The Tonkinese powder bank · Chapter 1", 3.0)
 		await get_tree().create_timer(2.0).timeout
@@ -81,6 +94,8 @@ func _ready() -> void:
 		spawn("mixed")
 	if OS.get_environment("SOFO_AUTOTEST") == "1":
 		_autotest()
+	if OS.get_environment("SOFO_BATTLETEST") != "":
+		_battle_test(OS.get_environment("SOFO_BATTLETEST"))
 	if OS.get_environment("SOFO_SHOWCASE") != "":
 		_showcase(OS.get_environment("SOFO_SHOWCASE"))
 
@@ -333,7 +348,7 @@ func _setup_input() -> void:
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE],
 		"block": [KEY_L, KEY_SHIFT], "finisher": [KEY_E],
 		"switch": [KEY_TAB, KEY_Q],
-		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3],
+		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "command": [KEY_C], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -350,6 +365,8 @@ func _setup_input() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("menu"):
 		hud.toggle_menu()
+	if event.is_action_pressed("command") and battle and battle.mode == "hero":
+		battle.back_to_command()
 	if event.is_action_pressed("switch"):
 		switch_next()
 	for i in 3:
@@ -806,6 +823,114 @@ func _build_shore() -> void:
 		_palm(p)
 
 
+# ---------- Glenwood Fields: open farmland for the field battle ----------
+
+func _build_battlefield() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.3, 0.5, 0.85)
+	sky_mat.sky_horizon_color = Color(0.75, 0.85, 0.95)
+	sky_mat.ground_horizon_color = Color(0.7, 0.8, 0.85)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.4
+	env.glow_hdr_threshold = 1.4
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.75, 0.82, 0.9)
+	env.fog_density = 0.0015
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.95, 0.85)
+	sun.light_energy = 1.45
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
+	add_child(sun)
+	sun.look_at_from_position(Vector3(-30, 50, 20), Vector3.ZERO)
+
+	var ground := StaticBody3D.new()
+	add_child(ground)
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(300, 1, 300)
+	col.shape = sh
+	col.position.y = -0.5
+	ground.add_child(col)
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(300, 300)
+	mi.mesh = pm
+	var grass := _mat(Color(0.28, 0.48, 0.2), 1.0)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.03
+	var tex := NoiseTexture2D.new()
+	tex.noise = noise
+	tex.seamless = true
+	tex.as_normal_map = true
+	tex.bump_strength = 3.0
+	grass.normal_enabled = true
+	grass.normal_texture = tex
+	grass.uv1_scale = Vector3(40, 40, 40)
+	mi.material_override = grass
+	ground.add_child(mi)
+	# a dirt road through the middle and patchwork fields
+	_box(Vector3(5, 0.02, 160), Vector3(18, 0.01, 0), _mat(Color(0.55, 0.45, 0.32)), false)
+	for f in [[Vector3(-40, 0.01, 30), Color(0.75, 0.68, 0.35)], [Vector3(40, 0.01, -35), Color(0.45, 0.6, 0.3)], [Vector3(-42, 0.01, -40), Color(0.62, 0.55, 0.3)]]:
+		_box(Vector3(24, 0.02, 30), f[0], _mat(f[1]), false)
+	# distant hills
+	var hill := _mat(Color(0.32, 0.5, 0.3), 1.0)
+	for p in [Vector3(-90, 0, -80), Vector3(0, 0, -110), Vector3(90, 0, -70), Vector3(-100, 0, 60), Vector3(100, 0, 70)]:
+		var h := MeshInstance3D.new()
+		h.mesh = SphereMesh.new()
+		h.material_override = hill
+		h.position = p
+		h.scale = Vector3(45, 14, 30)
+		add_child(h)
+	# trees and Glenwood's cottages along the edges
+	var trunk := _mat(Color(0.4, 0.28, 0.18))
+	var leaves := Plush.fabric(Color(0.25, 0.5, 0.25))
+	for i in 26:
+		var a := randf() * TAU
+		var p := Vector3(cos(a), 0, sin(a)) * randf_range(55, 75)
+		var t := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.25
+		cyl.bottom_radius = 0.35
+		cyl.height = 3.0
+		t.mesh = cyl
+		t.material_override = trunk
+		t.position = p + Vector3(0, 1.5, 0)
+		add_child(t)
+		var crown := MeshInstance3D.new()
+		crown.mesh = SphereMesh.new()
+		crown.material_override = leaves
+		crown.position = p + Vector3(0, 4.0, 0)
+		crown.scale = Vector3.ONE * randf_range(2.2, 3.2)
+		add_child(crown)
+	var wall := Plush.fabric(Color(0.95, 0.9, 0.82), 0.2)
+	var roof_mat := Plush.fabric(Color(0.6, 0.3, 0.25), 0.2)
+	for p in [Vector3(-30, 0, 52), Vector3(-20, 0, 56), Vector3(25, 0, 54), Vector3(36, 0, 50)]:
+		_box(Vector3(6, 3.5, 5), p + Vector3(0, 1.75, 0), wall, false)
+		var roof := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 0.0
+		rm.bottom_radius = 4.6
+		rm.height = 2.4
+		rm.radial_segments = 4
+		roof.mesh = rm
+		roof.material_override = roof_mat
+		roof.position = p + Vector3(0, 4.7, 0)
+		roof.rotation.y = PI / 4
+		add_child(roof)
+
+
 func _umbrella(p: Vector3) -> void:
 	var pole := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
@@ -1017,4 +1142,45 @@ func _showcase(folder: String) -> void:
 			wait = 0.9
 		await get_tree().create_timer(wait).timeout
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, shot[0]])
+	get_tree().quit()
+
+
+# ---------- battle smoke test (SOFO_LEVEL=battle SOFO_BATTLETEST=<folder>) ----------
+
+func _battle_test(folder: String) -> void:
+	var shot := func(name: String) -> void:
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, name])
+	await get_tree().create_timer(2.5).timeout
+	shot.call("1_overview")
+	battle.select_all()
+	for r in battle.selected:
+		if r.kind != "cannon":
+			r.order_move(Vector3(r.centre.x, 0, -2))
+	battle.speed = 2.0
+	await get_tree().create_timer(6.0).timeout
+	battle.focus = Vector3(0, 0, -6)
+	battle.cam_dist = 30.0
+	await get_tree().create_timer(0.5).timeout
+	shot.call("2_clash")
+	print("BATTLETEST speed at clash=", battle.speed, " time_scale=", Engine.time_scale)
+	await get_tree().create_timer(4.0).timeout
+	var e = battle.nearest_regiment(Vector3.ZERO, "wilden")
+	if e:
+		battle.focus = e.centre + Vector3(0, 0, 4)
+	battle.drop_in("ellen")
+	for k in 12:
+		await get_tree().create_timer(0.3).timeout
+		var t = player._nearest_enemy(20.0)
+		if t:
+			var to: Vector3 = t.global_position - player.global_position
+			camera_rig.yaw = atan2(-to.x, -to.z)
+			player.move_input = Vector2(0, -1) if to.length() > 1.5 else Vector2.ZERO
+			player.press(["light", "heavy", "ability_1"][k % 3])
+	shot.call("3_hero")
+	battle.back_to_command()
+	battle.cam_dist = 55.0
+	battle.focus = Vector3(0, 0, 0)
+	await get_tree().create_timer(10.0).timeout
+	shot.call("4_later")
+	print("BATTLETEST moonlit=%d wilden=%d promoted=%d over=%s" % [battle.strength("moonlit"), battle.strength("wilden"), battle.promoted.size(), battle.over])
 	get_tree().quit()
