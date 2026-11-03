@@ -966,7 +966,6 @@ func _autotest() -> void:
 			var to: Vector3 = target.global_position - player.global_position
 			to.y = 0
 			player.move_input = Vector2(to.x, to.z).normalized() if to.length() > 1.3 else Vector2.ZERO
-			camera_rig.yaw = 0.0 if t < 11.5 else -1.1
 			var r := randf()
 			if player.finisher_target:
 				player.press("finisher")

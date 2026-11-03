@@ -1,23 +1,30 @@
 extends Node3D
-## Third-person orbit camera with trauma-based shake.
-## Desktop: hold right mouse to orbit. Phone: the HUD forwards right-side drags.
+## Over-the-shoulder camera (Helldivers-style): close behind the toy, shifted right,
+## so the toy sits left of centre and is always seen from the back.
+## Desktop: hold right mouse to look around. Phone: right-side drags look around,
+## and the camera gently swings round to follow joystick steering.
+
+const SHOULDER := 0.9  # how far right of the toy the camera sits
+const FOLLOW_RATE := 1.6  # how quickly the camera swings round behind sideways movement
+const FOLLOW_PAUSE := 1.2  # seconds after a manual look before auto-follow resumes
 
 var target: Node3D
 var yaw := 0.0
-var pitch := -0.32
+var pitch := -0.2
 var trauma := 0.0
 var cam: Camera3D
 var arm: SpringArm3D
 var noise_t := 0.0
+var since_look := 99.0
 
 
 func _ready() -> void:
 	arm = SpringArm3D.new()
-	arm.spring_length = 5.0
+	arm.spring_length = 3.4
 	arm.margin = 0.2
 	add_child(arm)
 	cam = Camera3D.new()
-	cam.fov = 62.0
+	cam.fov = 66.0
 	cam.far = 200.0
 	arm.add_child(cam)
 	cam.make_current()
@@ -30,7 +37,12 @@ func add_trauma(amount: float) -> void:
 
 func rotate_by(delta_px: Vector2) -> void:
 	yaw -= delta_px.x * 0.006
-	pitch = clampf(pitch - delta_px.y * 0.004, -1.05, -0.08)
+	pitch = clampf(pitch - delta_px.y * 0.004, -0.9, 0.15)
+	since_look = 0.0
+
+
+func forward() -> Vector3:
+	return Vector3(-sin(yaw), 0.0, -cos(yaw))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -39,14 +51,31 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	since_look += delta
 	if target:
-		var goal := target.global_position + Vector3(0, 1.0, 0)
-		global_position = global_position.lerp(goal, 1.0 - exp(-10.0 * delta))
+		var goal := target.global_position + Vector3(0, 1.15, 0)
+		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
+		_follow(delta)
 	rotation = Vector3(0, yaw, 0)
 	arm.rotation = Vector3(pitch, 0, 0)
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	var s := trauma * trauma
 	noise_t += delta * 40.0
-	cam.h_offset = sin(noise_t * 1.3) * 0.14 * s
+	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s
 	cam.v_offset = cos(noise_t * 1.7) * 0.11 * s
 	cam.rotation.z = sin(noise_t * 0.9) * 0.035 * s
+
+
+## Steering sideways slowly turns the camera that way, so the toy stays seen from behind.
+func _follow(delta: float) -> void:
+	if since_look < FOLLOW_PAUSE or not ("velocity" in target):
+		return
+	var v: Vector3 = target.velocity
+	v.y = 0.0
+	if v.length() < 1.0:
+		return
+	var move := v.normalized()
+	if move.dot(forward()) < -0.3:
+		return  # backing up: don't spin the camera round
+	var side := forward().cross(Vector3.UP).dot(move)  # -1..1, how sideways the movement is
+	yaw -= side * FOLLOW_RATE * delta

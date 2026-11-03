@@ -16,6 +16,8 @@ const DODGE_TIME := 0.42
 const REVIVE_TIME := 2.0
 const CHARGE_TIME := 0.7
 const PERFECT_WINDOW := 0.15
+# the controlled toy turns this far toward the camera so a bit of its face shows
+const FACE_TILT := -0.7
 
 # start / active / recover are seconds; arm: 0 left, 1 right, 2 both.
 # heavy "type": melee (default), slam (hits all around), shot (ranged, nearest in front).
@@ -393,7 +395,9 @@ func _state_free(delta: float, dir: Vector3) -> void:
 	var k := 1.0 - exp(-12.0 * delta)
 	velocity.x = lerpf(velocity.x, dir.x * spd, k)
 	velocity.z = lerpf(velocity.z, dir.z * spd, k)
-	if dir != Vector3.ZERO and not is_blocking():
+	if controlled and camera_rig and not is_blocking():
+		face_yaw = camera_rig.yaw  # over-the-shoulder: face where the camera looks
+	elif dir != Vector3.ZERO and not is_blocking():
 		face_yaw = _yaw_of(dir)
 	elif is_blocking():
 		var t := _nearest_enemy(5.0)
@@ -993,7 +997,8 @@ func _animate(delta: float) -> void:
 	var move := clampf(spd / speed, 0.0, 1.0) if state == S.FREE else 0.0
 	anim_t += delta * (2.0 + 9.0 * move)
 	var turn := 25.0 if state == S.FREE else 40.0
-	model.rotation.y = lerp_angle(model.rotation.y, face_yaw, 1.0 - exp(-turn * delta))
+	var show_face := FACE_TILT if controlled and state == S.FREE and not is_blocking() else 0.0
+	model.rotation.y = lerp_angle(model.rotation.y, face_yaw + show_face, 1.0 - exp(-turn * delta))
 
 	var piv := Vector3.ZERO
 	var piv_y := hip
