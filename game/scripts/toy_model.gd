@@ -26,7 +26,8 @@ static func plushify(node: Node) -> void:
 ## Wraps a scanned model in the same pivot/body rig as the stand-ins, so rolls,
 ## leans, squash and spins all still work. Scans are one solid piece, so the
 ## arm and ear "bones" are empty placeholders.
-static func make_scanned(path: String, height: float) -> Node3D:
+## yaw turns the scan to face -Z (TRELLIS isn't consistent); props: "blades" adds swords to the arm joints.
+static func make_scanned(path: String, height: float, yaw := 0.0, props: Array = []) -> Node3D:
 	var root := Node3D.new()
 	var hip := height * 0.4
 	var pivot := Node3D.new()
@@ -40,12 +41,25 @@ static func make_scanned(path: String, height: float) -> Node3D:
 	# TRELLIS exports are 1 unit tall, centred on the origin, facing -Z
 	scan.scale = Vector3.ONE * height
 	scan.position.y = height * 0.5
+	scan.rotation.y = yaw
 	body.add_child(scan)
 	var arms: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
 		arm.position = Vector3(side * height * 0.3, height * 0.55, 0)
 		body.add_child(arm)
+		if props.has("blades"):
+			var blade := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.015, 0.035, 0.42) * height * 1.4
+			blade.mesh = bm
+			var steel := StandardMaterial3D.new()
+			steel.albedo_color = Color(0.82, 0.86, 0.95)
+			steel.metallic = 0.9
+			steel.roughness = 0.25
+			blade.material_override = steel
+			blade.position = Vector3(side * 0.05, -height * 0.22, -height * 0.25)
+			arm.add_child(blade)
 		arms.append(arm)
 	root.set_meta("pivot", pivot)
 	root.set_meta("body", body)
