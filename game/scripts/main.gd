@@ -40,6 +40,8 @@ func _ready() -> void:
 	randomize()
 	if OS.get_environment("SOFO_LEVEL") != "":
 		level = OS.get_environment("SOFO_LEVEL")
+	if FX.next_level != "":
+		level = FX.next_level
 	_setup_input()
 	if level == "minnashore":
 		_build_environment()
@@ -283,6 +285,13 @@ func spawn(key: String) -> void:
 		pos.x = clampf(pos.x, -20, 20)
 		pos.z = clampf(pos.z, -12, 20)
 		_spawn_enemy(Vector3(pos.x, 0, pos.z), group[i][0], group[i][1])
+
+
+func travel(to: String) -> void:
+	FX.next_level = to
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
 
 
 func clear_enemies() -> void:

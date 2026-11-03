@@ -115,6 +115,8 @@ func _menu_action(a: String) -> void:
 			main.passive_enemies = not main.passive_enemies
 		"close":
 			toggle_menu()
+		"travel":
+			main.travel(parts[1])
 
 
 func _input(event: InputEvent) -> void:
@@ -374,15 +376,16 @@ func _draw_menu(sz: Vector2) -> void:
 	var sections := [
 		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
 		["SWAP YOUR TOY", []],
+		["TRAVEL", [["Seh'b Shore (sandbox)", "travel:shore"], ["Minnashore bank (waves)", "travel:minnashore"]]],
 		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Close", "close"]]],
 	]
 	for id in player.KITS:
 		sections[1][1].append([player.KITS[id]["name"], "toy:" + id])
 	var cols := 5
 	var bw := (sz.x - 120 * u) / cols - 12 * u
-	var bh := 52 * u
-	var y := 60 * u
-	_text(Vector2(0, y), "SEH'B SHORE SANDBOX", int(30 * u), GOLD, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	var bh := 46 * u
+	var y := 40 * u
+	_text(Vector2(0, y), "SANDBOX MENU", int(30 * u), GOLD, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	y += 30 * u
 	for sec in sections:
 		_text(Vector2(60 * u, y + 24 * u), sec[0], int(16 * u), Color(0.8, 0.78, 0.92))

@@ -4,6 +4,7 @@ extends Node
 
 var camera_rig = null  # untyped: calls add_trauma() on the camera script
 var _hitstop_active := false
+var next_level := ""  # set by the menu's Travel buttons before reloading
 
 
 func hitstop(duration: float, time_scale: float = 0.05) -> void:
