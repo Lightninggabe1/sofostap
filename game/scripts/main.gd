@@ -991,10 +991,13 @@ func _showcase(folder: String) -> void:
 	passive_enemies = true
 	infinite_ult = true
 	clear_enemies()
+	var only := OS.get_environment("SOFO_ONLY")
 	var shots := [["ellen", "ability_1"], ["william", "ultimate"], ["sheepy", "ability_2"], ["snowy", "ability_2"],
 		["rudolph", "ability_1"], ["smanbow", "ultimate"], ["waddle", "ultimate"], ["bruno", "ability_1"],
 		["vanilia", "ability_1"], ["snorlax", "ultimate"]]
 	for shot in shots:
+		if only != "" and shot[0] != only:
+			continue
 		clear_enemies()
 		replace_toy(shot[0])
 		player.global_position = Vector3(0, 0.1, 2)
@@ -1003,6 +1006,10 @@ func _showcase(folder: String) -> void:
 		for k in 3:
 			_spawn_enemy(Vector3(-1.2 + k * 1.2, 0, -1.5 - (k % 2) * 1.5), 0)
 		await get_tree().create_timer(0.6).timeout
+		if OS.get_environment("SOFO_POSE") != "":
+			camera_rig.pitch = -0.12
+			await get_tree().create_timer(0.8).timeout
+			get_viewport().get_texture().get_image().save_png("%s/%s_pose.png" % [folder, shot[0]])
 		player.cooldowns = [0.0, 0.0]
 		player.press(shot[1])
 		var wait := 0.75 if shot[1] == "ultimate" else 0.45
