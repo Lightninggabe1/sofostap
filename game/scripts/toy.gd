@@ -522,6 +522,11 @@ func _start_attack(a: Dictionary, running := false) -> void:
 	var lunge: float = a["lunge"] * (2.2 if running else 1.0)
 	velocity.x = fwd.x * lunge
 	velocity.z = fwd.z * lunge
+	var quiet := 0.0 if controlled else -6.0
+	if a.get("type", "") == "shot":
+		SFX.at("shoot", global_position + Vector3(0, 0.7, 0), quiet)
+	else:
+		SFX.at("swing_heavy" if _is_heavy(a) else "swing", global_position + Vector3(0, 0.7, 0), quiet - 2.0, 0.12, false, 0.0)
 
 
 func _is_heavy(a: Dictionary) -> bool:
@@ -607,6 +612,7 @@ func _do_hit(a: Dictionary) -> void:
 			var push: Vector3 = (to / maxf(d, 0.01)) if kind == "slam" else fwd
 			e.take_hit(a["dmg"] * power, a["stagger"] * power, push * a.get("knock", 1.5), heavy, extra)
 			if hits == 0:
+				SFX.at("hit_heavy" if heavy else "hit", e.global_position + Vector3(0, 0.7, 0), 0.0, 0.12, false, 0.0)
 				FX.burst(e.global_position + Vector3(0, 0.7, 0), _el(), heavy and charged)
 				if heavy:
 					FX.word(e.global_position + Vector3(0, 1.4, 0), _el(), charged)
@@ -652,7 +658,10 @@ func _legacy_color(el: String) -> Color:
 
 
 func add_ult(amount: float) -> void:
+	var was := ult
 	ult = minf(ult + amount, 100.0)
+	if controlled and was < 100.0 and ult >= 100.0:
+		SFX.play("ult_ready", -2.0)
 
 
 func ability_ready(i: int) -> bool:
@@ -846,6 +855,7 @@ func _start_dodge(dir: Vector3) -> void:
 	state = S.DODGE
 	state_t = 0.0
 	invuln = 0.32
+	SFX.at("dodge", global_position + Vector3(0, 0.5, 0), -3.0 if controlled else -9.0)
 	face_yaw = _yaw_of(dodge_dir)
 
 
@@ -869,6 +879,7 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 			# perfect dodge: time slows and the ultimate charges
 			FX.number(head, "PERFECT!", Color(0.5, 0.95, 1.0), true)
 			FX.hitstop(0.6, 0.3)
+			SFX.play("perfect")
 			add_ult(15.0)
 		else:
 			FX.number(head, "DODGED", Color(0.5, 0.95, 1.0))
@@ -880,10 +891,12 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 			FX.puff(global_position + _forward() * 0.6 + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.4), 18)
 			FX.hitstop(0.22, 0.08)
 			FX.shake(0.3)
+			SFX.at("parry", head)
 			attacker.parried()
 			return "parry"
 		dmg *= 0.2
 		FX.number(head, "BLOCK", Color(0.8, 0.85, 1.0))
+		SFX.at("block", head, -3.0)
 	# Tension without frustration: hits hurt less once a toy is low,
 	# and squadmates the player isn't controlling take less damage.
 	if hp < max_hp * 0.35:
@@ -894,9 +907,11 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 	hp = maxf(hp - dmg, 0.0)
 	health_changed.emit(hp, max_hp)
 	FX.puff(global_position + Vector3(0, 0.6, 0), Color(1, 1, 1), 10)
+	SFX.at("hurt", head, -2.0 if controlled else -8.0, 0.15)
 	if controlled:
 		FX.shake(0.25)
 	if hp <= 0.0:
+		SFX.at("ko", head)
 		state = S.KO
 		state_t = 0.0
 		revive_progress = 0.0
@@ -934,6 +949,7 @@ func _state_down(delta: float) -> void:
 
 
 func revive(fraction := 1.0) -> void:
+	SFX.at("revive", global_position + Vector3(0, 1, 0))
 	hp = max_hp * fraction
 	health_changed.emit(hp, max_hp)
 	state = S.FREE

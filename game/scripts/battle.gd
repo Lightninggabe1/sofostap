@@ -149,6 +149,7 @@ func _check_state() -> void:
 	if theirs == 0:
 		over = true
 		main.hud.show_banner("VICTORY!", "The Wilden State retreats from Glenwood Fields", 6.0)
+		SFX.play("victory")
 		return
 	# Tension without frustration: when things look grim, help arrives.
 	if not reinforced and ours < start_strength * 0.45:
@@ -164,6 +165,7 @@ func _check_state() -> void:
 
 
 func _on_routed(r) -> void:
+	SFX.at("horn_rout", r.centre + Vector3(0, 2, 0), 0.0, 0.0, true, 1.0)
 	if r.team == "wilden":
 		rai("They're running! Keep up the pressure!", "first_rout")
 	else:
@@ -225,9 +227,11 @@ func drop_in(id: String) -> void:
 	main.camera_rig.cam.make_current()
 	main.camera_rig.global_position = t.global_position + Vector3(0, 1, 0)
 	mode = "hero"
+	SFX.far_world = false
 	speed = maxf(speed, 1.0)
 	main.hud.mode = "action"
 	main.hud.show_banner(t.display_name() + " DROPS IN!", "Tap COMMAND to return to the overview", 2.5)
+	SFX.play("el_dust", 2.0)
 
 
 func back_to_command() -> void:
@@ -236,6 +240,7 @@ func back_to_command() -> void:
 		main.player.controlled = false  # the toy keeps fighting on its own
 		main.player.move_input = Vector2.ZERO
 	mode = "rts"
+	SFX.far_world = true
 	cam.make_current()
 	main.hud.mode = "rts"
 
@@ -304,9 +309,13 @@ func _tap(screen: Vector2) -> void:
 			r = reg
 	if r != null and r.team == "moonlit":
 		select(r, true)
+		SFX.play("ui_select")
 	elif r != null and r.team == "wilden" and not selected.is_empty():
+		var cav := false
 		for s in selected:
 			s.order_attack(r)
+			cav = cav or s.kind == "cavalry"
+		SFX.play("horn_charge" if cav else "ui_attack", -3.0 if cav else 0.0)
 		FX.ring(r.centre + Vector3(0, 0.1, 0), 3.0, Color(1.0, 0.35, 0.3), 0.5)
 	elif not selected.is_empty():
 		# spread the selected regiments in a line around the tapped point
@@ -314,6 +323,7 @@ func _tap(screen: Vector2) -> void:
 		for i in n:
 			var off := (i - (n - 1) / 2.0) * 11.0
 			selected[i].order_move(p + Vector3(off, 0, 0))
+		SFX.play("ui_order")
 		FX.ring(p + Vector3(0, 0.1, 0), 2.0, Color(1.0, 0.85, 0.3), 0.5)
 
 

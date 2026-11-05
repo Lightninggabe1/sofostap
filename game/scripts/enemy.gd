@@ -376,6 +376,7 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 	if fz > 0.0 and hp > 0.0:
 		frozen_t = maxf(frozen_t, fz * (0.5 if rank >= 2 else 1.0))
 		if ice_block == null:
+			SFX.at("freeze", global_position + Vector3(0, 0.8, 0), -2.0)
 			# encase them in a block of ice so the freeze is obvious
 			ice_block = MeshInstance3D.new()
 			var bm := BoxMesh.new()
@@ -463,6 +464,7 @@ func finish(from_dir: Vector3) -> void:
 
 
 func _die(push: Vector3) -> void:
+	SFX.at("poof", global_position + Vector3(0, 0.6, 0), -4.0, 0.15)
 	_release_token()
 	state = S.DEAD
 	remove_from_group("enemies")
@@ -504,6 +506,7 @@ func _vertical(delta: float) -> void:
 
 
 func _throw_shot() -> void:
+	SFX.at("throw", global_position + Vector3(0, 0.9, 0), -4.0)
 	var p = ProjectileScript.new()
 	p.hostile = true
 	p.dmg = damage * 0.8

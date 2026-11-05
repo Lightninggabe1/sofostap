@@ -269,6 +269,7 @@ func burst(pos: Vector3, el: String, big := false) -> void:
 		_:
 			puff(pos, c, 10)
 	flash(pos, c, 5.0 if big else 2.5, 7.0 if big else 4.0)
+	SFX.at("el_" + el, pos, 2.0 if big else -3.0)
 
 
 ## A comic-book impact word that pops and floats up.
@@ -299,6 +300,7 @@ func word(pos: Vector3, el: String, big := false) -> void:
 
 ## Full-screen colour flash and a camera zoom punch, for ultimates.
 func big_moment(color: Color) -> void:
+	SFX.play("ult", 0.0, 0.0, 0.3)
 	if hud:
 		hud.flash(color)
 	if camera_rig:

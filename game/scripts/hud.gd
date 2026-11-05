@@ -33,6 +33,7 @@ var flash_t := 0.0
 var menu_items := []  # {rect, label, action}
 var life_t := 0.0  # seconds since this screen appeared (hints fade out)
 var _boxes := {}  # cached rounded StyleBoxes
+var codex  # the Moonlit Archives screen (codex.gd), opened from the menu
 
 # One visual language for every screen: dark glass panels with soft borders,
 # gold for "ready / selected", element colours for each toy's abilities.
@@ -55,6 +56,19 @@ func _ready() -> void:
 	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("SOFO_TOUCH_UI") == "1"
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+	codex = preload("res://scripts/codex.gd").new()
+	codex.hud = self
+	add_child(codex)
+
+
+func open_codex() -> void:
+	SFX.play("ui_open")
+	codex.open()
+
+
+## Back to the menu underneath.
+func close_codex() -> void:
+	codex.close()
 
 
 func _layout() -> void:
@@ -104,8 +118,13 @@ func set_combo(c: int) -> void:
 # ---------- touch ----------
 
 func toggle_menu() -> void:
+	if codex and codex.visible:
+		SFX.play("ui_back")
+		close_codex()
+		return
 	menu_open = not menu_open
 	get_tree().paused = menu_open
+	SFX.play("ui_open" if menu_open else "ui_back")
 	if player:
 		player.move_input = Vector2.ZERO
 
@@ -113,6 +132,7 @@ func toggle_menu() -> void:
 func _menu_click(p: Vector2) -> void:
 	for item in menu_items:
 		if (item["rect"] as Rect2).has_point(p):
+			SFX.play("ui_tap")
 			_menu_action(item["action"])
 			return
 
@@ -134,6 +154,10 @@ func _menu_action(a: String) -> void:
 			main.infinite_ult = not main.infinite_ult
 		"dummy":
 			main.passive_enemies = not main.passive_enemies
+		"sound":
+			SFX.muted = not SFX.muted
+		"codex":
+			open_codex()
 		"close":
 			toggle_menu()
 		"travel":
@@ -145,6 +169,7 @@ func _rts_click(p: Vector2) -> bool:
 		if (item["rect"] as Rect2).has_point(p):
 			var parts: PackedStringArray = (item["action"] as String).split(":")
 			var bt = main.battle
+			SFX.play("ui_select" if parts[0] in ["sel", "all"] else "ui_tap")
 			match parts[0]:
 				"sel":
 					var regs: Array = bt.team_regiments("moonlit")
@@ -164,6 +189,11 @@ func _rts_click(p: Vector2) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if codex and codex.visible:
+		codex.handle(event)
+		if not (event is InputEventKey):
+			get_viewport().set_input_as_handled()
+		return
 	# commanding a battle: the HUD only takes taps on its own buttons; the rest go to the field
 	if mode == "rts" and not menu_open and main and main.battle:
 		var press_pos = null
@@ -223,6 +253,7 @@ func _touch_down(i: int, p: Vector2) -> void:
 		return
 	for idx in squad_rows.size():
 		if (squad_rows[idx] as Rect2).grow(6 * u).has_point(p):
+			SFX.play("ui_select")
 			main.switch_to(idx)
 			touches[i] = "squad"
 			return
@@ -562,7 +593,8 @@ func _draw_menu(sz: Vector2) -> void:
 		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
 		["SWAP YOUR TOY", []],
 		["TRAVEL", [["Seh'b Shore", "travel:shore"], ["Minnashore bank", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"]]],
-		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"]]],
+		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
+		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"]]],
 	]
 	if mode == "rts":
 		sections.remove_at(1)  # no toy to swap while commanding

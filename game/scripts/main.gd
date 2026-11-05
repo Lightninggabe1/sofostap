@@ -45,6 +45,7 @@ func _ready() -> void:
 	if FX.next_level != "":
 		level = FX.next_level
 	_setup_input()
+	_start_audio()
 	if level == "minnashore":
 		_build_environment()
 		_build_arena()
@@ -117,7 +118,39 @@ func _add_toy(id: String, pos: Vector3, slot := -1):
 	return t
 
 
+## Music and background sound for this level.
+func _start_audio() -> void:
+	SFX.far_world = level == "battle"
+	match level:
+		"battle":
+			SFX.ambience("amb_field")
+			SFX.music("music_battle")
+			SFX.music_follows_intensity = false
+		"minnashore":
+			SFX.ambience("amb_field")
+			SFX.music("music_fight")
+			SFX.music_follows_intensity = true
+		_:
+			SFX.ambience("amb_shore")
+			SFX.music("music_fight")
+			SFX.music_follows_intensity = true
+
+
+## Fight music swells when soldiers are close to the toy you control.
+func _update_intensity() -> void:
+	var t = controlled_toy()
+	if t == null:
+		SFX.intensity = 0.0
+		return
+	var n := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.global_position.distance_to(t.global_position) < 16.0:
+			n += 1
+	SFX.intensity = clampf(n / 3.0, 0.0, 1.0)
+
+
 func _process(delta: float) -> void:
+	_update_intensity()
 	if rain and player:
 		rain.global_position = player.global_position + Vector3(0, 9, 0)
 	if sea:
@@ -221,6 +254,7 @@ func leader_down(leader) -> void:
 
 
 func call_reinforcements(pos: Vector3, count: int) -> void:
+	SFX.play("alarm", -6.0)
 	for i in count:
 		var a := randf() * TAU
 		_spawn_enemy(Vector3(sin(a), 0, cos(a)) * 9.0, 0)
@@ -1083,6 +1117,10 @@ func _autotest() -> void:
 			infinite_ult = true
 		if shot_path != "" and absf(t - (secs - 1.0)) < 0.1:
 			hud.toggle_menu()
+			if OS.get_environment("SOFO_CODEX") != "":
+				hud.open_codex()
+				hud.codex.cat = int(OS.get_environment("SOFO_CODEX"))
+				hud.codex.entry = 1
 		if shot_path != "" and absf(t - (secs - 0.6)) < 0.1:
 			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_menu.png"))
 		if OS.get_environment("SOFO_DEBUG") == "1" and absf(fmod(t, 2.0)) < 0.1:

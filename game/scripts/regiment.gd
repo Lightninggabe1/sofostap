@@ -259,6 +259,8 @@ func _fight(delta: float) -> void:
 				power *= stats["charge"]  # the first crash of a cavalry charge
 				charge_ready = false
 				FX.shake(0.15)
+				SFX.at("hit_heavy", centre, 4.0, 0.1, true, 0.2)
+			SFX.at("melee", centre + Vector3(0, 1, 0), -4.0, 0.15, true, 0.35)
 			if _flanking(target_reg):
 				power *= 1.6
 				target_reg.lose_morale(4.0)
@@ -280,6 +282,7 @@ func _volley(dist: float) -> void:
 			hits += 1
 	# smoke along the front rank and a few tracers so volleys read from far away
 	var fronts := _front_soldiers(4)
+	SFX.at("volley", centre + Vector3(0, 1, 0), -2.0, 0.1, true, 0.15)
 	for p in fronts:
 		FX.puff(p + Vector3(0, 0.9, 0), Color(0.85, 0.85, 0.85), 4, 0.12)
 	for k in mini(3, hits):
@@ -289,6 +292,7 @@ func _volley(dist: float) -> void:
 
 
 func _fire_cannons() -> void:
+	SFX.at("cannon", centre + Vector3(0, 1, 0), 0.0, 0.1, true, 0.2)
 	for i in alive.size():
 		if not alive[i] or fall_t[i] >= 0.0:
 			continue

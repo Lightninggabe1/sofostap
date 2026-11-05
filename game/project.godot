@@ -18,6 +18,7 @@ config/icon="res://art/icon.png"
 [autoload]
 
 FX="*res://scripts/fx.gd"
+SFX="*res://scripts/sfx.gd"
 
 [display]
 
