@@ -104,6 +104,7 @@ func _process(delta: float) -> void:
 
 ## Steering sideways slowly turns the camera that way, so the toy stays seen from behind.
 func _follow(delta: float) -> void:
+	return  # turned off: it fought the player's own look-around on phones (felt like random jumps)
 	if since_look < FOLLOW_PAUSE or not ("velocity" in target):
 		return
 	if FX.hud == null or not FX.hud.show_touch:
