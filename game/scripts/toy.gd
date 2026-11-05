@@ -684,10 +684,13 @@ func _do_hit(a: Dictionary) -> void:
 			var push: Vector3 = (to / maxf(d, 0.01)) if kind == "slam" else fwd
 			e.take_hit(a["dmg"] * power, a["stagger"] * power, push * a.get("knock", 1.5), heavy, extra)
 			if hits == 0:
-				SFX.at("hit_heavy" if heavy else "hit", e.global_position + Vector3(0, 0.7, 0), 0.0, 0.12, false, 0.0)
-				FX.burst(e.global_position + Vector3(0, 0.7, 0), _el(), heavy and charged)
-				if heavy:
-					FX.word(e.global_position + Vector3(0, 1.4, 0), _el(), charged)
+				SFX.at("hit_heavy" if heavy else "hit", e.global_position + Vector3(0, 0.7, 0), 0.0 if controlled else -6.0, 0.12, false, 0.0)
+				if controlled:
+					FX.burst(e.global_position + Vector3(0, 0.7, 0), _el(), heavy and charged)
+					if heavy:
+						FX.word(e.global_position + Vector3(0, 1.4, 0), _el(), charged)
+				elif heavy:
+					FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())  # squadmates: only their big hits get the full effect
 			hits += 1
 		if kind == "slam":
 			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], FX.el_color(_el()))

@@ -19,7 +19,7 @@ const WAVES := [
 	[0, 0, 0, 0, 1, 1, 2, 3],
 ]
 const SQUAD := ["ellen", "william", "sheepy"]
-const MAX_ATTACKERS := 3
+const MAX_ATTACKERS := 4
 
 var toys: Array = []
 var controlled := 0
@@ -38,6 +38,11 @@ var passive_enemies := false  # sandbox: soldiers stand still as training dummie
 var sea: MeshInstance3D
 var battle  # the field battle manager, only on the battle level
 var mission  # Chapter 1 (mission.gd), only on the mission level
+var stats := {}  # fight measurements for bot playtests
+
+
+func stat(key: String, amount := 1.0) -> void:
+	stats[key] = stats.get(key, 0.0) + amount
 
 
 func _ready() -> void:
@@ -167,6 +172,8 @@ func _update_intensity() -> void:
 
 func _process(delta: float) -> void:
 	_update_intensity()
+	if alive > 0:
+		stat("fight_secs", delta)
 	if rain and player:
 		rain.global_position = player.global_position + Vector3(0, 9, 0)
 	if sea:
@@ -1143,7 +1150,7 @@ func _autotest() -> void:
 				hud.codex.cat = int(OS.get_environment("SOFO_CODEX"))
 				hud.codex.entry = 1
 		if shot_path != "" and absf(t - (secs - 0.6)) < 0.1:
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_menu.png"))
+			_save_shot(shot_path.replace(".png", "_menu.png"))
 		if OS.get_environment("SOFO_DEBUG") == "1" and absf(fmod(t, 2.0)) < 0.1:
 			var dbg: Array = get_tree().get_nodes_in_group("enemies")
 			print("t=%.0f alive=%d player=%s %s" % [t, alive, player.global_position.snapped(Vector3.ONE * 0.1), ", ".join(dbg.map(func(e): return str(e.global_position.snapped(Vector3.ONE * 0.1)) + str(e.state))) ])
@@ -1164,8 +1171,14 @@ func _autotest() -> void:
 			elif r < 0.78:
 				player.press("dodge")
 		if shot_path != "" and absf(fmod(t, 5.0) - 2.4) < 0.1:
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "_%d.png" % int(t)))
+			_save_shot(shot_path.replace(".png", "_%d.png" % int(t)))
 	print("AUTOTEST done: wave=%d kills=%d controlled=%s hp=%.0f" % [wave + 1, kills, player.display_name(), player.hp])
+	var es: float = maxf(stats.get("enemy_secs", 0.0), 0.01)
+	print("FIGHTSTATS attacks_per_enemy_min=%.1f idle_pct=%.0f hits_on_toys_per_min=%.1f avg_seconds_to_beat=%.1f flinches_per_attack=%.1f" % [
+		stats.get("attacks", 0.0) / es * 60.0, stats.get("idle_secs", 0.0) / es * 100.0,
+		stats.get("toy_hits", 0.0) / maxf(stats.get("fight_secs", 0.01), 0.01) * 60.0,
+		stats.get("life_secs", 0.0) / maxf(stats.get("deaths", 0.0), 1.0),
+		stats.get("flinches", 0.0) / maxf(stats.get("attacks", 0.0), 1.0)])
 	get_tree().quit()
 
 
@@ -1193,14 +1206,14 @@ func _showcase(folder: String) -> void:
 		if OS.get_environment("SOFO_POSE") != "":
 			camera_rig.pitch = -0.12
 			await get_tree().create_timer(0.8).timeout
-			get_viewport().get_texture().get_image().save_png("%s/%s_pose.png" % [folder, shot[0]])
+			_save_shot("%s/%s_pose.png" % [folder, shot[0]])
 		player.cooldowns = [0.0, 0.0]
 		player.press(shot[1])
 		var wait := 0.75 if shot[1] == "ultimate" else 0.45
 		if shot[0] == "rudolph" or shot[0] == "vanilia":
 			wait = 0.9
 		await get_tree().create_timer(wait).timeout
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, shot[0]])
+		_save_shot("%s/%s.png" % [folder, shot[0]])
 	get_tree().quit()
 
 
@@ -1208,7 +1221,7 @@ func _showcase(folder: String) -> void:
 
 func _battle_test(folder: String) -> void:
 	var shot := func(name: String) -> void:
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, name])
+		_save_shot("%s/%s.png" % [folder, name])
 	await get_tree().create_timer(2.5).timeout
 	shot.call("1_overview")
 	battle.select_all()
@@ -1250,7 +1263,7 @@ func _battle_test(folder: String) -> void:
 func _mission_test(folder: String) -> void:
 	var m = mission
 	var shot := func(name: String) -> void:
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, name])
+		_save_shot("%s/%s.png" % [folder, name])
 		print("MT shot ", name, " floor=", m.cur_floor, " stage=", m.stage, " obj=", hud.objective)
 	var wait := func(secs: float) -> void:
 		await get_tree().create_timer(secs).timeout
@@ -1380,3 +1393,10 @@ func _mt_job(toy_id: String, spot_id: String) -> void:
 	if idx >= 0:
 		switch_to(idx)
 	await _mt_use(spot_id)
+
+
+## Saves a screenshot, except in headless test runs (nothing is drawn there).
+func _save_shot(path: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	get_viewport().get_texture().get_image().save_png(path)

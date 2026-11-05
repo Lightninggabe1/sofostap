@@ -5,7 +5,8 @@ extends Node3D
 ## and the camera gently swings round to follow joystick steering.
 
 const SHOULDER := 0.5  # how far right of the toy the camera sits
-const DISTANCE := 1.6  # close, like Helldivers
+const DISTANCE := 1.6  # close, like Helldivers, while exploring
+const COMBAT_DISTANCE := 2.5  # eases back when soldiers are close, so a fight fits on screen
 const FOLLOW_RATE := 0.8  # phones only: how quickly the camera swings round behind sideways movement
 const FOLLOW_PAUSE := 2.5  # seconds after a manual look before auto-follow resumes
 
@@ -19,15 +20,18 @@ var noise_t := 0.0
 var since_look := 99.0
 var fov_kick := 0.0
 var tip: Node3D  # where the spring arm says the camera should be; the camera eases toward it
+var combat := 0.0  # 0..1, eased
+var combat_check := 0.0
+var combat_want := 0.0
 
 
 func _ready() -> void:
 	arm = SpringArm3D.new()
 	arm.spring_length = DISTANCE
 	arm.margin = 0.25
-	# walls and soldiers pull the camera in (so it never ends up inside someone);
-	# our own toys are excluded, and the camera eases toward the arm's tip so it never jumps
-	arm.collision_mask = 3
+	# only walls pull the camera in; soldiers right behind you used to shove it into your toy's
+	# back. Anyone too close to the lens is hidden instead (enemy.gd).
+	arm.collision_mask = 1
 	var probe := SphereShape3D.new()
 	probe.radius = 0.25
 	arm.shape = probe
@@ -69,6 +73,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	since_look += delta
+	combat_check -= delta
+	if combat_check <= 0.0 and target:
+		combat_check = 0.25
+		combat_want = 0.0
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e.is_alive() and not e.get("unaware") and e.global_position.distance_to(target.global_position) < 7.0:
+				combat_want = 1.0
+				break
+	combat = lerpf(combat, combat_want, 1.0 - exp(-(2.5 if combat_want > combat else 0.8) * delta))
+	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat)
 	if target:
 		var goal := target.global_position + Vector3(0, 1.0, 0)
 		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
@@ -80,7 +94,7 @@ func _process(delta: float) -> void:
 	cam.global_transform = Transform3D(want.basis, cam.global_position.lerp(want.origin, k)) if cam.global_position.distance_to(want.origin) < 6.0 else want
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
-	cam.fov = 64.0 - fov_kick
+	cam.fov = 64.0 + 4.0 * combat - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
 	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s

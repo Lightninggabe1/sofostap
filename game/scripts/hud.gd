@@ -17,6 +17,7 @@ var banner_sub := ""
 var banner_t := 0.0
 var finisher_ready := false
 var touches := {}  # touch index -> role
+var touch_last := {}  # touch index -> last position (our own deltas; the browser's are unreliable)
 var buttons := {}  # role -> {c, r, label}
 var stick_home := Vector2.ZERO
 var stick_center := Vector2.ZERO
@@ -288,6 +289,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(i: int, p: Vector2) -> void:
+	touch_last[i] = p
 	if _menu_rect().grow(8 * u).has_point(p):
 		touches[i] = "menu"
 		toggle_menu()
@@ -351,7 +353,12 @@ func _touch_move(i: int, p: Vector2, rel: Vector2) -> void:
 			v = v.normalized()
 		player.move_input = v
 	elif role == "cam":
-		player.camera_rig.rotate_by(rel * 1.3)
+		# Phone browsers sometimes report a drag's movement against an old finger position,
+		# which flung the camera in random directions. Measure it ourselves, and ignore jumps.
+		var d: Vector2 = p - touch_last.get(i, p)
+		if d.length() < 90.0 * u:
+			player.camera_rig.rotate_by(d * 1.3)
+	touch_last[i] = p
 
 
 func _touch_up(i: int) -> void:
@@ -368,6 +375,7 @@ func _touch_up(i: int) -> void:
 	elif role == "use":
 		use_held = false
 	touches.erase(i)
+	touch_last.erase(i)
 
 
 # ---------- drawing ----------
