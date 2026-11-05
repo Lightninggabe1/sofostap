@@ -64,7 +64,12 @@ func _process(delta: float) -> void:
 
 
 func _entries() -> Array:
-	return Data.ENTRIES.get(Data.CATEGORIES[cat]["id"], [])
+	return _unlocked(Data.ENTRIES.get(Data.CATEGORIES[cat]["id"], []))
+
+
+## Story entries only appear once the chapter that reveals them is finished.
+func _unlocked(items: Array) -> Array:
+	return items.filter(func(e): return not e.has("unlock") or FX.unlocked(e["unlock"]))
 
 
 func _accent() -> Color:
@@ -171,7 +176,7 @@ func _draw() -> void:
 	_text(Vector2(outer.position.x + pad, hy + 26 * u), "MOONLIT ARCHIVES", int(28 * u), TEXT)
 	var count := 0
 	for c in Data.CATEGORIES:
-		count += (Data.ENTRIES.get(c["id"], []) as Array).size()
+		count += _unlocked(Data.ENTRIES.get(c["id"], [])).size()
 	_text(Vector2(outer.position.x + pad + 290 * u, hy + 25 * u), "%d entries" % count, int(15 * u), SUB)
 	_close = Rect2(Vector2(outer.end.x - pad - 120 * u, hy - 2 * u), Vector2(120 * u, 40 * u))
 	_panel(_close, CARD, EDGE)

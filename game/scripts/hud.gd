@@ -23,7 +23,10 @@ var stick_center := Vector2.ZERO
 var stick_pos := Vector2.ZERO
 var stick_active := false
 var u := 1.0
-var ts := 1.0  # touch-control scale
+var ts := 1.0  # touch scale for menus and the battle screen
+var bs := 1.0  # fighting-button scale (the size option: S / M / L)
+const BUTTON_SIZES := {"S": 0.85, "M": 1.0, "L": 1.18}
+var button_size := "M"
 var font: Font
 var menu_open := false
 var mode := "action"  # action: fighting as a toy · rts: commanding a field battle
@@ -34,6 +37,17 @@ var menu_items := []  # {rect, label, action}
 var life_t := 0.0  # seconds since this screen appeared (hints fade out)
 var _boxes := {}  # cached rounded StyleBoxes
 var codex  # the Moonlit Archives screen (codex.gd), opened from the menu
+# Chapter 1 mission
+var mission  # untyped: mission.gd
+var objective := ""
+var radio_who := ""
+var radio_text := ""
+var radio_t := 0.0
+var radio_len := 1.0
+var hint_text := ""
+var hint_t := 0.0
+var use_held := false
+var team_rows := []  # Rect2 per team tab
 
 # One visual language for every screen: dark glass panels with soft borders,
 # gold for "ready / selected", element colours for each toy's abilities.
@@ -53,6 +67,7 @@ func _ready() -> void:
 	FX.hud = self
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = get_theme_default_font()
+	button_size = FX.get_setting("button_size", "M")
 	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("SOFO_TOUCH_UI") == "1"
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -77,18 +92,23 @@ func _layout() -> void:
 	# touch controls are sized for thumbs: ~1.5x, but never wider than half the screen
 	ts = minf(u * 1.55, sz.x * 0.55 / 520.0) if show_touch else u
 	var m := 36.0 * u  # keeps clear of phone notches and rounded corners
+	bs = u * BUTTON_SIZES.get(button_size, 1.0) if show_touch else u
+	# Gamepad diamond (layout C): LIGHT / HEAVY / DODGE / BLOCK like A B X Y, abilities and ULT
+	# stacked up the left of it, and a small TAKEDOWN / HOLD button tucked in the corner by LIGHT.
+	# Positions are measured from the bottom-right corner so every move sits inside the thumb's reach.
+	var corner := Vector2(sz.x, sz.y)
+	var at := func(x: float, y: float) -> Vector2: return corner - Vector2(x, y) * bs
 	buttons = {
-		"light": {"c": Vector2(sz.x - m - 115 * ts, sz.y - m - 110 * ts), "r": 70 * ts, "label": "LIGHT"},
-		"heavy": {"c": Vector2(sz.x - m - 280 * ts, sz.y - m - 58 * ts), "r": 50 * ts, "label": "HEAVY"},
-		"block": {"c": Vector2(sz.x - m - 250 * ts, sz.y - m - 210 * ts), "r": 46 * ts, "label": "BLOCK"},
-		"dodge": {"c": Vector2(sz.x - m - 90 * ts, sz.y - m - 280 * ts), "r": 46 * ts, "label": "DODGE"},
-		"ability_1": {"c": Vector2(sz.x - m - 420 * ts, sz.y - m - 55 * ts), "r": 44 * ts, "label": "1"},
-		"ability_2": {"c": Vector2(sz.x - m - 395 * ts, sz.y - m - 170 * ts), "r": 44 * ts, "label": "2"},
-		"ultimate": {"c": Vector2(sz.x - m - 250 * ts, sz.y - m - 345 * ts), "r": 50 * ts, "label": "ULT"},
-		"finisher": {"c": Vector2(sz.x - m - 430 * ts, sz.y - m - 300 * ts), "r": 54 * ts, "label": "FINISH"},
-		"switch": {"c": Vector2(m + 150 * ts, sz.y - m - 320 * ts), "r": 44 * ts, "label": "SWITCH"},
+		"light": {"c": at.call(151, 85), "r": 55 * bs, "label": "LIGHT"},
+		"heavy": {"c": at.call(258, 181), "r": 48 * bs, "label": "HEAVY"},
+		"dodge": {"c": at.call(151, 273), "r": 48 * bs, "label": "DODGE"},
+		"block": {"c": at.call(56, 181), "r": 41 * bs, "label": "BLOCK"},
+		"ability_1": {"c": at.call(377, 81), "r": 41 * bs, "label": "1"},
+		"ability_2": {"c": at.call(354, 310), "r": 41 * bs, "label": "2"},
+		"ultimate": {"c": at.call(258, 388), "r": 46 * bs, "label": "ULT"},
+		"finisher": {"c": at.call(48, 46), "r": 30 * bs, "label": "FINISH"},
 	}
-	stick_home = Vector2(m + 150 * ts, sz.y - m - 140 * ts)
+	stick_home = Vector2(m + 140 * bs, sz.y - m - 130 * bs)
 	if not stick_active:
 		stick_center = stick_home
 		stick_pos = stick_home
@@ -103,6 +123,21 @@ func show_banner(title: String, sub := "", secs := 2.5) -> void:
 	banner = title
 	banner_sub = sub
 	banner_t = secs
+
+
+## A line of radio chatter from a named speaker.
+func radio(who: String, text: String, secs := 3.5) -> void:
+	radio_who = who
+	radio_text = text
+	radio_t = secs
+	radio_len = secs
+	SFX.play("ui_tap", -8.0)
+
+
+## A how-to-play line that stays up for a while, then fades.
+func show_hint(text: String, secs := 14.0) -> void:
+	hint_text = text
+	hint_t = secs
 
 
 func set_health(hp: float, max_hp: float) -> void:
@@ -156,6 +191,10 @@ func _menu_action(a: String) -> void:
 			main.passive_enemies = not main.passive_enemies
 		"sound":
 			SFX.muted = not SFX.muted
+		"bsize":
+			button_size = {"S": "M", "M": "L", "L": "S"}[button_size]
+			FX.set_setting("button_size", button_size)
+			_layout()
 		"codex":
 			open_codex()
 		"close":
@@ -212,6 +251,12 @@ func _input(event: InputEvent) -> void:
 			main.battle.back_to_command()
 			get_viewport().set_input_as_handled()
 			return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and mission and not menu_open:
+		for i in team_rows.size():
+			if (team_rows[i] as Rect2).has_point(event.position):
+				mission.switch_team(i)
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if menu_open:
 			_menu_click(event.position)
@@ -251,6 +296,12 @@ func _touch_down(i: int, p: Vector2) -> void:
 		touches[i] = "command"
 		main.battle.back_to_command()
 		return
+	if mission:
+		for ti in team_rows.size():
+			if (team_rows[ti] as Rect2).grow(4 * u).has_point(p):
+				mission.switch_team(ti)
+				touches[i] = "team"
+				return
 	for idx in squad_rows.size():
 		if (squad_rows[idx] as Rect2).grow(6 * u).has_point(p):
 			SFX.play("ui_select")
@@ -259,6 +310,10 @@ func _touch_down(i: int, p: Vector2) -> void:
 			return
 	for role in buttons:
 		if role == "finisher" and not finisher_ready:
+			if _use_ready() and p.distance_to(buttons[role]["c"]) <= buttons[role]["r"] * 1.2:
+				touches[i] = "use"
+				use_held = true
+				return
 			continue
 		if role == "command" and not main.battle:
 			continue
@@ -267,8 +322,6 @@ func _touch_down(i: int, p: Vector2) -> void:
 			touches[i] = role
 			if role == "block":
 				player.set_touch_block(true)
-			elif role == "switch":
-				main.switch_next()
 			elif role == "menu":
 				toggle_menu()
 			elif role == "command":
@@ -293,7 +346,7 @@ func _touch_move(i: int, p: Vector2, rel: Vector2) -> void:
 	var role: String = touches.get(i, "")
 	if role == "stick":
 		stick_pos = p
-		var v := (stick_pos - stick_center) / (85.0 * ts)
+		var v := (stick_pos - stick_center) / (85.0 * bs)
 		if v.length() > 1.0:
 			v = v.normalized()
 		player.move_input = v
@@ -312,6 +365,8 @@ func _touch_up(i: int) -> void:
 		player.set_touch_block(false)
 	elif role == "heavy" and player:
 		player.set_touch_heavy(false)
+	elif role == "use":
+		use_held = false
 	touches.erase(i)
 
 
@@ -323,6 +378,8 @@ func _process(delta: float) -> void:
 			var target: float = t.hp / t.max_hp
 			shown_hp[t] = lerpf(shown_hp.get(t, target), target, 1.0 - exp(-3.0 * delta))
 	banner_t = maxf(banner_t - delta, 0.0)
+	radio_t = maxf(radio_t - delta, 0.0)
+	hint_t = maxf(hint_t - delta, 0.0)
 	life_t += delta
 	flash_t = maxf(flash_t - delta, 0.0)
 	combo_pop = maxf(combo_pop - delta * 4.0, 0.0)
@@ -369,7 +426,8 @@ func _bar(rect: Rect2, ratio: float, col: Color, ghost := -1.0) -> void:
 func _menu_rect() -> Rect2:
 	var sz := get_viewport_rect().size
 	var m := 28.0 * u
-	return Rect2(Vector2(sz.x - m - 104 * ts, m), Vector2(104 * ts, 46 * ts))
+	var k := ts if mode == "rts" else bs * 1.1
+	return Rect2(Vector2(sz.x - m - 104 * k, m), Vector2(104 * k, 46 * k))
 
 
 func _command_rect() -> Rect2:
@@ -399,10 +457,12 @@ func _draw() -> void:
 		return
 	var m := 28.0 * u
 	_draw_squad(m)
-	if wave_text != "":
+	if wave_text != "" and mission == null:
 		var wr := Rect2(Vector2(sz.x * 0.5 - 90 * u, m), Vector2(180 * u, 36 * u))
 		_panel(wr, PANEL)
 		_label(wr, wave_text, int(17 * u), TEXT)
+	if mission:
+		_draw_mission(sz, m)
 	_draw_corner_buttons(sz)
 	if combo > 1:
 		var s := int((40 + 18 * combo_pop) * u)
@@ -410,7 +470,7 @@ func _draw() -> void:
 		var cy := m + 110 * u
 		_text(Vector2(cx - 300 * u, cy), "%d" % combo, s, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 300 * u - 70 * u)
 		_text(Vector2(cx - 66 * u, cy - 4 * u), "HITS", int(16 * u), SUB)
-	_draw_banner(sz, sz.y * 0.2)
+	_draw_banner(sz, sz.y * (0.3 if mission else 0.2))
 	if not show_touch:
 		_draw_ability_strip(sz, m)
 		if life_t < 14.0:
@@ -454,7 +514,7 @@ func _draw_squad(m: float) -> void:
 func _draw_corner_buttons(sz: Vector2) -> void:
 	var mr := _menu_rect()
 	_panel(mr, PANEL)
-	_label(mr, "MENU", int(15 * ts), TEXT)
+	_label(mr, "MENU", int(15 * (ts if mode == "rts" else bs * 1.1)), TEXT)
 	if main and main.battle:
 		var cr := _command_rect()
 		_panel(cr, Color(0.18, 0.3, 0.7, 0.85), BLUE)
@@ -483,12 +543,12 @@ func _draw_banner(sz: Vector2, y: float, max_w := -1.0) -> void:
 
 
 func _draw_stick() -> void:
-	draw_circle(stick_center, 85 * ts, Color(INK, 0.45))
-	draw_arc(stick_center, 85 * ts, 0, TAU, 64, EDGE, 2.0 * u, true)
-	draw_arc(stick_center, 60 * ts, 0, TAU, 64, Color(EDGE, 0.1), 1.0 * u, true)
-	var knob := stick_center + (stick_pos - stick_center).limit_length(85 * ts)
-	draw_circle(knob, 36 * ts, Color(0.95, 0.93, 1.0, 0.5 if stick_active else 0.32))
-	draw_arc(knob, 36 * ts, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.0 * u, true)
+	draw_circle(stick_center, 85 * bs, Color(INK, 0.45))
+	draw_arc(stick_center, 85 * bs, 0, TAU, 64, EDGE, 2.0 * u, true)
+	draw_arc(stick_center, 60 * bs, 0, TAU, 64, Color(EDGE, 0.1), 1.0 * u, true)
+	var knob := stick_center + (stick_pos - stick_center).limit_length(85 * bs)
+	draw_circle(knob, 36 * bs, Color(0.95, 0.93, 1.0, 0.5 if stick_active else 0.32))
+	draw_arc(knob, 36 * bs, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.0 * u, true)
 
 
 func _ability_label(role: String) -> String:
@@ -534,8 +594,23 @@ func _draw_button(role: String, b: Dictionary) -> void:
 	var label: String = b["label"]
 	var label_col := TEXT
 	if role == "finisher":
-		if not finisher_ready:
+		if not finisher_ready and not _use_ready():
+			draw_arc(c, r, 0, TAU, 48, Color(EDGE, 0.12), 1.5 * u, true)
 			return
+		if not finisher_ready:
+			if _use_ready():
+				# doubles as the hold-to-use button on missions
+				var k: float = mission.hold_ratio()
+				draw_circle(c, r, Color(0.3, 0.75, 1.0, 0.35 + 0.3 * float(use_held)))
+				draw_arc(c, r, 0, TAU, 64, Color(0.5, 0.85, 1.0), 2.5 * u, true)
+				if k > 0.0:
+					draw_arc(c, r - 4 * u, -PI / 2, -PI / 2 + TAU * k, 64, Color(1, 1, 1, 0.95), 6.0 * u, true)
+				var fs2 := int(11 * bs)
+				_text(c + Vector2(-r, fs2 * 0.36), "HOLD", fs2, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+			return
+		label = "FINISH"
+		if player and player.finisher_target and not player.finisher_target.is_staggered():
+			label = "TAKEDOWN"
 		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 120.0)
 		draw_circle(c, r * (1.0 + 0.05 * pulse), Color(GOLD, 0.45 + 0.25 * pulse))
 		draw_arc(c, r, 0, TAU, 64, GOLD, 3.0 * u, true)
@@ -555,11 +630,11 @@ func _draw_button(role: String, b: Dictionary) -> void:
 			label_col = SUB
 		else:
 			label_col = SUB
-			_text(c + Vector2(-r, r * 0.62), "%.0f" % ceilf(_ability_seconds(role)), int(13 * ts), SUB, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+			_text(c + Vector2(-r, r * 0.62), "%.0f" % ceilf(_ability_seconds(role)), int(13 * bs), SUB, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
 	else:
 		draw_circle(c, r, Color(1, 1, 1, 0.28) if held else INK)
 		draw_arc(c, r, 0, TAU, 64, Color(1, 1, 1, 0.5) if held else EDGE, 2.0 * u, true)
-	var fs := int((19 if role == "light" else (11 if label.length() > 8 else 14)) * ts)
+	var fs := int((19 if role == "light" else (9 if role == "finisher" else (11 if label.length() > 8 else 14))) * bs)
 	_text(c + Vector2(-r, fs * 0.36), label, fs, label_col, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
 
 
@@ -592,9 +667,9 @@ func _draw_menu(sz: Vector2) -> void:
 	var sections := [
 		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
 		["SWAP YOUR TOY", []],
-		["TRAVEL", [["Seh'b Shore", "travel:shore"], ["Minnashore bank", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"]]],
+		["TRAVEL", [["Chapter 1: Minnashore bank", "travel:mission"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"]]],
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
-		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"]]],
+		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Button size: %s" % button_size, "bsize"]]],
 	]
 	if mode == "rts":
 		sections.remove_at(1)  # no toy to swap while commanding
@@ -724,3 +799,124 @@ func _draw_rts(sz: Vector2) -> void:
 	_draw_banner(sz, top.end.y + 56 * ts, sz.x - 2.0 * (dl.end.x + 16 * u))  # stay clear of the side panels
 	if menu_open:
 		_draw_menu(sz)
+
+
+# ---------- Chapter 1 mission layer ----------
+
+func _use_ready() -> bool:
+	return mission != null and mission.prompt_usable
+
+
+func _draw_mission(sz: Vector2, m: float) -> void:
+	# team tabs, top centre: tap to jump to another team
+	team_rows.clear()
+	var teams: Array = mission.teams
+	var show_tabs: bool = mission.stage == "infiltrate" or mission.stage == "escape"
+	var y := m
+	if show_tabs:
+		var tw := 132.0 * u
+		var th := 38.0 * u
+		var gap := 8.0 * u
+		var total := teams.size() * tw + (teams.size() - 1) * gap
+		var x0 := sz.x * 0.5 - total * 0.5
+		for i in teams.size():
+			var d: Dictionary = teams[i]["def"]
+			var r := Rect2(Vector2(x0 + i * (tw + gap), y), Vector2(tw, th))
+			team_rows.append(r)
+			var on: bool = i == mission.team_i
+			var col: Color = d["col"]
+			_panel(r, Color(col, 0.85) if on else PANEL, col if not on else Color(1, 1, 1, 0.5), -1.0, 2.0 if on else 1.5)
+			var name: String = d["name"] if d["name"].length() <= 9 else d["name"].split(" ")[0]
+			var done: bool = mission.team_status(i).ends_with("✓")
+			_label(r, name + ("  ✓" if done else ""), int(14 * u), Color(0.06, 0.05, 0.1) if on else TEXT)
+		if not show_touch:
+			_text(Vector2(x0 + total + 10 * u, y + th * 0.68), "G", int(13 * u), SUB)
+		y += th + 8 * u
+	# the current objective
+	if objective != "":
+		var fs := int(16 * u)
+		var w := font.get_string_size(objective, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 56 * u
+		var r2 := Rect2(Vector2(sz.x * 0.5 - w * 0.5, y), Vector2(w, 32 * u))
+		_panel(r2, PANEL, GOLD, -1.0, 1.5)
+		draw_circle(r2.position + Vector2(18 * u, 16 * u), 5 * u, GOLD)
+		_text(r2.position + Vector2(32 * u, 21 * u), objective, fs, TEXT)
+		y += 40 * u
+	# how to play, early on
+	if hint_t > 0.0 and hint_text != "":
+		var a6 := clampf(hint_t / 1.5, 0.0, 1.0)
+		var fs6 := int(14 * u)
+		var w6 := minf(font.get_string_size(hint_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs6).x + 40 * u, sz.x - 2.0 * (m + 290.0 * u))
+		var r6 := Rect2(Vector2(sz.x * 0.5 - w6 * 0.5, y), Vector2(w6, 30 * u))
+		_panel(r6, Color(PANEL, PANEL.a * a6), Color(EDGE, EDGE.a * a6))
+		_label(r6, hint_text, fs6, Color(SUB, a6))
+		y += 36 * u
+	# radio chatter
+	if radio_t > 0.0 and radio_text != "":
+		var a := clampf(radio_t / 0.3, 0.0, 1.0) * clampf((radio_len - radio_t) / 0.15 + 0.3, 0.0, 1.0)
+		var fs3 := int(16 * u)
+		var maxw := minf(sz.x * 0.62, 760 * u)
+		var lines := _wrap_text(radio_text, maxw - 90 * u, fs3)
+		var h := 30 * u + lines.size() * fs3 * 1.3
+		var r3 := Rect2(Vector2(sz.x * 0.5 - maxw * 0.5, y + 4 * u), Vector2(maxw, h))
+		_panel(r3, Color(0.05, 0.05, 0.12, 0.88 * a), Color(_speaker_col(radio_who), a), 12 * u, 1.5)
+		var badge := r3.position + Vector2(28 * u, h * 0.5)
+		draw_circle(badge, 17 * u, Color(_speaker_col(radio_who), a))
+		_text(badge + Vector2(-17 * u, 6 * u), radio_who.substr(0, 1), int(17 * u), Color(0.06, 0.05, 0.1, a), HORIZONTAL_ALIGNMENT_CENTER, 34 * u)
+		_text(r3.position + Vector2(56 * u, 18 * u), radio_who, int(12 * u), Color(_speaker_col(radio_who), a))
+		for li in lines.size():
+			_text(r3.position + Vector2(56 * u, 22 * u + (li + 1) * fs3 * 1.15), lines[li], fs3, Color(TEXT, a))
+	# what you can do right here
+	if mission.prompt_text != "":
+		var fs4 := int(17 * u)
+		var txt: String = mission.prompt_text
+		if mission.prompt_usable and not show_touch:
+			txt = "E · " + txt
+		var w4 := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs4).x + 44 * u
+		var r4 := Rect2(Vector2(sz.x * 0.5 - w4 * 0.5, sz.y * 0.64), Vector2(w4, 38 * u))
+		var usable: bool = mission.prompt_usable
+		_panel(r4, PANEL, Color(0.5, 0.85, 1.0) if usable else EDGE, -1.0, 2.0)
+		_label(r4, txt, fs4, TEXT if usable else SUB)
+		var k: float = mission.hold_ratio()
+		if k > 0.0:
+			_bar(Rect2(r4.position + Vector2(20 * u, r4.size.y + 6 * u), Vector2(w4 - 40 * u, 7 * u)), k, Color(0.5, 0.85, 1.0))
+	# a takedown is available
+	elif player and player.finisher_target and not player.finisher_target.is_staggered() and not show_touch:
+		var t5 := "Press E · silent TAKEDOWN"
+		var fs5 := int(17 * u)
+		var w5 := font.get_string_size(t5, HORIZONTAL_ALIGNMENT_LEFT, -1, fs5).x + 44 * u
+		var r5 := Rect2(Vector2(sz.x * 0.5 - w5 * 0.5, sz.y * 0.64), Vector2(w5, 38 * u))
+		_panel(r5, PANEL, Color(0.5, 0.85, 1.0), -1.0, 2.0)
+		_label(r5, t5, fs5, TEXT)
+
+
+
+func _speaker_col(who: String) -> Color:
+	match who:
+		"DRAGON":
+			return Color(1.0, 0.75, 0.3)
+		"THSG", "TOP HAT":
+			return Color(0.35, 1.0, 0.55)
+		"ELLEN", "WILLIAM", "SHEEPY", "WADDLE":
+			return Color(1.0, 0.56, 0.64)
+		"EDITH", "HEDWIG", "ROCKET":
+			return Color(1.0, 0.72, 0.42)
+		"PADDINGTON", "BRUNO", "HANEDA":
+			return Color(0.56, 0.83, 1.0)
+		"SNOWY", "SMANBOW", "RUDOLPH":
+			return Color(0.78, 0.61, 1.0)
+	return GOLD
+
+
+func _wrap_text(s: String, width: float, size: int) -> Array:
+	var out := []
+	var line := ""
+	for word in s.split(" "):
+		var test := word if line == "" else line + " " + word
+		if font.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width and line != "":
+			out.append(line)
+			line = word
+		else:
+			line = test
+	if line != "":
+		out.append(line)
+	return out

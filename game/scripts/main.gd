@@ -8,6 +8,7 @@ const EnemyScript := preload("res://scripts/enemy.gd")
 const CameraScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const BattleScript := preload("res://scripts/battle.gd")
+const MissionScript := preload("res://scripts/mission.gd")
 
 const ARENA := 12.0
 # each wave lists soldier ranks: 0 grunt, 1 sunglasses, 2 top hat, 3 sunglasses + top hat
@@ -36,6 +37,7 @@ var infinite_ult := false
 var passive_enemies := false  # sandbox: soldiers stand still as training dummies
 var sea: MeshInstance3D
 var battle  # the field battle manager, only on the battle level
+var mission  # Chapter 1 (mission.gd), only on the mission level
 
 
 func _ready() -> void:
@@ -54,13 +56,20 @@ func _ready() -> void:
 		_build_props()
 	elif level == "battle":
 		_build_battlefield()
+	elif level == "mission":
+		pass  # mission.gd builds its own world below
 	else:
 		_build_shore()
 
 	camera_rig = CameraScript.new()
 	add_child(camera_rig)
 
-	if level != "battle":  # in battle, toys only appear when dropped in
+	if level == "mission":
+		mission = MissionScript.new()
+		mission.main = self
+		add_child(mission)
+		mission.build()
+	elif level != "battle":  # in battle, toys only appear when dropped in
 		var starts := [Vector3(0, 0.1, 4), Vector3(-1.6, 0.1, 5), Vector3(1.6, 0.1, 5)]
 		for i in SQUAD.size():
 			_add_toy(SQUAD[i], starts[i])
@@ -84,6 +93,8 @@ func _ready() -> void:
 
 	if level == "battle":
 		pass
+	elif level == "mission":
+		mission.start()
 	elif level == "minnashore":
 		_build_weather()
 		hud.show_banner("MINNASHORE", "The Tonkinese powder bank · Chapter 1", 3.0)
@@ -97,6 +108,8 @@ func _ready() -> void:
 		_autotest()
 	if OS.get_environment("SOFO_BATTLETEST") != "":
 		_battle_test(OS.get_environment("SOFO_BATTLETEST"))
+	if OS.get_environment("SOFO_MISSIONTEST") != "":
+		_mission_test(OS.get_environment("SOFO_MISSIONTEST"))
 	if OS.get_environment("SOFO_SHOWCASE") != "":
 		_showcase(OS.get_environment("SOFO_SHOWCASE"))
 
@@ -126,7 +139,7 @@ func _start_audio() -> void:
 			SFX.ambience("amb_field")
 			SFX.music("music_battle")
 			SFX.music_follows_intensity = false
-		"minnashore":
+		"minnashore", "mission":
 			SFX.ambience("amb_field")
 			SFX.music("music_fight")
 			SFX.music_follows_intensity = true
@@ -138,6 +151,9 @@ func _start_audio() -> void:
 
 ## Fight music swells when soldiers are close to the toy you control.
 func _update_intensity() -> void:
+	if mission:
+		SFX.intensity = mission.intensity()
+		return
 	var t = controlled_toy()
 	if t == null:
 		SFX.intensity = 0.0
@@ -255,6 +271,9 @@ func leader_down(leader) -> void:
 
 func call_reinforcements(pos: Vector3, count: int) -> void:
 	SFX.play("alarm", -6.0)
+	if mission:
+		mission.reinforce(pos, count)
+		return
 	for i in count:
 		var a := randf() * TAU
 		_spawn_enemy(Vector3(sin(a), 0, cos(a)) * 9.0, 0)
@@ -382,7 +401,7 @@ func _setup_input() -> void:
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE],
 		"block": [KEY_L, KEY_SHIFT], "finisher": [KEY_E],
 		"switch": [KEY_TAB, KEY_Q],
-		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "command": [KEY_C], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3],
+		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "command": [KEY_C], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3], "team": [KEY_G],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -403,6 +422,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		battle.back_to_command()
 	if event.is_action_pressed("switch"):
 		switch_next()
+	if event.is_action_pressed("team") and mission:
+		mission.next_team()
 	for i in 3:
 		if event.is_action_pressed("toy_%d" % (i + 1)):
 			switch_to(i)
@@ -1222,3 +1243,140 @@ func _battle_test(folder: String) -> void:
 	shot.call("4_later")
 	print("BATTLETEST moonlit=%d wilden=%d promoted=%d over=%s" % [battle.strength("moonlit"), battle.strength("wilden"), battle.promoted.size(), battle.over])
 	get_tree().quit()
+
+
+# ---------- Chapter 1 smoke test (SOFO_LEVEL=mission SOFO_MISSIONTEST=<folder>) ----------
+
+func _mission_test(folder: String) -> void:
+	var m = mission
+	var shot := func(name: String) -> void:
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, name])
+		print("MT shot ", name, " floor=", m.cur_floor, " stage=", m.stage, " obj=", hud.objective)
+	var wait := func(secs: float) -> void:
+		await get_tree().create_timer(secs).timeout
+	await wait.call(3.0)
+	shot.call("01_city")
+	player.global_position = Vector3(5, 0.1, -40)
+	await wait.call(1.5)
+	shot.call("02_street")
+	player.global_position = Vector3(21.0, 0.1, -52.5)
+	camera_rig.yaw = -PI / 2
+	await wait.call(1.0)
+	shot.call("03_tunnel_door")
+	await _mt_use("boards")
+	await wait.call(2.0)
+	shot.call("04_tunnel")
+	player.global_position = m.ORIGIN["tunnel"] + Vector3(1.9, 0.1, -6.5)
+	await _mt_use("call")
+	await wait.call(6.0)
+	shot.call("05_admin_start")
+	if OS.get_environment("SOFO_SPOTTEST") != "":
+		var g = null
+		for e in m._floor_enemies("admin"):
+			if e.unaware and e.patrol.is_empty() and e.kind != "scientist":
+				g = e
+				break
+		player.global_position = g.global_position + g._forward() * 4.0
+		await wait.call(0.6)
+		print("MT spot sus=%.2f unaware=%s" % [g.suspicion, g.unaware])
+		shot.call("s1_noticing")
+		await wait.call(1.5)
+		print("MT spot unaware=%s warnings=%d" % [g.unaware, m.warnings.size()])
+		await wait.call(3.5)
+		print("MT spot loud=%s enemies=%d" % [m.loud["admin"], m._floor_enemies("admin").size()])
+		shot.call("s2_loud")
+		get_tree().quit()
+		return
+	# a silent takedown
+	var target = null
+	for e in m._floor_enemies("admin"):
+		if e.unaware and e.rank == 0 and e.patrol.is_empty():
+			target = e
+			break
+	player.global_position = target.global_position - target._forward() * 1.2
+	await wait.call(0.3)
+	print("MT takedown target ok=", player.finisher_target == target)
+	shot.call("06_takedown_ready")
+	player.press("finisher")
+	await wait.call(1.2)
+	print("MT takedown alive_after=", target.is_alive(), " loud=", m.loud["admin"])
+	# the admin jobs
+	await _mt_job("rocket", "hack")
+	shot.call("07_hacked")
+	await _mt_job("hedwig", "scout")
+	# meeting rooms
+	m.switch_team(1)
+	await wait.call(1.0)
+	shot.call("08_meeting")
+	await _mt_job("paddington", "bug")
+	Engine.time_scale = 4.0
+	await wait.call(34.0 * 4.0 / 4.0)
+	Engine.time_scale = 1.0
+	print("MT codes=", m.jobs.get("codes", false))
+	# lab
+	m.switch_team(2)
+	await wait.call(1.0)
+	print("MT snowy disguised=", m._toy("snowy").disguised)
+	shot.call("09_lab_disguised")
+	await _mt_job("snowy", "vault")
+	await wait.call(1.5)
+	await _mt_job("snowy", "sample")
+	shot.call("10_vault")
+	await _mt_job("smanbow", "notes")
+	# admin safe last, which sets off the alarm
+	m.switch_team(0)
+	await _mt_job("edith", "safe")
+	await wait.call(3.0)
+	print("MT stage=", m.stage, " loud=", m.loud)
+	shot.call("11_alarm")
+	# being spotted (on the meeting floor, which is loud now anyway: test on a fresh guard check)
+	for f in ["admin", "meeting", "lab"]:
+		var ti := ["admin", "meeting", "lab"].find(f)
+		m.switch_team(ti)
+		await wait.call(0.8)
+		for e in m._floor_enemies(f):
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+		await wait.call(0.5)
+		player.global_position = m.ORIGIN[f] + Vector3(1.8, 0.1, 11.4)
+		await _mt_use("elev_" + f)
+		await wait.call(1.5)
+	await wait.call(2.0)
+	shot.call("12_tunnel_fight")
+	print("MT all_out=", m._all_out(), " wave=", m.tunnel_wave)
+	for k in 3:
+		await wait.call(2.0)
+		for e in m._floor_enemies("tunnel"):
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+	await wait.call(3.0)
+	shot.call("13_complete")
+	print("MT done stage=", m.stage, " wave=", m.tunnel_wave, " unlocked=", FX.unlocked("chapter1"), " kills=", kills)
+	get_tree().quit()
+
+
+func _mt_use(id: String) -> void:
+	for s in mission.spots:
+		if s["id"] == id:
+			player.global_position = s["pos"] + Vector3(0.6, 0.1, 0.0)
+			break
+	await get_tree().create_timer(0.3).timeout
+	hud.use_held = true
+	var t := 0.0
+	while t < 6.0:
+		await get_tree().create_timer(0.1).timeout
+		t += 0.1
+		var done := false
+		for s in mission.spots:
+			if s["id"] == id and s["finished"]:
+				done = true
+		if done:
+			break
+	hud.use_held = false
+	print("MT used ", id, " after %.1fs prompt='%s'" % [t, mission.prompt_text])
+
+
+func _mt_job(toy_id: String, spot_id: String) -> void:
+	var t = mission._toy(toy_id)
+	var idx: int = toys.find(t)
+	if idx >= 0:
+		switch_to(idx)
+	await _mt_use(spot_id)

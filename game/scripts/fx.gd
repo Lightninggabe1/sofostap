@@ -5,6 +5,36 @@ extends Node
 var camera_rig = null  # untyped: calls add_trauma() on the camera script
 var _hitstop_active := false
 var next_level := ""  # set by the menu's Travel buttons before reloading
+const SAVE_PATH := "user://progress.cfg"
+
+
+## Story progress (unlocks codex entries). Kept on the device.
+func unlock(key: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("unlocks", key, true)
+	cfg.save(SAVE_PATH)
+
+
+func set_setting(key: String, value) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("settings", key, value)
+	cfg.save(SAVE_PATH)
+
+
+func get_setting(key: String, default = null):
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return default
+	return cfg.get_value("settings", key, default)
+
+
+func unlocked(key: String) -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return false
+	return cfg.get_value("unlocks", key, false)
 
 
 func hitstop(duration: float, time_scale: float = 0.05) -> void:

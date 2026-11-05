@@ -59,6 +59,24 @@ var speed := 2.7
 var face_yaw := 0.0
 var size := 1.0
 
+# ---- stealth (Chapter 1): unaware guards patrol and look; nothing happens until they spot you ----
+var unaware := false
+var suspicion := 0.0  # 0..1; at 1 they've seen you
+var mission  # untyped: the mission manager (perception targets, alarms)
+var floor_id := ""
+var patrol: Array = []  # world points to walk between; empty = stand guard
+var patrol_i := 0
+var wait_t := 0.0
+var post_yaw := 0.0
+var view_range := 8.5
+var view_cos := 0.68  # about 47 degrees either side
+var cone: MeshInstance3D
+var cone_mat: StandardMaterial3D
+var cone_t := 0.0
+var marked := false
+var alarm_point = null  # scientists: where they run to raise the alarm
+var flee_done := false
+
 var model: Node3D
 var pivot: Node3D
 var arms: Array
@@ -99,6 +117,10 @@ func setup(r: int, m, k := "melee") -> void:
 	red_chance = st["red"]
 	speed = st["speed"]
 	size = st["size"]
+	if kind == "scientist":
+		max_hp = 12.0
+		speed = 3.4
+		elite = false
 	if kind == "ranged":
 		max_hp *= 0.8
 		speed *= 1.1
@@ -170,6 +192,12 @@ func _physics_process(delta: float) -> void:
 	if state == S.DEAD:
 		return
 	state_t += delta
+	if unaware:
+		_stealth(delta)
+		return
+	if kind == "scientist":
+		_scientist(delta)
+		return
 	if state != S.STAGGERED:
 		stagger = maxf(stagger - 7.0 * delta, 0.0)
 	panic_t = maxf(panic_t - delta, 0.0)
@@ -297,6 +325,7 @@ func _physics_process(delta: float) -> void:
 func _start_windup() -> void:
 	state = S.WINDUP
 	state_t = 0.0
+	warn.scale = Vector3.ONE
 	unblockable = randf() < red_chance
 	var c := RED if unblockable else YELLOW
 	skin.emission = c
@@ -341,6 +370,8 @@ func _release_token() -> void:
 func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}) -> void:
 	if not is_alive():
 		return
+	if unaware:
+		spotted()  # hitting someone who hadn't seen you still gives you away
 	# shield-bearers stop light hits from the front: go round them, or hit heavy
 	if kind == "shield" and not heavy and not airborne and frozen_t <= 0.0 and state != S.STAGGERED \
 			and knock_v.length() > 0.01 and knock_v.normalized().dot(_forward()) < -0.3:
@@ -446,6 +477,7 @@ func _become_staggered() -> void:
 	state = S.STAGGERED
 	state_t = 0.0
 	bar.visible = true
+	warn.scale = Vector3.ONE
 	warn.text = "FINISH!"
 	warn.modulate = Color(1.0, 0.85, 0.3) * 1.5
 	warn.visible = true
@@ -469,6 +501,8 @@ func _die(push: Vector3) -> void:
 	state = S.DEAD
 	remove_from_group("enemies")
 	warn.visible = false
+	if cone:
+		cone.visible = false
 	if ice_block:
 		FX.burst(global_position + Vector3(0, 0.7, 0), "ice", true)
 		ice_block.queue_free()
@@ -521,6 +555,29 @@ func _throw_shot() -> void:
 
 
 func _add_gear(body: Node3D) -> void:
+	if kind == "scientist":
+		# lab coat and goggles
+		var coat := MeshInstance3D.new()
+		var cm := CapsuleMesh.new()
+		cm.radius = 0.3
+		cm.height = 0.78
+		coat.mesh = cm
+		coat.material_override = Plush.fabric(Color(0.95, 0.96, 0.98))
+		coat.position = Vector3(0, 0.3, 0)
+		body.add_child(coat)
+		var gog := MeshInstance3D.new()
+		var gm := BoxMesh.new()
+		gm.size = Vector3(0.3, 0.07, 0.06)
+		gog.mesh = gm
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.4, 1.0, 0.6)
+		glass.emission_enabled = true
+		glass.emission = Color(0.3, 1.0, 0.55)
+		glass.emission_energy_multiplier = 1.5
+		gog.material_override = glass
+		gog.position = Vector3(0, 0.78, -0.2)
+		body.add_child(gog)
+		return
 	if kind == "shield":
 		var shield := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -669,3 +726,240 @@ func _animate(delta: float) -> void:
 	pivot.position.y = 0.35 + absf(sin(anim_t)) * 0.04 * moving
 	(arms[0] as Node3D).rotation = (arms[0] as Node3D).rotation.lerp(arm_l, k)
 	(arms[1] as Node3D).rotation = (arms[1] as Node3D).rotation.lerp(arm_r, k)
+
+
+# ---------- stealth ----------
+
+func setup_stealth(m, floor_name: String, points: Array, yaw: float) -> void:
+	mission = m
+	floor_id = floor_name
+	patrol = points
+	post_yaw = yaw
+	face_yaw = yaw
+	unaware = true
+
+
+func _build_cone() -> void:
+	cone = MeshInstance3D.new()
+	cone_mat = StandardMaterial3D.new()
+	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone_mat.no_depth_test = false
+	cone_mat.albedo_color = Color(1, 1, 1, 0.13)
+	cone.material_override = cone_mat
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cone.top_level = true
+	add_child(cone)
+
+
+## Redraws the vision cone on the floor, cut short by walls.
+func _update_cone() -> void:
+	if cone == null:
+		_build_cone()
+	var rays := 14
+	var half := acos(view_cos)
+	var space := get_world_3d().direct_space_state
+	var eye := global_position + Vector3(0, 0.9, 0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array = []
+	for i in rays + 1:
+		var a := face_yaw - half + (2.0 * half) * i / rays
+		var dir := Vector3(-sin(a), 0, -cos(a))
+		var q := PhysicsRayQueryParameters3D.create(eye, eye + dir * view_range, 1)
+		var hit := space.intersect_ray(q)
+		var reach: float = view_range if hit.is_empty() else eye.distance_to(hit["position"])
+		pts.append(dir * reach)
+	var base := Vector3(global_position.x, global_position.y + 0.06, global_position.z)
+	for i in rays:
+		st.add_vertex(base)
+		st.add_vertex(base + pts[i])
+		st.add_vertex(base + pts[i + 1])
+	cone.mesh = st.commit()
+	cone.global_transform = Transform3D.IDENTITY
+
+
+func _stealth(delta: float) -> void:
+	var spd := speed * 0.42
+	var desired := Vector3.ZERO
+	# patrol: walk between points, pause and glance around at each
+	if patrol.size() > 0:
+		var target: Vector3 = patrol[patrol_i]
+		var to := target - global_position
+		to.y = 0.0
+		if wait_t > 0.0:
+			wait_t -= delta
+			face_yaw += sin(state_t * 1.3) * delta * 0.9
+		elif to.length() < 0.4:
+			wait_t = randf_range(1.2, 2.4)
+			patrol_i = (patrol_i + 1) % patrol.size()
+		else:
+			desired = to.normalized() * spd
+			face_yaw = _turn_to(to.normalized(), face_yaw, delta, 5.0)
+	else:
+		# standing guard: slowly look left and right
+		face_yaw = lerp_angle(face_yaw, post_yaw + sin(state_t * 0.5) * 0.55, 1.0 - exp(-2.0 * delta))
+
+	# look for the toy being played
+	var seen := false
+	if mission:
+		for t in mission.watch_targets(floor_id):
+			var rate := _sight_rate(t)
+			if rate > 0.0:
+				seen = true
+				suspicion += rate * delta
+				# turn toward what caught the eye
+				var to2: Vector3 = t.global_position - global_position
+				to2.y = 0.0
+				face_yaw = _turn_to(to2.normalized(), face_yaw, delta, 1.5 + suspicion * 4.0)
+				desired *= 0.3
+	if not seen:
+		suspicion = maxf(suspicion - 0.3 * delta, 0.0)
+	if suspicion >= 1.0:
+		spotted()
+		return
+
+	# the "?" over their head fills in as they grow suspicious
+	if suspicion > 0.04:
+		warn.visible = true
+		warn.text = "?" if suspicion < 0.6 else "?!"
+		warn.modulate = Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.3, 0.2), suspicion) * 1.5
+		warn.scale = Vector3.ONE * (0.7 + suspicion * 0.6)
+	elif marked:
+		warn.visible = true
+		warn.text = "•"
+		warn.modulate = Color(1.0, 1.0, 1.0, 0.8)
+		warn.scale = Vector3.ONE * 0.8
+	else:
+		warn.visible = false
+
+	cone_t -= delta
+	if cone_t <= 0.0:
+		cone_t = 0.08
+		_update_cone()
+	if cone:
+		cone.visible = true
+		var c := Color(1, 1, 1, 0.1).lerp(Color(1.0, 0.25, 0.15, 0.35), suspicion)
+		if suspicion > 0.0 and suspicion < 0.5:
+			c = Color(1.0, 0.9, 0.3, 0.18 + suspicion * 0.2)
+		cone_mat.albedo_color = c
+
+	desired += _separation()
+	velocity.x = desired.x
+	velocity.z = desired.z
+	_vertical(delta)
+	move_and_slide()
+	_animate(delta)
+
+
+## How fast this toy fills the suspicion meter (per second), or 0 if unseen.
+func _sight_rate(t) -> float:
+	if t.is_down():
+		return 0.0
+	var eye := global_position + Vector3(0, 1.15 * size, 0)
+	var chest: Vector3 = t.global_position + Vector3(0, 0.6, 0)
+	var to: Vector3 = chest - eye
+	var flat := Vector3(to.x, 0, to.z)
+	var d := flat.length()
+	if d > view_range:
+		return 0.0
+	var in_cone := _forward().dot(flat / maxf(d, 0.01)) >= view_cos
+	if not in_cone and d > 0.9:
+		return 0.0
+	if not in_cone:
+		return 0.5  # someone right behind them: they'll feel it, slowly
+	var q := PhysicsRayQueryParameters3D.create(eye, chest, 1)
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return 0.0  # a wall or desk in the way
+	var rate := lerpf(1.7, 0.4, d / view_range)
+	if t.get("disguised"):
+		if kind == "scientist":
+			return 0.0  # just another scientist
+		if d > 3.2:
+			return 0.0
+		rate *= 0.3
+	return rate
+
+
+## Seen! They react and the mission decides what happens next.
+func spotted() -> void:
+	if not unaware:
+		return
+	unaware = false
+	suspicion = 1.0
+	if cone:
+		cone.visible = false
+	warn.visible = true
+	warn.text = "!"
+	warn.modulate = RED * 1.6
+	warn.scale = Vector3.ONE * 1.3
+	FX.number(global_position + Vector3(0, 1.9 * size, 0), "HEY!", Color(1.0, 0.4, 0.3), true)
+	SFX.at("alarm", global_position + Vector3(0, 1.2, 0), -10.0, 0.0, false, 0.5)
+	state = S.CHASE
+	state_t = 0.0
+	if mission:
+		mission.on_spotted(self)
+	get_tree().create_timer(1.4).timeout.connect(_hide_spot_mark)
+
+
+func _hide_spot_mark() -> void:
+	if is_alive() and state == S.CHASE:
+		warn.visible = false
+
+
+## The whole floor knows: drop the act and fight.
+func alert() -> void:
+	if not unaware:
+		return
+	unaware = false
+	suspicion = 1.0
+	flee_done = true  # once the floor is loud, scientists just cower
+	if cone:
+		cone.visible = false
+	warn.visible = false
+	state = S.CHASE
+
+
+## A toy can quietly take down anyone who hasn't seen them yet, and any scientist.
+func can_takedown(by) -> bool:
+	if not is_alive():
+		return false
+	if not unaware and kind != "scientist":
+		return false
+	return (by.global_position - global_position).length() < 1.9
+
+
+func set_marked(on: bool) -> void:
+	marked = on
+	warn.no_depth_test = true
+
+
+func _exit_tree() -> void:
+	if cone and is_instance_valid(cone):
+		cone.queue_free()
+
+
+# ---------- scientists: never fight; run for the alarm, then cower ----------
+
+func _scientist(delta: float) -> void:
+	var desired := Vector3.ZERO
+	if not flee_done and alarm_point != null:
+		var to: Vector3 = alarm_point - global_position
+		to.y = 0.0
+		if to.length() < 0.8:
+			flee_done = true
+			if mission:
+				mission.scientist_alarm(self)
+		else:
+			desired = to.normalized() * speed
+			face_yaw = _turn_to(to.normalized(), face_yaw, delta, 8.0)
+	else:
+		panic_t = 1.0  # cower and shake
+	velocity.x = desired.x + knock.x
+	velocity.z = desired.z + knock.z
+	knock = knock.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
+	_vertical(delta)
+	move_and_slide()
+	_animate(delta)
+	bar_mat.set_shader_parameter("hp", hp / max_hp)

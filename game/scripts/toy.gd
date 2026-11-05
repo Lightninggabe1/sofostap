@@ -150,6 +150,59 @@ const KITS := {
 		],
 		"ult": {"name": "SLEEP QUAKE", "dur": 1.4, "anim": "slam", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.5, "dmg": 30.0, "stagger": 120.0, "launch": 6.0, "color": Color(0.9, 0.88, 0.75)}, {"t": "buff", "at": 0.6, "heal": 50.0}]},
 	},
+	# ---- Chapter 1 infiltrators ----
+	"edith": {
+		"name": "EDITH", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "simple",
+		"spec": {"col": Color(0.42, 0.42, 0.48), "belly": Color(0.92, 0.9, 0.88), "body": Vector3(0.2, 0.24, 0.19), "head_r": 0.15, "ears": "pointy"},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "POUNCE", "cd": 5.0, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.4, "radius": 1.8, "dmg": 26.0, "stagger": 45.0, "color": Color(0.8, 0.8, 0.9)}]},
+			{"name": "SCRATCH", "cd": 6.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.2, "dmg": 9.0, "stagger": 14.0, "ticks": 3, "interval": 0.13, "color": PINK}]},
+		],
+		"ult": {"name": "NINE LIVES", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.7, "speed": 1.3, "dr": 0.3, "heal": 30.0, "dur": 7.0, "color": PINK}]},
+	},
+	"hedwig": {
+		"name": "HEDWIG", "el": "dust", "hp": 85.0, "speed": 5.8, "scale": 1.2, "model": "simple",
+		"spec": {"col": Color(0.95, 0.95, 0.92), "belly": Color(0.99, 0.99, 0.97), "feet": Color(0.85, 0.7, 0.3), "beak": Color(0.2, 0.18, 0.15), "body": Vector3(0.22, 0.25, 0.2), "head_r": 0.17, "ears": "pointy", "extras": ["beak"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "DIVE", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 18.0, "stagger": 30.0, "launch": 6.0}]},
+			{"name": "SCREECH", "cd": 10.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 5.0, "dmg": 4.0, "stagger": 25.0, "panic": 3.0, "color": Color(0.95, 0.95, 1.0)}]},
+		],
+		"ult": {"name": "TALON STORM", "dur": 1.4, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 3.0, "dmg": 10.0, "stagger": 18.0, "ticks": 8, "interval": 0.15, "color": Color(0.95, 0.95, 1.0)}]},
+	},
+	"rocket": {
+		"name": "ROCKET", "el": "gun", "hp": 95.0, "speed": 5.2, "scale": 1.25, "model": "simple",
+		"spec": {"col": Color(0.46, 0.43, 0.4), "head": Color(0.52, 0.49, 0.46), "belly": Color(0.86, 0.82, 0.74), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy"},
+		"light": L_FAST,
+		"heavy": {"type": "shot", "dmg": 16.0, "stagger": 20.0, "start": 0.15, "active": 0.05, "recover": 0.26, "lunge": 0.0, "range": 13.0, "arm": 1, "knock": 3.0},
+		"abilities": [
+			{"name": "ZAP TRAP", "cd": 7.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 14.0, "stagger": 20.0, "speed": 9.0, "lob": true, "radius": 2.2, "freeze": 1.5, "color": Color(0.5, 0.9, 1.0), "size": 0.12}]},
+			{"name": "ROBO ARMS", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.4, "dmg": 12.0, "stagger": 18.0, "ticks": 2, "interval": 0.2, "color": Color(0.7, 0.75, 0.8)}]},
+		],
+		"ult": {"name": "HACKED TURRETS", "dur": 1.6, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 10, "interval": 0.13, "dmg": 15.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
+	},
+	"paddington": {
+		"name": "PADDINGTON", "el": "carrot", "hp": 120.0, "speed": 4.8, "scale": 1.35, "model": "simple",
+		"spec": {"col": Color(0.6, 0.4, 0.22), "belly": Color(0.75, 0.56, 0.36), "body": Vector3(0.24, 0.26, 0.22), "head_r": 0.16, "ears": "round", "extras": ["scarf"]},
+		"light": L_HEAVY, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "MARMALADE", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 12.0, "stagger": 20.0, "speed": 12.0, "radius": 1.8, "freeze": 1.2, "color": Color(1.0, 0.6, 0.15), "size": 0.13}]},
+			{"name": "HARD STARE", "cd": 10.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 0.0, "stagger": 35.0, "panic": 4.0, "color": Color(1.0, 0.7, 0.3)}]},
+		],
+		"ult": {"name": "SANDWICH BREAK", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "heal": 60.0, "dr": 0.5, "dur": 6.0, "allies": 6.0, "color": Color(1.0, 0.6, 0.15)}]},
+	},
+	"haneda": {
+		"name": "HANEDA", "el": "karate", "hp": 90.0, "speed": 5.4, "scale": 1.3, "model": "simple",
+		"spec": {"col": Color(0.97, 0.97, 0.95), "body": Vector3(0.2, 0.24, 0.19), "head_r": 0.16, "ears": "long"},
+		"light": L_FAST,
+		"heavy": {"type": "shot", "dmg": 18.0, "stagger": 22.0, "start": 0.14, "active": 0.05, "recover": 0.25, "lunge": 0.0, "range": 12.0, "arm": 1, "knock": 2.0},
+		"abilities": [
+			{"name": "KNIFE FAN", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 3, "spread": 0.22, "dmg": 13.0, "stagger": 14.0, "speed": 24.0, "color": Color(0.85, 0.9, 1.0), "size": 0.05}]},
+			{"name": "SLICE", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 6.0, "dmg": 16.0, "stagger": 24.0}]},
+		],
+		"ult": {"name": "OMAKASE", "dur": 1.5, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 12, "interval": 0.11, "dmg": 14.0, "stagger": 16.0, "speed": 26.0, "color": Color(0.85, 0.9, 1.0), "size": 0.05}]},
+	},
 }
 
 var kit_id := "ellen"
@@ -202,6 +255,11 @@ var charge := 0.0
 var charged := false
 var aura: OmniLight3D
 var word_cd := 0.0
+var disguised := false  # Snowy in a lab coat: scientists ignore him, guards only notice up close
+var disguise_ok := false  # set by the mission while he's on the lab floor
+var disguise_break := 0.0  # attacking blows the disguise for a few seconds
+var coat: Node3D
+var takedown := false
 
 var model: Node3D
 var pivot: Node3D
@@ -387,6 +445,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
 	finisher_target = _find_finisher_target()
+	_update_disguise(delta)
 	_animate(delta)
 
 
@@ -450,8 +509,8 @@ func _ai(delta: float) -> void:
 		if to.length() > 0.9:
 			ai_dir = to.normalized()
 		return
-	# 2. fight the closest enemy
-	var target = _nearest_enemy(13.0)  # untyped: calls is_winding_up()
+	# 2. fight the closest enemy (but never start a fight with a guard who hasn't seen us)
+	var target = _nearest_threat(13.0)  # untyped: calls is_winding_up()
 	if target:
 		var to2: Vector3 = target.global_position - global_position
 		to2.y = 0.0
@@ -489,8 +548,21 @@ func _ai(delta: float) -> void:
 	if leader and leader != self:
 		var to3: Vector3 = leader.global_position - global_position
 		to3.y = 0.0
-		if to3.length() > 2.6:
+		if to3.length() > (1.8 if main.get("mission") else 2.6):
 			ai_dir = to3.normalized()
+
+
+func _nearest_threat(max_dist: float):
+	var best = null
+	var best_d := max_dist
+	for e in _enemies():
+		if not e.is_alive() or e.unaware or e.kind == "scientist":
+			continue
+		var d: float = (e.global_position - global_position).length()
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
 
 
 func _nearest_downed_ally(max_dist: float):
@@ -970,11 +1042,16 @@ func _find_finisher_target() -> Node3D:
 			var d: float = (e.global_position - global_position).length()
 			if d < 2.6:
 				return e
+	if controlled:
+		for e in _enemies():
+			if e.can_takedown(self):
+				return e
 	return null
 
 
 func _start_finisher() -> void:
 	finisher_victim = finisher_target
+	takedown = not finisher_victim.is_staggered()
 	queued = ""
 	state = S.FINISHER
 	state_t = 0.0
@@ -1004,8 +1081,8 @@ func _state_finisher(delta: float) -> void:
 		combo += 1
 		combo_timer = 2.5
 		combo_changed.emit(combo)
-		FX.number(global_position + Vector3(0, 1.6, 0), "FINISHER  +15", Color(1.0, 0.85, 0.3), true)
-		if controlled:
+		FX.number(global_position + Vector3(0, 1.6, 0), "TAKEDOWN" if takedown else "FINISHER  +15", Color(0.6, 0.9, 1.0) if takedown else Color(1.0, 0.85, 0.3), true)
+		if controlled and not takedown:
 			FX.hitstop(0.16, 0.05)
 			FX.shake(0.6)
 	if state_t >= 0.8:
@@ -1188,3 +1265,41 @@ func _animate(delta: float) -> void:
 	for i in ears.size():
 		var ear: Node3D = ears[i]
 		ear.rotation.x = lerpf(ear.rotation.x, ear_x + sin(anim_t * 1.3 + i) * 0.04, k * 0.6)
+
+
+# ---------- Snowy's disguise ----------
+
+func _update_disguise(delta: float) -> void:
+	if state == S.ATTACK or state == S.ABILITY:
+		disguise_break = 4.0
+	disguise_break = maxf(disguise_break - delta, 0.0)
+	var on := disguise_ok and disguise_break <= 0.0 and state != S.KO
+	if on == disguised:
+		return
+	disguised = on
+	if coat == null:
+		coat = Node3D.new()
+		var c := MeshInstance3D.new()
+		var cm := CapsuleMesh.new()
+		cm.radius = 0.3
+		cm.height = 0.8
+		c.mesh = cm
+		c.material_override = Plush.fabric(Color(0.78, 0.9, 0.95))
+		c.position = Vector3(0, 0.3, 0)
+		coat.add_child(c)
+		var g := MeshInstance3D.new()
+		var gm := BoxMesh.new()
+		gm.size = Vector3(0.3, 0.07, 0.06)
+		g.mesh = gm
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.4, 1.0, 0.6)
+		glass.emission_enabled = true
+		glass.emission = Color(0.3, 1.0, 0.55)
+		g.material_override = glass
+		g.position = Vector3(0, 0.78, -0.17)
+		coat.add_child(g)
+		body.add_child(coat)
+	coat.visible = on
+	FX.puff(global_position + Vector3(0, 0.7, 0), Color(0.9, 0.95, 1.0), 14)
+	if controlled:
+		FX.number(global_position + Vector3(0, 1.7, 0), "DISGUISED" if on else "DISGUISE BLOWN", Color(0.75, 0.9, 1.0), true)
