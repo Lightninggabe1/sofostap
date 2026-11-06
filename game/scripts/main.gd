@@ -113,6 +113,8 @@ func _ready() -> void:
 		_autotest()
 	if OS.get_environment("SOFO_BATTLETEST") != "":
 		_battle_test(OS.get_environment("SOFO_BATTLETEST"))
+	if OS.get_environment("SOFO_TOUCHTEST") != "":
+		_touch_test()
 	if OS.get_environment("SOFO_MISSIONTEST") != "":
 		_mission_test(OS.get_environment("SOFO_MISSIONTEST"))
 	if OS.get_environment("SOFO_SHOWCASE") != "":
@@ -1400,3 +1402,44 @@ func _save_shot(path: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	get_viewport().get_texture().get_image().save_png(path)
+
+
+# ---------- two-thumb touch test (SOFO_TOUCHTEST=1, headless) ----------
+
+func _touch_test() -> void:
+	await get_tree().create_timer(1.0).timeout
+	hud.show_touch = true
+	hud._layout()
+	var send := func(ev: InputEvent) -> void:
+		hud._input(ev)
+		await get_tree().process_frame
+	var touch := func(i: int, p: Vector2, down: bool) -> InputEventScreenTouch:
+		var e := InputEventScreenTouch.new()
+		e.index = i
+		e.position = p
+		e.pressed = down
+		return e
+	var drag := func(i: int, p: Vector2, rel: Vector2) -> InputEventScreenDrag:
+		var e := InputEventScreenDrag.new()
+		e.index = i
+		e.position = p
+		e.relative = rel
+		return e
+	var sz: Vector2 = hud.get_viewport_rect().size
+	var stick := Vector2(200, sz.y - 180)
+	var cam := Vector2(sz.x * 0.55, sz.y * 0.4)
+	await send.call(touch.call(0, stick, true))
+	await send.call(touch.call(1, cam, true))
+	var yaw0: float = camera_rig.yaw
+	for k in 5:
+		cam += Vector2(20, 0)
+		await send.call(drag.call(1, cam, Vector2(20, 0)))
+	var yaw1: float = camera_rig.yaw
+	# the left thumb lifts, and the browser renumbers the right thumb from 1 to 0
+	await send.call(touch.call(0, stick, false))
+	for k in 5:
+		cam += Vector2(20, 0)
+		await send.call(drag.call(0, cam, Vector2(500, 0)))
+	var yaw2: float = camera_rig.yaw
+	print("TOUCHTEST first_drag=%.3f after_renumber=%.3f move_input=%s stick_active=%s" % [yaw1 - yaw0, yaw2 - yaw1, player.move_input, hud.stick_active])
+	get_tree().quit()

@@ -279,13 +279,32 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			_touch_down(event.index, event.position)
+			_touch_down(_free_slot(event.index), event.position)
 		else:
-			_touch_up(event.index)
+			_touch_up(_match_touch(event.position))
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		_touch_move(event.index, event.position, event.relative)
+		_touch_move(_match_touch(event.position), event.position, event.relative)
 		get_viewport().set_input_as_handled()
+
+
+## Phone browsers can renumber fingers when one lifts, which swapped the camera finger and the
+## joystick finger and sent the view flying. We track fingers by where they are instead.
+func _match_touch(p: Vector2) -> int:
+	var best := -1
+	var best_d := INF
+	for k in touch_last:
+		var d: float = (touch_last[k] as Vector2).distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = k
+	return best
+
+
+func _free_slot(i: int) -> int:
+	while touch_last.has(i):
+		i += 1
+	return i
 
 
 func _touch_down(i: int, p: Vector2) -> void:
@@ -356,8 +375,8 @@ func _touch_move(i: int, p: Vector2, rel: Vector2) -> void:
 		# Phone browsers sometimes report a drag's movement against an old finger position,
 		# which flung the camera in random directions. Measure it ourselves, and ignore jumps.
 		var d: Vector2 = p - touch_last.get(i, p)
-		if d.length() < 90.0 * u:
-			player.camera_rig.rotate_by(d * 1.3)
+		if d.length() < 70.0 * u:
+			player.camera_rig.rotate_by(d * 1.0)
 	touch_last[i] = p
 
 
