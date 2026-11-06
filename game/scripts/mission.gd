@@ -100,6 +100,25 @@ func build() -> void:
 	_show_floor("city")
 
 
+# Show each area once (behind the loading cover) so its look is prepared now,
+# not when the squad walks into it.
+func warm_up(cam: Camera3D) -> void:
+	if cam == null:
+		return
+	var keep := cam.global_transform
+	var was_top := cam.top_level
+	cam.top_level = true
+	for f in ORIGIN:
+		_show_floor(f)
+		floors[f].process_mode = Node.PROCESS_MODE_DISABLED
+		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
+			cam.global_transform = Transform3D(Basis(Vector3.UP, yaw), ORIGIN[f] + Vector3(0, 2.5, 6))
+			await get_tree().process_frame
+	cam.top_level = was_top
+	cam.global_transform = keep
+	_show_floor("city")
+
+
 func _toy(id: String):
 	for t in everyone:
 		if t.kit_id == id:
@@ -1189,5 +1208,6 @@ func _build_lab() -> void:
 
 func _fade(out: bool) -> void:
 	var t := create_tween()
+	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)  # never leave the screen stuck black
 	t.tween_property(fade, "color:a", 1.0 if out else 0.0, 0.45)
 	await t.finished

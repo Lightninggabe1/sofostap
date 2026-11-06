@@ -95,6 +95,7 @@ func _ready() -> void:
 	else:
 		switch_to(0)
 		camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
+	_warm_up()
 
 	if level == "battle":
 		pass
@@ -170,6 +171,43 @@ func _update_intensity() -> void:
 		if e.global_position.distance_to(t.global_position) < 16.0:
 			n += 1
 	SFX.intensity = clampf(n / 3.0, 0.0, 1.0)
+
+
+# Phones build each new look (material, light setup, effect) the first time it is
+# drawn, which made the first seconds and every area change stutter. Draw it all
+# once behind a cover while loading so that cost is paid up front.
+func _warm_up() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	var cover := ColorRect.new()
+	cover.color = Color(0.02, 0.02, 0.05)
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(cover)
+	var lbl := Label.new()
+	lbl.text = "Loading..."
+	lbl.add_theme_font_size_override("font_size", 28)
+	lbl.set_anchors_preset(Control.PRESET_CENTER)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cover.add_child(lbl)
+	var was_muted: bool = SFX.muted
+	SFX.muted = true
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if mission:
+		await mission.warm_up(cam)
+	if cam:
+		var front := cam.global_position - cam.global_transform.basis.z * 3.0
+		for el in ["karate", "dark", "fire", "ice", "stink", "carrot", "dust", "gun", "magic"]:
+			FX.burst(front, el, true)
+	for i in 4:
+		await get_tree().process_frame
+	SFX.muted = was_muted
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(cover, "modulate:a", 0.0, 0.3)
+	await tw.finished
+	layer.queue_free()
 
 
 func _process(delta: float) -> void:
