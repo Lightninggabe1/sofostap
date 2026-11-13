@@ -234,6 +234,20 @@ func _input(event: InputEvent) -> void:
 		if not (event is InputEventKey):
 			get_viewport().set_input_as_handled()
 		return
+	# the world map: the HUD only owns its MENU button; everything else goes to the map
+	if mode == "map" and not menu_open:
+		var pp = null
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			pp = event.position
+		elif event is InputEventScreenTouch and event.pressed:
+			pp = event.position
+			if not show_touch:
+				show_touch = true
+				_layout()
+		if pp != null and _menu_rect().grow(6 * u).has_point(pp):
+			toggle_menu()
+			get_viewport().set_input_as_handled()
+		return
 	# commanding a battle: the HUD only takes taps on its own buttons; the rest go to the field
 	if mode == "rts" and not menu_open and main and main.battle:
 		var press_pos = null
@@ -482,6 +496,12 @@ func _draw() -> void:
 	if mode == "rts" and main and main.battle:
 		_draw_rts(sz)
 		return
+	if mode == "map":
+		_draw_corner_buttons(sz)
+		_draw_banner(sz, sz.y * 0.22)
+		if menu_open:
+			_draw_menu(sz)
+		return
 	var m := 28.0 * u
 	_draw_squad(m)
 	if wave_text != "" and mission == null:
@@ -694,11 +714,11 @@ func _draw_menu(sz: Vector2) -> void:
 	var sections := [
 		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
 		["SWAP YOUR TOY", []],
-		["TRAVEL", [["Chapter 1: Minnashore bank", "travel:mission"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"]]],
+		["TRAVEL", [["Chapter 1: Minnashore bank", "travel:mission"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"]]],
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
 		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Button size: %s" % button_size, "bsize"]]],
 	]
-	if mode == "rts":
+	if mode == "rts" or mode == "map":
 		sections.remove_at(1)  # no toy to swap while commanding
 		sections.remove_at(0)
 	else:

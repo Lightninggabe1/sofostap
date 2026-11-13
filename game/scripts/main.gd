@@ -9,6 +9,7 @@ const CameraScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const BattleScript := preload("res://scripts/battle.gd")
 const MissionScript := preload("res://scripts/mission.gd")
+const WorldMapScript := preload("res://scripts/world_map.gd")
 
 const ARENA := 12.0
 # each wave lists soldier ranks: 0 grunt, 1 sunglasses, 2 top hat, 3 sunglasses + top hat
@@ -38,6 +39,7 @@ var passive_enemies := false  # sandbox: soldiers stand still as training dummie
 var sea: MeshInstance3D
 var battle  # the field battle manager, only on the battle level
 var mission  # Chapter 1 (mission.gd), only on the mission level
+var world_map  # the 3D Magical World map (world_map.gd), only on the worldmap level
 var stats := {}  # fight measurements for bot playtests
 
 
@@ -61,19 +63,25 @@ func _ready() -> void:
 		_build_props()
 	elif level == "battle":
 		_build_battlefield()
-	elif level == "mission":
-		pass  # mission.gd builds its own world below
+	elif level == "mission" or level == "worldmap":
+		pass  # mission.gd / world_map.gd build their own worlds below
 	else:
 		_build_shore()
 
-	camera_rig = CameraScript.new()
-	add_child(camera_rig)
+	if level != "worldmap":
+		camera_rig = CameraScript.new()
+		add_child(camera_rig)
 
 	if level == "mission":
 		mission = MissionScript.new()
 		mission.main = self
 		add_child(mission)
 		mission.build()
+	elif level == "worldmap":
+		world_map = WorldMapScript.new()
+		world_map.main = self
+		add_child(world_map)
+		world_map.build()
 	elif level != "battle":  # in battle, toys only appear when dropped in
 		var starts := [Vector3(0, 0.1, 4), Vector3(-1.6, 0.1, 5), Vector3(1.6, 0.1, 5)]
 		for i in SQUAD.size():
@@ -92,6 +100,9 @@ func _ready() -> void:
 		battle = BattleScript.new()
 		battle.setup(self)
 		add_child(battle)
+	elif level == "worldmap":
+		hud.mode = "map"
+		world_map.ui.queue_redraw()
 	else:
 		switch_to(0)
 		camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
@@ -101,6 +112,9 @@ func _ready() -> void:
 		pass
 	elif level == "mission":
 		mission.start()
+	elif level == "worldmap":
+		hud.show_banner("THE MAGICAL WORLD", "The war table in Moonlit Palace", 3.0)
+		world_map.start()
 	elif level == "minnashore":
 		_build_weather()
 		hud.show_banner("MINNASHORE", "The Tonkinese powder bank · Chapter 1", 3.0)
@@ -120,6 +134,8 @@ func _ready() -> void:
 		_fx_test()
 	if env("SOFO_MISSIONTEST") != "":
 		_mission_test(env("SOFO_MISSIONTEST"))
+	if env("SOFO_MAPTEST") != "" and world_map:
+		world_map.run_test()
 	if env("SOFO_SHOWCASE") != "":
 		_showcase(env("SOFO_SHOWCASE"))
 
@@ -198,7 +214,9 @@ func _warm_up() -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if mission:
 		await mission.warm_up(cam)
-	if cam:
+	if world_map:
+		await world_map.warm_up()
+	if cam and not world_map:
 		var front := cam.global_position - cam.global_transform.basis.z * 3.0
 		for el in ["karate", "dark", "fire", "ice", "stink", "carrot", "dust", "gun", "magic"]:
 			FX.burst(front, el, true)
