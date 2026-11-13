@@ -18,11 +18,15 @@ var hit_r := 0.65
 var done := false
 var el := ""  # element look: carrot, fire, ice, dark, magic, gun... (hostile shots: powder)
 var body: Node3D
+var look := ""  # "kit:ABILITY" for a move-specific look (move_fx.gd)
+var spin := 0.0
 
 
 func _ready() -> void:
 	body = Node3D.new()
 	add_child(body)
+	if look != "" and MFX.projectile(self, look):
+		return
 	match el:
 		"carrot":
 			var cone := MeshInstance3D.new()
@@ -117,6 +121,8 @@ func _physics_process(delta: float) -> void:
 		body.look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.95 else Vector3.FORWARD)
 		if el == "carrot":
 			body.rotate_object_local(Vector3.FORWARD, 18.0 * delta)
+		if spin > 0.0:
+			body.rotate_object_local(Vector3.RIGHT, spin * delta)
 	if gravity > 0.0 and global_position.y <= 0.1:
 		_finish(null)
 		return
@@ -137,8 +143,9 @@ func _physics_process(delta: float) -> void:
 func _finish(target) -> void:
 	done = true
 	if radius > 0.0:
-		FX.ring(Vector3(global_position.x, 0.05, global_position.z), radius, FX.el_color(el) if el != "" else color)
-		FX.burst(global_position, el if el != "" else "powder", true)
+		if not (look != "" and MFX.impact(look, global_position, radius)):
+			FX.ring(Vector3(global_position.x, 0.05, global_position.z), radius, FX.el_color(el) if el != "" else color)
+			FX.burst(global_position, el if el != "" else "powder", true)
 		FX.word(global_position + Vector3(0, 0.8, 0), el if el != "" else "powder", radius > 2.0)
 		FX.shake(0.35)
 		var targets: Array = get_tree().get_nodes_in_group("toys" if hostile else "enemies")
@@ -150,7 +157,8 @@ func _finish(target) -> void:
 	elif target != null:
 		if _hit(target, Vector3(vel.x, 0, vel.z).normalized()):
 			return  # parried: it's flying back now
-		FX.burst(global_position, el if el != "" else "powder")
+		if not (look != "" and MFX.impact(look, global_position, radius)):
+			FX.burst(global_position, el if el != "" else "powder")
 	queue_free()
 
 

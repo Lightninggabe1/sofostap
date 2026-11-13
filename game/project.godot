@@ -19,6 +19,7 @@ config/icon="res://art/icon.png"
 
 FX="*res://scripts/fx.gd"
 SFX="*res://scripts/sfx.gd"
+MFX="*res://scripts/move_fx.gd"
 
 [display]
 

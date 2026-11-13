@@ -690,7 +690,8 @@ func _do_hit(a: Dictionary) -> void:
 					if heavy:
 						FX.word(e.global_position + Vector3(0, 1.4, 0), _el(), charged)
 				elif heavy:
-					FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())  # squadmates: only their big hits get the full effect
+					FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())
+				MFX.dash_hit(self, ability, e)  # squadmates: only their big hits get the full effect
 			hits += 1
 		if kind == "slam":
 			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], FX.el_color(_el()))
@@ -759,6 +760,7 @@ func _start_ability(ab: Dictionary) -> void:
 	queued = ""
 	dash_t = 0.0
 	_aim(14.0)
+	MFX.start(self, ab)
 
 
 func _state_ability(delta: float) -> void:
@@ -789,6 +791,8 @@ func _state_ability(delta: float) -> void:
 
 func _run_effect(fx: Dictionary) -> void:
 	var fwd := _forward()
+	var look := MFX.key(self, ability)
+	MFX.effect(self, ability, fx)
 	var col: Color = fx.get("color", Color.WHITE)
 	match fx["t"]:
 		"dash":
@@ -815,14 +819,14 @@ func _run_effect(fx: Dictionary) -> void:
 			var spread: float = fx.get("spread", 0.0)
 			for k in count:
 				var off := (k - (count - 1) / 2.0) * spread
-				_fire(fwd.rotated(Vector3.UP, off), fx, _nearest_enemy(16.0))
+				_fire(fwd.rotated(Vector3.UP, off), fx, _nearest_enemy(16.0), look)
 		"barrage":
 			for k in int(fx["count"]):
-				get_tree().create_timer(fx["interval"] * k).timeout.connect(_barrage_shot.bind(fx))
+				get_tree().create_timer(fx["interval"] * k).timeout.connect(_barrage_shot.bind(fx, look))
 		"aoe":
 			var ticks: int = fx.get("ticks", 1)
 			for k in ticks:
-				get_tree().create_timer(fx.get("interval", 0.0) * k).timeout.connect(_aoe_tick.bind(fx))
+				get_tree().create_timer(fx.get("interval", 0.0) * k).timeout.connect(_aoe_tick.bind(fx, ability))
 		"buff":
 			var radius: float = fx.get("allies", 0.0)
 			for t in _toys():
@@ -848,8 +852,9 @@ func apply_buff(fx: Dictionary) -> void:
 	FX.burst(global_position + Vector3(0, 0.6, 0), _el(fx) if fx.has("color") else "magic")
 
 
-func _fire(dir: Vector3, fx: Dictionary, target) -> void:
+func _fire(dir: Vector3, fx: Dictionary, target, look := "") -> void:
 	var p = ProjectileScript.new()
+	p.look = look
 	p.source = self
 	p.dmg = fx["dmg"] * buff_dmg
 	p.stagger = fx["stagger"]
@@ -873,9 +878,10 @@ func _fire(dir: Vector3, fx: Dictionary, target) -> void:
 		p.vel = dir * spd
 	get_tree().current_scene.add_child(p)
 	p.global_position = global_position + Vector3(0, 0.9, 0) + dir * 0.5
+	MFX.fired(self, look, p.global_position, dir)
 
 
-func _barrage_shot(fx: Dictionary) -> void:
+func _barrage_shot(fx: Dictionary, look := "") -> void:
 	if state == S.KO or not is_inside_tree():
 		return
 	var enemies: Array = _enemies().filter(func(e): return e.is_alive() and (e.global_position - global_position).length() < 14.0)
@@ -886,17 +892,18 @@ func _barrage_shot(fx: Dictionary) -> void:
 		to.y = 0.0
 		dir = to.normalized()
 		face_yaw = _yaw_of(dir)
-	_fire(dir, fx, target)
+	_fire(dir, fx, target, look)
 
 
-func _aoe_tick(fx: Dictionary) -> void:
+func _aoe_tick(fx: Dictionary, ab: Dictionary = {}) -> void:
 	if not is_inside_tree():
 		return
 	var radius: float = fx["radius"]
 	var col: Color = fx.get("color", Color.WHITE)
 	var el := _el(fx)
-	FX.ring(global_position + Vector3(0, 0.05, 0), radius, FX.el_color(el))
-	FX.burst(global_position + Vector3(0, 0.4, 0), el, radius > 3.0)
+	if not MFX.aoe_tick(self, ab, fx):
+		FX.ring(global_position + Vector3(0, 0.05, 0), radius, FX.el_color(el))
+		FX.burst(global_position + Vector3(0, 0.4, 0), el, radius > 3.0)
 	if controlled:
 		FX.shake(0.25)
 	var hit := false

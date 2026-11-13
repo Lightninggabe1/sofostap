@@ -116,6 +116,8 @@ func _ready() -> void:
 		_battle_test(env("SOFO_BATTLETEST"))
 	if env("SOFO_TOUCHTEST") != "":
 		_touch_test()
+	if env("SOFO_FXTEST") != "":
+		_fx_test()
 	if env("SOFO_MISSIONTEST") != "":
 		_mission_test(env("SOFO_MISSIONTEST"))
 	if env("SOFO_SHOWCASE") != "":
@@ -200,6 +202,7 @@ func _warm_up() -> void:
 		var front := cam.global_position - cam.global_transform.basis.z * 3.0
 		for el in ["karate", "dark", "fire", "ice", "stink", "carrot", "dust", "gun", "magic"]:
 			FX.burst(front, el, true)
+		MFX.warm_up(front)
 	for i in 4:
 		await get_tree().process_frame
 	SFX.muted = was_muted
@@ -1165,6 +1168,28 @@ func _build_weather() -> void:
 
 
 # ---------- automated smoke test (SOFO_AUTOTEST=1) ----------
+
+## SOFO_FXTEST=1: every toy uses both abilities and its ultimate on a row of guards.
+func _fx_test() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ids: Array = ToyScript.KITS.keys()
+	for id in ids:
+		for e in get_tree().get_nodes_in_group("enemies"):
+			e.queue_free()
+		for k in 3:
+			_spawn_enemy(player.global_position + player._forward() * (3.0 + k) + Vector3(k - 1, 0, 0), 0)
+		replace_toy(id)
+		await get_tree().create_timer(0.3).timeout
+		for i in 2:
+			player.cooldowns[i] = 0.0
+			player._try_ability(i)
+			await get_tree().create_timer(2.0).timeout
+		player._start_ability(player.kit["ult"])
+		await get_tree().create_timer(3.0).timeout
+		print("FXTEST ", id, " nodes=", get_tree().get_node_count(), " fps=", Engine.get_frames_per_second())
+	print("FXTEST done")
+	get_tree().quit()
+
 
 func _autotest() -> void:
 	var shot_path := env("SOFO_SHOT")
