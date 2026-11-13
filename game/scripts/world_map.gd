@@ -8,13 +8,14 @@ const Data := preload("res://scripts/world_data.gd")
 
 const PITCH := 0.96  # ~55 degrees down
 const FOV := 35.0
-const MIN_D := 18.0
-const MAX_D := 170.0
 const GROUND := 0.6  # land top height
 const STRATTLE_Y := 3.0
 const CREAM := Color(0.96, 0.92, 0.8)
 
 var main
+var D = Data  # the geography script; the Moonlit map swaps in moonlit_data.gd
+var places := {}  # id -> info dictionary shown on the card (D.KINGDOMS by default)
+var back_level := ""  # a BACK button travels here when set
 var selected := ""
 var alliances := false
 var cam: Camera3D
@@ -28,8 +29,12 @@ var strattle_node: Node3D
 # camera: current values ease towards the wanted ones
 var target := Vector3.ZERO
 var want_target := Vector3.ZERO
-var dist := MAX_D
-var want_dist := MAX_D
+var min_d := 18.0
+var max_d := 170.0
+var focus := "moonlit"  # the intro glides here
+var focus_d := 34.0
+var dist := 170.0
+var want_dist := 170.0
 var yaw := 0.0
 var want_yaw := 0.0
 var intro_t := 0.0
@@ -54,6 +59,10 @@ var m_sel: StandardMaterial3D
 var m_side := {}
 var m_line: StandardMaterial3D
 var _rng := RandomNumberGenerator.new()
+var felt_lo := 0.86  # felt texture contrast: darkest fibre brightness
+var key_energy := 1.15
+var sea_ring := 1.0  # the pale foam line offshore
+var sea_cols := [Color(0.07, 0.17, 0.36), Color(0.24, 0.48, 0.66)]  # deep, shallow
 
 
 # ---------- mesh building ----------
@@ -63,6 +72,7 @@ class Acc:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	var ao := false  # darken the bottoms of shapes (fake contact shadow)
 
 	## A triangle facing `want` (Godot draws clockwise faces as the front).
 	func tri(a: Vector3, b: Vector3, d: Vector3, col: Color, want: Vector3) -> void:
@@ -88,10 +98,19 @@ class Acc:
 		var nb := xf.basis.inverse().transposed()
 		if ix == null or (ix as PackedInt32Array).is_empty():
 			ix = PackedInt32Array(range(vs.size()))
+		var lo := INF
+		var hi := -INF
+		if ao:
+			for q in vs:
+				lo = minf(lo, q.y)
+				hi = maxf(hi, q.y)
 		for i in ix:
 			v.append(xf * vs[i])
 			n.append((nb * ns[i]).normalized())
-			c.append(col)
+			if ao and hi - lo > 0.001:
+				c.append(col * lerpf(0.6, 1.0, clampf((vs[i].y - lo) / (hi - lo) * 2.0, 0.0, 1.0)))
+			else:
+				c.append(col)
 
 	func build() -> ArrayMesh:
 		var am := ArrayMesh.new()
@@ -107,6 +126,7 @@ class Acc:
 
 
 func build() -> void:
+	places = D.KINGDOMS
 	_rng.seed = 2832  # same torn coasts every time
 	_make_materials()
 	_build_light()
@@ -119,7 +139,7 @@ func build() -> void:
 	_build_shapes()
 	_build_table()
 	_build_sea()
-	for id in Data.KINGDOMS:
+	for id in D.KINGDOMS:
 		_build_kingdom(id)
 	_build_decor()
 	_build_labels()
@@ -142,7 +162,7 @@ func start() -> void:
 
 ## Draws every look once behind the loading cover so phones don't stutter later.
 func warm_up() -> void:
-	select("moonlit")
+	select(focus)
 	await get_tree().process_frame
 	alliances = true
 	_apply_looks()
@@ -156,7 +176,7 @@ func _make_materials() -> void:
 	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
 	for y in 64:
 		for x in 64:
-			var g := 0.86 + _rng.randf() * 0.14
+			var g := felt_lo + _rng.randf() * (1.0 - felt_lo)
 			if _rng.randf() < 0.04:
 				g -= 0.08  # odd darker fibre
 			img.set_pixel(x, y, Color(g, g, g))
@@ -175,11 +195,11 @@ func _make_materials() -> void:
 	m_sel.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_sel.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m_sel.albedo_color = Color(0.3, 0.24, 0.08, 1.0)
-	for side in Data.SIDES:
+	for side in D.SIDES:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(Data.SIDES[side]["col"], 0.68)
+		m.albedo_color = Color(D.SIDES[side]["col"], 0.68)
 		m_side[side] = m
 	m_line = _flat_mat(Color.WHITE)
 	m_line.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -221,7 +241,7 @@ func _build_light() -> void:
 	add_child(we)
 	var key := DirectionalLight3D.new()
 	key.light_color = Color(1.0, 0.9, 0.75)
-	key.light_energy = 1.15
+	key.light_energy = key_energy
 	key.rotation_degrees = Vector3(-52, -35, 0)  # warm lamp from the top-left
 	add_child(key)
 	var fill := DirectionalLight3D.new()
@@ -236,16 +256,16 @@ func _build_light() -> void:
 func _build_shapes() -> void:
 	# points used by two kingdoms are borders: they stay put so neighbours still fit
 	var count := {}
-	for id in Data.KINGDOMS:
-		for p in Data.polygons(id):
+	for id in D.KINGDOMS:
+		for p in D.polygons(id):
 			for q in p:
 				var key := Vector2i(roundi(q.x * 100), roundi(q.y * 100))
 				count[key] = count.get(key, 0) + 1
-	for id in Data.KINGDOMS:
+	for id in D.KINGDOMS:
 		var list := []
 		var is_islet := false
-		var raw_list: Array = Data.polygons(id)
-		var n_lands: int = Data.LANDS.get(id, []).size()
+		var raw_list: Array = D.polygons(id)
+		var n_lands: int = D.LANDS.get(id, []).size()
 		for i in raw_list.size():
 			var raw: PackedVector2Array = raw_list[i]
 			is_islet = i >= n_lands
@@ -328,7 +348,7 @@ func _out_normal(a: Vector2, b: Vector2) -> Vector2:
 
 
 func _w(p: Vector2, y: float) -> Vector3:
-	return Data.to_world(p, y)
+	return D.to_world(p, y)
 
 
 ## A felt slab: flat top, a soft bevelled lip, and sides that go down below the sea.
@@ -382,8 +402,8 @@ func _build_table() -> void:
 	var acc := Acc.new()
 	var wood := Color(0.36, 0.22, 0.13)
 	var dark := Color(0.24, 0.14, 0.08)
-	var w := 192.0
-	var d := 147.0
+	var w: float = D.SHEET.x + 12.0
+	var d: float = D.SHEET.y + 12.0
 	acc.prim(_boxm(Vector3(w + 14, 4, d + 14)), Transform3D(Basis(), Vector3(0, -2.2, 0)), dark)
 	for s in [-1, 1]:
 		acc.prim(_boxm(Vector3(w + 12, 1.6, 6)), Transform3D(Basis(), Vector3(0, 0.3, s * (d * 0.5 + 3))), wood)
@@ -397,8 +417,8 @@ func _build_table() -> void:
 func _build_sea() -> void:
 	# a soft mask of where land is, so the sea gets paler near the coasts
 	var res := 2.0
-	var iw := int(Data.SHEET.x / res)
-	var ih := int(Data.SHEET.y / res)
+	var iw := int(D.SHEET.x / res)
+	var ih := int(D.SHEET.y / res)
 	var grid := PackedFloat32Array()
 	grid.resize(iw * ih)
 	var all_polys := []
@@ -442,6 +462,7 @@ uniform sampler2D felt : filter_linear_mipmap, repeat_enable;
 uniform vec3 deep : source_color = vec3(0.07, 0.17, 0.36);
 uniform vec3 shallow : source_color = vec3(0.24, 0.48, 0.66);
 uniform vec2 sheet = vec2(180.0, 135.0);
+uniform float ring = 1.0;
 varying vec2 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
 void fragment() {
@@ -451,7 +472,7 @@ void fragment() {
 	float n2 = texture(felt, wp * 0.025 - vec2(TIME * 0.004, 0.0)).r;
 	float band = smoothstep(0.08, 0.55, c);
 	vec3 col = mix(deep, shallow, band);
-	col += vec3(0.05, 0.06, 0.05) * smoothstep(0.62, 0.7, c) * (1.0 - smoothstep(0.7, 0.85, c));
+	col += ring * vec3(0.05, 0.06, 0.05) * smoothstep(0.62, 0.7, c) * (1.0 - smoothstep(0.7, 0.85, c));
 	col *= 0.82 + 0.3 * mix(n1, n2, 0.5);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
@@ -461,8 +482,12 @@ void fragment() {
 	mat.shader = sh
 	mat.set_shader_parameter("coast", coast)
 	mat.set_shader_parameter("felt", felt)
+	mat.set_shader_parameter("ring", sea_ring)
+	mat.set_shader_parameter("deep", sea_cols[0])
+	mat.set_shader_parameter("shallow", sea_cols[1])
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(192, 147)
+	plane.size = D.SHEET + Vector2(12, 12)
+	mat.set_shader_parameter("sheet", D.SHEET)
 	var sea := MeshInstance3D.new()
 	sea.mesh = plane
 	sea.material_override = mat
@@ -472,7 +497,7 @@ void fragment() {
 # ---------- kingdoms ----------
 
 func _build_kingdom(id: String) -> void:
-	var info: Dictionary = Data.KINGDOMS[id]
+	var info: Dictionary = D.KINGDOMS[id]
 	var col: Color = info["col"]
 	var node := Node3D.new()
 	add_child(node)
@@ -578,7 +603,7 @@ func _build_strattle_shadow() -> void:
 
 func _build_decor() -> void:
 	var acc := Acc.new()
-	for flat in Data.DECOR:
+	for flat in D.DECOR:
 		var p := PackedVector2Array()
 		for i in range(0, flat.size(), 2):
 			p.append(Vector2(flat[i], flat[i + 1]))
@@ -816,8 +841,8 @@ func _lm_strattle(a: Acc) -> void:
 
 func _build_labels() -> void:
 	var lines := Acc.new()
-	for id in Data.KINGDOMS:
-		var info: Dictionary = Data.KINGDOMS[id]
+	for id in D.KINGDOMS:
+		var info: Dictionary = D.KINGDOMS[id]
 		var lab: Vector2 = info["lab"]
 		var y := 1.6 + (STRATTLE_Y + 3.4 if id == "strattle" else 0.0)
 		var l := Label3D.new()
@@ -868,7 +893,7 @@ func _apply_looks() -> void:
 		if k["glow"]:
 			(k["glow"] as MeshInstance3D).material_override = m_glow_dim if dim else m_glow
 		if alliances:
-			land.material_overlay = m_side[Data.KINGDOMS[id]["side"]]
+			land.material_overlay = m_side[D.KINGDOMS[id]["side"]]
 		else:
 			land.material_overlay = m_sel if id == selected else null
 		(k["label"] as Label3D).modulate = Color(CREAM, 0.45) if dim else CREAM
@@ -877,7 +902,7 @@ func _apply_looks() -> void:
 ## Dashed sea lanes from the selected kingdom (for the campaign later).
 func _build_lanes() -> void:
 	var acc := Acc.new()
-	for r in Data.ROUTES:
+	for r in D.ROUTES:
 		if selected == "" or not (selected in r):
 			continue
 		var a: Vector2 = centres[r[0]]
@@ -922,11 +947,13 @@ func _hit(o: Vector3, d: Vector3, y: float):
 	var t := (y - o.y) / d.y
 	if t < 0.0:
 		return null
-	return Data.to_map(o + d * t)
+	return D.to_map(o + d * t)
 
 
-func open_region(_id: String) -> void:
-	pass  # the detailed Moonlit map comes later
+func open_region(id: String) -> void:
+	var lvl: String = places.get(id, {}).get("region", "")
+	if lvl != "" and main:
+		main.travel(lvl)
 
 
 func open_archives() -> void:
@@ -937,11 +964,11 @@ func open_archives() -> void:
 	var codex = hud.codex
 	var CD = preload("res://scripts/codex_data.gd")
 	for ci in CD.CATEGORIES.size():
-		if CD.CATEGORIES[ci]["id"] == "kingdoms":
+		if CD.CATEGORIES[ci]["id"] == places[selected].get("codex_cat", "kingdoms"):
 			codex.cat = ci
 			var list: Array = codex._entries()
 			for ei in list.size():
-				if list[ei]["title"] == Data.KINGDOMS[selected]["codex"]:
+				if list[ei]["title"] == places[selected].get("codex", ""):
 					codex.entry = ei
 			codex.body_scroll = 0.0
 
@@ -953,7 +980,7 @@ func toggle_alliances() -> void:
 
 func recentre() -> void:
 	want_target = Vector3.ZERO
-	want_dist = MAX_D
+	want_dist = max_d
 	want_yaw = 0.0
 
 
@@ -963,8 +990,8 @@ func _process(delta: float) -> void:
 	if intro_t >= 0.0:
 		intro_t += delta
 		if intro_t > 0.5 and intro_t - delta <= 0.5:
-			want_target = _w(centres["moonlit"], 0.0)
-			want_dist = 34.0
+			want_target = _w(centres[focus], 0.0)
+			want_dist = focus_d
 		if intro_t > 3.0:
 			intro_t = -1.0
 	_cam_update(delta)
@@ -983,9 +1010,9 @@ func _process(delta: float) -> void:
 
 
 func _cam_update(delta: float) -> void:
-	want_dist = clampf(want_dist, MIN_D, MAX_D)
-	want_target.x = clampf(want_target.x, -Data.SHEET.x * 0.5, Data.SHEET.x * 0.5)
-	want_target.z = clampf(want_target.z, -Data.SHEET.y * 0.5, Data.SHEET.y * 0.5)
+	want_dist = clampf(want_dist, min_d, max_d)
+	want_target.x = clampf(want_target.x, -D.SHEET.x * 0.5, D.SHEET.x * 0.5)
+	want_target.z = clampf(want_target.z, -D.SHEET.y * 0.5, D.SHEET.y * 0.5)
 	var rate := 2.2 if intro_t >= 0.0 else 10.0
 	var k := 1.0 - exp(-rate * delta)
 	target = target.lerp(want_target, k)
@@ -1134,7 +1161,7 @@ func _tap(p: Vector2) -> void:
 func run_test() -> void:
 	await get_tree().create_timer(0.8).timeout
 	var fails := []
-	for id in Data.KINGDOMS:
+	for id in D.KINGDOMS:
 		var k = kingdoms.get(id)
 		if k == null or (k["land"] as MeshInstance3D).mesh.get_surface_count() == 0 or k.get("label") == null:
 			fails.append("missing " + id)
@@ -1201,14 +1228,14 @@ func run_test() -> void:
 	_touch(false, sea)
 	if selected != "":
 		fails.append("tapping the sea kept '%s'" % selected)
-	for id in Data.KINGDOMS:
+	for id in D.KINGDOMS:
 		var hit := pick(cam.unproject_position(_w(centres[id], GROUND + (strattle_node.position.y if id == "strattle" else 0.0))))
 		if hit != id:
 			fails.append("centre of %s picks '%s'" % [id, hit])
 	var shot: String = main.env("SOFO_SHOT") if main else ""
 	if shot != "":
 		recentre()
-		dist = MAX_D
+		dist = max_d
 		target = Vector3.ZERO
 		_cam_update(0.0)
 		await get_tree().create_timer(0.5).timeout
@@ -1280,6 +1307,11 @@ class MapUI extends Control:
 						map.recentre()
 					"archives":
 						map.open_archives()
+					"region":
+						map.open_region(map.selected)
+					"back":
+						if map.main:
+							map.main.travel(map.back_level)
 				queue_redraw()
 				return true
 		return map.selected != "" and card.has_point(p)
@@ -1298,21 +1330,26 @@ class MapUI extends Control:
 		var r1 := Rect2(Vector2(mr.position.x - 10 * u - bw, mr.position.y), Vector2(bw, bh))
 		var r2 := Rect2(Vector2(r1.position.x - 10 * u - bw, mr.position.y), Vector2(bw, bh))
 		_panel(r1, Color(0.18, 0.3, 0.7, 0.85) if map.alliances else PANEL, Color(0.4, 0.6, 1.0) if map.alliances else EDGE)
-		_label(r1, "ALLIANCES", int(14 * k), TEXT)
+		_label(r1, map.D.KEY_LABEL, int(14 * k), TEXT)
 		_panel(r2, PANEL)
 		_label(r2, "RECENTRE", int(14 * k), TEXT)
 		buttons.append({"rect": r1, "action": "alliances"})
 		buttons.append({"rect": r2, "action": "recentre"})
 		if map.alliances:
 			var y := r1.end.y + 10 * u
-			for side in ["home", "ally", "enemy", "neutral"]:
-				var s: Dictionary = Data.SIDES[side]
+			for side in map.D.SIDES:
+				var s: Dictionary = map.D.SIDES[side]
 				var lr := Rect2(Vector2(r1.position.x + bw - 110 * k, y), Vector2(110 * k, 26 * k))
 				_panel(lr, PANEL)
 				draw_circle(lr.position + Vector2(16 * k, lr.size.y * 0.5), 6 * k, s["col"])
 				_text(lr.position + Vector2(30 * k, lr.size.y * 0.5 + 5 * k), s["name"], int(12 * k), TEXT)
 				y += 30 * k
 		var m := 28.0 * u
+		if map.back_level != "":
+			var br := Rect2(Vector2(m, mr.position.y), Vector2(170 * k, bh))
+			_panel(br, PANEL)
+			_label(br, "< WORLD MAP", int(14 * k), TEXT)
+			buttons.append({"rect": br, "action": "back"})
 		if map.selected == "":
 			card = Rect2()
 			var hint := "Tap a kingdom" + ("  ·  drag to move  ·  pinch to zoom  ·  twist to turn" if touch else "  ·  drag to move  ·  wheel to zoom  ·  right-drag to turn")
@@ -1322,13 +1359,18 @@ class MapUI extends Control:
 			_panel(hr, PANEL)
 			_label(hr, hint, fs, SUB)
 			return
-		var info: Dictionary = Data.KINGDOMS[map.selected]
-		var side: Dictionary = Data.SIDES[info["side"]]
+		var info: Dictionary = map.places[map.selected]
+		var side: Dictionary = map.D.SIDES[info["side"]]
 		var cw := minf(sz.x * 0.38, 520 * k)
 		var pad := 20.0 * k
 		var body_fs := int(16 * k)
 		var body_h := font.get_multiline_string_size(info["blurb"], HORIZONTAL_ALIGNMENT_LEFT, cw - pad * 2.0, body_fs).y
-		var ch := pad + 34 * k + 26 * k + 34 * k + body_h + 16 * k + 44 * k + pad
+		var acts := []
+		if info.has("codex"):
+			acts.append(["OPEN IN ARCHIVES", "archives"])
+		if info.has("region"):
+			acts.append(["OPEN %s MAP" % String(info["name"]).to_upper(), "region"])
+		var ch := pad + 34 * k + 26 * k + 34 * k + body_h + pad + (60 * k if not acts.is_empty() else 0.0)
 		card = Rect2(Vector2(m, sz.y - m - ch), Vector2(cw, ch))
 		_panel(card, PANEL, Color(info["col"], 0.8), 18 * u)
 		var y := card.position.y + pad + 26 * k
@@ -1343,10 +1385,14 @@ class MapUI extends Control:
 		y += 34 * k + body_fs
 		draw_multiline_string(font, Vector2(card.position.x + pad, y), info["blurb"], HORIZONTAL_ALIGNMENT_LEFT, cw - pad * 2.0, body_fs, -1, TEXT)
 		y += body_h
-		var ar := Rect2(Vector2(card.position.x + pad, card.end.y - pad - 44 * k), Vector2(220 * k, 44 * k))
-		_panel(ar, Color(1, 1, 1, 0.12), GOLD)
-		_label(ar, "OPEN IN ARCHIVES", int(14 * k), TEXT)
-		buttons.append({"rect": ar, "action": "archives"})
+		var bx := card.position.x + pad
+		for a in acts:
+			var bw2 := minf(font.get_string_size(a[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(14 * k)).x + 44 * k, (cw - pad * 3.0) / acts.size())
+			var ar := Rect2(Vector2(bx, card.end.y - pad - 44 * k), Vector2(bw2, 44 * k))
+			_panel(ar, Color(1, 1, 1, 0.12), GOLD)
+			_label(ar, a[0], int(13 * k), TEXT)
+			buttons.append({"rect": ar, "action": a[1]})
+			bx += bw2 + 10 * k
 
 	func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 		draw_string_outline(font, pos, s, align, width, size, maxi(int(4 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.6))

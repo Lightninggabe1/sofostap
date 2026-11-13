@@ -10,6 +10,7 @@ const HudScript := preload("res://scripts/hud.gd")
 const BattleScript := preload("res://scripts/battle.gd")
 const MissionScript := preload("res://scripts/mission.gd")
 const WorldMapScript := preload("res://scripts/world_map.gd")
+const MoonlitMapScript := preload("res://scripts/moonlit_map.gd")
 
 const ARENA := 12.0
 # each wave lists soldier ranks: 0 grunt, 1 sunglasses, 2 top hat, 3 sunglasses + top hat
@@ -19,6 +20,7 @@ const WAVES := [
 	[0, 0, 0, 0, 1, 2],
 	[0, 0, 0, 0, 1, 1, 2, 3],
 ]
+const MAP_LEVELS := ["worldmap", "moonlitmap"]
 const SQUAD := ["ellen", "william", "sheepy"]
 const MAX_ATTACKERS := 4
 
@@ -63,12 +65,12 @@ func _ready() -> void:
 		_build_props()
 	elif level == "battle":
 		_build_battlefield()
-	elif level == "mission" or level == "worldmap":
+	elif level == "mission" or level in MAP_LEVELS:
 		pass  # mission.gd / world_map.gd build their own worlds below
 	else:
 		_build_shore()
 
-	if level != "worldmap":
+	if not level in MAP_LEVELS:
 		camera_rig = CameraScript.new()
 		add_child(camera_rig)
 
@@ -77,8 +79,8 @@ func _ready() -> void:
 		mission.main = self
 		add_child(mission)
 		mission.build()
-	elif level == "worldmap":
-		world_map = WorldMapScript.new()
+	elif level in MAP_LEVELS:
+		world_map = (MoonlitMapScript if level == "moonlitmap" else WorldMapScript).new()
 		world_map.main = self
 		add_child(world_map)
 		world_map.build()
@@ -100,7 +102,7 @@ func _ready() -> void:
 		battle = BattleScript.new()
 		battle.setup(self)
 		add_child(battle)
-	elif level == "worldmap":
+	elif level in MAP_LEVELS:
 		hud.mode = "map"
 		world_map.ui.queue_redraw()
 	else:
@@ -112,8 +114,11 @@ func _ready() -> void:
 		pass
 	elif level == "mission":
 		mission.start()
-	elif level == "worldmap":
-		hud.show_banner("THE MAGICAL WORLD", "The war table in Moonlit Palace", 3.0)
+	elif level in MAP_LEVELS:
+		if level == "moonlitmap":
+			hud.show_banner("MOONLIT", "The Kingdom of King Gabriel and Queen Hannah", 3.0)
+		else:
+			hud.show_banner("THE MAGICAL WORLD", "The war table in Moonlit Palace", 3.0)
 		world_map.start()
 	elif level == "minnashore":
 		_build_weather()

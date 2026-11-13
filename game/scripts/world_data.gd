@@ -40,7 +40,7 @@ const DECOR := [[28.5, 32.5, 31.5, 31.8, 31.8, 33, 29, 33.4]]
 ## lab: where its name sits (map units). Blurbs are canon only.
 const KINGDOMS := {
 	"moonlit": {"name": "Moonlit", "tag": "Home of SOFOSTAP", "side": "home", "col": Color(0.45, 0.80, 0.50),
-		"lab": Vector2(121, 91), "codex": "Moonlit",
+		"lab": Vector2(121, 91), "codex": "Moonlit", "region": "moonlitmap",
 		"blurb": "Ruled by King Gabriel and Queen Hannah. Home of SOFOSTAP. Shares its island with Hawthorne."},
 	"hawthorne": {"name": "Hawthorne", "tag": "The kingdom underground", "side": "enemy", "col": Color(0.45, 0.25, 0.60),
 		"lab": Vector2(145, 99), "codex": "Hawthorne",
@@ -79,6 +79,8 @@ const KINGDOMS := {
 		"lab": Vector2(27, 76), "codex": "Mackard",
 		"blurb": "A futuristic island. Neutral in the war."},
 }
+
+const KEY_LABEL := "ALLIANCES"
 
 const SIDES := {
 	"home": {"name": "HOME", "col": Color(1.0, 0.82, 0.32)},
