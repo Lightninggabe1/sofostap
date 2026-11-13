@@ -63,7 +63,8 @@ use powder from banks Moonlit has captured.
 6. **Tonkinese splits into states.** Wilden State attacks Moonlit. A field battle against
    Wilden already exists as level `battle`.
 
-The story is ongoing after Chapter 6. The campaign stays in free play after it.
+These six chapters are **Act 1**, as Gabriel and Hannah wrote it. Acts 2 and 3 are drafted in
+"Story beyond Act 1" below. They aren't in this build: after Chapter 6 the campaign stays in free play.
 
 **Losing:** regions and even the capital can be lost. It must feel tense but be easy to win
 back. There is never a game over.
@@ -77,7 +78,8 @@ back. There is never a game over.
 | top hat | officer |
 | top hat and sunglasses | near-general |
 
-**Don't invent rulers or kingdom soldiers' names.** Gabriel left those unnamed on purpose.
+**Names:** the rulers and commanders named in "Story beyond Act 1" are the canon cast.
+Any new names must be original (no Pokémon or film names) and kid-appropriate.
 
 ## Design in one screen
 
@@ -250,6 +252,116 @@ Each chapter has:
 Chapters 2, 3 and 5 have no playable level yet. Show them as **auto-resolve story
 operations** with a short narrated result card, so the campaign is complete end to end now.
 Later levels plug in through the operation's `level` field.
+
+## Story beyond Act 1 (draft for Gabriel and Hannah)
+
+Drafted with Fable 5.2 as advisor. This is story planning only; none of it is in this build.
+
+### The hidden thread: "The Missing Tenth"
+
+The war is secretly a fuel drive, and Moonlit has been helping it without knowing.
+
+- **Darkrai was born in the machine.** When the Original 5 smashed William and Ellen's
+  machine, the stolen powers didn't vanish. They curdled into a living shadow: Darkrai. That
+  is why nobody knows when he "took over", and why Hawthorne grew so strong afterwards.
+- **Haw Flakes are bits of Darkrai's own shadow.** That makes them the strongest powder,
+  rare, and "all gathered". Every flake used is a bit of him gone, so he is slowly fading.
+- **His plan is the Eclipse Engine:** the old machine rebuilt at giant size, to drain the
+  normal magic from every kingdom so he never fades. It needs:
+  - silver powder as the primer, which is why Tinselnee handed over every orb;
+  - green powder as bulk fuel, which is why Tonkinese production keeps rising;
+  - the old machine's core, sealed in a vault under Moonlit Palace.
+- **Act 1 in hindsight:**
+  - Ch1: the stolen delivery routes are real, but a tenth of every delivery goes to a stop on
+    no map, "Platform Zero", which leads down. The tunnel was an old Hawthorne tunnel, and the
+    haul included a suspiciously handy Tonkinese palace floor plan.
+  - Ch4: Tinselnee was paid to break the palace, not capture it. While it lay in rubble,
+    Hawthorne took the core from below. Moonlit rebuilt on top of an empty vault.
+  - Ch5: the king had noticed the missing tenth and was about to shut the banks. Darkrai
+    needed him gone, and SOFOSTAP did it for him.
+  - Ch6: squabbling states each buy more powder than one empire did.
+- **Who profits:** Warzen. Green powder is cooked from gloomstone, which Warzen mines. It is
+  running out, so Warzen is secretly drilling under its own union partners.
+- **William's sting:** the captured powder he uses is, in the end, his friends' stolen powers.
+
+### Cast
+
+| Kingdom | Ruler | Flavour |
+|---|---|---|
+| Tonkinese (the dead king) | King Grumbold IV | Greedy, but not stupid |
+| Crownlands (Royalists, west) | Princess Odalie Grumbold | Fierce and fair; believes Moonlit wronged her father |
+| Wilden State | Governor Bolko Hask | Loud, vain, loves parades |
+| Goldspeck League (banker state) | Treasurer Quill Pennywhistle | Counts everything, fights nothing |
+| Frostmere (north, normal magic) | Warden Sennet | Tired of war; first state to make peace |
+| Tinselnee | Queen Stannia | Proud, and cheated |
+| Quincer | King Aldwyn the Stout | Jolly, always mid-feast |
+| Strattle | Sky-Empress Cirra | Serene; hates looking down |
+| Balaria | Tide-Queen Maressa | Dry humour |
+| Cliggard | Grand Brewer Tansy (islanders) and Old Mossback (natives) | They bicker |
+| Parasol | Lady Taffeta | Elegant, sharper than she looks |
+| Opal | Prince Jasper Glint | Cheerful show-off |
+| Warzen | Baron Kohl Slagg | Everything is "just business" |
+| Mackard | Chief Inventor Zinnia Bolt | "Neutral means we sell to everyone" |
+
+**Enemy commanders** (rank by dresswear):
+
+| Name | Side | Rank | Personality |
+|---|---|---|---|
+| Madame Stitchwick | Hawthorne | top hat and sunglasses | William and Ellen's old apprentice and builder of the Engine. Polite, calm, frightening. |
+| Captain Gloam | Hawthorne | top hat | Tunnel commander who never speaks above a whisper. |
+| General Rivett | Tinselnee | top hat and sunglasses | Obsessed with timetables; falls apart when things run late. |
+| Colonel Brasso Thump | Wilden | top hat | Always charges, always shouting. |
+| Foreman Grubb | Warzen | top hat | Drill master who talks to his drill. |
+| Marshal Kettlebrook | Crownlands | top hat and sunglasses | Honourable old soldier; the foe who changes sides. |
+| Sergeant Nibs | Tonkinese | sunglasses | The Minnashore guard, moved to a new bank every time SOFOSTAP robs one. A running gag who eventually defects. |
+
+**Rai's generals:** General Mabel Thistle (grandmotherly Glenwood home guard), Colonel
+Bodkin (over-eager fast marcher), Admiral Barnaby Kelp (Balaria's fleet).
+
+### Act 2: "The Missing Tenth"
+
+| Ch | Title | Kind | What happens | Shines | Goal / reward |
+|---|---|---|---|---|---|
+| 7 | Wilden's Loud Mistake | battle, then bank | Moonlit counter-lands on Wilden; Thump charges into every trap. In the Wilden bank, hourglasses are labelled "Platform Zero". Nibs is on duty. | Lasagna, Flopsy, Doudou, Hedwig, Chockles | Capture the Wilden bank. A foothold on the continent and the first clue. |
+| 8 | Across the Line | battle | Quincer and Moonlit cross the line into Tinselnee and wreck Rivett's timetable. The orb vaults are empty. Captured Queen Stannia: "We were paid to break your palace, not take it." | Sheepy, Timmy, Melon, Boubou | Win in Tinselnee. Tinselnee leaves the war; its metal gives an armour upgrade. |
+| 9 | A Tale of Two Sides | operation: sabotage | Warzen's Great Drill is tunnelling under Parasol and Opal, and the Tri-Pow union tears apart. Grey and Pip are smuggled through Parasol's fabric market in a laundry basket; Rudolph brings down the drill; Vanilia and Haneda hold the gantry against Grubb. | Grey, Pip, Rudolph, Vanilia, Haneda | Slots: scout, infiltrator, demolition, muscle. Warzen is cut off, so enemy powder income drops. |
+| 10 | The Neutral Island | operation: steal_docs | At Mackard's Grand Invention Fair, Rocket and Edith find sales of clockwork parts to "M. Stitchwick". Hawthorne agents steal the last part; rooftop chase. Zinnia Bolt: "Not my problem." | Rocket, Edith, Paddington, Pretzy | A piece of the Engine blueprints. Mackard stays neutral. |
+| 11 | The Crown in the West | defence | Princess Odalie declares the Crownlands and sails on Hallow Harbour for revenge. Thor brews a storm, Snorlax plugs the harbour gate, and Waddle (fish and onions) clears the beach. Captured Kettlebrook: "The king was closing the banks that week. Who gave you his floor plan?" | Thor, Snorlax, Waddle | Survive. Kettlebrook captured; Balaria's fleet upgraded. |
+| 12 | The Empty Vault | operation (midpoint twist) | Bruno hears digging under the new palace. SOFOSTAP follows the Minnashore tunnel into under-Hawthorne; Snowy freezes himself into a key. William and Ellen find their old workshop, kept like a museum. The vault is empty. Stitchwick: "Professor William. Professor Ellen. I finished it." Darkrai appears; a scripted escape. **Hawthorne erupts from underground** across east Moonlit. | Bruno, Edith, Grey, Snowy, William, Ellen | Hawthorne armies appear in several Moonlit regions; Hawthorne is no longer fogged. |
+
+### Act 3: "Eclipse"
+
+| Ch | Title | Kind | What happens | Shines | Goal / reward |
+|---|---|---|---|---|---|
+| 13 | Lights Out | defence (low point) | The Engine's first pulse switches off normal magic across Moonlit. Shields pop, Little Bright can't heal, Smanbow can't repair Snowy. Darkrai turns William's powder against him; Ellen, who never used dark magic, stops him without hurting him, and he hands her his powder pouch for good. Glenwood falls. Dragon: "We JUST rebuilt that." Sophie's plain bandages are the only healing left. | Ellen, William, Sophie | Evacuate (not hold). Sophie promoted; HQ moves to Seh'b Shore. |
+| 14 | Deckchair Headquarters | operation: story | The war room runs from beach huts. The pulses spread, and Strattle starts sinking out of the sky. Only Mackard gadgets still work. Zinnia Bolt arrives with engines: "Neutral doesn't mean helping bullies." | Thor, Hedwig, Rocket, Flopsy, Doudou (bolting thrusters onto falling sky-islands) | **Mackard joins Moonlit.** Eclipse-proof gear; airships return. |
+| 15 | The Princess and the Proof | operation: steal_docs | Heist on Goldspeck's Grand Hourglass for the master ledger; the Royalists storm in, making a three-way scramble. Pip is mistaken for the bank mascot and walks the ledger out; Isabel and Fortuna go full panda to hold the door. Odalie reads the Missing Tenth column in her father's own handwriting and calls a truce. Nibs defects. | Pip, Isabel, Fortuna, Haneda, Timmy | Royalists become allies, the Tonkinese states cease fire, Frostmere sends healers. |
+| 16 | Take Back Glenwood | battle | Everyone arrives at once: Thistle's home guard, Quincer knights, Balaria's fleet up the Sea of Glimmora, and Kettlebrook on Moonlit's side. Gloam is captured. | Rai, Chockles, Melon, Vanilia, Lasagna | Win Glenwood. The capital is back, with the main tunnel mouth. |
+| 17 | Under the Island | operation: sabotage | Three squads cut the Engine's three feeds at once, each opening the next squad's door: silver (Edith, Grey, Boubou), green (Rudolph, Rocket, Paddington), black (Ellen, Elly, Eslie). Stitchwick: "I only did what you taught me." William burns the blueprints. Ellen: "We were wrong. We said sorry by staying." | the three squads | Stitchwick captured. Each feed cut removes one boss phase. |
+| 18 | Eclipse | boss fight | Darkrai at the core, in up to three phases. Dragon charges alone and is flattened, then wins only by waiting for the team. Darkrai offers the Original 5 their powers back if they stand aside. They refuse and release the powers as moonlight over the island, so the powers are gone for good, as canon says. Darkrai shrinks to a small, sulky shadow. | Dragon, the Original 5 | The war ends. Gabriel and Hannah decide Darkrai's fate. |
+
+### Epilogue and sequel hook
+
+- A treaty is signed at Seh'b Shore. Quincer and Tinselnee repaint their line as a road.
+  Baron Slagg must fill in his own holes. Odalie is crowned in the west. The palace is
+  rebuilt a third time, with a proper lock. Small Darkrai lives in a moon-lantern that
+  Sir Bruno guards.
+- **Hook:** cleaning the core, Rocket finds a maker's plate older than William and Ellen,
+  with a crest from no kingdom on the map. William: "We didn't invent it. We found it."
+  This also sets up the Magical World War I prequel.
+
+### Questions for Gabriel and Hannah (each has a default)
+
+1. **Darkrai's origin:** born from the machine, or an outsider? Default: born from the
+   machine.
+2. **King Grumbold:** secretly good, or bad but useful? Default: bad but useful, so Moonlit
+   was tricked rather than wrong.
+3. **William's dark magic:** does he give it up from Ch13? Default: yes; fists only.
+4. **Darkrai's fate:** lantern, exile or a job? Default: the lantern.
+5. **Stitchwick:** redeemed now or in the sequel? Default: captured now, redeemed later.
+6. **Glenwood falling a second time** in Ch13: OK? Default: yes, as a scripted evacuation.
+7. **Your roles in the story:** default: you make the three royal decisions (the truce with
+   Odalie, Mackard's terms, Darkrai's fate).
 
 ## Files
 
