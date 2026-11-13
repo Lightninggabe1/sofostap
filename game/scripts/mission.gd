@@ -103,19 +103,21 @@ func build() -> void:
 # Show each area once (behind the loading cover) so its look is prepared now,
 # not when the squad walks into it.
 func warm_up(cam: Camera3D) -> void:
-	if cam == null:
-		return
-	var keep := cam.global_transform
-	var was_top := cam.top_level
-	cam.top_level = true
+	# a camera of our own: the player's camera rig keeps pulling its camera back
+	var wc := Camera3D.new()
+	wc.far = 200.0
+	add_child(wc)
+	wc.make_current()
 	for f in ORIGIN:
 		_show_floor(f)
 		floors[f].process_mode = Node.PROCESS_MODE_DISABLED
 		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
-			cam.global_transform = Transform3D(Basis(Vector3.UP, yaw), ORIGIN[f] + Vector3(0, 2.5, 6))
+			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), ORIGIN[f] + Vector3(0, 2.5, 4))
 			await get_tree().process_frame
-	cam.top_level = was_top
-	cam.global_transform = keep
+			await get_tree().process_frame
+	if cam:
+		cam.make_current()
+	wc.queue_free()
 	_show_floor("city")
 
 
@@ -377,13 +379,17 @@ func _locked_reason(id: String) -> String:
 func _enter_tunnel() -> void:
 	stage = "tunnel"
 	await _fade(true)
+	var t0 := Time.get_ticks_usec()
 	var i := 0
 	for t in everyone:
 		t.reparent(floors["tunnel"])
 		t.global_position = ORIGIN["tunnel"] + Vector3((i % 4) * 1.3 - 2.0, 0.1, 22.0 + (i / 4) * 1.4)
 		t.velocity = Vector3.ZERO
 		i += 1
+	var t1 := Time.get_ticks_usec()
 	_show_floor("tunnel")
+	if main.env("SOFO_HITCH") != "":
+		print("TIMING tunnel reparent=%dms show=%dms" % [(t1 - t0) / 1000, (Time.get_ticks_usec() - t1) / 1000])
 	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
 	_objective("Follow the tunnel")
 	await _fade(false)

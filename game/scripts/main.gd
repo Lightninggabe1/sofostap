@@ -47,8 +47,8 @@ func stat(key: String, amount := 1.0) -> void:
 
 func _ready() -> void:
 	randomize()
-	if OS.get_environment("SOFO_LEVEL") != "":
-		level = OS.get_environment("SOFO_LEVEL")
+	if env("SOFO_LEVEL") != "":
+		level = env("SOFO_LEVEL")
 	if FX.next_level != "":
 		level = FX.next_level
 	_setup_input()
@@ -110,16 +110,16 @@ func _ready() -> void:
 		hud.show_banner("SEH'B SHORE", "Sandbox · open MENU to spawn soldiers and swap toys", 3.5)
 		await get_tree().create_timer(1.5).timeout
 		spawn("mixed")
-	if OS.get_environment("SOFO_AUTOTEST") == "1":
+	if env("SOFO_AUTOTEST") == "1":
 		_autotest()
-	if OS.get_environment("SOFO_BATTLETEST") != "":
-		_battle_test(OS.get_environment("SOFO_BATTLETEST"))
-	if OS.get_environment("SOFO_TOUCHTEST") != "":
+	if env("SOFO_BATTLETEST") != "":
+		_battle_test(env("SOFO_BATTLETEST"))
+	if env("SOFO_TOUCHTEST") != "":
 		_touch_test()
-	if OS.get_environment("SOFO_MISSIONTEST") != "":
-		_mission_test(OS.get_environment("SOFO_MISSIONTEST"))
-	if OS.get_environment("SOFO_SHOWCASE") != "":
-		_showcase(OS.get_environment("SOFO_SHOWCASE"))
+	if env("SOFO_MISSIONTEST") != "":
+		_mission_test(env("SOFO_MISSIONTEST"))
+	if env("SOFO_SHOWCASE") != "":
+		_showcase(env("SOFO_SHOWCASE"))
 
 
 func _add_toy(id: String, pos: Vector3, slot := -1):
@@ -211,6 +211,8 @@ func _warm_up() -> void:
 
 
 func _process(delta: float) -> void:
+	if env("SOFO_HITCH") != "":
+		_hitch_log()
 	_update_intensity()
 	if alive > 0:
 		stat("fight_secs", delta)
@@ -1165,9 +1167,9 @@ func _build_weather() -> void:
 # ---------- automated smoke test (SOFO_AUTOTEST=1) ----------
 
 func _autotest() -> void:
-	var shot_path := OS.get_environment("SOFO_SHOT")
+	var shot_path := env("SOFO_SHOT")
 	var t := 0.0
-	var secs := float(OS.get_environment("SOFO_TEST_SECS")) if OS.get_environment("SOFO_TEST_SECS") != "" else 14.0
+	var secs := float(env("SOFO_TEST_SECS")) if env("SOFO_TEST_SECS") != "" else 14.0
 	while t < secs:
 		await get_tree().create_timer(0.2).timeout
 		t += 0.2
@@ -1185,13 +1187,13 @@ func _autotest() -> void:
 			infinite_ult = true
 		if shot_path != "" and absf(t - (secs - 1.0)) < 0.1:
 			hud.toggle_menu()
-			if OS.get_environment("SOFO_CODEX") != "":
+			if env("SOFO_CODEX") != "":
 				hud.open_codex()
-				hud.codex.cat = int(OS.get_environment("SOFO_CODEX"))
+				hud.codex.cat = int(env("SOFO_CODEX"))
 				hud.codex.entry = 1
 		if shot_path != "" and absf(t - (secs - 0.6)) < 0.1:
 			_save_shot(shot_path.replace(".png", "_menu.png"))
-		if OS.get_environment("SOFO_DEBUG") == "1" and absf(fmod(t, 2.0)) < 0.1:
+		if env("SOFO_DEBUG") == "1" and absf(fmod(t, 2.0)) < 0.1:
 			var dbg: Array = get_tree().get_nodes_in_group("enemies")
 			print("t=%.0f alive=%d player=%s %s" % [t, alive, player.global_position.snapped(Vector3.ONE * 0.1), ", ".join(dbg.map(func(e): return str(e.global_position.snapped(Vector3.ONE * 0.1)) + str(e.state))) ])
 		var target = player._nearest_enemy(30.0)
@@ -1228,7 +1230,7 @@ func _showcase(folder: String) -> void:
 	passive_enemies = true
 	infinite_ult = true
 	clear_enemies()
-	var only := OS.get_environment("SOFO_ONLY")
+	var only := env("SOFO_ONLY")
 	var shots := [["ellen", "ability_1"], ["william", "ultimate"], ["sheepy", "ability_2"], ["snowy", "ability_2"],
 		["rudolph", "ability_1"], ["smanbow", "ultimate"], ["waddle", "ultimate"], ["bruno", "ability_1"],
 		["vanilia", "ability_1"], ["snorlax", "ultimate"]]
@@ -1243,7 +1245,7 @@ func _showcase(folder: String) -> void:
 		for k in 3:
 			_spawn_enemy(Vector3(-1.2 + k * 1.2, 0, -1.5 - (k % 2) * 1.5), 0)
 		await get_tree().create_timer(0.6).timeout
-		if OS.get_environment("SOFO_POSE") != "":
+		if env("SOFO_POSE") != "":
 			camera_rig.pitch = -0.12
 			await get_tree().create_timer(0.8).timeout
 			_save_shot("%s/%s_pose.png" % [folder, shot[0]])
@@ -1323,7 +1325,7 @@ func _mission_test(folder: String) -> void:
 	await _mt_use("call")
 	await wait.call(6.0)
 	shot.call("05_admin_start")
-	if OS.get_environment("SOFO_SPOTTEST") != "":
+	if env("SOFO_SPOTTEST") != "":
 		var g = null
 		for e in m._floor_enemies("admin"):
 			if e.unaware and e.patrol.is_empty() and e.kind != "scientist":
@@ -1436,8 +1438,33 @@ func _mt_job(toy_id: String, spot_id: String) -> void:
 
 
 ## Saves a screenshot, except in headless test runs (nothing is drawn there).
+# Test switches: environment variables on desktop, ?NAME=value in the URL on web.
+static var _env_cache := {}
+
+
+static func env(name: String) -> String:
+	if _env_cache.has(name):
+		return _env_cache[name]
+	var v := OS.get_environment(name)
+	if v == "" and OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % name)
+		v = str(q) if q != null else ""
+	_env_cache[name] = v
+	return v
+
+
+var _hitch_t := 0
+
+
+func _hitch_log() -> void:
+	var now := Time.get_ticks_msec()
+	if _hitch_t > 0 and now - _hitch_t > 120:
+		print("HITCH %dms floor=%s stage=%s" % [now - _hitch_t, mission.cur_floor if mission else "-", mission.stage if mission else "-"])
+	_hitch_t = now
+
+
 func _save_shot(path: String) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
 		return
 	get_viewport().get_texture().get_image().save_png(path)
 
