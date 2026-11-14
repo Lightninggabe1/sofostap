@@ -5,6 +5,11 @@ extends Node3D
 ## Geography lives in world_data.gd; this file only draws it and handles input.
 
 const Data := preload("res://scripts/world_data.gd")
+const Kits := preload("res://scripts/world_kits.gd")
+const DETAIL_NEAR := 80.0  # small houses, huts and trees pop up closer than this
+const EPITHET_NEAR := 95.0
+const POI_NEAR := 50.0
+const POI_PIN := Vector2(1.5, 1.2)  # the pin stands a little beside its place, so the place stays tappable
 
 const PITCH := 0.96  # ~55 degrees down
 const FOV := 35.0
@@ -63,6 +68,20 @@ var felt_lo := 0.86  # felt texture contrast: darkest fibre brightness
 var key_energy := 1.15
 var sea_ring := 1.0  # the pale foam line offshore
 var sea_cols := [Color(0.07, 0.17, 0.36), Color(0.24, 0.48, 0.66)]  # deep, shallow
+var abyss := 0.0  # 1 = a darker band far from all land
+
+# detail (world map only)
+var kits  # world_kits.gd, null on other maps
+var detail_on := true
+var pop_t := 1.0
+var monorail := PackedVector2Array()
+var train: Node3D
+var candle: OmniLight3D
+var clouds: MeshInstance3D
+var strattle_clouds: Node3D
+var epithets := {}  # id -> Label3D
+var poi_labels := {}  # id -> Label3D
+var union_labels := []
 
 
 # ---------- mesh building ----------
@@ -125,9 +144,15 @@ class Acc:
 		return am
 
 
+var build_ms := 0
+
+
 func build() -> void:
-	places = D.KINGDOMS
+	var t0 := Time.get_ticks_msec()
+	places = D.KINGDOMS.duplicate()
 	_rng.seed = 2832  # same torn coasts every time
+	kits = Kits.new(self)
+	abyss = 1.0
 	_make_materials()
 	_build_light()
 	cam = Camera3D.new()
@@ -142,7 +167,12 @@ func build() -> void:
 	for id in D.KINGDOMS:
 		_build_kingdom(id)
 	_build_decor()
+	_build_sea_decor()
+	_build_ships()
+	_build_unions()
+	_build_clouds()
 	_build_labels()
+	_build_pois()
 	lanes = MeshInstance3D.new()
 	lanes.material_override = m_line
 	add_child(lanes)
@@ -153,6 +183,7 @@ func build() -> void:
 	add_child(layer)
 	layer.add_child(ui)
 	_cam_update(1.0)
+	build_ms = Time.get_ticks_msec() - t0
 
 
 ## Called once the loading cover is gone: glide from the whole world down to Moonlit.
@@ -162,6 +193,7 @@ func start() -> void:
 
 ## Draws every look once behind the loading cover so phones don't stutter later.
 func warm_up() -> void:
+	_set_detail(true)
 	select(focus)
 	await get_tree().process_frame
 	alliances = true
@@ -199,7 +231,7 @@ func _make_materials() -> void:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(D.SIDES[side]["col"], 0.68)
+		m.albedo_color = Color(D.SIDES[side]["col"], 0.68 if D != Data else 0.55)
 		m_side[side] = m
 	m_line = _flat_mat(Color.WHITE)
 	m_line.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -262,17 +294,23 @@ func _build_shapes() -> void:
 				var key := Vector2i(roundi(q.x * 100), roundi(q.y * 100))
 				count[key] = count.get(key, 0) + 1
 	for id in D.KINGDOMS:
-		var list := []
-		var is_islet := false
 		var raw_list: Array = D.polygons(id)
+		if raw_list.is_empty():
+			continue  # a state carved out of a bigger kingdom (_carve)
+		var list := []
 		var n_lands: int = D.LANDS.get(id, []).size()
+		var fr := RandomNumberGenerator.new()
+		fr.seed = hash(id + "coast")
 		for i in raw_list.size():
 			var raw: PackedVector2Array = raw_list[i]
-			is_islet = i >= n_lands
+			var is_islet := i >= n_lands
 			var shared := []
 			for q in raw:
 				shared.append(count.get(Vector2i(roundi(q.x * 100), roundi(q.y * 100)), 0) > 1)
 			var r := [raw, shared]
+			if not is_islet and kits:
+				for pass_i in 2:
+					r = _fractal(r[0], r[1], fr)
 			for pass_i in 2:
 				r = _chaikin(r[0], r[1])
 			var pts: PackedVector2Array = r[0]
@@ -281,16 +319,91 @@ func _build_shapes() -> void:
 			for k in pts.size():
 				if not sh[k]:
 					pts[k] += Vector2(_rng.randf_range(-amp, amp), _rng.randf_range(-amp, amp))
-			if _area(pts) < 0.0:
-				pts.reverse()
-			list.append(pts)
+			list.append(_ccw(pts))
 		shapes[id] = list
-		var big: PackedVector2Array = list[0]
-		var sum := Vector2.ZERO
-		for q in big:
-			sum += q
-		centres[id] = sum / big.size()
+	_carve()
+	for id in shapes:
+		var big: PackedVector2Array = shapes[id][0]
+		var c := _centroid(big)
+		if not Geometry2D.is_point_in_polygon(c, big):
+			c = D.KINGDOMS[id]["lab"]
+		centres[id] = c
 	centres["moonlit"] = Vector2(130.8, 97.5)
+
+
+## Bays and headlands: split long coast edges and nudge the middle in or out.
+func _fractal(p: PackedVector2Array, shared: Array, fr: RandomNumberGenerator) -> Array:
+	var out := PackedVector2Array()
+	var osh := []
+	var n := p.size()
+	for i in n:
+		var a := p[i]
+		var b := p[(i + 1) % n]
+		out.append(a)
+		osh.append(shared[i])
+		var ln := a.distance_to(b)
+		if ln > 2.5 and not (shared[i] and shared[(i + 1) % n]):
+			var nrm := (b - a).orthogonal() / ln
+			out.append((a + b) * 0.5 + nrm * clampf(fr.randf_range(-0.16, 0.16) * ln, -0.7, 0.7))
+			osh.append(false)
+	return [out, osh]
+
+
+## States drawn inside a bigger kingdom (Gabriel's later map) take their piece out of it.
+func _carve() -> void:
+	if D != Data:
+		return
+	for pair in Data.CARVE:
+		var child: String = pair[0]
+		var parent: String = pair[1]
+		var flat: Array = Data.CARVE_SHAPES[child]
+		var raw := PackedVector2Array()
+		for i in range(0, flat.size(), 2):
+			raw.append(Vector2(flat[i], flat[i + 1]))
+		var sm := []
+		for q in raw:
+			sm.append(false)
+		var r := [raw, sm]
+		for k in 3:
+			r = _chaikin(r[0], r[1])
+		var cut: PackedVector2Array = r[0]
+		var mine := []
+		var rest := []
+		for pp in shapes[parent]:
+			for q in Geometry2D.intersect_polygons(pp, cut):
+				if absf(_area(q)) > 0.5:
+					mine.append(_ccw(q))
+			var left: Array = Geometry2D.clip_polygons(pp, cut)
+			for q in left:
+				if absf(_area(q)) > 0.5 and (left.size() == 1 or not Geometry2D.is_polygon_clockwise(q)):
+					rest.append(_ccw(q))
+		var by_size := func(x, y): return absf(_area(x)) > absf(_area(y))
+		mine.sort_custom(by_size)
+		rest.sort_custom(by_size)
+		shapes[child] = mine
+		shapes[parent] = rest
+
+
+func _ccw(p: PackedVector2Array) -> PackedVector2Array:
+	if _area(p) < 0.0:
+		var q := p.duplicate()
+		q.reverse()
+		return q
+	return p
+
+
+func _centroid(p: PackedVector2Array) -> Vector2:
+	var a := 0.0
+	var c := Vector2.ZERO
+	for i in p.size():
+		var u := p[i]
+		var v := p[(i + 1) % p.size()]
+		var cr := u.x * v.y - v.x * u.y
+		a += cr
+		c += (u + v) * cr
+	if absf(a) < 0.0001:
+		return p[0]
+	return c / (3.0 * a)
 
 
 ## One pass of corner cutting; border points (shared) are kept exactly.
@@ -412,6 +525,98 @@ func _build_table() -> void:
 	mi.mesh = acc.build()
 	mi.material_override = m_prop
 	add_child(mi)
+	_build_table_props(w, d)
+
+
+## Things lying on the war table's wooden border, outside the felt sheet.
+func _build_table_props(w: float, d: float) -> void:
+	var a := Acc.new()
+	a.ao = true
+	var g := Acc.new()
+	var top := 1.1
+	var zt := -(d * 0.5 + 3.0)  # far edge
+	var zb := d * 0.5 + 3.0  # near edge
+	var xl := -(w * 0.5 + 3.0)
+	var xr := w * 0.5 + 3.0
+	var brass := Color(0.85, 0.66, 0.3)
+	# brass dividers and a magnifying glass on the far edge
+	for s2 in [-1.0, 1.0]:
+		a.prim(_boxm(Vector3(0.18, 0.12, 6.5)), Transform3D(Basis(Vector3.UP, 1.2 + s2 * 0.18), Vector3(-42 + s2 * 1.2, top + 0.06, zt)), brass)
+	a.prim(_ballm(0.5), Transform3D(Basis(), Vector3(-42, top + 0.3, zt - 1.5)), brass)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 1.6
+	ring.outer_radius = 1.95
+	ring.rings = 12
+	ring.ring_segments = 6
+	a.prim(ring, Transform3D(Basis(), Vector3(-30, top + 0.2, zt + 0.4)), Color(0.25, 0.2, 0.18))
+	a.prim(_boxm(Vector3(0.6, 0.35, 3.4)), Transform3D(Basis(Vector3.UP, 0.7), Vector3(-27.2, top + 0.18, zt + 2.6)), Color(0.42, 0.25, 0.15))
+	var lens := CylinderMesh.new()
+	lens.top_radius = 1.6
+	lens.bottom_radius = 1.6
+	lens.height = 0.08
+	lens.radial_segments = 16
+	g.prim(lens, Transform3D(Basis(), Vector3(-30, top + 0.2, zt + 0.4)), Color(0.75, 0.9, 1.0))
+	# a candle with a warm little flame (its light flickers)
+	var cx := 36.0
+	_prim_cyl(a, 1.1, 1.3, 0.4, Vector3(cx, top, zt), Color(0.75, 0.6, 0.3))
+	_prim_cyl(a, 0.65, 0.65, 3.2, Vector3(cx, top + 0.4, zt), Color(0.98, 0.95, 0.85))
+	_prim_cyl(g, 0.0, 0.28, 0.75, Vector3(cx, top + 3.65, zt), Color(1.0, 0.75, 0.3))
+	candle = OmniLight3D.new()
+	candle.light_color = Color(1.0, 0.72, 0.4)
+	candle.light_energy = 1.4
+	candle.omni_range = 30.0
+	candle.shadow_enabled = false
+	candle.position = Vector3(cx, top + 4.6, zt + 1.0)
+	add_child(candle)
+	# a pincushion with coloured pins on the left edge
+	a.prim(_ballm(1.5, 0.6), Transform3D(Basis(), Vector3(xl, top + 0.6, -12)), Color(0.85, 0.25, 0.3))
+	for k in 7:
+		var ang := k * TAU / 7.0
+		var pos := Vector3(xl + cos(ang) * 0.8, top + 1.2, -12 + sin(ang) * 0.8)
+		_prim_cyl(a, 0.04, 0.04, 0.9, pos, Color(0.8, 0.8, 0.82))
+		a.prim(_ballm(0.16), Transform3D(Basis(), pos + Vector3(0, 0.95, 0)), [Color(1, 0.85, 0.2), Color(0.3, 0.6, 1), Color(0.3, 0.85, 0.4), Color(1, 1, 1)][k % 4])
+	# papers with a wax seal on the near edge
+	for k in 3:
+		a.prim(_boxm(Vector3(7.0, 0.08, 4.6)), Transform3D(Basis(Vector3.UP, 0.08 * k - 0.1), Vector3(-36, top + 0.04 + k * 0.08, zb)), Color(0.95, 0.92, 0.84).darkened(k * 0.04))
+	_prim_cyl(a, 0.55, 0.6, 0.15, Vector3(-34.5, top + 0.28, zb + 1.0), Color(0.7, 0.12, 0.12))
+	# a spool of thread with a needle on the right edge, its thread trailing onto the sheet
+	_prim_cyl(a, 0.9, 0.9, 0.25, Vector3(xr, top, 18), Color(0.85, 0.7, 0.45))
+	_prim_cyl(a, 0.75, 0.75, 1.4, Vector3(xr, top + 0.25, 18), Color(0.85, 0.3, 0.35))
+	_prim_cyl(a, 0.9, 0.9, 0.25, Vector3(xr, top + 1.65, 18), Color(0.85, 0.7, 0.45))
+	a.prim(_boxm(Vector3(0.08, 0.08, 5.0)), Transform3D(Basis(Vector3.UP, 0.5), Vector3(xr - 1.5, top + 0.05, 23)), Color(0.85, 0.85, 0.9))
+	var thread := [Vector3(xr - 0.7, top + 0.9, 18.5), Vector3(xr - 3.0, top - 0.2, 20.5), Vector3(xr - 7.0, 0.04, 22.0), Vector3(xr - 11.0, 0.04, 20.0)]
+	for i in thread.size() - 1:
+		var p0: Vector3 = thread[i]
+		var p1: Vector3 = thread[i + 1]
+		a.prim(_boxm(Vector3(0.1, 0.1, p0.distance_to(p1))), Transform3D(Basis.looking_at(p1 - p0, Vector3.UP), (p0 + p1) * 0.5), Color(0.85, 0.3, 0.35))
+	# three spare felt pawns, waiting for the campaign
+	for k in 3:
+		var pos := Vector3(14 + k * 3.0, top, zb + 0.5)
+		var col: Color = [Color(0.25, 0.4, 0.9), Color(0.25, 0.4, 0.9), Color(0.85, 0.25, 0.2)][k]
+		_prim_cyl(a, 0.8, 0.9, 0.35, pos, col.darkened(0.2))
+		_prim_cyl(a, 0.3, 0.6, 1.4, pos + Vector3(0, 0.35, 0), col)
+		a.prim(_ballm(0.5), Transform3D(Basis(), pos + Vector3(0, 2.1, 0)), col)
+	_mi(self, a.build(), m_prop)
+	_mi(self, g.build(), m_glow)
+
+
+func _ballm(r: float, squash := 1.0) -> SphereMesh:
+	var sp := SphereMesh.new()
+	sp.radius = r
+	sp.height = r * 2.0 * squash
+	sp.radial_segments = 10
+	sp.rings = 5
+	return sp
+
+
+func _prim_cyl(acc: Acc, rt: float, rb: float, h: float, base: Vector3, col: Color) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = rt
+	cm.bottom_radius = rb
+	cm.height = h
+	cm.radial_segments = 10
+	cm.rings = 0
+	acc.prim(cm, Transform3D(Basis(), base + Vector3(0, h * 0.5, 0)), col)
 
 
 func _build_sea() -> void:
@@ -435,6 +640,15 @@ func _build_sea() -> void:
 				if (e[1] as Rect2).has_point(mp) and Geometry2D.is_point_in_polygon(mp, e[0]):
 					grid[y * iw + x] = 1.0
 					break
+	var reefs := []
+	if D == Data:
+		reefs = Data.REEFS
+	for rf in reefs:
+		for y in ih:
+			for x in iw:
+				var mp := Vector2((x + 0.5) * res, (y + 0.5) * res)
+				if mp.distance_to(Vector2(rf[0], rf[1])) < rf[2]:
+					grid[y * iw + x] = maxf(grid[y * iw + x], 0.34)
 	for pass_i in 4:
 		var nxt := PackedFloat32Array()
 		nxt.resize(iw * ih)
@@ -446,11 +660,24 @@ func _build_sea() -> void:
 						s += grid[clampi(y + oy, 0, ih - 1) * iw + clampi(x + ox, 0, iw - 1)]
 				nxt[y * iw + x] = maxf(grid[y * iw + x] * 0.98, s / 9.0 * 1.6)
 		grid = nxt
-	var img := Image.create(iw, ih, false, Image.FORMAT_L8)
+	# a much wider blur: how far out to sea we are, for the dark deep-water band
+	var far := grid.duplicate()
+	for pass_i in (10 if abyss > 0.0 else 0):
+		var nxt := PackedFloat32Array()
+		nxt.resize(iw * ih)
+		for y in ih:
+			for x in iw:
+				var s := 0.0
+				for oy in [-1, 0, 1]:
+					for ox in [-1, 0, 1]:
+						s += far[clampi(y + oy, 0, ih - 1) * iw + clampi(x + ox, 0, iw - 1)]
+				nxt[y * iw + x] = maxf(far[y * iw + x] * 0.97, s / 9.0 * 1.5)
+		far = nxt
+	var img := Image.create(iw, ih, false, Image.FORMAT_RGB8)
 	for y in ih:
 		for x in iw:
 			var g := clampf(grid[y * iw + x], 0.0, 1.0)
-			img.set_pixel(x, y, Color(g, g, g))
+			img.set_pixel(x, y, Color(g, clampf(far[y * iw + x], 0.0, 1.0), 0.0))
 	var coast := ImageTexture.create_from_image(img)
 
 	var sh := Shader.new()
@@ -463,6 +690,7 @@ uniform vec3 deep : source_color = vec3(0.07, 0.17, 0.36);
 uniform vec3 shallow : source_color = vec3(0.24, 0.48, 0.66);
 uniform vec2 sheet = vec2(180.0, 135.0);
 uniform float ring = 1.0;
+uniform float abyss = 0.0;
 varying vec2 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
 void fragment() {
@@ -472,6 +700,8 @@ void fragment() {
 	float n2 = texture(felt, wp * 0.025 - vec2(TIME * 0.004, 0.0)).r;
 	float band = smoothstep(0.08, 0.55, c);
 	vec3 col = mix(deep, shallow, band);
+	float f = texture(coast, suv).g;
+	col = mix(col * mix(1.0, 0.68, abyss), col, smoothstep(0.02, 0.22, f));
 	col += ring * vec3(0.05, 0.06, 0.05) * smoothstep(0.62, 0.7, c) * (1.0 - smoothstep(0.7, 0.85, c));
 	col *= 0.82 + 0.3 * mix(n1, n2, 0.5);
 	ALBEDO = col;
@@ -483,6 +713,7 @@ void fragment() {
 	mat.set_shader_parameter("coast", coast)
 	mat.set_shader_parameter("felt", felt)
 	mat.set_shader_parameter("ring", sea_ring)
+	mat.set_shader_parameter("abyss", abyss)
 	mat.set_shader_parameter("deep", sea_cols[0])
 	mat.set_shader_parameter("shallow", sea_cols[1])
 	var plane := PlaneMesh.new()
@@ -503,7 +734,12 @@ func _build_kingdom(id: String) -> void:
 	add_child(node)
 	var land := Acc.new()
 	var props := Acc.new()
+	props.ao = true
 	var glow := Acc.new()
+	var terr := Acc.new()
+	var det := Acc.new()
+	det.ao = true
+	var dglow := Acc.new()
 	var h := GROUND
 	if id == "hawthorne":
 		h = GROUND - 0.15  # sunk, as it lives underground now
@@ -515,14 +751,15 @@ func _build_kingdom(id: String) -> void:
 		if id == "balaria":
 			water.append(_build_lagoon(land, poly, col))
 			continue
+		if kits:
+			kits.rim(id, land, poly)
+			kits.rocks(id, props, poly)
 		_extrude(land, poly, h, col, -1.2 if id == "strattle" else -0.4)
 		_stitch(props, poly, h + 0.012)
 	match id:
-		"moonlit": _lm_moonlit(props, glow)
+		"moonlit": if not kits: _lm_moonlit(props, glow)
 		"hawthorne": _lm_hawthorne(props, glow, h)
-		"tonkinese": _lm_tonkinese(props, glow)
 		"wilden": _lm_wilden(props)
-		"warzen": _lm_warzen(props)
 		"tinselnee": _lm_tinselnee(props, glow)
 		"quincer": _lm_quincer(props)
 		"parasol": _lm_parasol(props)
@@ -531,10 +768,28 @@ func _build_kingdom(id: String) -> void:
 		"mackard": _lm_mackard(props, glow)
 		"balaria": _lm_balaria(glow)
 		"strattle": _lm_strattle(props)
+	if kits:
+		kits.terrain(id, terr, det)
+		kits.kit(id, props, glow, terr, det, dglow)
+		for pid in Data.POIS:
+			var poi: Dictionary = Data.POIS[pid]
+			if poi["kingdom"] == id:
+				var at: Vector2 = poi["at"] if poi["at"] != null else kits.palace_at
+				var pin := at + POI_PIN
+				var py := h if id != "strattle" else GROUND
+				_cyl(det, 0.03, 0.03, 1.1, pin.x, pin.y, py, Color(0.85, 0.85, 0.88), 4)
+				_ball(det, 0.2, pin.x, pin.y, py + 1.15, Color(0.9, 0.2, 0.2))
 	var k := {"node": node, "lift": 0.0, "base_y": node.position.y}
 	k["land"] = _mi(node, land.build(), m_land)
 	k["props"] = _mi(node, props.build(), m_prop)
 	k["glow"] = _mi(node, glow.build(), m_glow) if not glow.v.is_empty() else null
+	k["terrain"] = _mi(node, terr.build(), m_land) if not terr.v.is_empty() else null
+	var dn := Node3D.new()
+	node.add_child(dn)
+	k["detail"] = dn
+	k["detail_mi"] = _mi(dn, det.build(), m_prop) if not det.v.is_empty() else null
+	k["dglow_mi"] = _mi(dn, dglow.build(), m_glow) if not dglow.v.is_empty() else null
+	k["risers"] = kits.build_risers(id, node) if kits else []
 	for wpoly in water:
 		var wacc := Acc.new()
 		var tris := Geometry2D.triangulate_polygon(wpoly)
@@ -548,6 +803,8 @@ func _build_kingdom(id: String) -> void:
 	kingdoms[id] = k
 	if id == "strattle":
 		_build_strattle_shadow()
+		if kits:
+			_build_strattle_clouds()
 
 
 func _mi(parent: Node, mesh: Mesh, mat: Material) -> MeshInstance3D:
@@ -642,14 +899,32 @@ func _ball(acc: Acc, r: float, mx: float, my: float, y: float, col: Color, squas
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = r * 2.0
-	s.radial_segments = 10
-	s.rings = 5
+	s.radial_segments = 6 if r < 0.25 else (8 if r < 0.6 else 10)  # small beads stay cheap
+	s.rings = 3 if r < 0.25 else (4 if r < 0.6 else 5)
 	acc.prim(s, Transform3D(Basis().scaled(Vector3(1, squash, 1)), _w(Vector2(mx, my), y)), col)
 
 
 func _tree(acc: Acc, mx: float, my: float, s := 1.0) -> void:
 	_cyl(acc, 0.06 * s, 0.08 * s, 0.35 * s, mx, my, GROUND, Color(0.35, 0.22, 0.12), 5)
 	_cyl(acc, 0.0, 0.42 * s, 1.0 * s, mx, my, GROUND + 0.25 * s, Color(0.18, 0.45, 0.24), 7)
+
+
+## Moonlit Palace at any size (both maps use it).
+func _palace(a: Acc, g: Acc, cx: float, cy: float, s: float) -> void:
+	var stone := Color(0.94, 0.9, 0.82)
+	var roof := Color(0.3, 0.45, 0.88)
+	var gold := Color(1.0, 0.8, 0.3)
+	_box(a, Vector3(2.4, 0.7, 1.6) * s, cx, cy, GROUND, stone)
+	for ox in [-1.2, 1.2]:
+		for oy in [-0.8, 0.8]:
+			_cyl(a, 0.28 * s, 0.3 * s, 1.3 * s, cx + ox * s, cy + oy * s, GROUND, stone, 8)
+			_cyl(a, 0.0, 0.38 * s, 0.65 * s, cx + ox * s, cy + oy * s, GROUND + 1.3 * s, roof, 8)
+	_box(a, Vector3(1.0, 1.0, 0.8) * s, cx, cy, GROUND + 0.7 * s, stone)
+	_cyl(a, 0.0, 0.72 * s, 0.85 * s, cx, cy, GROUND + 1.7 * s, gold, 4)
+	_cyl(a, 0.03 * s, 0.03 * s, 1.1 * s, cx, cy, GROUND + 2.4 * s, Color(0.3, 0.3, 0.3), 4)
+	_box(a, Vector3(0.55, 0.32, 0.03) * s, cx + 0.28 * s, cy, GROUND + 3.15 * s, gold)
+	for w in [-0.6, 0.0, 0.6]:
+		_box(g, Vector3(0.18, 0.22, 0.02) * s, cx + w * s, cy + 0.81 * s, GROUND + 0.3 * s, Color(1.0, 0.85, 0.5))
 
 
 # ---------- landmarks ----------
@@ -691,37 +966,6 @@ func _lm_hawthorne(a: Acc, g: Acc, h: float) -> void:
 		_cyl(a, 0.01, 0.04, 0.4, t[0], t[1], h + 0.75, Color(0.2, 0.16, 0.2), 4, Vector2(0.0, -0.9))
 
 
-func _lm_tonkinese(a: Acc, g: Acc) -> void:
-	for m in [[102, 30, 4.0, 3.0], [108, 23.5, 3.0, 2.4], [140, 30, 4.0, 3.2], [147.5, 38.5, 3.0, 2.2], [112, 41, 2.6, 1.8], [133, 35, 2.8, 2.0], [96, 41, 2.4, 1.6]]:
-		var r: float = m[2]
-		var h: float = m[3]
-		_cyl(a, 0.0, r, h, m[0], m[1], GROUND - 0.05, Color(0.36, 0.4, 0.32), 7)
-		_cyl(a, 0.0, r * 0.4, h * 0.4, m[0], m[1], GROUND - 0.05 + h * 0.6, Color(0.95, 0.95, 0.97), 7)
-	# the ruined palace where the Tonkinese king fell
-	var stone := Color(0.56, 0.52, 0.45)
-	var cx := 125.0
-	var cy := 37.0
-	for w in [[-2.0, -1.6, 1.6, 0.9], [0.9, -1.6, 1.4, 1.5], [-2.4, 0.0, 0.25, 2.0, true], [2.4, -0.5, 0.25, 1.1, true], [-1.0, 1.6, 1.8, 0.6], [1.5, 1.6, 1.2, 1.3]]:
-		var vertical: bool = w.size() > 4
-		var size := Vector3(0.25, w[3], w[2]) if vertical else Vector3(w[2], w[3], 0.25)
-		_box(a, size, cx + w[0], cy + w[1], GROUND, stone)
-	_cyl(a, 0.55, 0.6, 1.7, cx + 1.9, cy - 1.3, GROUND, stone, 8)
-	_cyl(a, 0.45, 0.45, 2.6, cx - 0.6, cy + 0.2, GROUND + 0.45, stone.darkened(0.15), 8, Vector2(0.0, 1.45))
-	for s in [[0.0, 0.0, 2.4, 0.45], [0.3, -0.3, 3.1, 0.6], [0.8, -0.5, 3.9, 0.8]]:
-		_ball(a, s[3], cx + 1.9 + s[0], cy - 1.3 + s[1], GROUND + s[2], Color(0.32, 0.32, 0.35))
-	# a dark powder hourglass: green with gold specks
-	var hx := 118.5
-	var hy := 37.5
-	var gold := Color(0.95, 0.75, 0.3)
-	_cyl(a, 0.7, 0.7, 0.12, hx, hy, GROUND, gold, 10)
-	_cyl(a, 0.7, 0.7, 0.12, hx, hy, GROUND + 2.0, gold, 10)
-	for k in 3:
-		var ang := TAU * k / 3.0
-		_cyl(a, 0.04, 0.04, 1.9, hx + cos(ang) * 0.6, hy + sin(ang) * 0.6, GROUND + 0.1, gold, 4)
-	_cyl(g, 0.05, 0.55, 0.95, hx, hy, GROUND + 0.12, Color(0.35, 1.0, 0.45), 10)
-	_cyl(g, 0.55, 0.05, 0.95, hx, hy, GROUND + 1.05, Color(0.3, 0.85, 0.4), 10)
-
-
 func _lm_wilden(a: Acc) -> void:
 	var cx := 120.5
 	var cy := 54.5
@@ -735,14 +979,6 @@ func _lm_wilden(a: Acc) -> void:
 			_cyl(a, 0.3, 0.32, 1.1, cx + ox, cy + oy, GROUND, wall.darkened(0.1), 6)
 	_cyl(a, 0.04, 0.04, 1.8, cx, cy, GROUND, Color(0.25, 0.25, 0.25), 4)
 	_box(a, Vector3(0.7, 0.42, 0.03), cx + 0.36, cy, GROUND + 1.35, Color(0.85, 0.15, 0.12))
-
-
-func _lm_warzen(a: Acc) -> void:
-	for d in [[76.0, 35.5], [82.0, 37.0], [86.0, 34.0]]:
-		_cyl(a, 0.1, 0.7, 2.2, d[0], d[1], GROUND, Color(0.24, 0.21, 0.19), 4)
-		_box(a, Vector3(0.9, 0.25, 0.3), d[0], d[1], GROUND + 2.1, Color(0.6, 0.2, 0.15))
-	for m in [[72.0, 39.0, 1.3], [79.0, 39.0, 1.0], [84.5, 31.5, 1.1], [70.5, 34.0, 0.9]]:
-		_cyl(a, 0.0, m[2], m[2] * 0.7, m[0], m[1], GROUND, Color(0.42, 0.31, 0.21), 7)
 
 
 func _lm_tinselnee(a: Acc, g: Acc) -> void:
@@ -833,6 +1069,8 @@ func _lm_strattle(a: Acc) -> void:
 	_ball(a, 0.38, c.x + 0.4, c.y - 0.3, GROUND + 1.45, Color(1.0, 0.82, 0.35))
 	_tree(a, c.x - 1.0, c.y + 0.6, 0.6)
 	_tree(a, c.x - 0.4, c.y + 1.2, 0.5)
+	if kits:
+		return  # the clouds orbit on their own node (_build_strattle_clouds)
 	for cl in [[-2.8, -0.6, 0.9, 0.8], [-3.4, 0.0, 0.7, 0.7], [2.9, 0.8, 1.0, 1.1], [3.5, 0.3, 0.6, 0.9]]:
 		_ball(a, cl[3], c.x + cl[0], c.y + cl[1], cl[2], Color(0.97, 0.97, 1.0), 0.6)
 
@@ -860,21 +1098,371 @@ func _build_labels() -> void:
 		l.position = _w(lab, y)
 		add_child(l)
 		kingdoms[id]["label"] = l
+		if kits and info.has("tag"):
+			var ep := _label(String(info["tag"]).split(" · ")[0], lab, y, 0.72, Color(0.95, 0.9, 0.78))
+			ep.offset = Vector2(0, -70)
+			epithets[id] = ep
 		var c: Vector2 = centres[id]
-		if lab.distance_to(c) > 4.5 and id != "strattle":
+		if lab.distance_to(c) > 4.5 and id != "strattle" and (not kits or absf(_area(shapes[id][0])) < 120.0):
 			var dir := (c - lab).normalized()
 			var p0 := lab + dir * 1.2
 			var p1 := c - dir * 1.5
-			var side := Vector2(-dir.y, dir.x) * 0.07
+			var side := Vector2(-dir.y, dir.x) * (0.035 if kits else 0.07)
 			var yy := GROUND + 0.05
-			lines.quad(_w(p0 - side, yy), _w(p1 - side, yy), _w(p1 + side, yy), _w(p0 + side, yy), Color(CREAM, 0.75), Vector3.UP)
+			lines.quad(_w(p0 - side, yy), _w(p1 - side, yy), _w(p1 + side, yy), _w(p0 + side, yy), Color(CREAM, 0.5 if kits else 0.75), Vector3.UP)
 	_mi(self, lines.build(), m_line)
+
+
+# ---------- world-map extras: sea, ships, unions, clouds, points of interest ----------
+
+func _build_sea_decor() -> void:
+	if not kits:
+		return
+	var lines := Acc.new()
+	var felt_a := Acc.new()
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	var cream := Color(0.98, 0.95, 0.85, 0.38)
+	# little "~" wave stitches on open water, denser near the coasts
+	var n := 0
+	var tries := 0
+	while n < 130 and tries < 4000:
+		tries += 1
+		var p := Vector2(r.randf_range(4, D.SHEET.x - 4), r.randf_range(4, D.SHEET.y - 4))
+		var best := INF
+		for id in shapes:
+			var c: Vector2 = centres[id]
+			if p.distance_to(c) > 40.0:
+				continue
+			for poly in shapes[id]:
+				for q in poly:
+					best = minf(best, p.distance_squared_to(q))
+		best = sqrt(best)
+		if best < 3.0 or (best > 12.0 and r.randf() < 0.55):
+			continue
+		var ang := r.randf_range(-0.25, 0.25)
+		var dir := Vector2(cos(ang), sin(ang))
+		for k in 3:
+			var a0 := p + dir * (k - 1) * 0.42 + dir.orthogonal() * (0.12 if k % 2 == 0 else -0.12)
+			var a1 := a0 + dir * 0.42 + dir.orthogonal() * (-0.24 if k % 2 == 0 else 0.24)
+			var side := (a1 - a0).orthogonal().normalized() * 0.05
+			lines.quad(_w(a0 - side, 0.03), _w(a1 - side, 0.03), _w(a1 + side, 0.03), _w(a0 + side, 0.03), cream, Vector3.UP)
+		n += 1
+	# a double stitched border just inside the sheet edge, with ticks every 10 units
+	var sx: float = D.SHEET.x
+	var sy: float = D.SHEET.y
+	for inset in [2.0, 2.8]:
+		var ring := PackedVector2Array([Vector2(inset, inset), Vector2(sx - inset, inset), Vector2(sx - inset, sy - inset), Vector2(inset, sy - inset)])
+		kits.stitch(lines, ring, 0.03, 0.0, Color(0.98, 0.95, 0.85, 0.55), 0.8, 0.5, 0.08)
+	var t := 10.0
+	while t < sx - 5:
+		for yy in [2.0, sy - 2.0]:
+			lines.quad(_w(Vector2(t - 0.07, yy - 0.8), 0.03), _w(Vector2(t + 0.07, yy - 0.8), 0.03), _w(Vector2(t + 0.07, yy + 0.8), 0.03), _w(Vector2(t - 0.07, yy + 0.8), 0.03), Color(0.98, 0.95, 0.85, 0.55), Vector3.UP)
+		t += 10.0
+	# an embroidered compass rose, bottom left
+	var cc := Vector2(15, sy - 30)
+	var gold := Color(0.95, 0.78, 0.35)
+	_cyl(felt_a, 6.2, 6.2, 0.05, cc.x, cc.y, 0.0, Color(0.12, 0.2, 0.36), 24)
+	for k in 8:
+		var ang := k * PI * 0.25 - PI * 0.5
+		var ln := 6.0 if k % 2 == 0 else 3.6
+		var tip := cc + Vector2(cos(ang), sin(ang)) * ln
+		var side := Vector2(cos(ang + PI * 0.5), sin(ang + PI * 0.5)) * (0.9 if k % 2 == 0 else 0.6)
+		var col := gold if k % 2 == 0 else Color(0.95, 0.92, 0.85)
+		felt_a.tri(_w(cc + side, 0.1), _w(tip, 0.1), _w(cc, 0.12), col, Vector3.UP)
+		felt_a.tri(_w(cc - side, 0.1), _w(tip, 0.1), _w(cc, 0.12), col.darkened(0.25), Vector3.UP)
+	_ball(felt_a, 0.5, cc.x, cc.y, 0.1, Color(0.85, 0.25, 0.25), 0.4)
+	# a felt N, stitched from three bars, beyond the north tip
+	var nb := cc + Vector2(0, -8.0)
+	for bseg in [[Vector2(-0.7, 1), Vector2(-0.7, -1)], [Vector2(-0.7, -1), Vector2(0.7, 1)], [Vector2(0.7, 1), Vector2(0.7, -1)]]:
+		kits.bar(felt_a, nb + bseg[0], nb + bseg[1], 0.1, 0.32, gold)
+	# a sewn cloth cartouche, top left, with the map's title
+	var cart := Vector2(31, 11)
+	_box(felt_a, Vector3(34, 0.12, 7.5), cart.x, cart.y, 0.0, Color(0.93, 0.87, 0.72))
+	_box(felt_a, Vector3(35, 0.08, 8.5), cart.x, cart.y, 0.0, Color(0.6, 0.18, 0.2))
+	for e in [-1.0, 1.0]:
+		_cyl(felt_a, 1.0, 1.0, 8.4, cart.x + e * 17.6, cart.y - 4.2, 0.9, Color(0.86, 0.79, 0.62), 10, Vector2(PI * 0.5, 0.0))
+	var ring2 := PackedVector2Array([cart + Vector2(-16.2, -3.0), cart + Vector2(16.2, -3.0), cart + Vector2(16.2, 3.0), cart + Vector2(-16.2, 3.0)])
+	kits.stitch(felt_a, ring2, 0.13, 0.0, Color(0.6, 0.18, 0.2), 0.6, 0.4, 0.06)
+	var title := Label3D.new()
+	title.text = "THE MAGICAL WORLD"
+	title.font_size = 160
+	title.outline_size = 0
+	title.modulate = Color(0.35, 0.16, 0.14)
+	title.pixel_size = 0.016
+	title.rotation_degrees = Vector3(-90, 0, 0)
+	title.position = _w(cart, 0.15)
+	title.shaded = false
+	add_child(title)
+	# little reefs: a few rocks and coral out at sea
+	for rf in Data.REEFS:
+		for k in 5:
+			var q := Vector2(rf[0], rf[1]) + Vector2.from_angle(r.randf() * TAU) * r.randf_range(0.0, rf[2] * 0.6)
+			_ball(felt_a, r.randf_range(0.2, 0.4), q.x, q.y, 0.03, Color(0.55, 0.54, 0.5) if k % 2 == 0 else Color(0.95, 0.55, 0.55), 0.5)
+	_mi(self, lines.build(), m_line)
+	_mi(self, felt_a.build(), m_prop)
+
+
+## Felt boats on the sea lanes; a shader rocks them along their heading so nothing moves on the CPU.
+func _build_ships() -> void:
+	if not kits:
+		return
+	var acc := Acc.new()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	for b in Data.SHIPS:
+		var start := acc.v.size()
+		var p := Vector2(b[0], b[1])
+		var rot := deg_to_rad(b[3])
+		match b[2]:
+			"ferry":
+				_box(acc, Vector3(2.4, 0.4, 0.8), p.x, p.y, -0.05, Color(0.95, 0.95, 0.95), rot)
+				_box(acc, Vector3(1.2, 0.4, 0.6), p.x, p.y, 0.35, Color(0.9, 0.9, 0.92), rot)
+				_cyl(acc, 0.12, 0.12, 0.4, p.x, p.y, 0.75, Color(0.85, 0.25, 0.2), 6)
+			"black":
+				_box(acc, Vector3(2.8, 0.45, 0.8), p.x, p.y, -0.05, Color(0.22, 0.24, 0.26), rot)
+				_box(acc, Vector3(0.9, 0.5, 0.55), p.x, p.y, 0.4, Color(0.32, 0.34, 0.36), rot)
+				var fwd := Vector2(cos(rot), -sin(rot))
+				for k in [-0.9, 0.9]:
+					_cyl(acc, 0.2, 0.22, 0.2, p.x + fwd.x * k, p.y + fwd.y * k, 0.4, Color(0.3, 0.32, 0.34), 6)
+				_box(acc, Vector3(0.3, 0.2, 0.03), p.x, p.y, 1.2, Color(0.85, 0.15, 0.12), rot)
+				_cyl(acc, 0.02, 0.02, 0.5, p.x, p.y, 0.9, Color(0.2, 0.2, 0.2), 4)
+			"sail":
+				_box(acc, Vector3(1.4, 0.3, 0.5), p.x, p.y, -0.05, Color(0.75, 0.5, 0.3), rot)
+				_cyl(acc, 0.03, 0.03, 1.6, p.x, p.y, 0.25, Color(0.4, 0.3, 0.2), 4)
+				_box(acc, Vector3(0.7, 1.2, 0.03), p.x + 0.35 * cos(rot), p.y - 0.35 * sin(rot), 0.45, Color(0.98, 0.98, 1.0), rot)
+			_:
+				_box(acc, Vector3(1.0, 0.18, 0.28), p.x, p.y, -0.02, Color(0.95, 0.75, 0.2), rot)
+		var k2 := 1.5
+		var wp := _w(p, 0.0)
+		for i in range(start, acc.v.size()):
+			acc.v[i] = wp + (acc.v[i] - wp) * k2
+			uv.append(Vector2(cos(rot), -sin(rot)))
+			uv2.append(Vector2(float(b[0]) * 0.37, 0.0))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = acc.v
+	arr[Mesh.ARRAY_NORMAL] = acc.n
+	arr[Mesh.ARRAY_COLOR] = acc.c
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2D felt : filter_linear_mipmap, repeat_enable;
+varying vec3 wp;
+void vertex() {
+	float ph = UV2.x;
+	VERTEX.xz += UV * sin(TIME * 0.16 + ph) * 1.6;
+	VERTEX.y += sin(TIME * 1.3 + ph * 3.0) * 0.05;
+	wp = VERTEX;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb * (0.86 + 0.18 * texture(felt, wp.xz * 0.7).r);
+	ROUGHNESS = 1.0;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("felt", felt)
+	var mi := _mi(self, mesh, mat)
+	mi.extra_cull_margin = 3.0
+
+
+## A gold cord round the Tri-Pow Kingdom and round Moonlit's shared island, and their labels.
+func _build_unions() -> void:
+	if not kits:
+		return
+	var acc := Acc.new()
+	for u in Data.UNIONS:
+		var merged: Array = [shapes[u["members"][0]][0]]
+		for mid in u["members"].slice(1):
+			var next: Array = Geometry2D.merge_polygons(merged[0], shapes[mid][0])
+			next.sort_custom(func(x, y): return absf(_area(x)) > absf(_area(y)))
+			merged = [next[0]]
+		var ring := PackedVector2Array()
+		var grown: Array = Geometry2D.offset_polygon(merged[0], 0.55)
+		grown.sort_custom(func(x, y): return absf(_area(x)) > absf(_area(y)))
+		var src: PackedVector2Array = grown[0]
+		for i in range(0, src.size(), 3):
+			ring.append(src[i])
+		var col := Color(0.95, 0.76, 0.3) if u["name"] != "" else Color(0.9, 0.85, 0.7)
+		for i in ring.size():
+			kits.bar(acc, ring[i], ring[(i + 1) % ring.size()], 0.08, 0.14, col)
+		if u["name"] != "":
+			var l := _label(u["name"], u["lab"], 0.6, 0.62, Color(1.0, 0.85, 0.45))
+			union_labels.append(l)
+	for sl in Data.SIDE_LABELS:
+		union_labels.append(_label(sl[0], sl[1], 0.6, 0.42, Color(1.0, 0.9, 0.6)))
+	_mi(self, acc.build(), m_prop)
+
+
+## Soft cloud shadows drifting over the map (hidden in the ALLIANCES view).
+func _build_clouds() -> void:
+	if not kits:
+		return
+	var nt := NoiseTexture2D.new()
+	nt.width = 256
+	nt.height = 256
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.012
+	fn.fractal_octaves = 3
+	nt.noise = fn
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled;
+uniform sampler2D noise : filter_linear, repeat_enable;
+varying vec2 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
+void fragment() {
+	float n = texture(noise, wp * 0.0055 + vec2(TIME * 0.0025, TIME * 0.0012)).r;
+	ALBEDO = vec3(0.0, 0.0, 0.05);
+	ALPHA = smoothstep(0.56, 0.72, n) * 0.13;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("noise", nt)
+	var plane := PlaneMesh.new()
+	plane.size = D.SHEET
+	clouds = MeshInstance3D.new()
+	clouds.mesh = plane
+	clouds.material_override = mat
+	clouds.position.y = 2.05
+	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(clouds)
+
+
+func _build_strattle_clouds() -> void:
+	var c: Vector2 = centres["strattle"]
+	var pivot := Node3D.new()
+	pivot.position = _w(c, 0.0)
+	strattle_node.add_child(pivot)
+	var acc := Acc.new()
+	for cl in [[-2.8, -0.6, 0.9, 0.8], [-3.4, 0.0, 0.7, 0.7], [2.9, 0.8, 1.0, 1.1], [3.5, 0.3, 0.6, 0.9], [0.4, 3.4, -0.2, 0.7], [0.0, -3.6, 1.6, 0.6]]:
+		_ball(acc, cl[3], c.x + cl[0], c.y + cl[1], cl[2], Color(0.97, 0.97, 1.0), 0.6)
+		_ball(acc, cl[3] * 0.7, c.x + cl[0] + cl[3] * 0.7, c.y + cl[1] + 0.2, cl[2] - 0.1, Color(0.95, 0.95, 1.0), 0.55)
+	var mi := _mi(pivot, acc.build(), m_prop)
+	mi.position = -_w(c, 0.0)
+	strattle_clouds = pivot
+
+
+func _label(text: String, at: Vector2, y: float, scale: float, col: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 56
+	l.outline_size = 16
+	l.modulate = col
+	l.outline_modulate = Color(0.06, 0.04, 0.05, 0.85)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.pixel_size = 0.00034 * scale
+	l.no_depth_test = true
+	l.render_priority = 10
+	l.outline_render_priority = 9
+	l.position = _w(at, y)
+	add_child(l)
+	return l
+
+
+## Points of interest: tappable spots with their own card (only when zoomed in).
+func _build_pois() -> void:
+	if not kits:
+		return
+	for pid in Data.POIS:
+		var poi: Dictionary = Data.POIS[pid]
+		var kid: String = poi["kingdom"]
+		var at: Vector2 = poi["at"] if poi["at"] != null else kits.palace_at
+		var kinfo: Dictionary = D.KINGDOMS[kid]
+		var info := {"name": poi["name"], "tag": kinfo["name"], "side": kinfo["side"], "col": kinfo["col"],
+			"blurb": poi["blurb"], "kingdom": kid, "at": at}
+		if poi.has("codex"):
+			info["codex"] = poi["codex"]
+			info["codex_cat"] = poi["codex_cat"]
+		places[pid] = info
+		var y := 2.9 + (STRATTLE_Y if kid == "strattle" else 0.0)
+		var l := _label(poi["name"], at + POI_PIN, y, 0.55, Color(1.0, 0.86, 0.5))
+		poi_labels[pid] = l
+
+
+## The kingdom the current selection belongs to (a point of interest selects its kingdom too).
+func _sel_k() -> String:
+	if selected == "":
+		return ""
+	return places.get(selected, {}).get("kingdom", selected)
+
+
+func _set_detail(on: bool) -> void:
+	detail_on = on
+	for id in kingdoms:
+		var dn = kingdoms[id].get("detail")
+		if dn:
+			(dn as Node3D).visible = on
+	if on:
+		pop_t = 0.0
+
+
+## Called every frame: zoom-dependent detail and labels, and the few moving things.
+func _animate(delta: float) -> void:
+	if not kits:
+		return
+	var want := dist < DETAIL_NEAR
+	if want != detail_on:
+		_set_detail(want)
+	if pop_t < 1.0:
+		pop_t = minf(pop_t + delta * 4.0, 1.0)
+		var sy := ease(pop_t, -2.2)  # pop-up book: things stand up as you zoom in
+		for id in kingdoms:
+			var dn = kingdoms[id].get("detail")
+			if dn:
+				(dn as Node3D).scale = Vector3(1.0, maxf(sy, 0.01), 1.0)
+	var near_e := dist < EPITHET_NEAR
+	var near_p := dist < POI_NEAR
+	for id in epithets:
+		(epithets[id] as Label3D).visible = near_e or id == _sel_k()
+	for l in union_labels:
+		(l as Label3D).visible = dist < 110.0 and not alliances
+	for pid in poi_labels:
+		(poi_labels[pid] as Label3D).visible = near_p or pid == selected
+	var t := Time.get_ticks_msec() * 0.001
+	if strattle_clouds:
+		strattle_clouds.rotation.y = t * 0.12
+	if candle:
+		candle.light_energy = 1.4 * (1.0 + 0.08 * sin(t * 13.0) * sin(t * 7.3 + 1.0))
+	if monorail.size() > 2:
+		if train == null:
+			var acc := Acc.new()
+			_box(acc, Vector3(0.7, 0.22, 0.24), 0, 0, 0, Color(0.95, 0.95, 0.98))
+			_box(acc, Vector3(0.72, 0.06, 0.26), 0, 0, 0.12, Color(0.2, 0.95, 1.0))
+			train = Node3D.new()
+			kingdoms["mackard"]["detail"].add_child(train)
+			var mi := _mi(train, acc.build(), m_prop)
+			mi.position = -_w(Vector2.ZERO, 0.0)
+		var total := 0.0
+		for i in monorail.size():
+			total += monorail[i].distance_to(monorail[(i + 1) % monorail.size()])
+		var d := fmod(t * total / 20.0, total)
+		for i in monorail.size():
+			var a := monorail[i]
+			var b := monorail[(i + 1) % monorail.size()]
+			var ln := a.distance_to(b)
+			if d <= ln:
+				var p := a.lerp(b, d / maxf(ln, 0.001))
+				train.position = _w(p, GROUND + 0.8)
+				train.rotation.y = -atan2(b.y - a.y, b.x - a.x)
+				break
+			d -= ln
 
 
 # ---------- selection ----------
 
 func select(id: String) -> void:
-	if id != "" and not kingdoms.has(id):
+	if id != "" and not kingdoms.has(id) and not places.has(id):
 		id = ""
 	selected = id
 	_apply_looks()
@@ -884,26 +1472,36 @@ func select(id: String) -> void:
 
 
 func _apply_looks() -> void:
+	var sk := _sel_k()
 	for id in kingdoms:
 		var k: Dictionary = kingdoms[id]
-		var dim: bool = selected != "" and id != selected
+		var dim: bool = sk != "" and id != sk
 		var land: MeshInstance3D = k["land"]
 		land.material_override = m_land_dim if dim else m_land
 		(k["props"] as MeshInstance3D).material_override = m_prop_dim if dim else m_prop
 		if k["glow"]:
 			(k["glow"] as MeshInstance3D).material_override = m_glow_dim if dim else m_glow
+		if k.get("terrain"):
+			(k["terrain"] as MeshInstance3D).material_override = m_land_dim if dim else m_land
+			(k["terrain"] as MeshInstance3D).visible = not alliances
+		if k.get("detail_mi"):
+			(k["detail_mi"] as MeshInstance3D).material_override = m_prop_dim if dim else m_prop
+		if k.get("dglow_mi"):
+			(k["dglow_mi"] as MeshInstance3D).material_override = m_glow_dim if dim else m_glow
 		if alliances:
 			land.material_overlay = m_side[D.KINGDOMS[id]["side"]]
 		else:
-			land.material_overlay = m_sel if id == selected else null
+			land.material_overlay = m_sel if id == sk else null
 		(k["label"] as Label3D).modulate = Color(CREAM, 0.45) if dim else CREAM
+	if clouds:
+		clouds.visible = not alliances
 
 
 ## Dashed sea lanes from the selected kingdom (for the campaign later).
 func _build_lanes() -> void:
 	var acc := Acc.new()
 	for r in D.ROUTES:
-		if selected == "" or not (selected in r):
+		if _sel_k() == "" or not (_sel_k() in r):
 			continue
 		var a: Vector2 = centres[r[0]]
 		var b: Vector2 = centres[r[1]]
@@ -921,6 +1519,22 @@ func _build_lanes() -> void:
 
 ## Which kingdom is under this screen point ("" for the sea).
 func pick(p: Vector2) -> String:
+	if kits and dist < POI_NEAR:
+		var best := ""
+		var best_d := 30.0
+		for pid in poi_labels:
+			var info: Dictionary = places[pid]
+			var at: Vector2 = info["at"] + POI_PIN
+			var y := GROUND + 1.15 + (STRATTLE_Y if info["kingdom"] == "strattle" else 0.0)
+			var wp := _w(at, y)
+			if cam.is_position_behind(wp):
+				continue
+			var dd := cam.unproject_position(wp).distance_to(p)
+			if dd < best_d:
+				best_d = dd
+				best = pid
+		if best != "":
+			return best
 	var o := cam.project_ray_origin(p)
 	var d := cam.project_ray_normal(p)
 	if strattle_node:
@@ -995,13 +1609,14 @@ func _process(delta: float) -> void:
 		if intro_t > 3.0:
 			intro_t = -1.0
 	_cam_update(delta)
+	_animate(delta)
 	if ui:
 		ui.queue_redraw()
 	if strattle_node:
 		strattle_node.position.y = STRATTLE_Y + sin(Time.get_ticks_msec() * 0.0008) * 0.25
 	for id in kingdoms:
 		var k: Dictionary = kingdoms[id]
-		var goal := 0.3 if id == selected else 0.0
+		var goal := 0.3 if id == _sel_k() else 0.0
 		if absf(k["lift"] - goal) > 0.001:
 			k["lift"] = lerpf(k["lift"], goal, 1.0 - exp(-10.0 * delta))
 			var node: Node3D = k["node"]
@@ -1169,21 +1784,43 @@ func run_test() -> void:
 		if selected != id:
 			fails.append("select " + id)
 	select("")
-	var tris := 0
-	var meshes := 0
-	for n in find_children("*", "MeshInstance3D", true, false):
-		var m: Mesh = n.mesh
-		if m and m.get_surface_count() > 0:
-			meshes += 1
-			var arr := m.surface_get_arrays(0)
-			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var ix = arr[Mesh.ARRAY_INDEX]
-			tris += ((ix as PackedInt32Array).size() if ix != null and (ix as PackedInt32Array).size() > 0 else vs.size()) / 3
-	print("MAPTEST meshes=%d labels=%d tris=%d" % [meshes, kingdoms.size(), tris])
-	if meshes + kingdoms.size() > 60:
-		fails.append("too many draw calls")
-	if tris > 40000:
+	_set_detail(true)
+	var counts := _count_meshes()
+	var labels := find_children("*", "Label3D", true, false).size()
+	_set_detail(false)
+	var far := _count_meshes()
+	print("MAPTEST meshes=%d labels=%d tris=%d far_tris=%d build_ms=%d" % [counts[0], labels, counts[1], far[1], build_ms])
+	if main and main.env("SOFO_MAPSTATS") != "":
+		for id in kingdoms:
+			var line: String = id
+			for key in ["land", "props", "glow", "terrain", "detail_mi", "dglow_mi"]:
+				var mi = kingdoms[id].get(key)
+				if mi and (mi as MeshInstance3D).mesh.get_surface_count() > 0:
+					line += " %s=%d" % [key, ((mi as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3]
+			print(line)
+		for n in find_children("*", "MeshInstance3D", true, false):
+			var mi2 := n as MeshInstance3D
+			if mi2.mesh and mi2.mesh.get_surface_count() > 0 and mi2.is_visible_in_tree():
+				var tt := (mi2.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+				if tt > 1500:
+					print("  mesh %s/%s tris=%d" % [mi2.get_parent().name, mi2.name, tt])
+	if counts[0] > 95:
+		fails.append("too many meshes")
+	if labels > 40:
+		fails.append("too many labels")
+	if counts[1] > 120000:
 		fails.append("too many triangles")
+	if far[1] > 80000:
+		fails.append("too many far-view triangles")
+	for pid in poi_labels:
+		var k: String = places[pid]["kingdom"]
+		var at: Vector2 = places[pid]["at"]
+		var ok := false
+		for poly in shapes[k]:
+			if Geometry2D.is_point_in_polygon(at, poly):
+				ok = true
+		if not ok:
+			fails.append("poi %s is not on %s" % [pid, k])
 	intro_t = -1.0
 	want_target = Vector3.ZERO
 	target = Vector3.ZERO
@@ -1232,6 +1869,19 @@ func run_test() -> void:
 		var hit := pick(cam.unproject_position(_w(centres[id], GROUND + (strattle_node.position.y if id == "strattle" else 0.0))))
 		if hit != id:
 			fails.append("centre of %s picks '%s'" % [id, hit])
+	# a point of interest can be tapped once zoomed in
+	var fp: Vector2 = places["poi_fallen"]["at"]
+	want_target = _w(fp, 0.0)
+	target = want_target
+	want_dist = 30.0
+	dist = 30.0
+	_cam_update(0.0)
+	var pp := cam.unproject_position(_w(fp + POI_PIN, GROUND + 1.15))
+	_touch(true, pp)
+	_touch(false, pp)
+	if selected != "poi_fallen" or _sel_k() != "royalist":
+		fails.append("tapping the fallen palace picked '%s'" % selected)
+	select("")
 	var shot: String = main.env("SOFO_SHOT") if main else ""
 	if shot != "":
 		recentre()
@@ -1252,11 +1902,44 @@ func run_test() -> void:
 		select("")
 		await get_tree().create_timer(1.5).timeout
 		main._save_shot(shot.replace(".png", "-north.png"))
+		alliances = false
+		_apply_looks()
+		# close-ups: SOFO_MAPFOCUS=id,id,... (default: a few showcase views)
+		var focus_ids: String = main.env("SOFO_MAPFOCUS")
+		if focus_ids == "":
+			focus_ids = "factories,royalist,tonkinese,moonlit"
+		for fid in focus_ids.split(","):
+			var c2: Vector2 = centres.get(fid, Vector2.ZERO)
+			if places.has(fid) and places[fid].has("at"):
+				c2 = places[fid]["at"]
+			want_target = _w(c2, 0.0)
+			want_dist = 22.0 if fid in ["moonlit", "hawthorne", "quincer", "tinselnee", "strattle", "wilden"] else 34.0
+			want_yaw = 0.25
+			select("")
+			await get_tree().create_timer(1.6).timeout
+			main._save_shot(shot.replace(".png", "-%s.png" % fid))
 	if fails.is_empty():
 		print("MAPTEST OK")
 	else:
 		print("MAPTEST FAIL: ", ", ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+func _count_meshes() -> Array:
+	var tris := 0
+	var meshes := 0
+	for n in find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree():
+			continue
+		var m: Mesh = mi.mesh
+		if m and m.get_surface_count() > 0:
+			meshes += 1
+			var arr := m.surface_get_arrays(0)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ix = arr[Mesh.ARRAY_INDEX]
+			tris += ((ix as PackedInt32Array).size() if ix != null and (ix as PackedInt32Array).size() > 0 else vs.size()) / 3
+	return [meshes, tris]
 
 
 func _touch(down: bool, p: Vector2) -> void:

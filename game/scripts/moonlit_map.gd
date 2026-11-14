@@ -343,24 +343,6 @@ func _church(a: Acc, x: float, y: float, s: float, base: float) -> void:
 	_box(a, Vector3(0.05, 0.4 * s, 0.05), x, y - 0.65 * s, base + 2.6 * s, Color(1.0, 0.82, 0.32))
 
 
-## Moonlit Palace, like the world map's, at any size.
-func _palace(a: Acc, g: Acc, cx: float, cy: float, s: float) -> void:
-	var stone := Color(0.94, 0.9, 0.82)
-	var roof := Color(0.3, 0.45, 0.88)
-	var gold := Color(1.0, 0.8, 0.3)
-	_box(a, Vector3(2.4, 0.7, 1.6) * s, cx, cy, GROUND, stone)
-	for ox in [-1.2, 1.2]:
-		for oy in [-0.8, 0.8]:
-			_cyl(a, 0.28 * s, 0.3 * s, 1.3 * s, cx + ox * s, cy + oy * s, GROUND, stone, 8)
-			_cyl(a, 0.0, 0.38 * s, 0.65 * s, cx + ox * s, cy + oy * s, GROUND + 1.3 * s, roof, 8)
-	_box(a, Vector3(1.0, 1.0, 0.8) * s, cx, cy, GROUND + 0.7 * s, stone)
-	_cyl(a, 0.0, 0.72 * s, 0.85 * s, cx, cy, GROUND + 1.7 * s, gold, 4)
-	_cyl(a, 0.03 * s, 0.03 * s, 1.1 * s, cx, cy, GROUND + 2.4 * s, Color(0.3, 0.3, 0.3), 4)
-	_box(a, Vector3(0.55, 0.32, 0.03) * s, cx + 0.28 * s, cy, GROUND + 3.15 * s, gold)
-	for w in [-0.6, 0.0, 0.6]:
-		_box(g, Vector3(0.18, 0.22, 0.02) * s, cx + w * s, cy + 0.81 * s, GROUND + 0.3 * s, Color(1.0, 0.85, 0.5))
-
-
 func _hourglass(a: Acc, g: Acc, hx: float, hy: float, s: float) -> void:
 	var gold := Color(0.95, 0.75, 0.3)
 	_cyl(a, 0.7 * s, 0.7 * s, 0.12 * s, hx, hy, GROUND, gold, 10)
