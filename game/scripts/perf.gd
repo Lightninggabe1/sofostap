@@ -42,8 +42,9 @@ static func mat(col: Color, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
+	# full metal only looks right with rich reflections; here it just goes black, so tone it down
+	m.roughness = maxf(rough, 0.35)
+	m.metallic = metal * 0.45
 	_mats[key] = m
 	return m
 
@@ -107,3 +108,82 @@ static func merge_static(root: Node3D) -> int:
 		m.get_parent().remove_child(m)
 		m.free()
 	return gone.size()
+
+
+## A shared textured material for big surfaces: "tiles", "carpet", "planks", "panels",
+## "concrete", "asphalt", "rock". The texture is mapped in world space, so merged and
+## stretched boxes all get the same, correctly sized pattern. Don't change what this returns.
+static func surface(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
+	var key := ["surface", kind, col, rough]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.albedo_texture = _surface_texture(kind)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	var metres: float = {"tiles": 3.2, "carpet": 1.5, "planks": 4.0, "panels": 2.4, "concrete": 4.0, "asphalt": 5.0, "rock": 3.0}.get(kind, 3.0)
+	m.uv1_scale = Vector3.ONE / metres
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mats[key] = m
+	return m
+
+
+static func _surface_texture(kind: String) -> Texture2D:
+	var key := "tex_" + kind
+	if _mats.has(key):
+		return _mats[key]
+	const S := 128
+	var img := Image.create(S, S, false, Image.FORMAT_RGB8)
+	var n := FastNoiseLite.new()
+	n.seed = kind.hash()
+	n.frequency = 0.06
+	var rng := RandomNumberGenerator.new()
+	rng.seed = kind.hash()
+	var tile_tone := {}
+	for y in S:
+		for x in S:
+			var v := n.get_noise_2d(x, y) * 0.5 + 0.5  # 0..1 blotches (not seamless; only faint)
+			var g := 1.0
+			match kind:
+				"tiles":
+					var cx := x / 32
+					var cy := y / 32
+					var k := Vector2i(cx, cy)
+					if not tile_tone.has(k):
+						tile_tone[k] = rng.randf_range(0.92, 1.0)
+					g = tile_tone[k] - v * 0.04
+					if x % 32 < 2 or y % 32 < 2:
+						g = 0.62  # grout
+				"carpet":
+					g = 0.84 + rng.randf() * 0.16 - v * 0.05
+				"planks":
+					var row := y / 16
+					if not tile_tone.has(row):
+						tile_tone[row] = rng.randf_range(0.82, 1.0)
+					var off: int = (row * 37) % S
+					g = tile_tone[row] - absf(sin((x + off) * 0.21 + v * 3.0)) * 0.06
+					if y % 16 == 0 or (x + off) % 64 == 0:
+						g = 0.55  # gaps between boards
+				"panels":
+					g = 0.95 - v * 0.05
+					if x % 32 < 2:
+						g = 0.7  # grooves
+					elif x % 32 < 4:
+						g = 1.06  # lit edge
+					if y > S * 0.68 and y < S * 0.7:
+						g = 0.72  # dado rail
+				"concrete":
+					g = 0.86 + v * 0.12 + rng.randf() * 0.04
+				"asphalt":
+					g = 0.8 + rng.randf() * 0.25 + v * 0.08
+				"rock":
+					var w := n.get_noise_2d(x * 2.0, y * 2.0) * 0.5 + 0.5
+					g = 0.72 + v * 0.2 + w * 0.12
+			g = clampf(g, 0.0, 1.0)
+			img.set_pixel(x, y, Color(g, g, g))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_mats[key] = tex
+	return tex

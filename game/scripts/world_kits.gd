@@ -1119,6 +1119,8 @@ func _hawthorne(a, g, d) -> void:
 
 # ---------- moving bits: shader meshes ----------
 
+static var _riser_shader: Shader
+
 const RISER := """
 shader_type spatial;
 render_mode cull_back, depth_draw_never, specular_disabled;
@@ -1193,9 +1195,10 @@ func build_risers(id: String, node: Node3D) -> Array:
 		a[Mesh.ARRAY_TEX_UV2] = uv2
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		var mat := ShaderMaterial.new()
-		var sh := Shader.new()
-		sh.code = RISER
-		mat.shader = sh
+		if _riser_shader == null:
+			_riser_shader = Shader.new()
+			_riser_shader.code = RISER
+		mat.shader = _riser_shader  # shared: compiled once
 		mat.set_shader_parameter("rise", k["rise"])
 		mat.set_shader_parameter("period", k["period"])
 		mat.set_shader_parameter("grow", k["grow"])

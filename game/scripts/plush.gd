@@ -21,7 +21,80 @@ static func fabric(color: Color, rim := 0.55) -> StandardMaterial3D:
 	m.rim_enabled = true  # soft fabric sheen around the edges
 	m.rim = rim
 	m.rim_tint = 0.35
+	# felt: a fine fibre texture, and light that wraps softly round the curves
+	m.albedo_texture = felt_texture()
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(3, 3, 3)
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return m
+
+
+## A soft dark patch under a character so it sits on the ground (real shadows are off on phones).
+static func add_ground_shadow(parent: Node3D, radius: float) -> MeshInstance3D:
+	var mat: StandardMaterial3D = _cache.get("shadow_mat")
+	if mat == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				img.set_pixel(x, y, Color(0, 0, 0, a * a * 0.55))
+		img.generate_mipmaps()
+		mat = StandardMaterial3D.new()
+		mat.albedo_texture = ImageTexture.create_from_image(img)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.disable_fog = true
+		_cache["shadow_mat"] = mat
+	var mesh: PlaneMesh = _cache.get("shadow_mesh")
+	if mesh == null:
+		mesh = PlaneMesh.new()
+		mesh.size = Vector2(2, 2)
+		_cache["shadow_mesh"] = mesh
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.scale = Vector3(radius, 1, radius)
+	mi.position.y = 0.03
+	parent.add_child(mi)
+	return mi
+
+
+## A tiling felt surface: soft blotches plus stray fibres, near-white so it tints any colour.
+static func felt_texture() -> Texture2D:
+	if _cache.has("felt_tex"):
+		return _cache["felt_tex"]
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.09
+	n.fractal_octaves = 3
+	n.seed = 7
+	var img := n.get_seamless_image(128, 128, false, false, 0.1)
+	img.convert(Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for y in 128:
+		for x in 128:
+			var v := img.get_pixel(x, y).r
+			var g := 0.9 + v * 0.1
+			img.set_pixel(x, y, Color(g, g, g))
+	# stray fibres: short dark and light strokes
+	for i in 180:
+		var p := Vector2(rng.randf() * 128.0, rng.randf() * 128.0)
+		var d := Vector2.from_angle(rng.randf() * TAU)
+		var shade := 0.78 if rng.randf() < 0.6 else 1.0
+		for k in rng.randi_range(3, 7):
+			var q := p + d * k
+			var px := posmod(int(q.x), 128)
+			var py := posmod(int(q.y), 128)
+			var c := img.get_pixel(px, py)
+			img.set_pixel(px, py, c.lerp(Color(shade, shade, shade), 0.35))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache["felt_tex"] = tex
+	return tex
 
 
 static func gloss(color: Color) -> StandardMaterial3D:
@@ -236,7 +309,7 @@ static func make_guard(rank: int) -> Node3D:
 	var root := Node3D.new()
 	var body := _frame(root, 0.35)
 	var tones := [Color(0.34, 0.46, 0.32), Color(0.3, 0.42, 0.34), Color(0.24, 0.33, 0.28), Color(0.18, 0.26, 0.22)]
-	var skin := fabric(tones[rank])
+	var skin: StandardMaterial3D = fabric(tones[rank]).duplicate()  # each guard flashes on its own
 	var belly := fabric(Color(0.86, 0.8, 0.6))
 	var black := gloss(Color(0.03, 0.03, 0.04))
 	var eye := gloss(Color(0.03, 0.03, 0.05))

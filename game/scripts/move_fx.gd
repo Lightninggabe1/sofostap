@@ -282,13 +282,35 @@ func aura(t: Node3D, col: Color, dur: float, amount := 24) -> void:
 
 
 ## A see-through shield bubble that follows a toy.
+const BUBBLE_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_back, depth_draw_never, shadows_disabled;
+uniform vec4 tint : source_color = vec4(0.5, 0.8, 1.0, 1.0);
+uniform float strength = 1.0;
+void fragment() {
+	// clear in the middle, glowing at the edge, with faint bands that drift upward
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.4);
+	float bands = 0.5 + 0.5 * sin((UV.y * 40.0) - TIME * 3.0);
+	ALBEDO = tint.rgb * (rim * 1.3 + bands * 0.06) * strength;
+}
+"""
+var _bubble_shader: Shader
+
+
+## A shield: a clear sphere that glows only round its edge.
 func bubble(t: Node3D, col: Color, dur: float, r := 0.85) -> void:
 	var sm := SphereMesh.new()
 	sm.radius = 1.0
 	sm.height = 2.0
-	sm.radial_segments = 20
-	sm.rings = 10
-	var mat := umat(Color(col, 0.22), true, true)
+	sm.radial_segments = 24
+	sm.rings = 12
+	if _bubble_shader == null:
+		_bubble_shader = Shader.new()
+		_bubble_shader.code = BUBBLE_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = _bubble_shader
+	mat.set_shader_parameter("tint", col)
+	mat.set_shader_parameter("strength", 0.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = sm
 	mi.material_override = mat
@@ -297,11 +319,13 @@ func bubble(t: Node3D, col: Color, dur: float, r := 0.85) -> void:
 	mi.position = Vector3(0, 0.7, 0)
 	mi.scale = Vector3.ONE * r * 0.3
 	var tw := mi.create_tween()
+	tw.set_parallel(true)
 	tw.tween_property(mi, "scale", Vector3.ONE * r, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.12, 0.3)
-	tw.tween_interval(maxf(dur - 0.8, 0.1))
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.3)
-	tw.tween_callback(mi.queue_free)
+	tw.tween_property(mat, "shader_parameter/strength", 1.0, 0.12)
+	tw.chain().tween_property(mat, "shader_parameter/strength", 0.55, 0.3)
+	tw.chain().tween_interval(maxf(dur - 0.8, 0.1))
+	tw.chain().tween_property(mat, "shader_parameter/strength", 0.0, 0.3)
+	tw.chain().tween_callback(mi.queue_free)
 
 
 func label(pos: Vector3, text: String, col: Color, size := 64, rise := 0.9, life := 0.9) -> void:
@@ -1189,6 +1213,11 @@ func impact(look: String, pos: Vector3, radius: float) -> bool:
 
 ## Drawn once behind the loading cover so phones prepare every look up front.
 func warm_up(pos: Vector3) -> void:
+	var dummy := Node3D.new()
+	_scene().add_child(dummy)
+	dummy.global_position = pos
+	bubble(dummy, CYAN, 0.9)
+	get_tree().create_timer(1.0).timeout.connect(dummy.queue_free)
 	slash(pos, PINK, 1.0, 0.0)
 	slash(pos, PINK, 1.0, 0.0, true)
 	disc(pos, 1.0, ICE)

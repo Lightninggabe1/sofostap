@@ -109,6 +109,7 @@ var skin: StandardMaterial3D
 var warn: Label3D
 var bar: MeshInstance3D
 var bar_mat: ShaderMaterial
+static var _bar_shader: Shader
 var anim_t := 0.0
 
 const BAR_SHADER := """
@@ -173,6 +174,7 @@ func _ready() -> void:
 	pivot = model.get_meta("pivot")
 	arms = model.get_meta("arms")
 	_add_gear(model.get_meta("body"))
+	Plush.add_ground_shadow(self, 0.5 * size)
 	skin = model.get_meta("skin")
 	skin.emission_enabled = true
 	skin.emission = YELLOW
@@ -194,9 +196,10 @@ func _ready() -> void:
 	q.size = Vector2(0.8, 0.11) * (1.0 + 0.2 * rank)
 	bar.mesh = q
 	bar_mat = ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = BAR_SHADER
-	bar_mat.shader = sh
+	if _bar_shader == null:
+		_bar_shader = Shader.new()
+		_bar_shader.code = BAR_SHADER
+	bar_mat.shader = _bar_shader  # one shader for every guard: compiled once
 	bar.material_override = bar_mat
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.position.y = 1.45 * size

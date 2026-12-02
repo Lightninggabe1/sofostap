@@ -310,6 +310,7 @@ func _ready() -> void:
 	arms = model.get_meta("arms")
 	ears = model.get_meta("ears", [])
 
+	Plush.add_ground_shadow(self, 0.45)
 	aura = OmniLight3D.new()
 	aura.omni_range = 2.5
 	aura.light_energy = 0.0

@@ -267,10 +267,11 @@ func _warm_up() -> void:
 		MFX.warm_up(front)
 	for i in 4:
 		await get_tree().process_frame
-	# the warm-up effects have done their job (shaders ready): clear them before the cover lifts
+	# the warm-up effects have done their job (shaders ready): hide them before the cover lifts
+	# (they free themselves on their own timers)
 	for c in get_children():
-		if not c in before:
-			c.queue_free()
+		if not c in before and c is Node3D:
+			(c as Node3D).visible = false
 	load_step("effects")
 	SFX.muted = was_muted
 	var tw := create_tween()
@@ -884,11 +885,12 @@ func _build_shore() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.5
+	env.ambient_light_energy = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.85  # the sunset sky is bright: keep whites from blowing out
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_hdr_threshold = 1.3
+	env.glow_intensity = 0.35
+	env.glow_hdr_threshold = 1.6
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.95, 0.66, 0.55)
 	env.fog_density = 0.006
@@ -1259,12 +1261,19 @@ func _fx_test() -> void:
 			_spawn_enemy(player.global_position + player._forward() * (3.0 + k) + Vector3(k - 1, 0, 0), 0)
 		replace_toy(id)
 		await get_tree().create_timer(0.3).timeout
+		var shots := env("SOFO_SHOT")  # folder: saves a frame of each move mid-effect
 		for i in 2:
 			player.cooldowns[i] = 0.0
 			player._try_ability(i)
-			await get_tree().create_timer(2.0).timeout
+			await get_tree().create_timer(0.4).timeout
+			if shots != "":
+				_save_shot("%s/%s_%d.png" % [shots, id, i])
+			await get_tree().create_timer(1.6).timeout
 		player._start_ability(player.kit["ult"])
-		await get_tree().create_timer(3.0).timeout
+		await get_tree().create_timer(0.6).timeout
+		if shots != "":
+			_save_shot("%s/%s_ult.png" % [shots, id])
+		await get_tree().create_timer(2.4).timeout
 		print("FXTEST ", id, " nodes=", get_tree().get_node_count(), " fps=", Engine.get_frames_per_second())
 	print("FXTEST done")
 	get_tree().quit()

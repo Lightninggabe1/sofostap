@@ -200,9 +200,9 @@ func _show_floor(f: String) -> void:
 	moon.visible = outdoors
 	env.fog_enabled = true
 	env.fog_density = 0.028 if outdoors else 0.012
-	env.fog_light_color = Color(0.09, 0.1, 0.2) if outdoors else Color(0.03, 0.06, 0.05)
-	env.ambient_light_color = Color(0.35, 0.4, 0.7) if outdoors else Color(0.45, 0.55, 0.5)
-	env.ambient_light_energy = 0.5 if outdoors else 0.55
+	env.fog_light_color = Color(0.1, 0.11, 0.22) if outdoors else Color(0.07, 0.06, 0.05)
+	env.ambient_light_color = Color(0.42, 0.46, 0.75) if outdoors else Color(0.66, 0.6, 0.54)
+	env.ambient_light_energy = 0.6 if outdoors else 0.62
 	SFX.ambience("amb_field")
 
 
@@ -847,6 +847,12 @@ func _wall(f: String, a: Vector2, b: Vector2, mat: Material, h := 3.6) -> void:
 	var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
 	var size := Vector3(len + 0.3, h, 0.3) if horizontal else Vector3(0.3, h, len + 0.3)
 	_box(f, size, Vector3(c.x, h * 0.5, c.y), mat)
+	if f in ["admin", "meeting", "lab"]:
+		# skirting board and a ceiling trim, so walls meet floor and ceiling cleanly
+		var sk := Vector3(len + 0.34, 0.22, 0.4) if horizontal else Vector3(0.4, 0.22, len + 0.34)
+		_box(f, sk, Vector3(c.x, 0.11, c.y), _mat(Color(0.16, 0.13, 0.11), 0.6), false)
+		var tr := Vector3(len + 0.34, 0.12, 0.38) if horizontal else Vector3(0.38, 0.12, len + 0.34)
+		_box(f, tr, Vector3(c.x, h - 0.06, c.y), _mat(Color(0.85, 0.82, 0.74), 0.7), false)
 
 
 func _light(f: String, local: Vector3, col: Color, energy := 2.0, rng := 9.0) -> OmniLight3D:
@@ -874,8 +880,13 @@ func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size
 
 func _build_env() -> void:
 	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.05, 0.11)
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var pano := PanoramaSkyMaterial.new()
+	pano.panorama = night_sky()
+	sky.sky_material = pano
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.35, 0.4, 0.7)
 	env.ambient_light_energy = 0.5
@@ -898,6 +909,41 @@ func _build_env() -> void:
 	moon.look_at_from_position(Vector3(-10, 20, 8), Vector3.ZERO)
 
 
+## A night sky: deep blue fading to violet at the horizon, scattered stars and a big moon.
+static func night_sky() -> Texture2D:
+	const W := 1024
+	const H := 512
+	var img := Image.create(W, H, false, Image.FORMAT_RGB8)
+	var top := Color(0.02, 0.03, 0.09)
+	var mid := Color(0.07, 0.07, 0.2)
+	var hor := Color(0.22, 0.14, 0.3)
+	for y in H:
+		var t := float(y) / (H * 0.5)  # 0 top .. 1 horizon
+		var c: Color = top.lerp(mid, clampf(t * 1.4, 0, 1)) if t < 0.7 else mid.lerp(hor, clampf((t - 0.7) / 0.3, 0, 1))
+		if y > H / 2:
+			c = hor.darkened(clampf((y - H / 2) / 40.0, 0, 0.7))
+		img.fill_rect(Rect2i(0, y, W, 1), c)  # a whole row at once: quick even on phones
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for i in 700:
+		var x := rng.randi() % W
+		var y := rng.randi() % int(H * 0.46)
+		var b := rng.randf_range(0.35, 1.0) * (1.0 - float(y) / H)
+		img.set_pixel(x, y, img.get_pixel(x, y).lerp(Color(1, 0.97, 0.9), b))
+	# the moon, with a soft halo
+	var mc := Vector2(W * 0.38, H * 0.2)
+	for y in range(int(mc.y) - 60, int(mc.y) + 60):
+		for x in range(int(mc.x) - 60, int(mc.x) + 60):
+			var d := Vector2(x, y).distance_to(mc)
+			var c := img.get_pixel(x, y)
+			if d < 16.0:
+				c = Color(0.97, 0.95, 0.86)
+			elif d < 60.0:
+				c = c.lerp(Color(0.6, 0.62, 0.85), pow(1.0 - (d - 16.0) / 44.0, 2.0) * 0.45)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
 func _ground(f: String, size: Vector2, col: Color, center := Vector2.ZERO) -> void:
 	_box(f, Vector3(size.x, 1, size.y), Vector3(center.x, -0.5, center.y), _mat(col, 0.85))
 
@@ -905,8 +951,9 @@ func _ground(f: String, size: Vector2, col: Color, center := Vector2.ZERO) -> vo
 ## The shared shell of a bank floor: 40 x 26 m, elevator lobby on the south wall,
 ## stairs in the south-west corner, ceiling lights.
 func _bank_shell(f: String, wall_col: Color, floor_col: Color, light_col: Color) -> Material:
-	_ground(f, Vector2(41, 27), floor_col)
-	var wm := _mat(wall_col, 0.8)
+	var looks := {"admin": ["carpet", "panels"], "meeting": ["planks", "panels"], "lab": ["tiles", "tiles"]}
+	_box(f, Vector3(41, 1, 27), Vector3(0, -0.5, 0), Perf.surface(looks[f][0], floor_col, 0.85))
+	var wm := Perf.surface(looks[f][1], wall_col, 0.8)
 	_wall(f, Vector2(-20, -13), Vector2(20, -13), wm)
 	_wall(f, Vector2(-20, 13), Vector2(-3, 13), wm)
 	_wall(f, Vector2(3, 13), Vector2(20, 13), wm)
@@ -951,17 +998,22 @@ func _alarm_button(f: String, local: Vector3) -> void:
 
 
 func _desk(f: String, local: Vector3, with_screen := true) -> void:
-	_box(f, Vector3(2.2, 0.85, 1.0), local + Vector3(0, 0.425, 0), _mat(Color(0.32, 0.24, 0.18), 0.7))
+	_box(f, Vector3(2.1, 0.78, 0.9), local + Vector3(0, 0.39, 0), _mat(Color(0.3, 0.2, 0.14), 0.8))
+	_box(f, Vector3(2.3, 0.08, 1.05), local + Vector3(0, 0.82, 0), Perf.surface("planks", Color(0.62, 0.44, 0.3), 0.6), false)
 	if with_screen:
-		_box(f, Vector3(0.7, 0.45, 0.06), local + Vector3(0.3, 1.1, -0.3), _glow(Color(0.3, 1.0, 0.6), 1.2), false)
+		_box(f, Vector3(0.78, 0.52, 0.06), local + Vector3(0.3, 1.14, -0.27), _mat(Color(0.08, 0.08, 0.1), 0.4), false)
+		_box(f, Vector3(0.68, 0.42, 0.02), local + Vector3(0.3, 1.14, -0.31), _glow(Color(0.35, 0.85, 0.75), 0.9), false)
+		_box(f, Vector3(0.08, 0.28, 0.08), local + Vector3(0.3, 0.98, -0.27), _mat(Color(0.08, 0.08, 0.1), 0.4), false)
 
 
 # ---------- the city ----------
 
 func _build_city() -> void:
 	var f := "city"
-	_ground(f, Vector2(70, 120), Color(0.085, 0.08, 0.11), Vector2(0, -20))
-	_box(f, Vector3(12, 0.02, 110), Vector3(0, 0.01, -20), _mat(Color(0.06, 0.06, 0.08), 0.5), false)
+	_box(f, Vector3(70, 1, 120), Vector3(0, -0.5, -20), Perf.surface("tiles", Color(0.3, 0.29, 0.33), 0.9))
+	_box(f, Vector3(12, 0.02, 110), Vector3(0, 0.01, -20), Perf.surface("asphalt", Color(0.2, 0.2, 0.24), 0.75), false)
+	for side in [-1, 1]:
+		_box(f, Vector3(0.25, 0.1, 110), Vector3(side * 6.1, 0.05, -20), _mat(Color(0.5, 0.48, 0.5), 0.8), false)
 	for z in range(-70, 30, 6):
 		_box(f, Vector3(0.18, 0.025, 2.4), Vector3(0, 0.02, z), _mat(Color(0.75, 0.72, 0.6)), false)
 	# towers either side, with lit windows
@@ -1036,8 +1088,8 @@ func _build_city() -> void:
 
 func _build_tunnel() -> void:
 	var f := "tunnel"
-	_ground(f, Vector2(16, 44), Color(0.12, 0.11, 0.1), Vector2(0, 10))
-	var rock := _mat(Color(0.2, 0.18, 0.17), 1.0)
+	_box(f, Vector3(16, 1, 44), Vector3(0, -0.5, 10), Perf.surface("concrete", Color(0.26, 0.24, 0.22), 1.0))
+	var rock := Perf.surface("rock", Color(0.36, 0.31, 0.27), 1.0)
 	_wall(f, Vector2(-2.5, 30), Vector2(-2.5, 2), rock, 3.4)
 	_wall(f, Vector2(2.5, 30), Vector2(2.5, 2), rock, 3.4)
 	_box(f, Vector3(5.4, 0.4, 30), Vector3(0, 3.4, 16), rock)
@@ -1049,7 +1101,7 @@ func _build_tunnel() -> void:
 		_light(f, Vector3(0, 3.0, z), Color(1.0, 0.75, 0.45), 1.2, 7.0)
 		_box(f, Vector3(0.3, 0.15, 0.3), Vector3(0, 3.15, z), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
 	# the elevator hall: new concrete, out of place down here
-	var conc := _mat(Color(0.3, 0.3, 0.32), 0.85)
+	var conc := Perf.surface("concrete", Color(0.48, 0.48, 0.5), 0.85)
 	_wall(f, Vector2(-8, 2), Vector2(-2.5, 2), conc)
 	_wall(f, Vector2(2.5, 2), Vector2(8, 2), conc)
 	_wall(f, Vector2(-8, 2), Vector2(-8, -9), conc)
@@ -1073,7 +1125,7 @@ func _build_tunnel() -> void:
 
 func _build_admin() -> void:
 	var f := "admin"
-	var wm := _bank_shell(f, Color(0.42, 0.4, 0.36), Color(0.2, 0.19, 0.17), Color(0.95, 1.0, 0.9))
+	var wm := _bank_shell(f, Color(0.62, 0.55, 0.45), Color(0.3, 0.33, 0.42), Color(1.0, 0.94, 0.82))
 	# comms room (west), coordinator's office (north-east), records (south-east)
 	_wall(f, Vector2(-11, -13), Vector2(-11, -7.2), wm)
 	_wall(f, Vector2(-11, -5.3), Vector2(-11, -3), wm)
@@ -1126,7 +1178,7 @@ func _build_admin() -> void:
 
 func _build_meeting() -> void:
 	var f := "meeting"
-	var wm := _bank_shell(f, Color(0.36, 0.3, 0.36), Color(0.24, 0.12, 0.14), Color(1.0, 0.92, 0.82))
+	var wm := _bank_shell(f, Color(0.5, 0.34, 0.36), Color(0.55, 0.36, 0.24), Color(1.0, 0.9, 0.76))
 	# commanders' hall (north-east), small meeting room (north-west), briefing room (south-west)
 	_wall(f, Vector2(2, -13), Vector2(2, -3), wm)
 	_wall(f, Vector2(2, -3), Vector2(4.8, -3), wm)
@@ -1167,7 +1219,7 @@ func _build_meeting() -> void:
 
 func _build_lab() -> void:
 	var f := "lab"
-	var wm := _bank_shell(f, Color(0.5, 0.54, 0.55), Color(0.26, 0.29, 0.3), Color(0.75, 0.95, 0.88))
+	var wm := _bank_shell(f, Color(0.78, 0.84, 0.84), Color(0.62, 0.68, 0.7), Color(0.85, 0.97, 0.95))
 	# powder vault (north-east, behind a heavy door), head scientist's office (south-east)
 	_wall(f, Vector2(8, -13), Vector2(8, -9.4), wm)
 	_wall(f, Vector2(8, -6.6), Vector2(8, -3), wm)
@@ -1183,7 +1235,8 @@ func _build_lab() -> void:
 	# lab benches with bubbling green flasks
 	for row in [-9.0, -4.0, 1.0, 6.0]:
 		for x in [-14.0, -5.0]:
-			_box(f, Vector3(6, 0.95, 1.1), Vector3(x, 0.475, row), _mat(Color(0.25, 0.27, 0.3), 0.4, 0.3))
+			_box(f, Vector3(6, 0.95, 1.1), Vector3(x, 0.475, row), _mat(Color(0.5, 0.55, 0.58), 0.5, 0.3))
+			_box(f, Vector3(6.2, 0.06, 1.25), Vector3(x, 0.98, row), _mat(Color(0.12, 0.13, 0.15), 0.3), false)
 			for k in 3:
 				_box(f, Vector3(0.18, 0.35, 0.18), Vector3(x - 2 + k * 2, 1.12, row), _glow(Color(0.25, 1.0, 0.5), 2.0), false)
 	_light(f, Vector3(-9.5, 1.8, -2), Color(0.3, 1.0, 0.55), 1.0, 9.0)

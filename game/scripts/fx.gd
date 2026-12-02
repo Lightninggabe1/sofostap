@@ -77,17 +77,13 @@ func shake(amount: float) -> void:
 
 func puff(pos: Vector3, color: Color, amount: int = 14, size: float = 0.07) -> void:
 	var p := CPUParticles3D.new()
+	# stuffing: little felt-shaded tufts
 	var mesh := SphereMesh.new()
 	mesh.radius = size
 	mesh.height = size * 2.0
 	mesh.radial_segments = 8
 	mesh.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
-	mat.rim_enabled = true
-	mat.rim = 0.4
-	mesh.material = mat
+	mesh.material = Plush.fabric(color, 0.4)
 	p.mesh = mesh
 	p.amount = amount
 	p.one_shot = true
@@ -244,12 +240,72 @@ func _shape(kind: String, size: float) -> Mesh:
 	return s
 
 
-## One configurable particle burst. Shapes: ball, shard, chunk, star.
+var _soft_tex: Texture2D
+var _soft_mats := {}
+var _soft_quads := {}
+
+
+## A round, soft-edged dot: what smoke, dust, glows and energy balls are drawn with.
+func soft_texture() -> Texture2D:
+	if _soft_tex:
+		return _soft_tex
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)  # smooth falloff
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	img.generate_mipmaps()
+	_soft_tex = ImageTexture.create_from_image(img)
+	return _soft_tex
+
+
+## The camera-facing soft version of a particle material (keeps its colour and glow).
+func soft_mat(src: Material) -> StandardMaterial3D:
+	if _soft_mats.has(src):
+		return _soft_mats[src]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = soft_texture()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_receive_shadows = true
+	var c := Color.WHITE
+	if src is BaseMaterial3D:
+		var b := src as BaseMaterial3D
+		c = b.albedo_color
+		m.blend_mode = b.blend_mode
+		if b.emission_enabled and b.emission_energy_multiplier > 0.0:
+			# glowing balls become additive light blobs
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			c = Color(b.emission * minf(b.emission_energy_multiplier * 0.35, 1.2), b.albedo_color.a)
+		elif b.blend_mode == BaseMaterial3D.BLEND_MODE_MIX:
+			c.a = minf(c.a, 0.85)
+	m.albedo_color = c
+	m.vertex_color_use_as_albedo = true  # particles can tint/fade through their colour
+	_soft_mats[src] = m
+	return m
+
+
+## One configurable particle burst. Shapes: ball (soft camera-facing puff), shard, chunk, star.
 func particles(pos: Vector3, shape: String, mat: Material, amount: int, size: float,
 		speed: Vector2, gravity: float, lifetime: float, spread := 180.0, dir := Vector3.UP,
 		grow := false, align := false, emit_radius := 0.0) -> void:
 	var p := CPUParticles3D.new()
-	var mesh := _shape(shape, size)
+	var mesh: Mesh
+	if shape == "ball":
+		mesh = _soft_quads.get(size)
+		if mesh == null:
+			var q := QuadMesh.new()
+			q.size = Vector2.ONE * size * 2.6
+			_soft_quads[size] = q
+			mesh = q
+		mat = soft_mat(mat)
+		align = false
+	else:
+		mesh = _shape(shape, size)
 	mesh.material = mat
 	p.mesh = mesh
 	p.amount = amount
@@ -280,6 +336,11 @@ func particles(pos: Vector3, shape: String, mat: Material, amount: int, size: fl
 	p.scale_amount_curve = curve
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.3
+	if shape == "ball":
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		p.color_ramp = g
 	get_tree().current_scene.add_child(p)
 	p.global_position = pos
 	p.emitting = true
