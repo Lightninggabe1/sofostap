@@ -115,6 +115,7 @@ func warm_up(cam: Camera3D) -> void:
 			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), ORIGIN[f] + Vector3(0, 2.5, 4))
 			await get_tree().process_frame
 			await get_tree().process_frame
+		main.load_step(FLOOR_NAMES[f].capitalize())
 	if cam:
 		cam.make_current()
 	wc.queue_free()
@@ -898,7 +899,7 @@ func _build_env() -> void:
 	moon = DirectionalLight3D.new()
 	moon.light_color = Color(0.66, 0.74, 1.0)
 	moon.light_energy = 0.7
-	moon.shadow_enabled = true
+	moon.shadow_enabled = not main.lite
 	moon.directional_shadow_max_distance = 40.0
 	add_child(moon)
 	moon.look_at_from_position(Vector3(-10, 20, 8), Vector3.ZERO)

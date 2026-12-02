@@ -314,6 +314,7 @@ func _ready() -> void:
 	aura.omni_range = 2.5
 	aura.light_energy = 0.0
 	aura.position.y = 0.8
+	aura.visible = false
 	add_child(aura)
 
 	tag = Label3D.new()
@@ -392,6 +393,8 @@ func _input_dir() -> Vector3:
 # ---------- main loop ----------
 
 func _physics_process(delta: float) -> void:
+	# an unlit aura still costs a light pass on phones, so hide it while it's off
+	aura.visible = aura.light_energy > 0.01
 	state_t += delta
 	block_time += delta
 	invuln = maxf(invuln - delta, 0.0)

@@ -43,6 +43,23 @@ var battle  # the field battle manager, only on the battle level
 var mission  # Chapter 1 (mission.gd), only on the mission level
 var world_map  # the 3D Magical World map (world_map.gd), only on the worldmap level
 var stats := {}  # fight measurements for bot playtests
+var load_label: Label
+## Phones and the web build get a lighter look: no shadows, no MSAA, a slightly
+## lower 3D resolution. ?SOFO_LITE=0 / =1 forces it off / on.
+var lite := false
+var _load_t0 := 0
+
+
+## Note a loading step: printed, and shown on the loading screen with ?SOFO_EXP=times.
+func load_step(text: String) -> void:
+	var ms := Time.get_ticks_msec() - _load_t0
+	print("LOAD %s %dms" % [text, ms])
+	if load_label == null:
+		return
+	if "times" in env("SOFO_EXP"):
+		load_label.text += "\n%s  %.1fs" % [text, ms / 1000.0]
+	else:
+		load_label.text = "Loading...\n" + text
 
 
 func stat(key: String, amount := 1.0) -> void:
@@ -50,7 +67,14 @@ func stat(key: String, amount := 1.0) -> void:
 
 
 func _ready() -> void:
+	_load_t0 = Time.get_ticks_msec()
 	randomize()
+	lite = OS.has_feature("web") or OS.has_feature("mobile")
+	if env("SOFO_LITE") != "":
+		lite = env("SOFO_LITE") == "1"
+	if lite:
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_scale = 0.8
 	if env("SOFO_LEVEL") != "":
 		level = env("SOFO_LEVEL")
 	if FX.next_level != "":
@@ -108,7 +132,9 @@ func _ready() -> void:
 	else:
 		switch_to(0)
 		camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
-	_warm_up()
+	print("LOAD built %s %dms" % [level, Time.get_ticks_msec() - _load_t0])
+	await _warm_up()
+	load_step("ready")
 
 	if level == "battle":
 		pass
@@ -213,10 +239,16 @@ func _warm_up() -> void:
 	lbl.add_theme_font_size_override("font_size", 28)
 	lbl.set_anchors_preset(Control.PRESET_CENTER)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	lbl.grow_vertical = Control.GROW_DIRECTION_BOTH
 	cover.add_child(lbl)
+	load_label = lbl
 	var was_muted: bool = SFX.muted
 	SFX.muted = true
 	var cam: Camera3D = get_viewport().get_camera_3d()
+	for i in 2:
+		await get_tree().process_frame
+	load_step("first frames")
 	if mission:
 		await mission.warm_up(cam)
 	if world_map:
@@ -228,6 +260,7 @@ func _warm_up() -> void:
 		MFX.warm_up(front)
 	for i in 4:
 		await get_tree().process_frame
+	load_step("effects")
 	SFX.muted = was_muted
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -528,7 +561,7 @@ func _build_environment() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.light_color = Color(0.66, 0.74, 1.0)
 	moon.light_energy = 0.8
-	moon.shadow_enabled = true
+	moon.shadow_enabled = not lite
 	moon.directional_shadow_max_distance = 35.0
 	add_child(moon)
 	moon.look_at_from_position(Vector3(-10, 20, 8), Vector3.ZERO)
@@ -844,7 +877,7 @@ func _build_shore() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.78, 0.55)
 	sun.light_energy = 1.2
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not lite
 	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-20, 9, -30), Vector3.ZERO)
@@ -980,7 +1013,7 @@ func _build_battlefield() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.95, 0.85)
 	sun.light_energy = 1.45
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not lite
 	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-30, 50, 20), Vector3.ZERO)
