@@ -8,6 +8,28 @@ var next_level := ""  # set by the menu's Travel buttons before reloading
 const SAVE_PATH := "user://progress.cfg"
 
 
+func _ready() -> void:
+	# every round mesh that enters the game gets sensible detail (see Perf.trim)
+	get_tree().node_added.connect(_on_node_added)
+
+
+var lite := false  # set by main: phone/web look
+var loaded := false  # set by main once the level is on screen
+
+
+func _on_node_added(n: Node) -> void:
+	# on phones, effects don't add flashes of real light: each one is an extra pass over
+	# everything nearby. Their glowing meshes still sell the hit.
+	if lite and loaded and n is OmniLight3D:
+		(n as OmniLight3D).visible = false
+	elif n is MeshInstance3D:
+		Perf.trim((n as MeshInstance3D).mesh)
+	elif n is CPUParticles3D:
+		Perf.trim((n as CPUParticles3D).mesh)
+	elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+		Perf.trim((n as MultiMeshInstance3D).multimesh.mesh)
+
+
 ## Story progress (unlocks codex entries). Kept on the device.
 func unlock(key: String) -> void:
 	var cfg := ConfigFile.new()

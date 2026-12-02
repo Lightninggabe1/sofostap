@@ -72,7 +72,7 @@ func _ready() -> void:
 		barrel.top_radius = 0.18
 		barrel.bottom_radius = 0.26
 		barrel.height = 1.8
-		var m := Plush.fabric(Color(0.18, 0.17, 0.2), 0.2)
+		var m: StandardMaterial3D = Plush.fabric(Color(0.18, 0.17, 0.2), 0.2).duplicate()
 		m.metallic = 0.6
 		m.roughness = 0.4
 		mm_extra = _batch(barrel, m)

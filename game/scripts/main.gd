@@ -72,6 +72,8 @@ func _ready() -> void:
 	lite = OS.has_feature("web") or OS.has_feature("mobile")
 	if env("SOFO_LITE") != "":
 		lite = env("SOFO_LITE") == "1"
+	FX.lite = lite
+	FX.loaded = false
 	if lite:
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().scaling_3d_scale = 0.8
@@ -135,6 +137,7 @@ func _ready() -> void:
 	print("LOAD built %s %dms" % [level, Time.get_ticks_msec() - _load_t0])
 	await _warm_up()
 	load_step("ready")
+	FX.loaded = true
 
 	if level == "battle":
 		pass
@@ -167,6 +170,9 @@ func _ready() -> void:
 		_mission_test(env("SOFO_MISSIONTEST"))
 	if env("SOFO_MAPTEST") != "" and world_map:
 		world_map.run_test()
+	if env("SOFO_PROBE") != "":
+		probe()
+		get_tree().quit()
 	if env("SOFO_SHOWCASE") != "":
 		_showcase(env("SOFO_SHOWCASE"))
 
@@ -253,6 +259,7 @@ func _warm_up() -> void:
 		await mission.warm_up(cam)
 	if world_map:
 		await world_map.warm_up()
+	var before := get_children()
 	if cam and not world_map:
 		var front := cam.global_position - cam.global_transform.basis.z * 3.0
 		for el in ["karate", "dark", "fire", "ice", "stink", "carrot", "dust", "gun", "magic"]:
@@ -260,6 +267,10 @@ func _warm_up() -> void:
 		MFX.warm_up(front)
 	for i in 4:
 		await get_tree().process_frame
+	# the warm-up effects have done their job (shaders ready): clear them before the cover lifts
+	for c in get_children():
+		if not c in before:
+			c.queue_free()
 	load_step("effects")
 	SFX.muted = was_muted
 	var tw := create_tween()
@@ -697,7 +708,19 @@ func _build_bank() -> void:
 	add_child(sign_light)
 
 
+var _window_texs: Array = []
+
+
+## Lit-window pattern for tower blocks; a few variants are made once and reused.
 func _window_texture() -> ImageTexture:
+	if _window_texs.size() >= 3:
+		return _window_texs[randi() % _window_texs.size()]
+	var tex := _make_window_texture()
+	_window_texs.append(tex)
+	return tex
+
+
+func _make_window_texture() -> ImageTexture:
 	var img := Image.create(64, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color.BLACK)
 	var palette := [Color(1.0, 0.8, 0.5), Color(1.0, 0.68, 0.38), Color(0.55, 0.9, 1.0), Color(0.85, 0.75, 1.0)]
@@ -1542,6 +1565,67 @@ func _hitch_log() -> void:
 	if _hitch_t > 0 and now - _hitch_t > 120:
 		print("HITCH %dms floor=%s stage=%s" % [now - _hitch_t, mission.cur_floor if mission else "-", mission.stage if mission else "-"])
 	_hitch_t = now
+
+
+## Scene cost report (SOFO_PROBE=1): what a frame has to draw. Only visible nodes count.
+func probe() -> void:
+	var c := {"mesh": 0, "multimesh": 0, "omni": 0, "spot": 0, "dir": 0, "shadow": 0, "label3d": 0, "particles": 0, "tris": 0}
+	var mats := {}
+	var by_owner := {}
+	var stack: Array = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Node3D and not (n as Node3D).visible:
+			continue
+		for ch in n.get_children():
+			stack.append(ch)
+		if n is MeshInstance3D and n.mesh:
+			c["mesh"] += 1
+			var mi := n as MeshInstance3D
+			if mi.material_override:
+				mats[mi.material_override] = true
+			for si in mi.mesh.get_surface_count():
+				var m = mi.get_active_material(si)
+				if m:
+					mats[m] = true
+				var arr = mi.mesh.surface_get_arrays(si)
+				var idx = arr[Mesh.ARRAY_INDEX]
+				var tr: int = (idx.size() if idx else arr[Mesh.ARRAY_VERTEX].size()) / 3
+				c["tris"] += tr
+				var who: Node = mi
+				while who and who.get_script() == null:
+					who = who.get_parent()
+				var key: String = (who.get_script().resource_path.get_file() + ":" + str(who.get("kit_id") if who.get("kit_id") else "")) if who else "?"
+				key += " " + mi.mesh.get_class()
+				by_owner[key] = by_owner.get(key, 0) + tr
+		elif n is MultiMeshInstance3D:
+			c["multimesh"] += 1
+		elif n is OmniLight3D:
+			c["omni"] += 1
+		elif n is SpotLight3D:
+			c["spot"] += 1
+		elif n is DirectionalLight3D:
+			c["dir"] += 1
+		elif n is Label3D:
+			c["label3d"] += 1
+		elif n is CPUParticles3D or n is GPUParticles3D:
+			c["particles"] += 1
+		if n is Light3D and (n as Light3D).shadow_enabled:
+			c["shadow"] += 1
+	c["materials"] = mats.size()
+	var shaders := {}
+	for m in mats:
+		if m is BaseMaterial3D:
+			var b := m as BaseMaterial3D
+			shaders[[b.transparency, b.shading_mode, b.emission_enabled, b.emission_texture != null, b.albedo_texture != null, b.vertex_color_use_as_albedo, b.billboard_mode, b.cull_mode, b.no_depth_test, b.normal_enabled]] = true
+		else:
+			shaders[m.get_class() + str(m.get("shader"))] = true
+	c["shader_kinds"] = shaders.size()
+	print("PROBE %s %s" % [level, c])
+	var keys := by_owner.keys()
+	keys.sort_custom(func(a, b): return by_owner[a] > by_owner[b])
+	for k in keys.slice(0, 12):
+		print("   %7d  %s" % [by_owner[k], k])
 
 
 func _save_shot(path: String) -> void:

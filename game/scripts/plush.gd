@@ -5,8 +5,16 @@ extends RefCounted
 ## Every model has a "pivot" (at hip height, for rolls and falls) holding a "body".
 
 
+static var _cache := {}
+
+
+## Shared between every toy that uses the same colour: never change what this returns.
 static func fabric(color: Color, rim := 0.55) -> StandardMaterial3D:
+	var key := ["fabric", color, rim]
+	if _cache.has(key):
+		return _cache[key]
 	var m := StandardMaterial3D.new()
+	_cache[key] = m
 	m.albedo_color = color
 	m.roughness = 1.0
 	m.metallic = 0.0
@@ -17,7 +25,11 @@ static func fabric(color: Color, rim := 0.55) -> StandardMaterial3D:
 
 
 static func gloss(color: Color) -> StandardMaterial3D:
+	var key := ["gloss", color]
+	if _cache.has(key):
+		return _cache[key]
 	var m := StandardMaterial3D.new()
+	_cache[key] = m
 	m.albedo_color = color
 	m.roughness = 0.2
 	return m
@@ -25,11 +37,14 @@ static func gloss(color: Color) -> StandardMaterial3D:
 
 static func blob(parent: Node3D, mat: Material, pos: Vector3, scl: Vector3, segments := 24) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 1.0
-	s.height = 2.0
-	s.radial_segments = segments
-	s.rings = int(segments / 2.0)
+	var s: SphereMesh = _cache.get(["blob", segments])
+	if s == null:
+		s = SphereMesh.new()
+		s.radius = 1.0
+		s.height = 2.0
+		s.radial_segments = segments
+		s.rings = int(segments / 2.0)
+		_cache[["blob", segments]] = s
 	mi.mesh = s
 	mi.material_override = mat
 	mi.position = pos
@@ -40,11 +55,14 @@ static func blob(parent: Node3D, mat: Material, pos: Vector3, scl: Vector3, segm
 
 static func capsule(parent: Node3D, mat: Material, pos: Vector3, radius: float, height: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var c := CapsuleMesh.new()
-	c.radius = radius
-	c.height = height
-	c.radial_segments = 16
-	c.rings = 6
+	var c: CapsuleMesh = _cache.get(["capsule", radius, height])
+	if c == null:
+		c = CapsuleMesh.new()
+		c.radius = radius
+		c.height = height
+		c.radial_segments = 16
+		c.rings = 6
+		_cache[["capsule", radius, height]] = c
 	mi.mesh = c
 	mi.material_override = mat
 	mi.position = pos

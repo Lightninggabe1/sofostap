@@ -75,6 +75,8 @@ func build() -> void:
 	_build_admin()
 	_build_meeting()
 	_build_lab()
+	for f in floors:
+		Perf.merge_static(floors[f])
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
@@ -809,20 +811,11 @@ func reinforce(pos: Vector3, count: int) -> void:
 # ---------- building blocks ----------
 
 func _mat(col: Color, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
-	return m
+	return Perf.mat(col, rough, metal)  # shared: never change what this returns
 
 
 func _glow(col: Color, energy := 3.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.emission_enabled = true
-	m.emission = col
-	m.emission_energy_multiplier = energy
-	return m
+	return Perf.glow(col, energy)  # shared: never change what this returns
 
 
 func _box(f: String, size: Vector3, local: Vector3, mat: Material, solid := true) -> Node3D:
@@ -972,16 +965,22 @@ func _build_city() -> void:
 	for z in range(-70, 30, 6):
 		_box(f, Vector3(0.18, 0.025, 2.4), Vector3(0, 0.02, z), _mat(Color(0.75, 0.72, 0.6)), false)
 	# towers either side, with lit windows
+	var tower_mats := {}
 	for side in [-1, 1]:
 		var z := 30.0
 		while z > -78.0:
 			var depth := randf_range(7.0, 11.0)
 			var h := randf_range(12.0, 30.0)
-			var m := _mat(Color(0.15, 0.13, 0.22))
-			m.emission_enabled = true
-			m.emission = Color.BLACK
-			m.emission_texture = main._window_texture()
-			m.uv1_scale = Vector3(maxf(1, depth / 6.0), maxf(1, h / 12.0), 1)
+			# window materials are shared by towers of about the same size
+			var uv := Vector3(maxf(1, roundf(depth / 6.0)), maxf(1, roundf(h / 12.0)), 1)
+			var m: StandardMaterial3D = tower_mats.get(uv)
+			if m == null:
+				m = _mat(Color(0.15, 0.13, 0.22)).duplicate()
+				m.emission_enabled = true
+				m.emission = Color.BLACK
+				m.emission_texture = main._window_texture()
+				m.uv1_scale = uv
+				tower_mats[uv] = m
 			var gap: bool = side == 1 and z > -61.0 and z - depth < -44.0  # leave the alley open
 			if not gap:
 				_box(f, Vector3(10, h, depth), Vector3(side * 13.0, h / 2.0, z - depth / 2.0), m)
@@ -1010,12 +1009,18 @@ func _build_city() -> void:
 		c.shape = b
 		sb.add_child(c)
 	# warm street lamps
+	var lamp_i := 0
 	for z in [22.0, 6.0, -10.0, -26.0, -42.0, -64.0]:
 		for side in [-1, 1]:
 			var p := Vector3(side * 6.5, 0, z + (4.0 if side == 1 else 0.0))
 			_box(f, Vector3(0.14, 5.2, 0.14), p + Vector3(0, 2.6, 0), _mat(Color(0.1, 0.09, 0.14), 0.4, 0.6), false)
 			_box(f, Vector3(0.7, 0.14, 0.3), p + Vector3(-side * 0.3, 5.2, 0), _glow(Color(1.0, 0.7, 0.4), 5.0), false)
-			_light(f, p + Vector3(-side * 0.3, 4.9, 0), Color(1.0, 0.66, 0.38), 2.4, 11.0)
+			# phones: every other lamp casts light (zig-zag), a little brighter and wider
+			lamp_i += 1
+			if not main.lite:
+				_light(f, p + Vector3(-side * 0.3, 4.9, 0), Color(1.0, 0.66, 0.38), 2.4, 11.0)
+			elif (lamp_i + (lamp_i - 1) / 2) % 2 == 0:
+				_light(f, p + Vector3(-side * 0.3, 4.9, 0), Color(1.0, 0.66, 0.38), 2.9, 14.0)
 	# Minnashore's rich, shady side: a casino and a jeweller's
 	_sign(f, "CASINO", Vector3(-7.9, 6, -14), PI / 2, Color(2.8, 0.7, 1.6), 140)
 	_light(f, Vector3(-6, 5, -14), Color(1.0, 0.35, 0.65), 2.0, 10.0)
@@ -1172,6 +1177,7 @@ func _build_lab() -> void:
 	_wall(f, Vector2(8, 3), Vector2(20, 3), wm)
 	var door := _box(f, Vector3(0.4, 3.6, 2.9), Vector3(8, 1.8, -8), _mat(Color(0.5, 0.5, 0.55), 0.3, 0.9))
 	door.name = "VaultDoor"
+	door.set_meta("keep", true)  # it slides open
 	_sign(f, "POWDER VAULT", Vector3(7.75, 3.2, -8), PI / 2, Color(0.4, 1.0, 0.6), 40)
 	_sign(f, "HEAD SCIENTIST", Vector3(7.8, 2.9, 5.8), PI / 2, Color(0.8, 0.85, 1.0), 40)
 	# lab benches with bubbling green flasks

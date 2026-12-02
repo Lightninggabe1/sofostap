@@ -6,12 +6,19 @@ extends RefCounted
 ## and add a soft fabric rim so the edges catch the light.
 
 
+static var _plush_mats := {}
+
+
 static func plushify(node: Node) -> void:
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for s in mesh.get_surface_count():
 			var src: Material = mi.get_active_material(s)
+			if _plush_mats.has(src):
+				mi.set_surface_override_material(s, _plush_mats[src])
+				continue
 			var m: StandardMaterial3D = src.duplicate() if src is StandardMaterial3D else StandardMaterial3D.new()
+			_plush_mats[src] = m
 			m.metallic = 0.0
 			m.metallic_texture = null
 			m.roughness = 1.0
@@ -37,6 +44,12 @@ static func make_scanned(path: String, height: float, yaw := 0.0, props: Array =
 	body.position.y = -hip
 	pivot.add_child(body)
 	var scan: Node3D = load(path).instantiate()
+	# phones and the web use the slimmed copy (tools/slim_scans.gd): about a quarter of the triangles
+	var lite_path := path.get_basename() + "_lite.res"
+	if (OS.has_feature("web") or OS.has_feature("mobile") or OS.get_environment("SOFO_LITE") == "1") and ResourceLoader.exists(lite_path):
+		for mi in scan.find_children("*", "MeshInstance3D", true, false):
+			mi.mesh = load(lite_path)
+			break
 	plushify(scan)
 	# TRELLIS exports are 1 unit tall, centred on the origin, facing -Z
 	scan.scale = Vector3.ONE * height
