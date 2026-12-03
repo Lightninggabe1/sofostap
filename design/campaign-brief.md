@@ -322,23 +322,64 @@ Bodkin (over-eager fast marcher), Admiral Barnaby Kelp (Balaria's fleet).
 
 | Ch | Title | Kind | What happens | Shines | Goal / reward |
 |---|---|---|---|---|---|
-| 7 | Wilden's Loud Mistake | battle, then bank | Moonlit counter-lands on Wilden; Thump charges into every trap. In the Wilden bank, hourglasses are labelled "Platform Zero". Nibs is on duty. | Lasagna, Flopsy, Doudou, Hedwig, Chockles | Capture the Wilden bank. A foothold on the continent and the first clue. |
-| 8 | Across the Line | battle | Quincer and Moonlit cross the line into Tinselnee and wreck Rivett's timetable. The orb vaults are empty. Captured Queen Stannia: "We were paid to break your palace, not take it." | Sheepy, Timmy, Melon, Boubou | Win in Tinselnee. Tinselnee leaves the war; its metal gives an armour upgrade. |
-| 9 | A Tale of Two Sides | operation: sabotage | Warzen's Great Drill is tunnelling under Parasol and Opal, and the Tri-Pow union tears apart. Grey and Pip are smuggled through Parasol's fabric market in a laundry basket; Rudolph brings down the drill; Vanilia and Haneda hold the gantry against Grubb. | Grey, Pip, Rudolph, Vanilia, Haneda | Slots: scout, infiltrator, demolition, muscle. Warzen is cut off, so enemy powder income drops. |
-| 10 | The Neutral Island | operation: steal_docs | At Mackard's Grand Invention Fair, Rocket and Edith find sales of clockwork parts to "M. Stitchwick". Hawthorne agents steal the last part; rooftop chase. Zinnia Bolt: "Not my problem." | Rocket, Edith, Paddington, Pretzy | A piece of the Engine blueprints. Mackard stays neutral. |
-| 11 | The Crown in the West | defence | Princess Odalie declares the Crownlands and sails on Hallow Harbour for revenge. Thor brews a storm, Snorlax plugs the harbour gate, and Waddle (fish and onions) clears the beach. Captured Kettlebrook: "The king was closing the banks that week. Who gave you his floor plan?" | Thor, Snorlax, Waddle | Survive. Kettlebrook captured; Balaria's fleet upgraded. |
-| 12 | The Empty Vault | operation (midpoint twist) | Bruno hears digging under the new palace. SOFOSTAP follows the Minnashore tunnel into under-Hawthorne; Snowy freezes himself into a key. William and Ellen find their old workshop, kept like a museum. The vault is empty. Stitchwick: "Professor William. Professor Ellen. I finished it." Darkrai appears; a scripted escape. **Hawthorne erupts from underground** across east Moonlit. | Bruno, Edith, Grey, Snowy, William, Ellen | Hawthorne armies appear in several Moonlit regions; Hawthorne is no longer fogged. |
+| 7 | Into Orlov Forest | operation (playable level) | Gabriel and Hannah's mission, in full below. SOFOSTAP hunts for a Tonkinese artifact in the dark forest, loses Dragon to the beasts' castle, rescues him, survives the night in the shack, and escapes through Smanbow's portals. | Fizz, Sheepy, Smanbow, Bruno, Timmy | Finish the operation. Fizz joins; Wilden is now known to be working with the forest beasts. |
+| 8 | Wilden's Loud Mistake | battle, then bank | Moonlit counter-lands on Wilden; Thump charges into every trap. In the Wilden bank, hourglasses are labelled "Platform Zero". Nibs is on duty. | Lasagna, Flopsy, Doudou, Hedwig, Chockles | Capture the Wilden bank. A foothold on the continent and the first clue. |
+| 9 | Across the Line | battle | Quincer and Moonlit cross the line into Tinselnee and wreck Rivett's timetable. The orb vaults are empty. Captured Queen Stannia: "We were paid to break your palace, not take it." | Sheepy, Timmy, Melon, Boubou | Win in Tinselnee. Tinselnee leaves the war; its metal gives an armour upgrade. |
+| 10 | A Tale of Two Sides | operation: sabotage | Warzen's Great Drill is tunnelling under Parasol and Opal, and the Tri-Pow union tears apart. Grey and Pip are smuggled through Parasol's fabric market in a laundry basket; Rudolph brings down the drill; Vanilia and Haneda hold the gantry against Grubb. | Grey, Pip, Rudolph, Vanilia, Haneda | Slots: scout, infiltrator, demolition, muscle. Warzen is cut off, so enemy powder income drops. |
+| 11 | The Neutral Island | operation: steal_docs | At Mackard's Grand Invention Fair, Rocket and Edith find sales of clockwork parts to "M. Stitchwick". Hawthorne agents steal the last part; rooftop chase. Zinnia Bolt: "Not my problem." | Rocket, Edith, Paddington, Pretzy | A piece of the Engine blueprints. Mackard stays neutral. |
+| 12 | The Crown in the West | defence | Princess Odalie declares the Crownlands and sails on Hallow Harbour for revenge. Thor brews a storm, Snorlax plugs the harbour gate, and Waddle (fish and onions) clears the beach. Captured Kettlebrook: "The king was closing the banks that week. Who gave you his floor plan?" | Thor, Snorlax, Waddle | Survive. Kettlebrook captured; Balaria's fleet upgraded. |
+| 13 | The Empty Vault | operation (midpoint twist) | Bruno hears digging under the new palace. SOFOSTAP follows the Minnashore tunnel into under-Hawthorne; Snowy freezes himself into a key. William and Ellen find their old workshop, kept like a museum. The vault is empty. Stitchwick: "Professor William. Professor Ellen. I finished it." Darkrai appears; a scripted escape. **Hawthorne erupts from underground** across east Moonlit. | Bruno, Edith, Grey, Snowy, William, Ellen | Hawthorne armies appear in several Moonlit regions; Hawthorne is no longer fogged. |
 
 ### Act 3: "Eclipse"
 
 | Ch | Title | Kind | What happens | Shines | Goal / reward |
 |---|---|---|---|---|---|
-| 13 | Lights Out | defence (low point) | The Engine's first pulse switches off normal magic across Moonlit. Shields pop, Little Bright can't heal, Smanbow can't repair Snowy. Darkrai turns William's powder against him; Ellen, who never used dark magic, stops him without hurting him, and he hands her his powder pouch for good. Glenwood falls. Dragon: "We JUST rebuilt that." Sophie's plain bandages are the only healing left. | Ellen, William, Sophie | Evacuate (not hold). Sophie promoted; HQ moves to Seh'b Shore. |
-| 14 | Deckchair Headquarters | operation: story | The war room runs from beach huts. The pulses spread, and Strattle starts sinking out of the sky. Only Mackard gadgets still work. Zinnia Bolt arrives with engines: "Neutral doesn't mean helping bullies." | Thor, Hedwig, Rocket, Flopsy, Doudou (bolting thrusters onto falling sky-islands) | **Mackard joins Moonlit.** Eclipse-proof gear; airships return. |
-| 15 | The Princess and the Proof | operation: steal_docs | Heist on Goldspeck's Grand Hourglass for the master ledger; the Royalists storm in, making a three-way scramble. Pip is mistaken for the bank mascot and walks the ledger out; Isabel and Fortuna go full panda to hold the door. Odalie reads the Missing Tenth column in her father's own handwriting and calls a truce. Nibs defects. | Pip, Isabel, Fortuna, Haneda, Timmy | Royalists become allies, the Tonkinese states cease fire, Frostmere sends healers. |
-| 16 | Take Back Glenwood | battle | Everyone arrives at once: Thistle's home guard, Quincer knights, Balaria's fleet up the Sea of Glimmora, and Kettlebrook on Moonlit's side. Gloam is captured. | Rai, Chockles, Melon, Vanilia, Lasagna | Win Glenwood. The capital is back, with the main tunnel mouth. |
-| 17 | Under the Island | operation: sabotage | Three squads cut the Engine's three feeds at once, each opening the next squad's door: silver (Edith, Grey, Boubou), green (Rudolph, Rocket, Paddington), black (Ellen, Elly, Eslie). Stitchwick: "I only did what you taught me." William burns the blueprints. Ellen: "We were wrong. We said sorry by staying." | the three squads | Stitchwick captured. Each feed cut removes one boss phase. |
-| 18 | Eclipse | boss fight | Darkrai at the core, in up to three phases. Dragon charges alone and is flattened, then wins only by waiting for the team. Darkrai offers the Original 5 their powers back if they stand aside. They refuse and release the powers as moonlight over the island, so the powers are gone for good, as canon says. Darkrai shrinks to a small, sulky shadow. | Dragon, the Original 5 | The war ends. Gabriel and Hannah decide Darkrai's fate. |
+| 14 | Lights Out | defence (low point) | The Engine's first pulse switches off normal magic across Moonlit. Shields pop, Little Bright can't heal, Smanbow can't repair Snowy. Darkrai turns William's powder against him; Ellen, who never used dark magic, stops him without hurting him, and he hands her his powder pouch for good. Glenwood falls. Dragon: "We JUST rebuilt that." Sophie's plain bandages are the only healing left. | Ellen, William, Sophie | Evacuate (not hold). Sophie promoted; HQ moves to Seh'b Shore. |
+| 15 | Deckchair Headquarters | operation: story | The war room runs from beach huts. The pulses spread, and Strattle starts sinking out of the sky. Only Mackard gadgets still work. Zinnia Bolt arrives with engines: "Neutral doesn't mean helping bullies." | Thor, Hedwig, Rocket, Flopsy, Doudou (bolting thrusters onto falling sky-islands) | **Mackard joins Moonlit.** Eclipse-proof gear; airships return. |
+| 16 | The Princess and the Proof | operation: steal_docs | Heist on Goldspeck's Grand Hourglass for the master ledger; the Royalists storm in, making a three-way scramble. Pip is mistaken for the bank mascot and walks the ledger out; Isabel and Fortuna go full panda to hold the door. Odalie reads the Missing Tenth column in her father's own handwriting and calls a truce. Nibs defects. | Pip, Isabel, Fortuna, Haneda, Timmy | Royalists become allies, the Tonkinese states cease fire, Frostmere sends healers. |
+| 17 | Take Back Glenwood | battle | Everyone arrives at once: Thistle's home guard, Quincer knights, Balaria's fleet up the Sea of Glimmora, and Kettlebrook on Moonlit's side. Gloam is captured. | Rai, Chockles, Melon, Vanilia, Lasagna | Win Glenwood. The capital is back, with the main tunnel mouth. |
+| 18 | Under the Island | operation: sabotage | Three squads cut the Engine's three feeds at once, each opening the next squad's door: silver (Edith, Grey, Boubou), green (Rudolph, Rocket, Paddington), black (Ellen, Elly, Eslie). Stitchwick: "I only did what you taught me." William burns the blueprints. Ellen: "We were wrong. We said sorry by staying." | the three squads | Stitchwick captured. Each feed cut removes one boss phase. |
+| 19 | Eclipse | boss fight | Darkrai at the core, in up to three phases. Dragon charges alone and is flattened, then wins only by waiting for the team. Darkrai offers the Original 5 their powers back if they stand aside. They refuse and release the powers as moonlight over the island, so the powers are gone for good, as canon says. Darkrai shrinks to a small, sulky shadow. | Dragon, the Original 5 | The war ends. Gabriel and Hannah decide Darkrai's fate. |
+
+### Chapter 7 in full: Into Orlov Forest (written by Gabriel and Hannah)
+
+**New toy: Fizz**, a frog disguised as a Christmas tree. His ornaments turn black when
+enemies are near.
+
+**Goal:** find a Tonkinese artifact hidden somewhere in Orlov Forest. Orlov is always dark
+because of its thick leaves, and night there is even darker. The enemies are Shadow-birds,
+Ghosts and Beasts, whose castle stands in the forest.
+
+1. **The shack.** The team sets off from Galbraith's Plot and rests in a forest shack.
+   Dragon, Ellen, Little Bright and William stand guard.
+2. **First attack.** Shadow-birds, Ghosts and Beasts attack the shack. Ellen and Little
+   Bright are out for the rest of the mission. The Beasts carry Dragon off to their castle.
+3. **Castle rescue** (playable). Smanbow, Fizz, William, Rudolph and Snorlax break into the
+   castle and free Dragon. He is hurt and can't go on.
+4. **The night watch.** It is too dark to move on, so the team waits out the night in the
+   shack and guards in shifts:
+
+   | Shift | Guards | What happens |
+   |---|---|---|
+   | 10pm–12 | Sheepy, Pretzy, Melon, Boubou | nothing |
+   | 12–2am | Melon, Vanilia, and two slightly younger toys | nothing; Smanbow notices Fizz's ornaments turn black when enemies are near, so Fizz sleeps outside as the alarm for the next two shifts |
+   | 2–4am | Bruno, Fizz, Timmy, Rudolph, William, Snorlax | **Fizz's ornaments go black. The Beasts attack, together with Wilden soldiers.** |
+
+5. **Final defence** (playable). The 2–4am team holds the shack for a long wave fight.
+6. **Escape.** Smanbow opens a ring of portals back to Galbraith's Plot. Sheepy leads the
+   enemies away by bleating: evil black sheep are popular in Wilden, and in the dark nobody
+   can tell what colour he really is. Last of all, Sheepy jetpacks into the portal and
+   straight into the magical gate with a THUMP. Mission ends.
+
+**How it could play:** the playable parts are the shack ambush (3), the castle (a
+stealth-and-fight level), the night watch (a calm, creepy walk around the shack where the
+player watches Fizz's ornaments), the 2–4am defence, and Sheepy's decoy run to the portal.
+
+**Questions (each has a default):**
+- **Do they find the artifact?** Default: no; Wilden's soldiers were guarding it, which is
+  the clue that it matters. It turns up later.
+- **The two younger toys on the 12–2am shift:** default Flopsy and Doudou.
+- **Who sleeps outside:** read here as Fizz (he's the alarm). Was it Smanbow instead?
 
 ### Epilogue and sequel hook
 
@@ -356,10 +397,10 @@ Bodkin (over-eager fast marcher), Admiral Barnaby Kelp (Balaria's fleet).
    machine.
 2. **King Grumbold:** secretly good, or bad but useful? Default: bad but useful, so Moonlit
    was tricked rather than wrong.
-3. **William's dark magic:** does he give it up from Ch13? Default: yes; fists only.
+3. **William's dark magic:** does he give it up from Ch14? Default: yes; fists only.
 4. **Darkrai's fate:** lantern, exile or a job? Default: the lantern.
 5. **Stitchwick:** redeemed now or in the sequel? Default: captured now, redeemed later.
-6. **Glenwood falling a second time** in Ch13: OK? Default: yes, as a scripted evacuation.
+6. **Glenwood falling a second time** in Ch14: OK? Default: yes, as a scripted evacuation.
 7. **Your roles in the story:** default: you make the three royal decisions (the truce with
    Odalie, Mackard's terms, Darkrai's fate).
 
