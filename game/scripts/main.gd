@@ -108,7 +108,7 @@ func _ready() -> void:
 	# put the loading screen up before building anything, so a slow phone shows a bar
 	# instead of a blank screen while the level is made
 	if level == "mission":
-		_load_total = 3.0 + MissionScript.ORIGIN.size()
+		_load_total = 3.0 + 4 + MissionScript.BANK_FLOORS.size()
 	elif level in CHAPTERS:
 		_load_total = 3.0 + CHAPTERS[level].ORIGIN.size()
 	_make_cover()

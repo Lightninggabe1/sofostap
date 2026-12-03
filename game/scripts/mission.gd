@@ -136,21 +136,35 @@ func build() -> void:
 	_show_floor("city")
 
 
-# Show each area once (behind the loading cover) so its look is prepared now,
-# not when the squad walks into it.
+# Show each place once (behind the loading cover) so its look is prepared now, not when the
+# squad walks into it. The whole bank is one atrium, so a handful of views covers all of it:
+# one frame each is enough to get every material and light ready.
 func warm_up(cam: Camera3D) -> void:
 	# a camera of our own: the player's camera rig keeps pulling its camera back
 	var wc := Camera3D.new()
 	wc.far = 200.0
 	add_child(wc)
 	wc.make_current()
-	for f in ORIGIN:
-		_show_floor(f)
-		floors[f].process_mode = Node.PROCESS_MODE_DISABLED
-		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
-			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), ORIGIN[f] + Vector3(0, 2.5, 4))
-			await get_tree().process_frame
-			await get_tree().process_frame
+	var views := [
+		["city", ORIGIN["city"] + Vector3(0, 2.5, 4), ORIGIN["city"] + Vector3(0, 1.5, -20)],
+		["city", ORIGIN["city"] + Vector3(0, 2.5, -70), ORIGIN["city"] + Vector3(0, 1.5, -100)],
+		["tunnel", ORIGIN["tunnel"] + Vector3(0, 2.5, -30), ORIGIN["tunnel"] + Vector3(0, 1.5, -6)],
+		["tunnel", ORIGIN["tunnel"] + Vector3(-10, 4, 18), ORIGIN["lab"] + Vector3(0, 0, 26)],
+	]
+	for f in BANK_FLOORS:
+		views.append([f, ORIGIN[f] + Vector3(0, 2.5, 10), ORIGIN[f] + Vector3(0, 1.0, -10)])
+	var shown := ""
+	for v in views:
+		var f: String = v[0]
+		var under: bool = f in UNDER
+		var group := "under" if under else "city"
+		if group != shown:
+			shown = group
+			_show_floor(f)
+			for k in floors:
+				floors[k].process_mode = Node.PROCESS_MODE_DISABLED
+		wc.look_at_from_position(v[1], v[2])
+		await get_tree().process_frame
 		main.load_step(FLOOR_NAMES[f].capitalize())
 	if cam:
 		cam.make_current()

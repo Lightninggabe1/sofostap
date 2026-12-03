@@ -95,8 +95,8 @@ func warm_up(cam: Camera3D) -> void:
 		_show_floor(f)
 		floors[f].process_mode = Node.PROCESS_MODE_DISABLED
 		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
+			# one frame per view is enough to get its materials ready
 			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + Vector3(0, 2.5, 6))
-			await get_tree().process_frame
 			await get_tree().process_frame
 		main.load_step(floor_names[f].capitalize())
 	if cam:
