@@ -428,3 +428,51 @@ func _test_use(id: String) -> void:
 			break
 	main.hud.use_held = false
 	print("C2 used ", id, " after %.1fs prompt='%s'" % [t, prompt_text])
+
+## A ready-made model from game/assets (CC0 packs: KayKit, Kenney, Quaternius).
+## Normally its meshes go straight into the area so Perf.merge_static bakes them into a few
+## draw calls. keep=true leaves it as one node instead (returned) so it can move later.
+## solid adds a box collider round it.
+static var _prop_scenes := {}
+
+func _prop(f: String, path: String, local: Vector3, yaw := 0.0, scl := 1.0, solid := false, keep := false) -> Node3D:
+	var ps: PackedScene = _prop_scenes.get(path)
+	if ps == null:
+		ps = load("res://assets/" + path)
+		_prop_scenes[path] = ps
+	var inst: Node3D = ps.instantiate()
+	var holder := Node3D.new()
+	floors[f].add_child(holder)
+	holder.global_transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scl), origin[f] + local)
+	holder.add_child(inst)
+	var box := AABB()
+	var first := true
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi
+		var b: AABB = m.global_transform * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+		if keep:
+			continue
+		var out := MeshInstance3D.new()
+		out.mesh = m.mesh
+		if m.mesh.get_surface_count() == 1:
+			out.material_override = m.get_active_material(0)
+		if path.begins_with("nature/"):
+			out.set_meta("keep", true)  # trees keep their distance LODs instead of merging
+		floors[f].add_child(out)
+		out.global_transform = m.global_transform
+	if not keep:
+		holder.queue_free()
+	else:
+		holder.set_meta("keep", true)
+	if solid and not first:
+		var sb := StaticBody3D.new()
+		(holder if keep else floors[f]).add_child(sb)
+		sb.global_transform = Transform3D(Basis(), box.get_center())
+		var col := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = box.size
+		col.shape = sh
+		sb.add_child(col)
+	return holder if keep else null

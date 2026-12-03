@@ -161,6 +161,16 @@ const KITS := {
 		],
 		"ult": {"name": "FOR QUINCER", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.4, "dur": 6.0, "color": Color(0.86, 0.66, 0.3)}]},
 	},
+	"sailor": {
+		"name": "SAILOR", "el": "karate", "hp": 95.0, "speed": 4.8, "scale": 1.15, "model": "simple", "ally": true,
+		"spec": {"col": Color(0.3, 0.55, 0.72), "belly": Color(0.92, 0.96, 1.0), "body": Vector3(0.22, 0.24, 0.2), "head_r": 0.15, "ears": "pointy"},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "OAR SWING", "cd": 6.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.0, "dmg": 8.0, "stagger": 14.0, "ticks": 2, "interval": 0.15, "color": Color(0.5, 0.85, 1.0)}]},
+			{"name": "SPLASH", "cd": 7.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 4.5, "dmg": 12.0, "stagger": 30.0, "launch": 4.0}]},
+		],
+		"ult": {"name": "FOR BALARIA", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.4, "dur": 6.0, "color": Color(0.5, 0.85, 1.0)}]},
+	},
 	# ---- Chapter 1 infiltrators ----
 	"edith": {
 		"name": "EDITH", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "simple",
