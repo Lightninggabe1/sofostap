@@ -840,6 +840,50 @@ func _box(f: String, size: Vector3, local: Vector3, mat: Material, solid := true
 	return mi
 
 
+## A ready-made model from game/assets (CC0 packs: KayKit, Kenney, Quaternius).
+## Its meshes are added straight to the floor so Perf.merge_static can bake many props into
+## a few draw calls. solid adds a box collider round it.
+static var _prop_scenes := {}
+
+
+func _prop(f: String, path: String, local: Vector3, yaw := 0.0, scl := 1.0, solid := false) -> void:
+	var ps: PackedScene = _prop_scenes.get(path)
+	if ps == null:
+		ps = load("res://assets/" + path)
+		_prop_scenes[path] = ps
+	var inst: Node3D = ps.instantiate()
+	var holder := Node3D.new()
+	floors[f].add_child(holder)
+	holder.global_transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scl), ORIGIN[f] + local)
+	holder.add_child(inst)
+	var box := AABB()
+	var first := true
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi
+		var xf := m.global_transform
+		var out := MeshInstance3D.new()
+		out.mesh = m.mesh
+		if m.mesh.get_surface_count() == 1:
+			out.material_override = m.get_active_material(0)
+		if path.begins_with("nature/"):
+			out.set_meta("keep", true)  # trees keep their distance LODs instead of merging
+		floors[f].add_child(out)
+		out.global_transform = xf
+		var b: AABB = xf * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	holder.queue_free()
+	if solid and not first:
+		var sb := StaticBody3D.new()
+		floors[f].add_child(sb)
+		sb.global_position = box.get_center()
+		var col := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = box.size
+		col.shape = sh
+		sb.add_child(col)
+
+
 ## An axis-aligned wall from a to b (x, z), floor to ceiling.
 func _wall(f: String, a: Vector2, b: Vector2, mat: Material, h := 3.6) -> void:
 	var c := (a + b) * 0.5
@@ -1001,9 +1045,10 @@ func _desk(f: String, local: Vector3, with_screen := true) -> void:
 	_box(f, Vector3(2.1, 0.78, 0.9), local + Vector3(0, 0.39, 0), _mat(Color(0.3, 0.2, 0.14), 0.8))
 	_box(f, Vector3(2.3, 0.08, 1.05), local + Vector3(0, 0.82, 0), Perf.surface("planks", Color(0.62, 0.44, 0.3), 0.6), false)
 	if with_screen:
-		_box(f, Vector3(0.78, 0.52, 0.06), local + Vector3(0.3, 1.14, -0.27), _mat(Color(0.08, 0.08, 0.1), 0.4), false)
-		_box(f, Vector3(0.68, 0.42, 0.02), local + Vector3(0.3, 1.14, -0.31), _glow(Color(0.35, 0.85, 0.75), 0.9), false)
-		_box(f, Vector3(0.08, 0.28, 0.08), local + Vector3(0.3, 0.98, -0.27), _mat(Color(0.08, 0.08, 0.1), 0.4), false)
+		_prop(f, "office/computerScreen.glb", local + Vector3(0.3, 0.86, -0.25), PI, 2.0)
+		_box(f, Vector3(0.66, 0.4, 0.02), local + Vector3(0.3, 1.2, -0.33), _glow(Color(0.35, 0.85, 0.75), 0.9), false)
+		_prop(f, "office/computerKeyboard.glb", local + Vector3(0.3, 0.86, -0.02), PI, 2.0)
+	_prop(f, "office/chairDesk.glb", local + Vector3(0.3, 0, -0.9), PI, 2.0)
 
 
 # ---------- the city ----------
@@ -1074,6 +1119,15 @@ func _build_city() -> void:
 			elif (lamp_i + (lamp_i - 1) / 2) % 2 == 0:
 				_light(f, p + Vector3(-side * 0.3, 4.9, 0), Color(1.0, 0.66, 0.38), 2.9, 14.0)
 	# Minnashore's rich, shady side: a casino and a jeweller's
+	var trees := ["nature/CommonTree_1.gltf", "nature/CommonTree_2.gltf", "nature/CommonTree_3.gltf"]
+	var ti := 0
+	for z in [14.0, -2.0, -18.0, -34.0, -54.0]:
+		for side in [-1, 1]:
+			var tp := Vector3(side * 7.2, 0, z + (2.0 if side == 1 else -2.0))
+			_box(f, Vector3(1.3, 0.3, 1.3), tp + Vector3(0, 0.15, 0), _mat(Color(0.32, 0.3, 0.34), 0.9), false)
+			_prop(f, trees[ti % 3], tp + Vector3(0, 0.3, 0), randf() * TAU, 0.42)
+			_prop(f, "nature/Bush_Common_Flowers.gltf", tp + Vector3(0, 0, 3.2), randf() * TAU, 0.5)
+			ti += 1
 	_sign(f, "CASINO", Vector3(-7.9, 6, -14), PI / 2, Color(2.8, 0.7, 1.6), 140)
 	_light(f, Vector3(-6, 5, -14), Color(1.0, 0.35, 0.65), 2.0, 10.0)
 	_sign(f, "OPAL JEWELLERS", Vector3(7.9, 4.5, 0), -PI / 2, Color(0.5, 2.2, 2.6), 80)
@@ -1101,6 +1155,15 @@ func _build_tunnel() -> void:
 		_light(f, Vector3(0, 3.0, z), Color(1.0, 0.75, 0.45), 1.2, 7.0)
 		_box(f, Vector3(0.3, 0.15, 0.3), Vector3(0, 3.15, z), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
 	# the elevator hall: new concrete, out of place down here
+	for z in [7.0, 19.0]:
+		_prop(f, "dungeon/torch_mounted.gltf", Vector3(-2.35, 1.6, z), PI / 2, 0.6)
+		_prop(f, "dungeon/torch_mounted.gltf", Vector3(2.35, 1.6, z + 6.0), -PI / 2, 0.6)
+	_prop(f, "dungeon/barrel_large.gltf", Vector3(-1.8, 0, 26.5), 0.0, 0.45, true)
+	_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(1.7, 0, 13.0), -PI / 2, 0.5, true)
+	_prop(f, "dungeon/crates_stacked.gltf", Vector3(-6.5, 0, 0.6), 0.3, 0.6, true)
+	_prop(f, "dungeon/keg.gltf", Vector3(6.6, 0, 0.8), -0.4, 0.45, true)
+	_prop(f, "dungeon/box_large.gltf", Vector3(6.8, 0, -7.4), 0.2, 0.6, true)
+	_prop(f, "dungeon/shelves.gltf", Vector3(-7.7, 0, -2.0), PI / 2, 0.8, true)
 	var conc := Perf.surface("concrete", Color(0.48, 0.48, 0.5), 0.85)
 	_wall(f, Vector2(-8, 2), Vector2(-2.5, 2), conc)
 	_wall(f, Vector2(2.5, 2), Vector2(8, 2), conc)
@@ -1172,6 +1235,18 @@ func _build_admin() -> void:
 	_guard(f, Vector3(-14, 0, -5), 0, 0.0, [Vector2(-14, -5), Vector2(-14, -10), Vector2(-18.5, -7)])
 	_camera(f, Vector3(-19.5, 3.3, 12.4), deg_to_rad(-45.0))
 	_camera(f, Vector3(19.5, 3.3, 0), deg_to_rad(90.0))
+	# dressing: plants, bookcases, bins, a waiting area
+	for p in [Vector3(-10.4, 0, -12.3), Vector3(8.4, 0, -12.3), Vector3(-19.3, 0, 12.3), Vector3(8.3, 0, 12.3), Vector3(-10.4, 0, -3.6)]:
+		_prop(f, "office/pottedPlant.glb", p, randf() * TAU, 2.6)
+	for x in [11.0, 13.0, 15.0, 17.0]:
+		_prop(f, "office/bookcaseClosedWide.glb", Vector3(x, 0, 12.7), PI, 2.4, true)
+	for x in [-6.0, -1.0, 4.0]:
+		_prop(f, "office/trashcan.glb", Vector3(x + 1.3, 0, -6.4), 0.0, 1.0)
+	_prop(f, "furniture/couch.gltf", Vector3(-15.5, 0, 11.6), PI, 0.75, true)
+	_prop(f, "furniture/armchair.gltf", Vector3(-18.6, 0, 9.0), PI / 2, 0.75, true)
+	_prop(f, "furniture/rug_rectangle_A.gltf", Vector3(-15.5, 0.01, 9.0), 0.0, 0.9)
+	_prop(f, "furniture/lamp_standing.gltf", Vector3(-12.6, 0, 12.2), 0.0, 0.8)
+	_prop(f, "office/coatRackStanding.glb", Vector3(-19.4, 0, -2.4), 0.0, 2.4)
 
 
 # ---------- level 2: meeting rooms ----------
@@ -1204,7 +1279,15 @@ func _build_meeting() -> void:
 		func(): return true, func(): _do_bug(), TEAMS[1]["col"])
 	# a few chairs and plants in the corridor for cover
 	for p in [Vector3(-3, 0, -8), Vector3(-3, 0, 1), Vector3(6, 0, 4), Vector3(13, 0, 6)]:
-		_box(f, Vector3(1.6, 1.0, 1.0), p + Vector3(0, 0.5, 0), _mat(Color(0.22, 0.28, 0.2)))
+		_prop(f, "furniture/couch.gltf", p, 0.0, 0.62, true)
+	for p in [Vector3(-14, 0, 6.6), Vector3(-12, 0, 6.6), Vector3(-16, 0, 6.6), Vector3(-14, 0, 12.0), Vector3(-12, 0, 12.0), Vector3(-16, 0, 12.0)]:
+		_prop(f, "furniture/chair_A.gltf", p, 0.0 if p.z < 8 else PI, 0.75)
+	for x in [-16.0, -12.0, -4.0, 0.0]:
+		_prop(f, "furniture/pictureframe_large_A.gltf", Vector3(x, 1.4, -12.85), 0.0, 0.9)
+	for p in [Vector3(19.2, 0, -3.8), Vector3(2.8, 0, -12.2), Vector3(-19.2, 0, 2.2)]:
+		_prop(f, "furniture/cactus_medium_A.gltf", p, 0.0, 0.9)
+	_prop(f, "furniture/shelf_B_large_decorated.gltf", Vector3(-19.6, 0, -8), PI / 2, 0.8, true)
+	_prop(f, "furniture/lamp_standing.gltf", Vector3(19.2, 0, -12.2), 0.0, 0.8)
 	for p in [Vector3(-14, 0, 8), Vector3(-14, 0, 10.5)]:
 		_box(f, Vector3(4, 0.8, 1.2), p + Vector3(0, 0.4, 0), _mat(Color(0.3, 0.22, 0.16)))
 	# guards: one at the hall door, two walking the corridors
@@ -1244,6 +1327,12 @@ func _build_lab() -> void:
 	for k in 6:
 		main._hourglass(ORIGIN[f] + Vector3(11 + (k % 3) * 2.8, 0, -11.5 + (k / 3) * 2.2), 1.5)
 	_light(f, Vector3(14, 2.8, -8), Color(0.3, 1.0, 0.55), 0.8, 8.0)
+	_prop(f, "dungeon/chest_gold.gltf", Vector3(18.8, 0, -4.2), -PI / 2, 0.5, true)
+	_prop(f, "dungeon/coin_stack_large.gltf", Vector3(16.5, 0, -4.0), 0.4, 0.5)
+	_prop(f, "dungeon/box_stacked.gltf", Vector3(9.6, 0, -4.2), 0.0, 0.45, true)
+	for p in [Vector3(-19.3, 0, -12.3), Vector3(7.3, 0, 12.3)]:
+		_prop(f, "office/pottedPlant.glb", p, 0.0, 2.6)
+	_prop(f, "office/bookcaseClosedWide.glb", Vector3(14.5, 0, 12.7), PI, 2.4, true)
 	_spot("vault", f, Vector3(6.9, 0, -8), "VAULT", "Hold to punch in the vault code (4-1-7)", "snowy", 2.0,
 		func(): return jobs.get("codes", false), func(): _do_vault(), TEAMS[2]["col"])
 	_spot("sample", f, Vector3(13.5, 0, -8.5), "SAMPLE", "Hold to scoop up a powder sample", "snowy", 2.0,
