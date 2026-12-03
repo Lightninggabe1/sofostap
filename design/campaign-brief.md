@@ -56,7 +56,8 @@ use powder from banks Moonlit has captured.
 
 1. **Minnashore bank:** a SOFOSTAP raid on the Tonkinese powder bank under Minnashore City.
    Already built as level `mission`.
-2. **Tinselnee attacks Quincer** and is repelled.
+2. **Tinselnee attacks Quincer** while SOFOSTAP is there on a routine visit between
+   kingdoms, and is repelled.
 3. **Balaria deal:** Balaria joins Moonlit.
 4. **Tinselnee demolishes Moonlit Palace** in Glenwood Village. The palace is rebuilt.
 5. **SOFOSTAP infiltrates the Tonkinese palace** and blows up the king.
@@ -104,7 +105,7 @@ That gives about 12 links, small enough to read on a phone.
 
 Special kingdoms:
 
-- **Strattle** (sky): reachable only after Strattle lends airships (scripted, Chapter 2).
+- **Strattle** (sky): reachable by air only (see open question 6).
 - **Balaria** (underwater): never enterable. It acts through its fleet after the Chapter 3
   deal.
 
@@ -243,7 +244,7 @@ Each chapter has:
 | Ch | Setup | Goal | Reward / after |
 |---|---|---|---|
 | 1 | Operation "The Minnashore bank" in Moonlit (playable: level `mission`; roles hacker, thief, infiltrator) | finish the operation | Moonlit gains a Tonkinese bank; +3 Intel; unlocks `chapter1` (already done by `mission.gd` `_finish`, line 592) |
-| 2 | Forced threat Tinselnee → Quincer (3 weeks); Tinselnee army at Tinselnee | win the clash in Quincer, or the threat expires against a garrison | Strattle airships: Strattle becomes reachable; unlocks `chapter2` |
+| 2 | SOFOSTAP is on a routine visit to Quincer (no warning beforehand). Surprise attack: Tinselnee lands in Quincer the next week | win the clash in Quincer (SOFOSTAP fights alongside Quincer's defenders) | unlocks `chapter2`; Strattle link to be decided (see open question 6) |
 | 3 | Operation "The Balaria deal" (diplomacy: roles scout and muscle) in Balaria's sea lane | finish it | Balaria becomes an ally with a fleet; the comeback reinforcements now come from Balaria |
 | 4 | Forced threat Tinselnee → Moonlit (2 weeks), aimed at Glenwood | survive the attack | the palace is demolished whatever happens (a 3D swap on the Moonlit landmark), then "rebuild": 200 gold over 2 weeks; unlocks `chapter4` |
 | 5 | Operation "The Tonkinese palace" in Tonkinese (roles infiltrator, demolition, thief) | finish it | Chapter 6 starts at once |
@@ -624,3 +625,5 @@ None of these block building; each has a default.
    stays fogged with a faint purple glow.
 5. **Who leads the other armies?** Default: Rai leads the main army. Others are "Moonlit
    2nd Army" and so on, with no named generals.
+6. **Strattle:** the airship reward in Chapter 2 was invented for the map, not part of the
+   written story. Default: Strattle is reachable from the start, since it's already an ally.
