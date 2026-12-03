@@ -979,7 +979,7 @@ func _build_castle() -> void:
 	siege = Node3D.new()
 	siege.name = "Siege"
 	floors[f].add_child(siege)
-	var before := floors[f].get_child_count()
+	var before: int = floors[f].get_child_count()
 	for i in 7:
 		var x := -30.0 + i * 10.0
 		_tent(f, Vector3(x, 0, -58.0 - (i % 2) * 5.0), 2.6, TIN)
