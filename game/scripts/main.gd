@@ -48,18 +48,36 @@ var load_label: Label
 ## lower 3D resolution. ?SOFO_LITE=0 / =1 forces it off / on.
 var lite := false
 var _load_t0 := 0
+var _load_done := 0
+var _load_total := 3.0  # loading steps expected, so the bar knows where 100% is
+var load_fill: Control
+var _cover_layer: CanvasLayer
+var _cover: ColorRect
 
 
-## Note a loading step: printed, and shown on the loading screen with ?SOFO_EXP=times.
+## Note a loading step: printed, shown on the loading screen, and moves the loading bar on.
+## With ?SOFO_EXP=times the screen lists how long each step took.
 func load_step(text: String) -> void:
 	var ms := Time.get_ticks_msec() - _load_t0
 	print("LOAD %s %dms" % [text, ms])
+	_load_done += 1
 	if load_label == null:
 		return
 	if "times" in env("SOFO_EXP"):
 		load_label.text += "\n%s  %.1fs" % [text, ms / 1000.0]
 	else:
-		load_label.text = "Loading...\n" + text
+		var nice := {"first frames": "Drawing the first frames...", "effects": "Ready!"}
+		load_label.text = nice.get(text, "Building..." if text.begins_with("built") else "Preparing " + text + "...")
+	_set_load_bar(float(_load_done) / maxf(_load_total, 1.0))
+
+
+func _set_load_bar(k: float) -> void:
+	if load_fill == null:
+		return
+	var w: float = load_fill.get_parent().size.x * clampf(k, 0.04, 1.0)
+	var tw := load_fill.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(load_fill, "size:x", w, 0.25)
 
 
 func stat(key: String, amount := 1.0) -> void:
@@ -81,6 +99,17 @@ func _ready() -> void:
 		level = env("SOFO_LEVEL")
 	if FX.next_level != "":
 		level = FX.next_level
+	# put the loading screen up before building anything, so a slow phone shows a bar
+	# instead of a blank screen while the level is made
+	if level == "mission":
+		_load_total = 3.0 + MissionScript.ORIGIN.size()
+	_make_cover()
+	set_process(false)
+	set_process_unhandled_input(false)
+	load_label.text = "Building the world..."
+	_set_load_bar(0.04)
+	for i in 2:
+		await get_tree().process_frame
 	_setup_input()
 	_start_audio()
 	if level == "minnashore":
@@ -134,7 +163,9 @@ func _ready() -> void:
 	else:
 		switch_to(0)
 		camera_rig.global_position = player.global_position + Vector3(0, 1, 0)
-	print("LOAD built %s %dms" % [level, Time.get_ticks_msec() - _load_t0])
+	load_step("built " + level)
+	set_process(true)
+	set_process_unhandled_input(true)
 	await _warm_up()
 	load_step("ready")
 	FX.loaded = true
@@ -231,24 +262,69 @@ func _update_intensity() -> void:
 # Phones build each new look (material, light setup, effect) the first time it is
 # drawn, which made the first seconds and every area change stutter. Draw it all
 # once behind a cover while loading so that cost is paid up front.
-func _warm_up() -> void:
+func _make_cover() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
+	_cover_layer = layer
 	var cover := ColorRect.new()
-	cover.color = Color(0.02, 0.02, 0.05)
+	cover.color = Color(0.07, 0.05, 0.11)
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(cover)
+	_cover = cover
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 10)
+	cover.add_child(box)
+	var title := Label.new()
+	title.text = "SOFOSTAP"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36))
+	title.add_theme_color_override("font_shadow_color", Color(0.42, 0.24, 0.06))
+	title.add_theme_constant_override("shadow_offset_y", 3)
+	box.add_child(title)
+	if OS.has_feature("web"):
+		var step := Label.new()
+		step.text = "STEP 3 OF 3 · GETTING READY"
+		step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		step.add_theme_font_size_override("font_size", 14)
+		step.add_theme_color_override("font_color", Color(0.84, 0.78, 0.86))
+		box.add_child(step)
+	var track := Panel.new()
+	track.custom_minimum_size = Vector2(420, 22)
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = Color(0.17, 0.125, 0.22)
+	ts.set_corner_radius_all(11)
+	track.add_theme_stylebox_override("panel", ts)
+	box.add_child(track)
+	var fill := Panel.new()
+	var fs := StyleBoxFlat.new()
+	fs.bg_color = Color(1.0, 0.75, 0.3)
+	fs.set_corner_radius_all(11)
+	fs.border_width_bottom = 4
+	fs.border_color = Color(0.85, 0.55, 0.15)
+	fill.add_theme_stylebox_override("panel", fs)
+	fill.position = Vector2.ZERO
+	fill.size = Vector2(16, 22)
+	track.add_child(fill)
+	load_fill = fill
 	var lbl := Label.new()
 	lbl.text = "Loading..."
-	lbl.add_theme_font_size_override("font_size", 28)
-	lbl.set_anchors_preset(Control.PRESET_CENTER)
+	lbl.add_theme_font_size_override("font_size", 20)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	lbl.grow_vertical = Control.GROW_DIRECTION_BOTH
-	cover.add_child(lbl)
+	box.add_child(lbl)
 	load_label = lbl
+
+
+func _warm_up() -> void:
+	var layer := _cover_layer
+	var cover := _cover
+	load_label.text = "Getting the city ready..."
 	var was_muted: bool = SFX.muted
 	SFX.muted = true
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -279,6 +355,8 @@ func _warm_up() -> void:
 	tw.tween_property(cover, "modulate:a", 0.0, 0.3)
 	await tw.finished
 	layer.queue_free()
+	load_label = null
+	load_fill = null
 
 
 func _process(delta: float) -> void:

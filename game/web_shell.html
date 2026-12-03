@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="theme-color" content="#120d1c">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body {
+	color: #fff7ea;
+	background-color: #120d1c;
+	overflow: hidden;
+	touch-action: none;
+	font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+
+/* SOFOSTAP loading screen: same plum felt and gold as the game's own loading cover */
+#status {
+	position: absolute; inset: 0;
+	display: flex; flex-direction: column; align-items: center; justify-content: center;
+	background: radial-gradient(ellipse at 50% 40%, #2a1d3d 0%, #120d1c 70%);
+	visibility: hidden;
+	text-align: center;
+	padding: 24px;
+	box-sizing: border-box;
+}
+#title { font-size: 34px; font-weight: 800; letter-spacing: 3px; color: #ffc75c; text-shadow: 0 3px 0 #6b3d10; margin-bottom: 6px; }
+#step { font-size: 13px; letter-spacing: 2px; color: #d6c7db; margin-bottom: 18px; text-transform: uppercase; }
+#bar {
+	width: min(78vw, 460px); height: 22px; border-radius: 11px;
+	background: #2b2038; box-shadow: inset 0 3px 0 rgba(0,0,0,0.35);
+	overflow: hidden; position: relative;
+}
+#fill {
+	height: 100%; width: 0%; border-radius: 11px;
+	background: linear-gradient(#ffd884, #ffb53d);
+	box-shadow: inset 0 -4px 0 rgba(150, 80, 0, 0.35);
+	transition: width 0.25s ease-out;
+}
+#fill.busy { background-image: repeating-linear-gradient(-45deg, #ffd884 0 12px, #ffbf55 12px 24px); background-size: 34px 34px; animation: slide 0.8s linear infinite; }
+@keyframes slide { from { background-position: 0 0; } to { background-position: 34px 0; } }
+#detail { margin-top: 12px; font-size: 15px; color: #fff7ea; min-height: 20px; }
+#hint { margin-top: 6px; font-size: 12px; color: #9e8fa6; max-width: 460px; min-height: 16px; }
+#status-notice { display: none; margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: #3a1e2c; color: #ffd6d6; font-size: 14px; max-width: 460px; }
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<div id="title">SOFOSTAP</div>
+			<div id="step">Step 1 of 2 · Downloading</div>
+			<div id="bar"><div id="fill"></div></div>
+			<div id="detail">Starting download…</div>
+			<div id="hint"></div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusNotice = document.getElementById('status-notice');
+	const fill = document.getElementById('fill');
+	const step = document.getElementById('step');
+	const detail = document.getElementById('detail');
+	const hint = document.getElementById('hint');
+	const t0 = performance.now();
+	let initializing = true;
+	let downloaded = false;
+	let startT = 0;
+
+	const secs = () => Math.round((performance.now() - t0) / 1000);
+
+	function hide() {
+		if (!initializing) {
+			return;
+		}
+		clearInterval(ticker);
+		statusOverlay.remove();
+		initializing = false;
+	}
+
+	function setStatusNotice(text) {
+		statusNotice.textContent = text;
+		statusNotice.style.display = 'block';
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		let msg = 'Something went wrong while loading.';
+		if (err instanceof Error) {
+			msg = err.message;
+		} else if (typeof err === 'string') {
+			msg = err;
+		}
+		setStatusNotice(msg + '\n\nTry reloading the page.');
+		fill.classList.remove('busy');
+		clearInterval(ticker);
+		initializing = false;
+	}
+
+	// after the download the phone has to compile the engine; there is no real progress
+	// to report, so the bar creeps on and the timer shows it hasn't frozen
+	const ticker = setInterval(() => {
+		if (!downloaded) {
+			if (secs() > 8) {
+				hint.textContent = 'First visit downloads the game; next time it opens from your phone.';
+			}
+			return;
+		}
+		const t = (performance.now() - startT) / 1000;
+		fill.style.width = (100 * (1 - Math.exp(-t / 12))).toFixed(1) + '%';
+		detail.textContent = 'Starting the engine… ' + Math.round(t) + 's';
+		if (t > 6) {
+			hint.textContent = 'Phones take a little while here. Keep this tab open.';
+		}
+	}, 250);
+
+	statusOverlay.style.visibility = 'visible';
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		displayFailureNotice('Your browser is missing: ' + missing.join(', '));
+		return;
+	}
+
+	engine.startGame({
+		'onProgress': function (current, total) {
+			if (downloaded) {
+				return;
+			}
+			if (current > 0 && total > 0) {
+				fill.style.width = (100 * current / total).toFixed(1) + '%';
+				detail.textContent = Math.floor(100 * current / total) + '%  ·  ' + secs() + 's';
+				if (current >= total) {
+					downloaded = true;
+					startT = performance.now();
+					step.textContent = 'Step 2 of 3 · Starting up';
+					fill.style.transition = 'none';
+					fill.style.width = '0%';
+					fill.classList.add('busy');
+					hint.textContent = '';
+					void fill.offsetWidth;
+					fill.style.transition = '';
+				}
+			}
+		},
+	}).then(hide, displayFailureNotice);
+	step.textContent = 'Step 1 of 3 · Downloading';
+}());
+		</script>
+	</body>
+</html>

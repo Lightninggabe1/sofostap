@@ -45,13 +45,14 @@ static func make_scanned(path: String, height: float, yaw := 0.0, props: Array =
 	var body := Node3D.new()
 	body.position.y = -hip
 	pivot.add_child(body)
-	var scan: Node3D = load(path).instantiate()
-	# phones and the web use the slimmed copy (tools/slim_scans.gd): about a quarter of the triangles
-	var lite_path := path.get_basename() + "_lite.res"
-	if (OS.has_feature("web") or OS.has_feature("mobile") or OS.get_environment("SOFO_LITE") == "1") and ResourceLoader.exists(lite_path):
-		for mi in scan.find_children("*", "MeshInstance3D", true, false):
-			mi.mesh = load(lite_path)
-			break
+	# phones and the web use the slimmed copy (tools/slim_scans.gd): about a quarter of the
+	# triangles, and the full scan isn't even in the web download
+	var lite_scene := path.get_basename() + "_lite.scn"
+	var scan: Node3D
+	if (OS.has_feature("web") or OS.has_feature("mobile") or OS.get_environment("SOFO_LITE") == "1") and ResourceLoader.exists(lite_scene):
+		scan = load(lite_scene).instantiate()
+	else:
+		scan = load(path).instantiate()
 	plushify(scan)
 	# TRELLIS exports are 1 unit tall, centred on the origin, facing -Z
 	scan.scale = Vector3.ONE * height

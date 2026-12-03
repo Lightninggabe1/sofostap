@@ -1,5 +1,6 @@
 extends SceneTree
-## Makes phone-weight copies of the TRELLIS scans: models/<name>_lite.res, ~12k triangles.
+## Makes phone-weight copies of the TRELLIS scans: models/<name>_lite.res (mesh, ~12k triangles)
+## and models/<name>_lite.scn (the whole scan with that mesh; the web build ships only these).
 ## Run: Godot --headless --path game -s res://tools/slim_scans.gd
 
 const TARGET := 12000
@@ -52,5 +53,11 @@ func _init() -> void:
 			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(s))
 			print("%s surface %d: %d -> %d tris, %d verts" % [name, s, full, ni.size() / 3, keep.size()])
 		ResourceSaver.save(out, "res://models/%s_lite.res" % name)
+		# a whole ready-to-use scene too, so phones never have to load the full scan at all
+		mis[0].mesh = load("res://models/%s_lite.res" % name)
+		sc.scene_file_path = ""  # pack it as its own scene, not as a link back to the .glb
+		var ps := PackedScene.new()
+		ps.pack(sc)
+		ResourceSaver.save(ps, "res://models/%s_lite.scn" % name)
 		sc.free()
 	quit()
