@@ -5,3 +5,4 @@ export/
 *.ipa
 .env
 *.env
+asset_downloads/
