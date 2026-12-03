@@ -306,6 +306,100 @@ static func make_sheep() -> Node3D:
 ## until their models exist. Rank is shown by dresswear:
 ## 0 nothing, 1 sunglasses, 2 top hat, 3 sunglasses + top hat.
 static func make_guard(rank: int) -> Node3D:
+	if ResourceLoader.exists("res://models/creatures/trooper_head.res"):
+		return make_trooper(rank)
+	return _make_guard_old(rank)
+
+
+## Tonkinese trooper: an original creature sculpted by tools/sculpt_creatures.gd (seamless,
+## vertex-painted meshes). Same rig as every model: pivot > body > head / arms.
+static func make_trooper(rank: int) -> Node3D:
+	var root := Node3D.new()
+	var body := _frame(root, 0.35)
+	var skin: StandardMaterial3D = creature_skin().duplicate()  # each trooper flashes on its own
+	var dir := "res://models/creatures/"
+	var torso := MeshInstance3D.new()
+	torso.mesh = load(dir + "trooper_body.res")
+	torso.material_override = skin
+	body.add_child(torso)
+	var head := Node3D.new()
+	head.position = Vector3(0, 0.78, 0)
+	body.add_child(head)
+	var hm := MeshInstance3D.new()
+	hm.mesh = load(dir + "trooper_head.res")
+	hm.material_override = skin
+	head.add_child(hm)
+	var eye := gloss(Color(0.04, 0.03, 0.06))
+	var shine := gloss(Color(1, 1, 1))
+	if rank == 1 or rank == 3:
+		var black := gloss(Color(0.02, 0.02, 0.03))
+		for side in [-1.0, 1.0]:
+			blob(head, black, Vector3(side * 0.082, 0.035, -0.18), Vector3(0.07, 0.045, 0.02), 14)
+		var bridge := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(0.05, 0.014, 0.014)
+		bridge.mesh = bb
+		bridge.material_override = black
+		bridge.position = Vector3(0, 0.045, -0.192)
+		head.add_child(bridge)
+	else:
+		for side in [-1.0, 1.0]:
+			blob(head, eye, Vector3(side * 0.085, 0.03, -0.165), Vector3(0.054, 0.07, 0.026), 16)
+			blob(head, shine, Vector3(side * 0.085 - 0.018, 0.055, -0.19), Vector3(0.017, 0.02, 0.007), 8)
+	if rank >= 2:
+		var hat := Node3D.new()
+		hat.position = Vector3(0, 0.17, 0.01)
+		hat.rotation.z = 0.08
+		head.add_child(hat)
+		var felt := fabric(Color(0.06, 0.05, 0.08), 0.25)
+		var band := Perf.glow(Color(0.3, 1.0, 0.55), 1.5)
+		for spec in [[0.16, 0.02, 0.0, felt], [0.1, 0.2, 0.11, felt], [0.103, 0.04, 0.035, band]]:
+			var mi := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = spec[0]
+			cyl.bottom_radius = spec[0]
+			cyl.height = spec[1]
+			mi.mesh = cyl
+			mi.material_override = spec[3]
+			mi.position.y = spec[2]
+			hat.add_child(mi)
+	var arm_mesh: Mesh = load(dir + "trooper_arm_%d.res" % rank)
+	var arms: Array[Node3D] = []
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.25, 0.52, 0)
+		body.add_child(arm)
+		var am := MeshInstance3D.new()
+		am.mesh = arm_mesh
+		am.material_override = skin
+		arm.add_child(am)
+		arm.rotation = Vector3(0, 0, side * 0.35)
+		arms.append(arm)
+	root.set_meta("head", head)
+	root.set_meta("arms", arms)
+	root.set_meta("skin", skin)
+	return root
+
+
+## Smooth creature skin (not felt: only the soft toys are plush) coloured by the mesh's paint.
+static func creature_skin() -> StandardMaterial3D:
+	var key := "creature_skin"
+	if _cache.has(key):
+		return _cache[key]
+	var m := StandardMaterial3D.new()
+	_cache[key] = m
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.albedo_color = Color.WHITE
+	m.roughness = 0.62
+	m.rim_enabled = true
+	m.rim = 0.35
+	m.rim_tint = 0.5
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	return m
+
+
+static func _make_guard_old(rank: int) -> Node3D:
 	var root := Node3D.new()
 	var body := _frame(root, 0.35)
 	var tones := [Color(0.34, 0.46, 0.32), Color(0.3, 0.42, 0.34), Color(0.24, 0.33, 0.28), Color(0.18, 0.26, 0.22)]

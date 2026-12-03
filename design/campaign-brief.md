@@ -362,7 +362,7 @@ Ghosts and Beasts, whose castle stands in the forest.
    | Shift | Guards | What happens |
    |---|---|---|
    | 10pm–12 | Sheepy, Pretzy, Melon, Boubou | nothing |
-   | 12–2am | Melon, Vanilia, and two slightly younger toys | nothing; Smanbow notices Fizz's ornaments turn black when enemies are near, so Fizz sleeps outside as the alarm for the next two shifts |
+   | 12–2am | Melon, Vanilia, Flopsy, Doudou | nothing; Smanbow notices Fizz's ornaments turn black when enemies are near, so Smanbow and Fizz both sleep outside for the next two shifts, with Fizz as the alarm |
    | 2–4am | Bruno, Fizz, Timmy, Rudolph, William, Snorlax | **Fizz's ornaments go black. The Beasts attack, together with Wilden soldiers.** |
 
 5. **Final defence** (playable). The 2–4am team holds the shack for a long wave fight.
@@ -375,11 +375,8 @@ Ghosts and Beasts, whose castle stands in the forest.
 stealth-and-fight level), the night watch (a calm, creepy walk around the shack where the
 player watches Fizz's ornaments), the 2–4am defence, and Sheepy's decoy run to the portal.
 
-**Questions (each has a default):**
-- **Do they find the artifact?** Default: no; Wilden's soldiers were guarding it, which is
-  the clue that it matters. It turns up later.
-- **The two younger toys on the 12–2am shift:** default Flopsy and Doudou.
-- **Who sleeps outside:** read here as Fizz (he's the alarm). Was it Smanbow instead?
+**The artifact is not found.** Wilden's soldiers guarding the forest show it matters; it
+turns up in a later chapter.
 
 ### Epilogue and sequel hook
 
