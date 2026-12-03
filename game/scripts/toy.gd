@@ -150,6 +150,17 @@ const KITS := {
 		],
 		"ult": {"name": "SLEEP QUAKE", "dur": 1.4, "anim": "slam", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.5, "dmg": 30.0, "stagger": 120.0, "launch": 6.0, "color": Color(0.9, 0.88, 0.75)}, {"t": "buff", "at": 0.6, "heal": 50.0}]},
 	},
+	# ---- allies (never in the swap menu) ----
+	"knight": {
+		"name": "KNIGHT", "el": "karate", "hp": 110.0, "speed": 4.4, "scale": 1.3, "model": "simple", "ally": true,
+		"spec": {"col": Color(0.62, 0.62, 0.66), "belly": Color(0.86, 0.66, 0.3), "body": Vector3(0.24, 0.26, 0.22), "head_r": 0.16, "ears": "round"},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "SHIELD BASH", "cd": 6.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 5.0, "dmg": 14.0, "stagger": 35.0, "launch": 5.0}]},
+			{"name": "SWEEP", "cd": 8.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.2, "dmg": 8.0, "stagger": 12.0, "ticks": 2, "interval": 0.15, "color": Color(0.86, 0.66, 0.3)}]},
+		],
+		"ult": {"name": "FOR QUINCER", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.4, "dur": 6.0, "color": Color(0.86, 0.66, 0.3)}]},
+	},
 	# ---- Chapter 1 infiltrators ----
 	"edith": {
 		"name": "EDITH", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "simple",
@@ -243,6 +254,8 @@ var ai_moving := false
 var ai_sneak_t := 0.0
 var ai_sneak_dir := Vector3.ZERO
 var ai_sneak_mode := 0  # 0 free, 1 steering round a cone, 2 waiting, 3 leaving a cone
+var ai_post = null  # Vector3 or null: in a brawl, where this toy holds when nobody's near
+var ally := false  # a friendly soldier (Quincer knight): fights like a squadmate, never played
 
 var ult := 0.0  # 0..100
 var cooldowns := [0.0, 0.0]
@@ -529,6 +542,26 @@ func _ai(delta: float) -> void:
 			ai_dir = to.normalized()
 		_ai_sneak(delta)
 		return
+	# a team you're not playing right now stays where it is (hiding), only fighting back up close
+	if not ally and main.get("mission") != null and not main.toys.has(self):
+		var near = _nearest_enemy(3.0)
+		if near:
+			ai_target = near
+			_ai_fight(near, leader)
+		return
+	# in a big fight (the mission says so) everyone takes on their own opponent
+	if _brawl():
+		var mine = _ai_pick_own_target()
+		if mine:
+			ai_target = mine
+			_ai_fight(mine, leader)
+			return
+		if ai_post != null:
+			var tp: Vector3 = ai_post - global_position
+			tp.y = 0.0
+			if tp.length() > 1.0:
+				ai_dir = tp.normalized()
+			return
 	# 2. back up the player: fight what's near them (never a guard who hasn't seen anyone)
 	var target = _ai_pick_target(leader)  # untyped: calls is_winding_up()
 	if target:
@@ -592,6 +625,41 @@ func _ai_slot_pos(leader) -> Vector3:
 	return goal
 
 
+## Big fights: the mission sets brawl, and squadmates spread out and fight on their own.
+func _brawl() -> bool:
+	var m = main.get("mission")
+	if m == null or m.get("brawl") != true:
+		return false
+	# only the team you're playing (and the knights) brawl; the others stay hidden where they are
+	return ally or main.toys.has(self)
+
+
+## In a brawl: the nearest enemy that nobody else is already fighting, anywhere in the area.
+## Someone already on it counts as a few metres further away, so the squad fans out.
+func _ai_pick_own_target():
+	var best = null
+	var best_score := 30.0
+	for e in _enemies():
+		if not e.is_alive() or e.unaware or e.kind == "scientist" or not e.is_visible_in_tree():
+			continue
+		var d: float = (e.global_position - global_position).length()
+		if d > 28.0:
+			continue
+		var claimed := 0
+		for t in _toys():
+			if t == self or t.is_down():
+				continue
+			if t.ai_target == e or (t.controlled and (t.global_position - e.global_position).length() < 3.0):
+				claimed += 1
+		var score := d + claimed * 7.0
+		if e == ai_target:
+			score -= 2.0  # stick with who we're fighting
+		if score < best_score:
+			best_score = score
+			best = e
+	return best
+
+
 ## The enemy nearest the player (so we stay with them), within reach of us.
 func _ai_pick_target(leader):
 	var anchor: Vector3 = leader.global_position if leader and leader != self else global_position
@@ -621,7 +689,8 @@ func _ai_fight(target, leader) -> void:
 	var shooter: bool = kit["heavy"].get("type", "") == "shot"
 	# is another squadmate already closer in on this one?
 	var second := false
-	for t in _toys():
+	var brawl := _brawl()
+	for t in ([] if brawl else _toys()):
 		if t == self or t.controlled or t.is_down() or t.ai_target != target:
 			continue
 		if (t.global_position - target.global_position).length() < d - 0.1:
@@ -641,11 +710,11 @@ func _ai_fight(target, leader) -> void:
 			return
 		if ai_ability_cd <= 0.0:
 			for i in 2:
-				if ability_ready(i) and randf() < 0.25:
+				if ability_ready(i) and randf() < (0.5 if brawl else 0.25):
 					face_yaw = _yaw_of(to2)
 					press("ability_%d" % (i + 1))
 					ai_cd = 1.0
-					ai_ability_cd = randf_range(7.0, 11.0)
+					ai_ability_cd = randf_range(3.5, 6.0) if brawl else randf_range(7.0, 11.0)
 					return
 			ai_ability_cd = randf_range(1.5, 3.0)  # not this time: think again shortly
 	if shooter and d > 3.0 and d < 11.0 and ai_cd <= 0.0 and randf() < 0.3:
@@ -672,9 +741,9 @@ func _ai_fight(target, leader) -> void:
 		elif target.is_winding_up() and randf() < 0.4:
 			press("dodge")
 		else:
-			press("heavy" if randf() < 0.15 else "light")
-		ai_cd = randf_range(0.55, 1.0)
-	elif state == S.ATTACK and ai_cd <= 0.0 and combo_step < 1 and randf() < 0.35:
+			press("heavy" if randf() < (0.3 if brawl else 0.15) else "light")
+		ai_cd = randf_range(0.35, 0.7) if brawl else randf_range(0.55, 1.0)
+	elif state == S.ATTACK and ai_cd <= 0.0 and combo_step < (3 if brawl else 1) and randf() < (0.7 if brawl else 0.35):
 		press("light")  # sometimes a second hit, never the whole string
 
 

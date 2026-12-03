@@ -34,6 +34,7 @@ var radio_t := 0.0
 var fade: ColorRect
 var env: Environment
 var marked := false
+var brawl := false  # big fights: squadmates spread out and each take their own opponent
 
 
 # ---------- hooks a chapter overrides ----------

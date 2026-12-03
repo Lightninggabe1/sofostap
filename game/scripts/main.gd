@@ -30,6 +30,7 @@ const SQUAD := ["ellen", "william", "sheepy"]
 const MAX_ATTACKERS := 4
 
 var toys: Array = []
+var allies: Array = []  # friendly soldiers who fight beside the squad (soldiers target them too)
 var controlled := 0
 var player  # the toy currently being controlled
 var camera_rig
@@ -414,8 +415,8 @@ func switch_next() -> void:
 func nearest_toy(pos: Vector3):
 	var best = null
 	var best_d := INF
-	for t in toys:
-		if t.is_down():
+	for t in toys + allies:
+		if t.is_down() or not t.is_visible_in_tree():
 			continue
 		var d: float = (t.global_position - pos).length()
 		if d < best_d:
@@ -450,7 +451,9 @@ func _on_toy_ko() -> void:
 func request_token() -> bool:
 	if passive_enemies:
 		return false
-	if tokens_used < MAX_ATTACKERS:
+	# in a mission brawl the fight is spread over the whole squad, so more soldiers swing at once
+	var cap := MAX_ATTACKERS * 3 if mission and mission.get("brawl") == true else MAX_ATTACKERS
+	if tokens_used < cap:
 		tokens_used += 1
 		return true
 	return false

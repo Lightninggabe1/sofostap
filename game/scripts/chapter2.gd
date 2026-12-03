@@ -1,18 +1,24 @@
 extends "res://scripts/chapter_base.gd"
-## Chapter 2: the Siege of Quincer.
+## Chapter 2: the Siege of Quincer. One big set piece in one connected valley.
 ## SOFOSTAP pays Quincer, the medieval kingdom, a routine visit between kingdoms. King Aldwyn
 ## the Stout is, of course, in the middle of a feast. While they're greeting him, Tinselnee
 ## (the Metals Kingdom, on the same island) attacks: General Rivett, who lives by his
-## timetable, rolls siege towers and catapults up to the gate. SOFOSTAP splits into three teams:
-##   THE GATE  (Ellen, William, Sheepy, Snorlax)   hold the castle gate against wave after wave
-##   SABOTAGE  (Rocket, Rudolph, Vanilia)          jam the clockwork catapults, blow up the siege towers
-##   TIMETABLE (Hedwig, Edith, Haneda)             scout Rivett's command camp, steal his timetable,
-##                                                 cut the signal bell
-## The teams help each other: every jammed catapult stops the boulders landing on the gate,
-## every fallen tower makes the waves smaller, Hedwig's scouting marks guards in both camps.
-## With the towers down and the timetable gone, Rivett runs late, loses his temper and leads
-## the last charge on the gate himself. Everyone gathers there to send Tinselnee home.
-## Like Chapter 1, only the area you're looking at runs, and nothing here can fail for good.
+## timetable, rolls siege towers and catapults up to the gate.
+## The valley, south to north: Quincer town and castle, the battlefield in front of the gate,
+## Rivett's siege camp, and his command camp beyond it. Everything is live at once, so from
+## the siege camp you can see the battle at the gate still going on.
+##   THE GATE  (Ellen, William, Sheepy, Snorlax + three Quincer knights)  five waves, each with a
+##             trick: shield walls, powder throwers, siege ladders over the walls, a battering ram
+##             that breaks the gate, a sergeant, a captain
+##   SABOTAGE  (Rocket, Rudolph, Vanilia)   take out each catapult's crew, jam it, bomb both siege
+##             towers, light the fuses and run for the ditch before the camp wakes up
+##   TIMETABLE (Hedwig, Edith, Haneda)      scout from the lookout pole, take the chest key off
+##             Rivett's adjutant, steal the timetable and escape (cut the bell first, or the
+##             whole mess tent comes after you)
+## The teams help each other: jammed catapults stop the boulders on the gate, every fallen tower
+## is one less ladder on the wall. With everything done, Rivett leads the last charge himself.
+## In big fights the squad spreads out and everyone takes their own opponent (brawl).
+## Nothing can fail for good: a broken gate gets patched, a wiped squad gets back up.
 
 
 const TEAMS := [
@@ -20,14 +26,36 @@ const TEAMS := [
 	{"id": "sabotage", "name": "SABOTAGE", "floor": "camp", "toys": ["rocket", "rudolph", "vanilia"], "col": Color(1.0, 0.72, 0.42)},
 	{"id": "timetable", "name": "TIMETABLE", "floor": "tent", "toys": ["hedwig", "edith", "haneda"], "col": Color(0.56, 0.83, 1.0)},
 ]
-const ORIGIN := {"castle": Vector3(0, 0, 0), "camp": Vector3(300, 0, 0), "tent": Vector3(600, 0, 0)}
+# all in one valley: the castle in the south, the siege camp north-west, Rivett's camp north-east
+const ORIGIN := {"castle": Vector3(0, 0, 0), "camp": Vector3(-34, 0, -112), "tent": Vector3(40, 0, -150)}
+const WAVES := [
+	{"title": "Six-oh-two, precisely", "rivett": "Wave one. Six-oh-two, precisely. Forward!", "grunts": 9},
+	{"title": "Shields, throwers and ladders on the walls", "rivett": "Six-oh-five. Shields up! Ladders up!", "grunts": 7, "shields": 3, "throwers": 3, "ladders": true,
+		"line": ["KING ALDWYN", "They're climbing my walls! Knock those ladders down!"]},
+	{"title": "The battering ram", "rivett": "Six-oh-nine. Bring up the ram!", "grunts": 7, "shields": 2, "throwers": 3, "ram": true},
+	{"title": "Sergeant Cogg's charge", "rivett": "Six-twelve. Sergeant Cogg, you have the field!", "grunts": 8, "shields": 4, "throwers": 3, "sergeant": true, "ladders": true,
+		"line": ["SNORLAX", "He's got a moustache. I don't trust the moustache."]},
+	{"title": "Captain Bolt and everything they've got", "rivett": "Six-fourteen. Captain Bolt, TAKE THAT GATE!", "grunts": 10, "shields": 4, "throwers": 4, "captain": true, "ram": true, "ladders": true,
+		"line": ["ELLEN", "This is the big one. Ram, ladders, the lot. Everyone pick a fight!"]},
+]
 const FLOOR_NAMES := {"castle": "QUINCER CASTLE", "camp": "THE SIEGE CAMP", "tent": "RIVETT'S COMMAND CAMP"}
 const TIN := Color(0.62, 0.65, 0.72)  # Tinselnee silver
 const QUINCER := Color(0.85, 0.62, 0.25)  # Quincer gold-brown
 
 var sun: DirectionalLight3D
 var gate_wave := 0
-var gate_pause := 3.0
+var wave_break := 6.0  # seconds until the next wave
+var gate_hp := 100.0
+var gate_label: Label3D
+var ram: Node3D
+var ram_log: Node3D
+var ram_on := false
+var ram_hit_t := 3.0
+var ladders := {}  # "a"/"b" -> {node, drop, up, t, left}
+var knights: Array = []
+var fuse_t := 0.0
+var key_dropped := false
+var flags_seen := {}  # test only
 var boulder_t := 6.0
 var assault_wave := 0
 var nudged := false
@@ -45,6 +73,7 @@ func _init() -> void:
 func build() -> void:
 	_build_env()
 	_make_areas()
+	_build_valley()
 	_build_castle()
 	_build_camp()
 	_build_tent()
@@ -73,6 +102,7 @@ func start() -> void:
 	main.camera_rig.yaw = PI
 	for t in everyone:
 		t.face_yaw = PI
+	main.camera_rig.cam.far = 420.0  # the whole valley, out to the hills
 	main.hud.show_banner("CHAPTER 2", "Quincer · the siege", 3.5)
 	_objective("Greet King Aldwyn at the feast tables")
 	await get_tree().create_timer(2.0).timeout
@@ -87,23 +117,35 @@ func _process(delta: float) -> void:
 		return
 	match stage:
 		"infiltrate":
+			brawl = cur_floor == "castle"
 			_warnings_tick(delta)
 			_loud_tick()
+			_fuse_tick(delta)
+			_escape_tick()
 			if cur_floor == "castle":
 				_gate_tick(delta)
 				_boulder_tick(delta)
 		"assault":
+			brawl = true
 			_assault_tick()
 	_prompt_tick(delta)
 
-## Each sneaking team starts in a hiding place nobody can see into.
+## Guards anywhere in the valley can spot the toy you're playing (if they're close enough
+## and looking), unless it's in a hiding place.
+func watch_targets(_f: String) -> Array:
+	if main.player == null or in_lobby(main.player):
+		return []
+	return [main.player]
+
+
+## The hiding places: the old ditch in front of the siege camp, and just outside the gap in
+## the fence round Rivett's camp. Nobody can see into them.
 func in_lobby(t) -> bool:
-	if cur_floor == "castle":
-		return false
-	var l: Vector3 = t.global_position - ORIGIN[cur_floor]
-	if cur_floor == "camp":
-		return absf(l.x) < 4.0 and l.z > 20.5
-	return absf(l.x) < 3.5 and l.z > 12.0
+	var c: Vector3 = t.global_position - ORIGIN["camp"]
+	if absf(c.x) < 4.5 and c.z > 20.5 and c.z < 27.0:
+		return true
+	var l: Vector3 = t.global_position - ORIGIN["tent"]
+	return absf(l.x) < 3.5 and l.z > 12.0 and l.z < 18.0
 
 func intensity() -> float:
 	if stage == "assault" or (cur_floor == "castle" and stage == "infiltrate"):
@@ -117,13 +159,12 @@ func intensity() -> float:
 		return 0.15 + worry * 0.5
 	return 0.12
 
+## One valley: every part of it stays visible and running; this just says where you are.
 func _show_floor(f: String) -> void:
 	cur_floor = f
 	for k in floors:
-		var on: bool = k == f
-		floors[k].visible = on
-		floors[k].process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
-	env.fog_density = 0.0045 if f == "castle" else 0.006
+		floors[k].visible = true
+		floors[k].process_mode = Node.PROCESS_MODE_INHERIT
 	SFX.ambience("amb_field")
 
 func team_status(i: int) -> String:
@@ -133,32 +174,50 @@ func team_status(i: int) -> String:
 		return "Done ✓"
 	match teams[i]["def"]["id"]:
 		"gate":
-			return "Hold the gate · wave %d" % maxi(gate_wave, 1)
+			if jobs.get("gate"):
+				return "The gate held ✓"
+			var g := "Gate %d%%" % int(gate_hp)
+			if gate_wave == 0 or wave_break > 0.0:
+				return "Wave %d/%d in %d · %s" % [gate_wave + 1, WAVES.size(), ceili(maxf(wave_break, 0.0)), g]
+			var extra := ""
+			if ram_on:
+				extra = " · BREAK THE RAM!"
+			elif _ladders_up() > 0:
+				extra = " · TOPPLE THE LADDERS!"
+			return "Wave %d/%d · %s%s" % [gate_wave, WAVES.size(), g, extra]
 		"sabotage":
 			if not (jobs.get("jam_a") and jobs.get("jam_b")):
-				return "Rocket: jam the catapults (%d/2)" % (int(jobs.get("jam_a", false)) + int(jobs.get("jam_b", false)))
+				return "Take out a catapult crew, then Rocket jams it (%d/2)" % (int(jobs.get("jam_a", false)) + int(jobs.get("jam_b", false)))
 			if not (jobs.get("bomb_a") and jobs.get("bomb_b")):
-				return "Rudolph: bomb the siege towers (%d/2)" % (int(jobs.get("bomb_a", false)) + int(jobs.get("bomb_b", false)))
+				return "Rudolph: plant bombs on the siege towers (%d/2)" % (int(jobs.get("bomb_a", false)) + int(jobs.get("bomb_b", false)))
+			if fuse_t > 0.0:
+				return "RUN! Away from the towers · %d" % ceili(fuse_t)
+			if not jobs.get("camp_out"):
+				return "Get back to the old ditch!"
 			return "Sabotage done ✓"
 		"timetable":
 			if not jobs.get("perch"):
 				return "Hedwig: scout from the lookout pole"
+			if not jobs.get("key"):
+				return "Take the chest key from Adjutant Plumb" + ("" if jobs.get("bell") else " · (Haneda can cut the bell first)")
 			if not jobs.get("timetable"):
-				return "Edith: steal Rivett's timetable"
-			if not jobs.get("bell"):
-				return "Haneda: cut the signal bell"
+				return "Edith: open the iron chest and take the timetable"
+			if not jobs.get("tent_out"):
+				return "Escape through the gap in the fence!"
 			return "Timetable done ✓"
 	return ""
+
 
 func _locked_reason(id: String) -> String:
 	match id:
 		"timetable":
-			return "Locked: Hedwig needs to find which chest it's in"
+			return "Locked: Hedwig must find it, and you need the adjutant's key" if not jobs.get("perch") else "Locked: take the key from Adjutant Plumb first"
 		"bomb_a", "bomb_b":
-			return "Locked: Rocket must jam the catapults first, or the crews will see"
-		"king":
-			return "Not yet"
+			return "Locked: jam both catapults first, or the crews will see"
+		"jam_a", "jam_b":
+			return "Locked: take out the catapult crew first"
 	return "Not yet"
+
 
 func _meet_king() -> void:
 	radio("KING ALDWYN", "Welcome to Quincer! Sit, sit. Try the pie. We were just about to start the third course—", 4.5, true)
@@ -173,9 +232,9 @@ func _meet_king() -> void:
 	radio("HEDWIG", "Catapults! Siege towers! Silver soldiers coming out of the trees!", 3.5, true)
 	radio("KING ALDWYN", "TINSELNEE?! During the PIE?!", 3.0)
 	radio("PADDINGTON", "That's General Rivett's army. He runs everything by a timetable. Every charge, every catapult shot, on the minute.", 5.0)
-	radio("ELLEN", "Then we break his timetable. Gate team holds here. Sabotage team, the siege camp. Edith's team goes after Rivett's own camp.", 5.5)
-	radio("KING ALDWYN", "Splendid! I shall supervise from under the table.", 3.5)
-	await get_tree().create_timer(9.0).timeout
+	radio("ELLEN", "Then we break his timetable. Gate team holds here with the king's knights. Sabotage team, the siege camp. Edith's team goes after Rivett's own camp.", 6.0)
+	radio("KING ALDWYN", "Knights! To the gate! I shall supervise from under the table.", 3.5)
+	await get_tree().create_timer(10.0).timeout
 	await _fade(true)
 	# the sneaking teams slip out of the postern gate to their hiding places
 	for tm in teams:
@@ -188,37 +247,111 @@ func _meet_king() -> void:
 			t.velocity = Vector3.ZERO
 			t.face_yaw = 0.0
 			k += 1
+	# each defender has a spot to hold between fights
+	var posts := [Vector3(0, 0, -15), Vector3(-5, 0, -14), Vector3(5, 0, -14), Vector3(0, 0, -11)]
+	for k in teams[0]["toys"].size():
+		teams[0]["toys"][k].ai_post = posts[k]
+	for k in 6:
+		_knight_ally(Vector3(-10 + k * 4, 0.1, -16.5 - (k % 2) * 1.5))
 	stage = "infiltrate"
 	main.camera_rig.yaw = 0.0
 	switch_team(0)
-	gate_pause = 2.5
+	wave_break = 6.0
 	await _fade(false)
-	radio("SHEEPY", "Here they come. Silver, shiny and right on time.", 3.5, true)
-	main.hud.show_hint("Hold the gate · tabs switch teams · the other teams sneak past vision cones")
+	main.hud.show_hint("Five waves are coming · everyone takes their own opponent · tabs switch teams")
+
+
+# ---------- the gate: five waves, each with its own trick ----------
 
 func _gate_tick(delta: float) -> void:
-	if not _area_enemies("castle").is_empty():
+	if jobs.get("gate"):
 		return
-	gate_pause -= delta
-	if gate_pause > 0.0:
+	_ram_tick(delta)
+	_ladder_tick(delta)
+	if gate_wave > 0 and wave_break <= 0.0:
+		# the wave is over when the field is clear and nothing's still coming over the walls
+		if not _area_enemies("castle").is_empty() or ram_on or _ladders_up() > 0:
+			_refresh_objective()
+			return
+		_wave_cleared()
 		return
-	gate_wave += 1
-	gate_pause = 5.0
-	var towers_down := int(jobs.get("bomb_a", false)) + int(jobs.get("bomb_b", false))
-	var n: int = clampi(5 - towers_down * 2 + mini(gate_wave / 3, 2), 2, 7)
-	for k in n:
-		_field_soldier(0 if k > 0 or gate_wave < 2 else 1, k)
-	if gate_wave % 3 == 0:
-		_field_soldier(2, n)
+	wave_break -= delta
 	_refresh_objective()
-	if gate_wave == 3 and not nudged:
+	if wave_break <= 0.0:
+		_start_wave()
+
+
+func _start_wave() -> void:
+	gate_wave += 1
+	var w: Dictionary = WAVES[gate_wave - 1]
+	radio("RIVETT", w["rivett"], 4.0, true)
+	if w.has("line"):
+		radio(w["line"][0], w["line"][1], 4.0)
+	main.hud.show_banner("WAVE %d" % gate_wave, w["title"], 2.5)
+	SFX.play("alarm", -10.0)
+	var k := 0
+	var extra := 2 if gate_hp <= 0.0 else 0  # the gate's down: more of them get in
+	for i in w.get("grunts", 0) + extra:
+		_field_soldier(0, k, "melee")
+		k += 1
+	for i in w.get("shields", 0):
+		_field_soldier(0, k, "shield")
+		k += 1
+	for i in w.get("throwers", 0):
+		_field_soldier(0, k, "ranged")
+		k += 1
+	if w.has("sergeant"):
+		_named(_field_soldier(1, k, "melee"), "SERGEANT COGG")
+		k += 1
+	if w.has("captain"):
+		_named(_field_soldier(2, k, "melee"), "CAPTAIN BOLT")
+		k += 1
+	if w.get("ladders", false):
+		# each siege tower still standing puts a ladder against the wall
+		for side in ["a", "b"]:
+			if not jobs.get("bomb_" + side):
+				_raise_ladder(side)
+		if _ladders_up() == 0:
+			radio("SHEEPY", "No ladders! The sabotage team's towers are down. Ha!", 3.0)
+	if w.get("ram", false):
+		_start_ram()
+	_refresh_objective()
+
+
+func _wave_cleared() -> void:
+	main.hud.show_banner("WAVE %d HELD" % gate_wave, "", 2.0)
+	for t in teams[0]["toys"] + knights:
+		if t.is_down():
+			t.revive(0.6)
+	if gate_hp <= 0.0:
+		gate_hp = 40.0
+		radio("KING ALDWYN", "Knights! Patch that gate with the banquet tables! Not the pudding table!", 4.0, true)
+	if gate_wave >= WAVES.size():
+		jobs["gate"] = true
+		radio("ELLEN", "That was their last wave. The gate held!", 3.5, true)
+		radio("KING ALDWYN", "HUZZAH! Somebody bring me a drumstick, I'm faint with excitement.", 4.0)
+		_refresh_objective()
+		_check_assault()
+		return
+	wave_break = 9.0
+	var chat := [
+		["KING ALDWYN", "Wonderful! Again! Do it again!"],
+		["WILLIAM", "They're testing us. The next lot will be cleverer."],
+		["SNORLAX", "Can we eat between waves? I'm eating between waves."],
+		["ELLEN", "Catch your breath. The gate's still standing."],
+	]
+	var c: Array = chat[(gate_wave - 1) % chat.size()]
+	radio(c[0], c[1], 3.5)
+	if gate_wave == 2 and not nudged:
 		nudged = true
-		radio("ELLEN", "The gate's holding. But they'll keep coming until the other teams do their jobs. Check on them!", 5.0)
+		radio("PADDINGTON", "Every tower the sabotage team blows up is one less ladder on your wall. Check on them between waves!", 5.0)
 		main.hud.show_hint("Tap the team tabs at the top to switch teams")
+	_refresh_objective()
+
 
 ## While the catapults work, boulders land in front of the gate. A red ring warns you first.
 func _boulder_tick(delta: float) -> void:
-	if jobs.get("jam_a") and jobs.get("jam_b"):
+	if jobs.get("jam_a") and jobs.get("jam_b") or jobs.get("gate"):
 		return
 	boulder_t -= delta
 	if boulder_t > 0.0:
@@ -245,13 +378,174 @@ func _boulder_tick(delta: float) -> void:
 	var src := Node3D.new()  # where the hit comes from, so the toys are knocked away from it
 	floors["castle"].add_child(src)
 	src.global_position = at
-	for t in everyone:
+	for t in everyone + knights:
 		if t.visible and (t.global_position - at).length() < 2.0 and not t.is_down():
 			t.receive_hit(10.0, src, true)
 	src.queue_free()
 	for e in _area_enemies("castle"):
 		if (e.global_position - at).length() < 2.0:
 			e.take_hit(20.0, 20.0, (e.global_position - at).normalized() * 5.0, true)
+
+
+# ---------- the battering ram ----------
+
+func _start_ram() -> void:
+	ram_on = true
+	ram_hit_t = 3.0
+	ram.position = Vector3(0, 0, -46)
+	ram.visible = true
+	_rearm("ram")
+	radio("ELLEN", "BATTERING RAM! Get out there and smash it before it breaks the gate!", 4.0, true)
+	for i in 3:
+		_field_soldier(0, 20 + i, "shield", Vector3(-2.0 + i * 2.0, 0.1, -43.0))
+
+
+func _ram_tick(delta: float) -> void:
+	if not ram_on:
+		return
+	# it only rolls forward while nobody's standing in its way
+	var blocked := false
+	for t in teams[0]["toys"] + knights:
+		if not t.is_down() and (t.global_position - ram.global_position).length() < 3.5:
+			blocked = true
+	if ram.position.z < -23.0:
+		if not blocked:
+			ram.position.z = minf(ram.position.z + delta * 1.1, -23.0)
+	else:
+		ram_hit_t -= delta
+		ram_log.position.z = lerpf(ram_log.position.z, 0.6 if ram_hit_t > 0.4 else -0.6, 1.0 - exp(-8.0 * delta))
+		if ram_hit_t <= 0.0:
+			ram_hit_t = 3.0
+			_hit_gate(8.0)
+	_move_spot("ram", ram.global_position + Vector3(1.8, 0, 0))
+
+
+func _do_ram() -> void:
+	ram_on = false
+	FX.burst(ram.global_position + Vector3(0, 1, 0), "dust", true)
+	FX.burst(ram.global_position + Vector3(0, 1.5, 0), "fire", true)
+	SFX.at("el_fire", ram.global_position)
+	var tw := create_tween()
+	tw.tween_property(ram, "rotation:z", 0.9, 0.5)
+	tw.tween_property(ram, "position:y", -2.5, 0.8)
+	tw.tween_callback(func(): ram.visible = false; ram.rotation.z = 0.0; ram.position.y = 0.0)
+	radio("SHEEPY", "Ram's in splinters!", 2.5, true)
+	_refresh_objective()
+
+
+func _hit_gate(dmg: float) -> void:
+	if gate_hp <= 0.0:
+		return
+	gate_hp = maxf(gate_hp - dmg, 0.0)
+	FX.shake(0.35)
+	FX.burst(ORIGIN["castle"] + Vector3(0, 1.5, -21.0), "dust", true)
+	SFX.at("el_dust", ORIGIN["castle"] + Vector3(0, 1, -21))
+	gate_label.text = "GATE %d%%" % int(gate_hp)
+	if gate_hp <= 0.0:
+		main.hud.show_banner("THE GATE'S BROKEN!", "Hold the courtyard!", 2.5)
+		radio("KING ALDWYN", "My GATE! That gate was a wedding present!", 3.5, true)
+	_refresh_objective()
+
+
+# ---------- siege ladders ----------
+
+func _raise_ladder(side: String) -> void:
+	var l: Dictionary = ladders[side]
+	l["up"] = true
+	l["t"] = 1.5
+	l["left"] = 5
+	(l["node"] as Node3D).visible = true
+	_rearm("ladder_" + side)
+	radio("HEDWIG" if side == "a" else "SHEEPY", "Ladder on the %s wall! They're climbing over!" % ("left" if side == "a" else "right"), 3.0)
+
+
+func _ladder_tick(delta: float) -> void:
+	for side in ladders:
+		var l: Dictionary = ladders[side]
+		if not l["up"]:
+			continue
+		l["t"] -= delta
+		if l["t"] <= 0.0 and l["left"] > 0:
+			l["t"] = 3.2
+			l["left"] -= 1
+			# a soldier drops off the wall into the courtyard
+			var top: Vector3 = l["drop"]
+			var e = _field_soldier(0, 0, "melee", top)
+			FX.puff(top + Vector3(0, 1.0, 0), Color(0.85, 0.88, 0.95), 12, 0.06)
+
+
+func _ladders_up() -> int:
+	var n := 0
+	for side in ladders:
+		if ladders[side]["up"]:
+			n += 1
+	return n
+
+
+func _do_ladder(side: String) -> void:
+	var l: Dictionary = ladders[side]
+	l["up"] = false
+	var node: Node3D = l["node"]
+	var tw := create_tween()
+	tw.tween_property(node, "rotation:x", -1.3, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func(): node.visible = false; node.rotation.x = 0.0)
+	FX.burst(l["drop"] + Vector3(0, 1, 0), "dust", true)
+	radio("WILLIAM", "Ladder's gone. Anyone on it is having a very bad day.", 3.0)
+	_refresh_objective()
+
+
+# ---------- allies ----------
+
+## One of King Aldwyn's knights: fights beside the gate team, but you can't play as them.
+func _knight_ally(pos: Vector3) -> void:
+	var t = main.ToyScript.new()
+	t.setup("knight", main)
+	t.ally = true
+	floors["castle"].add_child(t)
+	t.global_position = pos
+	t.camera_rig = main.camera_rig
+	main.camera_rig.arm.add_excluded_object(t.get_rid())
+	t.ai_post = pos
+	main.allies.append(t)
+	knights.append(t)
+
+
+func _named(e, title: String):
+	var tag := Label3D.new()
+	tag.text = title
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 40
+	tag.outline_size = 10
+	tag.modulate = Color(0.85, 0.9, 1.0)
+	tag.pixel_size = 0.005
+	tag.position.y = 2.3
+	e.add_child(tag)
+	return e
+
+
+## Interactables that come and go (ladders, the ram, the key): make one usable again.
+func _rearm(id: String) -> void:
+	for s in spots:
+		if s["id"] == id:
+			s["finished"] = false
+
+
+func _move_spot(id: String, pos: Vector3) -> void:
+	for s in spots:
+		if s["id"] == id:
+			s["pos"] = pos
+			(s["label"] as Label3D).global_position = pos + Vector3(0, 1.6, 0)
+
+
+# ---------- sabotage ----------
+
+func _crew_alive(at: Vector3) -> bool:
+	for e in _area_enemies("camp"):
+		if (e.global_position - (ORIGIN["camp"] + at)).length() < 6.0:
+			return true
+	return false
+
 
 func _do_jam(id: String) -> void:
 	jobs[id] = true
@@ -263,17 +557,35 @@ func _do_jam(id: String) -> void:
 	var both: bool = jobs.get("jam_a", false) and jobs.get("jam_b", false)
 	if both:
 		radio("ROCKET", "Both catapults jammed. A spanner in the gears, literally. No more boulders on the gate!", 4.5)
-		radio("RUDOLPH", "My turn! Towers, here I come!", 3.0)
+		radio("RUDOLPH", "My turn! Towers, here I come! The fuses are long, I promise. Mostly.", 4.0)
 	else:
 		radio("ROCKET", "One catapult down. Gears full of carrot. Don't ask, Vanilia's idea.", 4.0)
 	_refresh_objective()
 
+
 func _do_bomb(id: String) -> void:
 	jobs[id] = true
-	radio("RUDOLPH", "Bomb planted! Everybody back... three... two...", 3.0, true)
-	await get_tree().create_timer(2.5).timeout
-	var tower: Node3D = towers.get(id)
-	if tower and is_instance_valid(tower):
+	var both: bool = jobs.get("bomb_a", false) and jobs.get("bomb_b", false)
+	if not both:
+		radio("RUDOLPH", "First bomb planted. I'll light both fuses together, so they go up at once.", 4.0, true)
+		_refresh_objective()
+		return
+	fuse_t = 12.0
+	radio("RUDOLPH", "Both fuses lit! Twelve seconds! RUN!", 3.0, true)
+	main.hud.show_banner("FUSES LIT!", "Get away from the towers", 2.0)
+	_refresh_objective()
+
+
+func _fuse_tick(delta: float) -> void:
+	if fuse_t <= 0.0:
+		return
+	fuse_t -= delta
+	_refresh_objective()
+	if fuse_t > 0.0:
+		return
+	fuse_t = 0.0
+	for id in towers:
+		var tower: Node3D = towers[id]
 		var at: Vector3 = tower.global_position
 		FX.burst(at + Vector3(0, 2, 0), "fire", true)
 		FX.burst(at + Vector3(0, 5, 0), "dust", true)
@@ -281,31 +593,65 @@ func _do_bomb(id: String) -> void:
 		var tw := create_tween()
 		tw.tween_property(tower, "rotation:z", 1.4, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(tower, "position:y", -6.0, 0.6)
-	if cur_floor == "camp":
-		FX.big_moment(Color(1.0, 0.6, 0.2))
-	var both: bool = jobs.get("bomb_a", false) and jobs.get("bomb_b", false)
-	if both:
-		radio("RUDOLPH", "BOTH TOWERS! Boom and boom!", 3.0)
-		radio("SHEEPY", "Gate team here. The waves are getting thinner. Nice work!", 3.5)
-	else:
-		radio("RUDOLPH", "One tower down! The gate gets a few less visitors now.", 3.5)
+		var src := Node3D.new()
+		floors["camp"].add_child(src)
+		src.global_position = at
+		for t in teams[1]["toys"]:
+			if (t.global_position - at).length() < 6.0 and not t.is_down():
+				t.receive_hit(30.0, src, true)
+		src.queue_free()
+	FX.big_moment(Color(1.0, 0.6, 0.2))
+	FX.shake(0.8)
+	radio("RUDOLPH", "BOOM AND BOOM! Both towers down!", 3.0, true)
+	radio("SHEEPY", "Gate team here. That's no more ladders on our wall. Nice work!", 3.5)
+	radio("VANILIA", "And now the whole camp's awake. Back to the ditch!", 3.0)
+	_area_alarm("camp")
+	for k in 3:
+		_trainee("camp", 0)
 	_refresh_objective()
-	_check_assault()
+
+
+# ---------- the timetable ----------
 
 func _do_perch() -> void:
 	jobs["perch"] = true
 	marked = true
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.set_marked(true)
-	radio("HEDWIG", "From up here I can see both camps. Every guard is marked. And the timetable's in the iron chest at the back of the big tent.", 5.5)
+	radio("HEDWIG", "From up here I can see both camps. Every guard is marked.", 4.0)
+	radio("HEDWIG", "The timetable's in the iron chest, and the key hangs on Rivett's adjutant. Sunglasses, walking the tents.", 5.0)
+	radio("EDITH", "Then we borrow it. Quietly.", 3.0)
 	_refresh_objective()
+
+
+func _drop_key(e) -> void:
+	key_dropped = true
+	_move_spot("key", e.global_position)
+	radio("HANEDA", "Plumb's down. The key's on the ground, grab it!", 3.0)
+	_refresh_objective()
+
+
+func _do_key() -> void:
+	jobs["key"] = true
+	radio("EDITH", "Key. Now the chest.", 2.5)
+	_refresh_objective()
+
 
 func _do_timetable() -> void:
 	jobs["timetable"] = true
 	FX.burst(main.player.global_position + Vector3(0, 1, 0), "magic")
-	radio("EDITH", "Got it. A whole book of timetables: every charge, every shot, to the minute. Rivett has no idea what to do next without it.", 5.5)
+	radio("EDITH", "Got it. A whole book of timetables: every charge, every shot, to the minute.", 4.0, true)
+	radio("TOP HAT", "THE CHEST IS OPEN! The General's timetable! Seal the camp!", 3.5)
+	_area_alarm("tent")
+	if jobs.get("bell"):
+		radio("HANEDA", "They're trying to ring the bell. Good luck with that.", 3.5)
+	else:
+		radio("HANEDA", "The bell's ringing! More of them coming from the mess tent!", 3.5)
+		for k in 4:
+			_trainee("tent", 0)
+	main.hud.show_banner("RUN!", "Out through the gap in the fence", 2.5)
 	_refresh_objective()
-	_check_assault()
+
 
 func _do_bell() -> void:
 	jobs["bell"] = true
@@ -314,17 +660,33 @@ func _do_bell() -> void:
 		var tw := create_tween()
 		tw.tween_property(b, "position:y", 0.35, 0.4).set_trans(Tween.TRANS_BOUNCE)
 	SFX.at("el_dust", ORIGIN["tent"] + Vector3(13, 1, -8))
-	radio("HANEDA", "Rope cut. Their bell is in the mud. Nobody's ringing orders today.", 4.0)
+	radio("HANEDA", "Rope cut. Their bell is in the mud. Nobody's ringing for help today.", 4.0)
 	_refresh_objective()
-	_check_assault()
+
+
+## The sneaking teams finish by getting back out alive.
+func _escape_tick() -> void:
+	var p = main.player
+	if cur_floor == "camp" and jobs.get("bomb_a") and jobs.get("bomb_b") and fuse_t <= 0.0 and not jobs.get("camp_out") and in_lobby(p):
+		jobs["camp_out"] = true
+		radio("ROCKET", "Everyone's in the ditch. Sabotage team, done and dusted. Literally dusted.", 4.0, true)
+		_refresh_objective()
+		_check_assault()
+	if cur_floor == "tent" and jobs.get("timetable") and not jobs.get("tent_out") and in_lobby(p):
+		jobs["tent_out"] = true
+		radio("EDITH", "We're out, with the timetable. Rivett is going to be very, very late.", 4.0, true)
+		_refresh_objective()
+		_check_assault()
+
 
 func _check_assault() -> void:
 	if stage != "infiltrate":
 		return
-	for j in ["jam_a", "jam_b", "bomb_a", "bomb_b", "perch", "timetable", "bell"]:
+	for j in ["gate", "camp_out", "tent_out"]:
 		if not jobs.get(j, false):
 			return
 	_start_assault()
+
 
 func _start_assault() -> void:
 	stage = "assault"
@@ -348,7 +710,11 @@ func _start_assault() -> void:
 		t.global_position = Vector3((k % 5) * 1.4 - 2.8, 0.1, -10.0 + (k / 5) * 1.5)
 		t.velocity = Vector3.ZERO
 		t.face_yaw = 0.0
+		t.ai_post = t.global_position
 		k += 1
+	for kn in knights:
+		if kn.is_down():
+			kn.revive(1.0)
 	team_i = -1
 	_show_floor("castle")
 	main.toys = everyone
@@ -361,39 +727,42 @@ func _start_assault() -> void:
 	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
 	_objective("Stop Rivett's charge!")
 	await _fade(false)
+	# the king sends out the whole garrison: six more knights join the line
+	for n in 6:
+		_knight_ally(Vector3(-12 + n * 4.8, 0.1, -22.0))
+	radio("KING ALDWYN", "KNIGHTS OF QUINCER! Out you go! All of you! Mind the pudding!", 4.0)
 	assault_wave = 1
-	for i in 6:
-		_field_soldier(0, i)
-	_field_soldier(1, 6)
-	_field_soldier(1, 7)
+	for i in 16:
+		_field_soldier(1 if i % 8 == 0 else 0, i, ["melee", "shield", "melee", "ranged"][i % 4], _field_spot(i, -42.0))
+
 
 func _assault_tick() -> void:
 	if assault_wave == 0 or not _area_enemies("castle").is_empty():
 		return
 	if assault_wave == 1:
 		assault_wave = 2
-		radio("RIVETT", "Step aside! A general is ALWAYS punctual for his own charge!", 4.0, true)
-		radio("WILLIAM", "Top hat and sunglasses. That's him. Hit him together!", 3.5)
-		for i in 4:
-			_field_soldier(0, i)
-		_field_soldier(2, 4)
-		rivett = _field_soldier(3, 5)
-		var tag := Label3D.new()
-		tag.text = "GENERAL RIVETT"
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.no_depth_test = true
-		tag.font_size = 44
-		tag.outline_size = 10
-		tag.modulate = Color(0.85, 0.9, 1.0)
-		tag.pixel_size = 0.005
-		tag.position.y = 2.6
-		rivett.add_child(tag)
+		radio("ELLEN", "First line's down! Here comes the next lot!", 3.0)
+		main.hud.show_banner("THE SECOND LINE", "Shields and catapult crews", 2.5)
+		for i in 14:
+			_field_soldier(1 if i % 7 == 0 else 0, i, ["shield", "melee", "ranged", "melee"][i % 4], _field_spot(i, -44.0))
+		_named(_field_soldier(2, 14, "melee", Vector3(-8, 0.1, -50)), "CAPTAIN BOLT")
 	elif assault_wave == 2:
 		assault_wave = 3
+		radio("RIVETT", "Step aside! A general is ALWAYS punctual for his own charge!", 4.0, true)
+		radio("WILLIAM", "Top hat and sunglasses. That's him. Everyone pick a fight and leave Rivett to whoever's closest!", 4.5)
+		main.hud.show_banner("GENERAL RIVETT", "His honour guard is with him", 2.5)
+		for i in 12:
+			_field_soldier(1 if i % 4 == 0 else 0, i, "melee" if i % 3 else "ranged", _field_spot(i, -46.0))
+		_named(_field_soldier(2, 12, "melee", Vector3(6, 0.1, -52)), "SERGEANT COGG")
+		rivett = _named(_field_soldier(3, 13, "melee", Vector3(0, 0.1, -54)), "GENERAL RIVETT")
+	elif assault_wave == 3:
+		assault_wave = 4
 		_finish()
+
 
 func _finish() -> void:
 	stage = "done"
+	brawl = false
 	_objective("Chapter 2 complete")
 	main.hud.show_banner("QUINCER HOLDS", "The siege is broken · Chapter 2", 6.0)
 	SFX.play("victory")
@@ -404,16 +773,24 @@ func _finish() -> void:
 	radio("EDITH", "One thing bothers me. Rivett's timetable has a page for Moonlit, too. Glenwood Village.", 5.0)
 	radio("ELLEN", "Then we read every page of it. New entry in the Moonlit Archives.", 4.0)
 
-func _field_soldier(rank: int, k: int):
+
+## Spread a line of soldiers right across the field in front of the gate, a little ragged.
+func _field_spot(i: int, z: float) -> Vector3:
+	return Vector3((i % 8) * 4.0 - 14.0 + (i / 8) * 2.0, 0.1, z - (i / 8) * 3.5 - (i % 3) * 0.8)
+
+
+func _field_soldier(rank: int, k: int, kind := "melee", at = null):
 	var e = EnemyScript.new()
-	e.setup(rank, main, "shield" if rank == 0 and k % 4 == 3 else "melee")
+	e.setup(rank, main, kind)
 	floors["castle"].add_child(e)
 	_dress(e)
 	e.floor_id = "castle"
-	e.global_position = ORIGIN["castle"] + Vector3((k % 5) * 1.6 - 3.2, 0.1, -40.0 - (k / 5) * 1.8)
+	var pos: Vector3 = at if at != null else Vector3((k % 8) * 1.7 - 5.95, 0.1, -40.0 - (k / 8) * 1.9)
+	e.global_position = ORIGIN["castle"] + pos
 	e.died.connect(_on_enemy_died)
 	FX.puff(e.global_position + Vector3(0, 0.5, 0), Color(0.85, 0.88, 0.95), 10, 0.05)
 	return e
+
 
 ## Tinselnee's soldiers wear silver felt and a little steel helmet.
 func _dress(e) -> void:
@@ -477,7 +854,7 @@ func _build_env() -> void:
 	env.glow_hdr_threshold = 1.2
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.62, 0.5, 0.48)
-	env.fog_density = 0.0045
+	env.fog_density = 0.0032
 	env.fog_sky_affect = 0.15
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -510,10 +887,7 @@ func _build_castle() -> void:
 	var f := "castle"
 	var stone := Perf.surface("rock", Color(0.66, 0.6, 0.52), 0.9)
 	var roof := Plush.fabric(Color(0.55, 0.22, 0.18))
-	_ground(f, Vector2(110, 120), Color(0.36, 0.5, 0.26), Vector2(0, -20))
 	_box(f, Vector3(40, 0.04, 40), Vector3(0, 0.02, 0), Perf.surface("concrete", Color(0.6, 0.56, 0.5), 0.9), false)
-	# a dirt road from the gate out into the field
-	_box(f, Vector3(7, 0.03, 40), Vector3(0, 0.02, -40), _mat(Color(0.5, 0.4, 0.28)), false)
 	# curtain walls, a gap for the gate in the north wall
 	_crenellated_wall(f, Vector2(-20, -20), Vector2(-3.4, -20), stone)
 	_crenellated_wall(f, Vector2(3.4, -20), Vector2(20, -20), stone)
@@ -567,9 +941,203 @@ func _build_castle() -> void:
 		floors[f].get_child(before).reparent(siege)
 	siege.visible = false
 	stairs[f] = ORIGIN[f] + Vector3(0, 0, -40)
+	gate_label = Label3D.new()
+	gate_label.text = "GATE 100%"
+	gate_label.font_size = 56
+	gate_label.outline_size = 10
+	gate_label.modulate = Color(1.0, 0.85, 0.5)
+	gate_label.pixel_size = 0.006
+	floors[f].add_child(gate_label)
+	gate_label.global_position = ORIGIN[f] + Vector3(0, 7.0, -17.9)
+	_build_ram()
+	_build_ladder("a", -12.0)
+	_build_ladder("b", 12.0)
 	_spot("king", f, Vector3(0, 0, 10.2), "KING ALDWYN", "Hold to greet King Aldwyn", "", 0.8,
 		func(): return stage == "arrive",
 		func(): _meet_king(), Color(1.0, 0.85, 0.35))
+
+func _build_ram() -> void:
+	var f := "castle"
+	ram = Node3D.new()
+	ram.set_meta("keep", true)
+	floors[f].add_child(ram)
+	ram.position = Vector3(0, 0, -46)
+	var wood := Perf.surface("planks", Color(0.5, 0.36, 0.22), 0.8)
+	var hide := Plush.fabric(TIN.darkened(0.25))
+	var add := func(mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, parent: Node3D = ram) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = pos
+		mi.rotation = rot
+		parent.add_child(mi)
+		return mi
+	var roof := BoxMesh.new()
+	roof.size = Vector3(3.0, 0.25, 5.0)
+	add.call(roof, hide, Vector3(0, 2.6, 0), Vector3(0, 0, 0))
+	var post := BoxMesh.new()
+	post.size = Vector3(0.2, 2.4, 0.2)
+	for x in [-1.3, 1.3]:
+		for z in [-2.2, 2.2]:
+			add.call(post, wood, Vector3(x, 1.3, z))
+	var wheel := CylinderMesh.new()
+	wheel.top_radius = 0.5
+	wheel.bottom_radius = 0.5
+	wheel.height = 0.2
+	for x in [-1.45, 1.45]:
+		for z in [-1.8, 1.8]:
+			add.call(wheel, wood, Vector3(x, 0.5, z), Vector3(0, 0, PI * 0.5))
+	ram_log = Node3D.new()
+	ram.add_child(ram_log)
+	ram_log.position = Vector3(0, 1.4, 0.6)
+	var log := CylinderMesh.new()
+	log.top_radius = 0.32
+	log.bottom_radius = 0.32
+	log.height = 5.0
+	add.call(log, wood, Vector3.ZERO, Vector3(PI * 0.5, 0, 0), ram_log)
+	var head := SphereMesh.new()
+	head.radius = 0.45
+	head.height = 0.7
+	add.call(head, _mat(Color(0.7, 0.72, 0.78), 0.35, 0.8), Vector3(0, 0, 2.6), Vector3.ZERO, ram_log)
+	ram.visible = false
+	_spot("ram", f, Vector3(1.8, 0, -46), "BREAK THE RAM", "Hold to smash the battering ram", "", 2.0,
+		func(): return ram_on,
+		func(): _do_ram(), Color(1.0, 0.55, 0.3))
+
+
+## A siege ladder hooked over the north wall: soldiers climb it and drop into the courtyard
+## until someone inside knocks it off.
+func _build_ladder(side: String, x: float) -> void:
+	var f := "castle"
+	var node := Node3D.new()
+	node.set_meta("keep", true)
+	floors[f].add_child(node)
+	node.position = Vector3(x, 6.6, -19.6)
+	var wood := _mat(Color(0.5, 0.36, 0.22))
+	for rx in [-0.4, 0.4]:
+		var rail := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.12, 8.0, 0.12)
+		rail.mesh = bm
+		rail.material_override = wood
+		rail.position = Vector3(rx, -3.6, -1.6)
+		rail.rotation.x = 0.42
+		node.add_child(rail)
+	for k in 9:
+		var rung := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(0.8, 0.08, 0.08)
+		rung.mesh = rm
+		rung.material_override = wood
+		var t := float(k) / 8.0
+		rung.position = Vector3(0, -t * 7.4 + 0.1, -t * 3.2)
+		node.add_child(rung)
+	node.visible = false
+	ladders[side] = {"node": node, "drop": Vector3(x, 0.1, -17.2), "up": false, "t": 0.0, "left": 0}
+	var sd := side
+	_spot("ladder_" + side, f, Vector3(x, 0, -17.6), "TOPPLE LADDER", "Hold to shove the ladder off the wall", "", 1.2,
+		func(): return ladders[sd]["up"],
+		func(): _do_ladder(sd), Color(1.0, 0.55, 0.3))
+
+
+# ---------- the valley round everything ----------
+
+## An invisible wall at the edge of the valley.
+func _wall_off(size: Vector3, pos: Vector3) -> void:
+	var sb := StaticBody3D.new()
+	floors["castle"].add_child(sb)
+	sb.global_position = pos
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	sb.add_child(col)
+
+
+func _build_valley() -> void:
+	var f := "castle"
+	var grass := _mat(Color(0.38, 0.52, 0.27), 0.95)
+	_box(f, Vector3(240, 1, 280), Vector3(0, -0.5, -80), grass)
+	# keep everyone in the valley
+	_wall_off(Vector3(240, 6, 1), Vector3(0, 3, 58))
+	_wall_off(Vector3(240, 6, 1), Vector3(0, 3, -218))
+	_wall_off(Vector3(1, 6, 280), Vector3(-118, 3, -80))
+	_wall_off(Vector3(1, 6, 280), Vector3(118, 3, -80))
+	# the road north from the gate, forking to the two camps
+	var dirt := _mat(Color(0.52, 0.42, 0.3), 0.95)
+	_box(f, Vector3(7, 0.03, 60), Vector3(0, 0.02, -50), dirt, false)
+	var fork_a := _box(f, Vector3(6, 0.03, 26), Vector3(-10, 0.02, -86), dirt, false)
+	fork_a.rotation.y = 0.75
+	var fork_b := _box(f, Vector3(6, 0.03, 70), Vector3(20, 0.02, -108), dirt, false)
+	fork_b.rotation.y = -0.38
+	# hills and mountains all round, so the valley feels big
+	var hill_cols := [Color(0.34, 0.47, 0.26), Color(0.3, 0.42, 0.25), Color(0.42, 0.45, 0.38)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 26:
+		var a := float(i) / 26.0 * TAU
+		var r := rng.randf_range(150.0, 175.0)
+		var at := Vector3(sin(a) * r * 0.85, 0, -80 + cos(a) * r)
+		var h := rng.randf_range(25.0, 55.0) * (1.4 if at.z < -150 else 1.0)
+		var rad := rng.randf_range(28.0, 42.0)
+		_cyl(f, 0.0, rad, h, at + Vector3(0, h * 0.5 - 1.0, 0), Plush.fabric(hill_cols[i % 3]), 9, false)
+		if at.z < -150:
+			_cyl(f, 0.0, rad * 0.3, h * 0.25, at + Vector3(0, h - h * 0.125 - 1.0, 0), Plush.fabric(Color(0.95, 0.95, 0.97)), 9, false)
+	# woods along both sides
+	var trunk := _mat(Color(0.4, 0.28, 0.18))
+	var leaves := [Plush.fabric(Color(0.2, 0.4, 0.2)), Plush.fabric(Color(0.26, 0.46, 0.22))]
+	for i in 70:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var at := Vector3(side * rng.randf_range(72, 110), 0, rng.randf_range(-200, 40))
+		var h := rng.randf_range(5, 9)
+		_cyl(f, 0.2, 0.3, 2.0, at + Vector3(0, 1.0, 0), trunk, 6, false)
+		_cyl(f, 0.0, h * 0.35, h, at + Vector3(0, 2.0 + h * 0.5, 0), leaves[i % 2], 7, false)
+	# Quincer town outside the west wall: little houses and a windmill
+	var walls := [Plush.fabric(Color(0.92, 0.86, 0.72)), Plush.fabric(Color(0.85, 0.78, 0.62))]
+	var roofs := [Plush.fabric(Color(0.55, 0.22, 0.18)), Plush.fabric(Color(0.45, 0.3, 0.2))]
+	for i in 14:
+		var at := Vector3(-30 - (i % 4) * 9.0 - rng.randf_range(0, 3), 0, 18 - (i / 4) * 11.0)
+		var w := rng.randf_range(4.0, 6.0)
+		_box(f, Vector3(w, 3.2, w * 0.8), at + Vector3(0, 1.6, 0), walls[i % 2])
+		var rf := _cyl(f, 0.0, w * 0.75, 2.2, at + Vector3(0, 4.3, 0), roofs[i % 2], 4, false)
+		rf.rotation.y = PI * 0.25
+	_cyl(f, 1.6, 2.4, 9.0, Vector3(-64, 4.5, -18), walls[0], 10)
+	for k in 4:
+		var blade := _box(f, Vector3(0.6, 6.0, 0.1), Vector3(-64, 8.0, -15.4), Plush.fabric(Color(0.95, 0.93, 0.88)), false)
+		blade.rotation.z = k * PI * 0.5 + 0.3
+	# the battlefield between the gate and the camps: barricades, carts, burning hay
+	var stake := _mat(Color(0.42, 0.3, 0.2))
+	for x in [-26.0, -18.0, 16.0, 24.0]:
+		for k in 3:
+			var sp := _box(f, Vector3(0.18, 0.18, 3.2), Vector3(x + k * 0.9, 0.8, -32.0), stake, false)
+			sp.rotation = Vector3(0.6 if k % 2 else -0.6, 0, 0)
+		_box(f, Vector3(3.2, 0.2, 0.2), Vector3(x + 0.9, 0.8, -32.0), stake)
+	var cart := Perf.surface("planks", Color(0.5, 0.36, 0.22), 0.8)
+	for c in [Vector3(-12, 0, -52), Vector3(14, 0, -60), Vector3(-30, 0, -70), Vector3(30, 0, -45)]:
+		var cb := _box(f, Vector3(2.4, 1.0, 3.6), c + Vector3(0, 0.8, 0), cart)
+		cb.rotation.y = c.x * 0.1
+		var wheel := _cyl(f, 0.5, 0.5, 0.2, c + Vector3(1.3, 0.5, 0.8), cart, 10, false)
+		wheel.rotation.z = PI * 0.5
+	for h in [Vector3(8, 0, -66), Vector3(-20, 0, -40), Vector3(36, 0, -80), Vector3(-40, 0, -62)]:
+		_cyl(f, 1.1, 1.3, 1.6, h + Vector3(0, 0.8, 0), Plush.fabric(Color(0.85, 0.7, 0.35)), 10)
+		_box(f, Vector3(1.4, 1.0, 1.4), h + Vector3(0, 2.0, 0), _glow(Color(1.0, 0.45, 0.12), 3.0), false)
+	_light(f, Vector3(8, 3, -66), Color(1.0, 0.55, 0.25), 2.0, 12.0)
+	_light(f, Vector3(-40, 3, -62), Color(1.0, 0.55, 0.25), 2.0, 12.0)
+	# a stream between the siege camp and Rivett's camp, with a little bridge
+	var water := _mat(Color(0.25, 0.5, 0.65), 0.1, 0.2)
+	var st := _box(f, Vector3(4, 0.04, 90), Vector3(8, 0.025, -140), water, false)
+	st.rotation.y = 0.12
+	_box(f, Vector3(5, 0.25, 5.5), Vector3(10, 0.12, -128), cart)
+	# rocks scattered about
+	var rock := Perf.surface("rock", Color(0.5, 0.48, 0.45), 0.95)
+	for i in 20:
+		var at := Vector3(rng.randf_range(-70, 70), 0, rng.randf_range(-190, -30))
+		if absf(at.x) < 5.0 or (at - Vector3(-34, 0, -112)).length() < 34.0 or (at - Vector3(40, 0, -150)).length() < 26.0:
+			continue
+		var r := rng.randf_range(0.8, 2.2)
+		var rb := _cyl(f, r * 0.6, r, r * 1.2, at + Vector3(0, r * 0.5, 0), rock, 7)
+		rb.rotation.y = r
+
 
 func _build_king(local: Vector3) -> void:
 	var king := Plush.make_simple({"col": Color(0.72, 0.45, 0.3), "belly": Color(0.95, 0.85, 0.7), "body": Vector3(0.42, 0.36, 0.38), "head_r": 0.22, "ears": "round"})
@@ -613,7 +1181,6 @@ func _knight(local: Vector3) -> void:
 
 func _build_camp() -> void:
 	var f := "camp"
-	_ground(f, Vector2(64, 64), Color(0.42, 0.48, 0.27))
 	_box(f, Vector3(40, 0.03, 30), Vector3(0, 0.02, -8), _mat(Color(0.48, 0.4, 0.3)), false)
 	# the hiding ditch the team starts in, with a hedge in front of it
 	_box(f, Vector3(9, 0.03, 4), Vector3(0, 0.03, 22.5), _mat(Color(0.32, 0.26, 0.2)), false)
@@ -657,6 +1224,9 @@ func _build_camp() -> void:
 	_guard(f, Vector3(-4, 0, -16), 1, 0.0, [Vector2(-10, -14), Vector2(10, -16)])
 	_guard(f, Vector3(14, 0, -16), 0, PI)
 	_guard(f, Vector3(-17, 0, 12), 0, -PI * 0.5)
+	# each catapult has a second crewman working the winch
+	_guard(f, Vector3(-14.5, 0, -8), 0, PI * 0.6)
+	_guard(f, Vector3(13.5, 0, -14), 0, -PI * 0.7)
 
 func _catapult(id: String, local: Vector3, yaw: float) -> void:
 	var f := "camp"
@@ -691,7 +1261,7 @@ func _catapult(id: String, local: Vector3, yaw: float) -> void:
 	pivot.add_child(cup)
 	catapults[id] = pivot
 	_spot(id, f, local + Vector3(0, 0, 2.2), "JAM GEARS", "Hold to jam the catapult's clockwork", "rocket", 2.5,
-		func(): return true,
+		func(): return not _crew_alive(local),
 		func(): _do_jam(id), Color(0.5, 0.9, 1.0))
 
 func _siege_tower(id: String, local: Vector3) -> void:
@@ -738,7 +1308,6 @@ func _siege_tower(id: String, local: Vector3) -> void:
 
 func _build_tent() -> void:
 	var f := "tent"
-	_ground(f, Vector2(54, 44), Color(0.45, 0.46, 0.3))
 	_box(f, Vector3(36, 0.03, 26), Vector3(0, 0.02, -2), _mat(Color(0.5, 0.42, 0.32)), false)
 	# palisade with a gap in the south side, where the team sneaks in
 	var stake := _mat(Color(0.42, 0.3, 0.2))
@@ -815,8 +1384,14 @@ func _build_tent() -> void:
 	_spot("perch", f, Vector3(-13, 0, 5.2), "LOOKOUT", "Hold to fly up the pole and scout both camps", "hedwig", 2.0,
 		func(): return true,
 		func(): _do_perch(), Color(0.95, 0.95, 1.0))
-	_spot("timetable", f, Vector3(0, 0, -9.8), "TIMETABLE", "Hold to pick the chest and take the timetable", "edith", 3.0,
-		func(): return jobs.get("perch", false),
+	# Rivett's adjutant walks the tents with the chest key on his belt
+	var adj = _named(_guard(f, Vector3(-6, 0, 4), 1, 0.0, [Vector2(-9, 4), Vector2(-9, -3), Vector2(8, -3), Vector2(8, 4)]), "ADJUTANT PLUMB")
+	adj.died.connect(_drop_key)
+	_spot("key", f, Vector3(0, -50, 0), "KEY", "Hold to pick up the chest key", "", 0.6,
+		func(): return key_dropped,
+		func(): _do_key(), Color(1.0, 0.85, 0.35))
+	_spot("timetable", f, Vector3(0, 0, -9.8), "TIMETABLE", "Hold to open the chest and take the timetable", "edith", 3.0,
+		func(): return jobs.get("perch", false) and jobs.get("key", false),
 		func(): _do_timetable(), Color(1.0, 0.85, 0.35))
 	_spot("bell", f, Vector3(13, 0, -6.6), "CUT ROPE", "Hold to cut the signal bell down", "haneda", 1.5,
 		func(): return true,
@@ -828,73 +1403,102 @@ func run_test(folder: String) -> void:
 		print("C2 shot ", name, " area=", cur_floor, " stage=", stage, " obj=", main.hud.objective)
 	var wait := func(secs: float) -> void:
 		await get_tree().create_timer(secs).timeout
-	var kill_all := func(f: String) -> void:
+	var kill := func(f: String) -> void:
 		for e in _area_enemies(f):
-			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+			if not e.unaware:
+				e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
 	await wait.call(3.0)
 	shot.call("01_courtyard")
 	await _test_use("king")
 	await wait.call(6.0)
-	print("C2 attack siege_visible=", siege.visible, " stage=", stage)
 	shot.call("01b_attack")
-	await wait.call(10.0)
-	print("C2 stage=", stage, " team=", team_i)
+	await wait.call(12.0)
+	print("C2 stage=", stage, " team=", team_i, " knights=", knights.size(), " brawl=", brawl)
 	shot.call("02_gate")
-	await wait.call(4.0)
-	print("C2 gate wave=", gate_wave, " enemies=", _area_enemies("castle").size())
-	shot.call("03_gate_fight")
-	kill_all.call("castle")
-	await wait.call(6.0)
-	print("C2 gate wave=", gate_wave)
+	# wave 1 arrives; let the squad fight a little to see them spread out
+	await wait.call(9.0)
+	var targets := {}
+	for t in teams[0]["toys"] + knights:
+		if t.ai_target:
+			targets[t.ai_target] = true
+	print("C2 wave=", gate_wave, " enemies=", _area_enemies("castle").size(), " distinct squad targets=", targets.size())
+	shot.call("03_brawl")
+	# play the five waves: clear soldiers, topple ladders, break rams
+	var guard := 0
+	while not jobs.get("gate") and guard < 80:
+		guard += 1
+		kill.call("castle")
+		for side in ["a", "b"]:
+			if ladders[side]["up"]:
+				await _test_use("ladder_" + side)
+		if ram_on:
+			if gate_wave == 3 and guard < 60:
+				await wait.call(6.0)  # let it reach the gate and do some damage first
+				shot.call("04_ram")
+				print("C2 ram gate_hp=", gate_hp)
+			await _test_use("ram")
+		await wait.call(1.5)
+		if gate_wave == 2 and _ladders_up() > 0 and not flags_seen.has("ladder"):
+			flags_seen["ladder"] = true
+			shot.call("04b_ladder")
+	print("C2 gate done=", jobs.get("gate", false), " waves=", gate_wave, " gate_hp=", gate_hp)
 	# sabotage
 	switch_team(1)
 	await wait.call(1.0)
-	shot.call("04_camp")
-	await _test_job("rudolph", "bomb_a")
-	print("C2 bomb locked ok=", not jobs.get("bomb_a", false))
+	shot.call("05_camp")
+	await wait.call(3.0)
+	shot.call("05b_camp_later")
+	print("C2 cam=", main.camera_rig.cam.global_position, " player=", main.player.global_position)
+	await _test_job("rocket", "jam_a")
+	print("C2 jam locked by crew ok=", not jobs.get("jam_a", false))
+	for e in _area_enemies("camp"):
+		if (e.global_position - (ORIGIN["camp"] + Vector3(-12, 0, -6))).length() < 9.0 or (e.global_position - (ORIGIN["camp"] + Vector3(11, 0, -12))).length() < 9.0:
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+	await wait.call(0.5)
 	await _test_job("rocket", "jam_a")
 	await _test_job("rocket", "jam_b")
 	await _test_job("rudolph", "bomb_a")
-	await wait.call(3.5)
-	shot.call("05_tower_down")
 	await _test_job("rudolph", "bomb_b")
-	await wait.call(3.0)
+	print("C2 fuse=", fuse_t)
+	main.player.global_position = ORIGIN["camp"] + Vector3(0, 0.1, 10)
+	await wait.call(13.0)
+	shot.call("06_towers_blow")
+	print("C2 camp loud=", loud["camp"], " status=", team_status(1))
+	main.player.global_position = ORIGIN["camp"] + Vector3(0, 0.1, 22.5)
+	await wait.call(1.0)
 	print("C2 sabotage=", team_status(1))
 	# timetable
 	switch_team(2)
 	await wait.call(1.0)
-	shot.call("06_command_camp")
-	print("C2 tent loud=", loud["tent"], " unaware=", _area_enemies("tent").filter(func(e): return e.unaware).size(), "/", _area_enemies("tent").size())
-	# being spotted in the command camp, while it's still quiet
-	var g = null
-	for e in _area_enemies("tent"):
-		if e.unaware and e.patrol.is_empty():
-			g = e
-			break
-	if g:
-		main.player.global_position = g.global_position + g._forward() * 3.5
-		await wait.call(1.2)
-		print("C2 spot sus=%.2f warnings=%d" % [g.suspicion, warnings.size()])
-		await wait.call(4.0)
-		print("C2 spotted loud=", loud["tent"], " enemies=", _area_enemies("tent").size())
-		kill_all.call("tent")
-		await wait.call(1.0)
-		print("C2 quiet again=", not loud["tent"])
-	else:
-		print("C2 spot test: no quiet guard found")
+	shot.call("07_command_camp")
+	await _test_job("hedwig", "perch")
 	await _test_job("edith", "timetable")
 	print("C2 timetable locked ok=", not jobs.get("timetable", false))
-	await _test_job("hedwig", "perch")
 	await _test_job("haneda", "bell")
+	var adj = null
+	for e in _area_enemies("tent"):
+		if e.rank == 1 and not e.patrol.is_empty():
+			adj = e
+	if adj:
+		adj.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+	await wait.call(0.5)
+	print("C2 key dropped=", key_dropped)
+	await _test_use("key")
 	await _test_job("edith", "timetable")
+	await wait.call(1.0)
+	print("C2 tent loud=", loud["tent"])
+	kill.call("tent")
+	main.player.global_position = ORIGIN["tent"] + Vector3(0, 0.1, 14.0)
+	await wait.call(1.0)
+	print("C2 timetable=", team_status(2))
 	await wait.call(6.0)
 	print("C2 stage=", stage, " toys=", main.toys.size())
-	shot.call("07_assault")
-	for k in 3:
-		await wait.call(2.0)
-		kill_all.call("castle")
+	shot.call("08_assault")
+	print("C2 assault enemies=", _area_enemies("castle").size(), " knights=", knights.size())
+	for k in 5:
+		await wait.call(2.5)
+		kill.call("castle")
 	await wait.call(2.0)
-	print("C2 rivett=", rivett != null)
-	shot.call("08_complete")
+	shot.call("09_complete")
 	print("C2 done stage=", stage, " unlocked=", FX.unlocked("chapter2"), " kills=", main.kills)
 	get_tree().quit()
