@@ -167,9 +167,10 @@ func _toy(id: String):
 
 func start() -> void:
 	main.hud.mission = self
-	main.camera_rig.yaw = PI
+	# up the street, towards the alley and the square
+	main.camera_rig.yaw = 0.0
 	for t in everyone:
-		t.face_yaw = PI
+		t.face_yaw = 0.0
 	main.hud.show_banner("CHAPTER 1", "Minnashore · the powder bank", 3.5)
 	_objective("Sneak through Minnashore City")
 	if main.env("SOFO_CH1TEST") != "":
