@@ -50,14 +50,15 @@ var hint_t := 0.0
 var use_held := false
 var team_rows := []  # Rect2 per team tab
 
-# One visual language for every screen: dark glass panels with soft borders,
-# gold for "ready / selected", element colours for each toy's abilities.
-const INK := Color(0.06, 0.06, 0.15, 0.62)  # glass fill for buttons
-const PANEL := Color(0.07, 0.07, 0.17, 0.8)  # cards and dialogs
-const EDGE := Color(1.0, 1.0, 1.0, 0.22)
-const TEXT := Color(0.97, 0.95, 1.0)
-const SUB := Color(0.76, 0.76, 0.9)
-const GOLD := Color(1.0, 0.82, 0.32)
+# One visual language for every screen: sewn felt patches. Deep plum felt, cream running
+# stitches just inside the edge, a soft drop shadow; warm gold for "ready / selected",
+# element colours for each toy's abilities.
+const INK := Color(0.1, 0.07, 0.16, 0.66)  # felt fill for round buttons
+const PANEL := Color(0.13, 0.09, 0.19, 0.9)  # cards and dialogs
+const EDGE := Color(1.0, 0.93, 0.8, 0.3)  # cream thread
+const TEXT := Color(1.0, 0.97, 0.92)
+const SUB := Color(0.84, 0.78, 0.86)
+const GOLD := Color(1.0, 0.78, 0.36)
 const BLUE := Color(0.4, 0.6, 1.0)
 const GREEN := Color(0.45, 0.88, 0.55)
 const RED := Color(1.0, 0.42, 0.38)
@@ -99,15 +100,20 @@ func _layout() -> void:
 	# Positions are measured from the bottom-right corner so every move sits inside the thumb's reach.
 	var corner := Vector2(sz.x, sz.y)
 	var at := func(x: float, y: float) -> Vector2: return corner - Vector2(x, y) * bs
+	# Arc layout (the pattern most mobile brawlers use): the main attack is the biggest button,
+	# right under the thumb; the other moves sit in a quarter-ring around it, so the thumb rolls
+	# to each one without stretching. Ultimate and block sit on an outer ring.
+	var home: Vector2 = at.call(124, 128)
+	var ring := func(deg: float, dist: float) -> Vector2: return home + Vector2.from_angle(deg_to_rad(deg)) * dist * bs
 	buttons = {
-		"light": {"c": at.call(151, 85), "r": 55 * bs, "label": "LIGHT"},
-		"heavy": {"c": at.call(258, 181), "r": 48 * bs, "label": "HEAVY"},
-		"dodge": {"c": at.call(151, 273), "r": 48 * bs, "label": "DODGE"},
-		"block": {"c": at.call(56, 181), "r": 41 * bs, "label": "BLOCK"},
-		"ability_1": {"c": at.call(377, 81), "r": 41 * bs, "label": "1"},
-		"ability_2": {"c": at.call(354, 310), "r": 41 * bs, "label": "2"},
-		"ultimate": {"c": at.call(258, 388), "r": 46 * bs, "label": "ULT"},
-		"finisher": {"c": at.call(48, 46), "r": 30 * bs, "label": "FINISH"},
+		"light": {"c": home, "r": 62 * bs, "label": "LIGHT"},
+		"heavy": {"c": ring.call(180, 186), "r": 44 * bs, "label": "HEAVY"},
+		"ability_1": {"c": ring.call(210, 186), "r": 42 * bs, "label": "1"},
+		"ability_2": {"c": ring.call(240, 186), "r": 42 * bs, "label": "2"},
+		"dodge": {"c": ring.call(270, 186), "r": 44 * bs, "label": "DODGE"},
+		"ultimate": {"c": ring.call(200, 316), "r": 48 * bs, "label": "ULT"},
+		"block": {"c": ring.call(246, 310), "r": 40 * bs, "label": "BLOCK"},
+		"finisher": {"c": ring.call(150, 128), "r": 30 * bs, "label": "FINISH"},
 	}
 	stick_home = Vector2(m + 140 * bs, sz.y - m - 130 * bs)
 	if not stick_active:
@@ -446,14 +452,37 @@ func _panel(rect: Rect2, fill: Color, border := EDGE, radius := -1.0, border_w :
 	if sb == null:
 		sb = StyleBoxFlat.new()
 		sb.bg_color = fill
-		sb.border_color = border
-		sb.set_border_width_all(maxi(int(round(border_w * u)), 1))
+		sb.set_border_width_all(0)  # design language: solid shapes, no outlines
 		sb.set_corner_radius_all(int(r))
 		sb.anti_aliasing = true
-		sb.shadow_color = Color(0, 0, 0, 0.18)
-		sb.shadow_size = int(4 * u)
+		sb.shadow_color = Color(0.02, 0.0, 0.05, 0.3)
+		sb.shadow_size = int(6 * u)
+		sb.shadow_offset = Vector2(0, 3 * u)
 		_boxes[key] = sb
 	draw_style_box(sb, rect)
+
+
+## Running stitches round a circular button.
+func _stitch_ring(c: Vector2, r: float, col: Color) -> void:
+	var n := 22
+	for i in n:
+		var a0 := TAU * i / n
+		draw_arc(c, r, a0, a0 + TAU / n * 0.5, 3, col, maxf(1.0, 1.2 * u), true)
+
+
+## Running stitches sewn just inside a panel's edge, along its straight sides.
+func _stitch(rect: Rect2, radius: float, col: Color) -> void:
+	var inset := 5.0 * u
+	var rr := rect.grow(-inset)
+	var cr := maxf(radius - inset, 0.0)
+	var dash := 5.0 * u
+	var w := maxf(1.0, 1.2 * u)
+	if rr.size.x > cr * 2.0 + dash:
+		draw_dashed_line(rr.position + Vector2(cr, 0), rr.position + Vector2(rr.size.x - cr, 0), col, w, dash)
+		draw_dashed_line(rr.position + Vector2(cr, rr.size.y), rr.position + Vector2(rr.size.x - cr, rr.size.y), col, w, dash)
+	if rr.size.y > cr * 2.0 + dash:
+		draw_dashed_line(rr.position + Vector2(0, cr), rr.position + Vector2(0, rr.size.y - cr), col, w, dash)
+		draw_dashed_line(rr.position + Vector2(rr.size.x, cr), rr.position + Vector2(rr.size.x, rr.size.y - cr), col, w, dash)
 
 
 func _bar(rect: Rect2, ratio: float, col: Color, ghost := -1.0) -> void:
@@ -514,7 +543,7 @@ func _draw() -> void:
 	if combo > 1:
 		var s := int((40 + 18 * combo_pop) * u)
 		var cx := sz.x - m
-		var cy := m + 110 * u
+		var cy := sz.y * 0.42  # right edge, mid-height: clear of the radio card
 		_text(Vector2(cx - 300 * u, cy), "%d" % combo, s, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 300 * u - 70 * u)
 		_text(Vector2(cx - 66 * u, cy - 4 * u), "HITS", int(16 * u), SUB)
 	_draw_banner(sz, sz.y * (0.3 if mission else 0.2))
@@ -561,7 +590,9 @@ func _draw_squad(m: float) -> void:
 func _draw_corner_buttons(sz: Vector2) -> void:
 	var mr := _menu_rect()
 	_panel(mr, PANEL)
-	_label(mr, "MENU", int(15 * (ts if mode == "rts" else bs * 1.1)), TEXT)
+	var ms := mr.size.y * 0.5
+	Icons.draw(self, "menu", mr.position + Vector2(ms, ms), ms * 0.6, TEXT)
+	_label(Rect2(mr.position + Vector2(ms * 1.4, 0), mr.size - Vector2(ms * 1.4, 0)), "MENU", int(14 * (ts if mode == "rts" else bs * 1.1)), TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	if main and main.battle:
 		var cr := _command_rect()
 		_panel(cr, Color(0.18, 0.3, 0.7, 0.85), BLUE)
@@ -590,12 +621,9 @@ func _draw_banner(sz: Vector2, y: float, max_w := -1.0) -> void:
 
 
 func _draw_stick() -> void:
-	draw_circle(stick_center, 85 * bs, Color(INK, 0.45))
-	draw_arc(stick_center, 85 * bs, 0, TAU, 64, EDGE, 2.0 * u, true)
-	draw_arc(stick_center, 60 * bs, 0, TAU, 64, Color(EDGE, 0.1), 1.0 * u, true)
+	draw_circle(stick_center, 85 * bs, Color(INK, 0.5 if stick_active else 0.22))
 	var knob := stick_center + (stick_pos - stick_center).limit_length(85 * bs)
-	draw_circle(knob, 36 * bs, Color(0.95, 0.93, 1.0, 0.5 if stick_active else 0.32))
-	draw_arc(knob, 36 * bs, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.0 * u, true)
+	_plush_circle(knob, 36 * bs, Color(1.0, 0.95, 0.9, 0.85 if stick_active else 0.35))
 
 
 func _ability_label(role: String) -> String:
@@ -634,7 +662,72 @@ func _ability_seconds(role: String) -> float:
 	return 0.0
 
 
+const ROLE_COL := {
+	"light": Color(1.0, 0.45, 0.55), "heavy": Color(1.0, 0.58, 0.25), "dodge": Color(0.25, 0.78, 0.7),
+	"block": Color(0.42, 0.56, 1.0), "ultimate": Color(1.0, 0.72, 0.2), "finisher": Color(1.0, 0.75, 0.2),
+}
+const ROLE_ICON := {"light": "light", "heavy": "heavy", "dodge": "dodge", "block": "block", "ultimate": "ult", "finisher": "finish"}
+
+
+## A puffy filled circle: soft shadow below, the colour, a lighter cap on top. No outline.
+func _plush_circle(c: Vector2, r: float, col: Color) -> void:
+	# soft drop shadow, a darker "lip" (the button's side, so it reads as pressable),
+	# the face, and a glossy cap on top: the same bevel on every button and tile
+	draw_circle(c + Vector2(0, r * 0.16), r * 1.04, Color(0.02, 0.0, 0.05, 0.28 * col.a))
+	draw_circle(c + Vector2(0, r * 0.1), r, Color(col.darkened(0.38), col.a))
+	draw_circle(c, r * 0.97, col)
+	draw_circle(c + Vector2(0, -r * 0.22), r * 0.68, Color(col.lightened(0.22), col.a * 0.45))
+
+
+## A dark pie over a button showing how much cooldown is left (0..1).
+func _cooldown_pie(c: Vector2, r: float, left: float) -> void:
+	if left <= 0.0:
+		return
+	var pts := PackedVector2Array([c])
+	var n := 32
+	for i in n + 1:
+		pts.append(c + Vector2.from_angle(-PI / 2 + TAU * left * i / n) * r)
+	draw_colored_polygon(pts, Color(0.05, 0.02, 0.1, 0.6))
+
+
 func _draw_button(role: String, b: Dictionary) -> void:
+	var held0: bool = touches.values().has(role)
+	var c0: Vector2 = b["c"]
+	var r0: float = b["r"] * (0.94 if held0 else 1.0)
+	if role in ["ability_1", "ability_2", "ultimate"] and player:
+		var wait := _ability_wait(role)
+		var col: Color = ROLE_COL["ultimate"] if role == "ultimate" else _el_color_of(player)
+		var ready := wait <= 0.0
+		var pulse := 1.0 + (0.04 * sin(Time.get_ticks_msec() / 160.0) if ready else 0.0)
+		_plush_circle(c0, r0 * pulse, col if ready else Color(col.darkened(0.45), 0.9))
+		_cooldown_pie(c0, r0, wait)
+		var icon: String = "ult" if role == "ultimate" else str(player.kit.get("el", "dust"))
+		if ready:
+			Icons.draw(self, icon, c0, r0 * 0.55, Color(1, 1, 1, 0.97), col)
+		if not ready:
+			var tag := "%d%%" % int((1.0 - wait) * 100.0) if role == "ultimate" else "%.0f" % ceilf(_ability_seconds(role))
+			var fsz := int(r0 * 0.5)
+			_text(c0 + Vector2(-r0, fsz * 0.36), tag, fsz, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r0 * 2.0)
+		return
+	if role == "finisher":
+		if finisher_ready:
+			var pulse2 := 1.0 + 0.06 * sin(Time.get_ticks_msec() / 120.0)
+			_plush_circle(c0, r0 * pulse2, ROLE_COL["finisher"])
+			Icons.draw(self, "finish", c0, r0 * 0.6, Color(0.25, 0.1, 0.0))
+		elif _use_ready():
+			var k: float = mission.hold_ratio()
+			_plush_circle(c0, r0, Color(0.35, 0.72, 1.0, 0.95))
+			_cooldown_pie(c0, r0, 1.0 - k if k > 0.0 else 0.0)
+			Icons.draw(self, "hold", c0, r0 * 0.6, Color.WHITE)
+		return
+	if ROLE_COL.has(role):
+		_plush_circle(c0, r0, Color(ROLE_COL[role], 0.92 if held0 else 0.8))
+		Icons.draw(self, ROLE_ICON[role], c0, r0 * 0.55, Color(1, 1, 1, 0.95), ROLE_COL[role])
+		return
+	_draw_button_old(role, b)
+
+
+func _draw_button_old(role: String, b: Dictionary) -> void:
 	var held: bool = touches.values().has(role)
 	var c: Vector2 = b["c"]
 	var r: float = b["r"]
@@ -707,6 +800,14 @@ func _draw_ability_strip(sz: Vector2, m: float) -> void:
 		_bar(Rect2(rect.position + Vector2(46 * u, 29 * u), Vector2(w - 58 * u, 6 * u)), 1.0 - wait, col)
 
 
+const MENU_COL := {
+	"SPAWN SOLDIERS": Color(0.95, 0.4, 0.4), "SWAP YOUR TOY": Color(1.0, 0.6, 0.8), "TRAVEL": Color(0.4, 0.65, 1.0),
+	"ARCHIVES": Color(0.72, 0.5, 1.0), "OPTIONS": Color(0.55, 0.75, 0.7),
+}
+const MENU_ICON := {"SPAWN SOLDIERS": "enemy", "SWAP YOUR TOY": "toy", "TRAVEL": "pin", "ARCHIVES": "book", "OPTIONS": "gear"}
+const OPTION_ICON := {"clear": "close", "heal": "heal", "ult": "ult", "dummy": "enemy", "sound": "sound", "bsize": "size", "spawn:boss": "skull"}
+
+
 func _draw_menu(sz: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.02, 0.06, 0.6))
 	menu_items.clear()
@@ -728,21 +829,23 @@ func _draw_menu(sz: Vector2) -> void:
 	var pad := 24.0 * u
 	var panel_w := minf(sz.x - 60 * u, 1100 * u)
 	var bw := (panel_w - pad * 2.0 - (cols - 1) * 10 * u) / cols
-	var bh := 42.0 * u
+	var bh := 46.0 * u
 	var rows := 0
 	for sec in sections:
 		rows += ceili(float((sec[1] as Array).size()) / cols)
 	var panel_h := 70 * u + sections.size() * 34 * u + rows * (bh + 10 * u) + 60 * u
 	var panel := Rect2(Vector2(sz.x * 0.5 - panel_w * 0.5, maxf(sz.y * 0.5 - panel_h * 0.5, 10 * u)), Vector2(panel_w, panel_h))
-	_panel(panel, Color(0.06, 0.06, 0.15, 0.95), EDGE, 20 * u, 1.5)
+	_panel(panel, Color(0.12, 0.08, 0.18, 0.97), EDGE, 22 * u, 0.0)
 	_text(panel.position + Vector2(pad, 44 * u), "MENU", int(26 * u), GOLD)
-	var close_r := Rect2(panel.position + Vector2(panel_w - pad - 110 * u, 16 * u), Vector2(110 * u, 38 * u))
-	_panel(close_r, Color(1, 1, 1, 0.12))
-	_label(close_r, "CLOSE ✕", int(15 * u), TEXT)
+	var close_r := Rect2(panel.position + Vector2(panel_w - pad - 44 * u, 14 * u), Vector2(44 * u, 44 * u))
+	_plush_circle(close_r.get_center(), 20 * u, Color(0.9, 0.35, 0.45))
+	Icons.draw(self, "close", close_r.get_center(), 18 * u, Color.WHITE)
 	menu_items.append({"rect": close_r, "label": "close", "action": "close"})
 	var y := panel.position.y + 70 * u
 	for sec in sections:
-		_text(Vector2(panel.position.x + pad, y + 20 * u), sec[0], int(14 * u), SUB)
+		var sec_col: Color = MENU_COL.get(sec[0], SUB)
+		draw_circle(Vector2(panel.position.x + pad + 5 * u, y + 15 * u), 5 * u, sec_col)
+		_text(Vector2(panel.position.x + pad + 16 * u, y + 20 * u), sec[0], int(14 * u), sec_col.lightened(0.3))
 		y += 30 * u
 		var items: Array = sec[1]
 		for k in items.size():
@@ -751,8 +854,20 @@ func _draw_menu(sz: Vector2) -> void:
 				y += bh + 10 * u
 			var rect := Rect2(Vector2(panel.position.x + pad + col_i * (bw + 10 * u), y), Vector2(bw, bh))
 			var current: bool = player != null and items[k][1] == "toy:" + str(player.kit_id)
-			_panel(rect, Color(GOLD, 0.3) if current else Color(1, 1, 1, 0.08), GOLD if current else EDGE, 10 * u, 1.5)
-			_label(rect, items[k][0], int(15 * u), TEXT)
+			var act: String = items[k][1]
+			var tile_col: Color = sec_col
+			var icon: String = MENU_ICON.get(sec[0], "gear")
+			if act.begins_with("toy:"):
+				var kit: Dictionary = kits[act.substr(4)]
+				tile_col = FX.el_color(kit.get("el", "dust"))
+				icon = kit.get("el", "dust")
+			elif act in OPTION_ICON:
+				icon = OPTION_ICON[act]
+			_panel(rect, GOLD.darkened(0.15) if current else tile_col.darkened(0.55), EDGE, 12 * u, 0.0)
+			var ic := rect.position + Vector2(bh * 0.5, bh * 0.5)
+			_plush_circle(ic, bh * 0.34, GOLD if current else tile_col)
+			Icons.draw(self, icon, ic, bh * 0.22, Color.WHITE, tile_col)
+			_label(Rect2(rect.position + Vector2(bh * 0.95, 0), rect.size - Vector2(bh * 1.0, 0)), items[k][0], int(14 * u), Color(0.12, 0.06, 0.0) if current else TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 			menu_items.append({"rect": rect, "label": items[k][0], "action": items[k][1]})
 		y += bh + 14 * u
 
@@ -861,8 +976,8 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 	var show_tabs: bool = mission.stage == "infiltrate" or mission.stage == "escape"
 	var y := m
 	if show_tabs:
-		var tw := 132.0 * u
-		var th := 38.0 * u
+		var tw := 118.0 * u
+		var th := 34.0 * u
 		var gap := 8.0 * u
 		var total := teams.size() * tw + (teams.size() - 1) * gap
 		var x0 := sz.x * 0.5 - total * 0.5
@@ -901,10 +1016,11 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 	if radio_t > 0.0 and radio_text != "":
 		var a := clampf(radio_t / 0.3, 0.0, 1.0) * clampf((radio_len - radio_t) / 0.15 + 0.3, 0.0, 1.0)
 		var fs3 := int(16 * u)
-		var maxw := minf(sz.x * 0.62, 760 * u)
-		var lines := _wrap_text(radio_text, maxw - 90 * u, fs3)
-		var h := 30 * u + lines.size() * fs3 * 1.3
-		var r3 := Rect2(Vector2(sz.x * 0.5 - maxw * 0.5, y + 4 * u), Vector2(maxw, h))
+		var maxw := minf(sz.x * 0.34, 470 * u)
+		var lines := _wrap_text(radio_text, maxw - 76 * u, fs3)
+		var h := 34 * u + lines.size() * fs3 * 1.3
+		var mr := _menu_rect()
+		var r3 := Rect2(Vector2(sz.x - m - maxw, mr.end.y + 12 * u), Vector2(maxw, h))
 		_panel(r3, Color(0.05, 0.05, 0.12, 0.88 * a), Color(_speaker_col(radio_who), a), 12 * u, 1.5)
 		var badge := r3.position + Vector2(28 * u, h * 0.5)
 		draw_circle(badge, 17 * u, Color(_speaker_col(radio_who), a))
