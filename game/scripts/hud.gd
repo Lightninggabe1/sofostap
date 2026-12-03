@@ -662,6 +662,56 @@ func _ability_seconds(role: String) -> float:
 	return 0.0
 
 
+## The two abilities never look alike: ability 1 wears the toy's element colour, ability 2 the
+## same colour turned round the colour wheel, and each gets an icon for what it does.
+func _ability_color(role: String) -> Color:
+	var base := _el_color_of(player)
+	if role == "ability_2":
+		# turn round the colour wheel to whichever hue sits furthest from every other button
+		var best := fposmod(base.h + 0.14, 1.0)
+		var best_gap := -1.0
+		for step in [0.14, -0.14, 0.22, -0.22, 0.3, -0.3]:
+			var cand := fposmod(base.h + step, 1.0)
+			var gap := 1.0
+			for other in [base.h, ROLE_COL["light"].h, ROLE_COL["heavy"].h, ROLE_COL["dodge"].h, ROLE_COL["block"].h, ROLE_COL["ultimate"].h]:
+				var d := absf(cand - other)
+				gap = minf(gap, minf(d, 1.0 - d))
+			if gap > best_gap:
+				best_gap = gap
+				best = cand
+		var h := best
+		return Color.from_hsv(h, clampf(base.s, 0.55, 0.85), clampf(base.v * 0.88, 0.55, 0.9))
+	return Color.from_hsv(base.h, clampf(base.s, 0.5, 0.9), clampf(base.v, 0.6, 1.0))
+
+
+func _ability_icon(role: String) -> String:
+	var a: Dictionary = player.kit["abilities"][0 if role == "ability_1" else 1]
+	var fx: Array = a.get("fx", [])
+	if fx.is_empty():
+		return str(player.kit.get("el", "dust"))
+	var f: Dictionary = fx[0]
+	match str(f.get("t", "")):
+		"leap":
+			return "a_leap"
+		"dash":
+			return "a_dash"
+		"proj":
+			return "a_proj"
+		"buff":
+			if f.has("heal"):
+				return "heal"
+			if f.has("dr"):
+				return "block"
+			return "a_buff"
+		"aoe":
+			if f.get("panic", 0.0) > 0.0:
+				return "a_shout"
+			if a.get("anim", "") == "spin":
+				return "a_spin"
+			return "a_burst"
+	return str(player.kit.get("el", "dust"))
+
+
 const ROLE_COL := {
 	"light": Color(1.0, 0.45, 0.55), "heavy": Color(1.0, 0.58, 0.25), "dodge": Color(0.25, 0.78, 0.7),
 	"block": Color(0.42, 0.56, 1.0), "ultimate": Color(1.0, 0.72, 0.2), "finisher": Color(1.0, 0.75, 0.2),
@@ -696,14 +746,16 @@ func _draw_button(role: String, b: Dictionary) -> void:
 	var r0: float = b["r"] * (0.94 if held0 else 1.0)
 	if role in ["ability_1", "ability_2", "ultimate"] and player:
 		var wait := _ability_wait(role)
-		var col: Color = ROLE_COL["ultimate"] if role == "ultimate" else _el_color_of(player)
+		var col: Color = ROLE_COL["ultimate"] if role == "ultimate" else _ability_color(role)
 		var ready := wait <= 0.0
 		var pulse := 1.0 + (0.04 * sin(Time.get_ticks_msec() / 160.0) if ready else 0.0)
 		_plush_circle(c0, r0 * pulse, col if ready else Color(col.darkened(0.45), 0.9))
 		_cooldown_pie(c0, r0, wait)
-		var icon: String = "ult" if role == "ultimate" else str(player.kit.get("el", "dust"))
+		var icon: String = "ult" if role == "ultimate" else _ability_icon(role)
 		if ready:
 			Icons.draw(self, icon, c0, r0 * 0.55, Color(1, 1, 1, 0.97), col)
+		else:
+			Icons.draw(self, icon, c0, r0 * 0.55, Color(1, 1, 1, 0.22), col)
 		if not ready:
 			var tag := "%d%%" % int((1.0 - wait) * 100.0) if role == "ultimate" else "%.0f" % ceilf(_ability_seconds(role))
 			var fsz := int(r0 * 0.5)
@@ -790,7 +842,7 @@ func _draw_ability_strip(sz: Vector2, m: float) -> void:
 	for i in 3:
 		var rect := Rect2(Vector2(x0 + i * (w + 12 * u), sz.y - m - 30 * u - h - 12 * u), Vector2(w, h))
 		var wait := _ability_wait(roles[i])
-		var col := GOLD if i == 2 else _el_color_of(player)
+		var col := GOLD if i == 2 else _ability_color(roles[i])
 		_panel(rect, PANEL, Color(col, 0.9) if wait <= 0.0 else EDGE, 12 * u, 2.0)
 		var key_r := Rect2(rect.position + Vector2(8 * u, 9 * u), Vector2(28 * u, 28 * u))
 		_panel(key_r, Color(col, 0.85 if wait <= 0.0 else 0.25), Color(0, 0, 0, 0), 7 * u, 0.0)
