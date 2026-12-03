@@ -472,6 +472,9 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 	if not is_alive():
 		return
 	if unaware:
+		var src = extra.get("source")
+		if src != null and is_instance_valid(src) and src.get("controlled") == false:
+			return  # a squadmate's stray hit: only the player's own attacks wake a guard
 		spotted()  # hitting someone who hadn't seen you still gives you away
 	# shield-bearers stop light hits from the front: go round them, or hit heavy
 	if kind == "shield" and not heavy and not airborne and frozen_t <= 0.0 and state != S.STAGGERED \

@@ -235,6 +235,14 @@ var finisher_done := false
 var revive_progress := 0.0
 var ai_cd := 0.0
 var ai_dir := Vector3.ZERO
+var ai_target = null  # the enemy this squadmate is working on
+var ai_ability_cd := 2.0
+var ai_slot := Vector3.ZERO
+var ai_slot_t := 0.0
+var ai_moving := false
+var ai_sneak_t := 0.0
+var ai_sneak_dir := Vector3.ZERO
+var ai_sneak_mode := 0  # 0 free, 1 steering round a cone, 2 waiting, 3 leaving a cone
 
 var ult := 0.0  # 0..100
 var cooldowns := [0.0, 0.0]
@@ -291,6 +299,11 @@ func _ready() -> void:
 	add_child(col)
 	collision_layer = 2  # characters: the camera's spring arm only collides with the world (layer 1)
 	collision_mask = 3
+	# squadmates pass through each other, so the pack can never wall the player in
+	for t in get_tree().get_nodes_in_group("toys"):
+		if t != self:
+			add_collision_exception_with(t)
+			t.add_collision_exception_with(self)
 	match kit["model"]:
 		"teddy":
 			model = Plush.make_teddy()
@@ -502,8 +515,10 @@ func _state_free(delta: float, dir: Vector3) -> void:
 
 func _ai(delta: float) -> void:
 	ai_cd -= delta
+	ai_ability_cd -= delta
 	ai_dir = Vector3.ZERO
 	var leader = main.controlled_toy()
+	ai_target = null
 	# 1. help a downed teammate if nobody is right on top of us
 	var downed = _nearest_downed_ally(9.0)
 	var threat := _nearest_enemy(2.0)
@@ -512,61 +527,255 @@ func _ai(delta: float) -> void:
 		to.y = 0.0
 		if to.length() > 0.9:
 			ai_dir = to.normalized()
+		_ai_sneak(delta)
 		return
-	# 2. fight the closest enemy (but never start a fight with a guard who hasn't seen us)
-	var target = _nearest_threat(13.0)  # untyped: calls is_winding_up()
+	# 2. back up the player: fight what's near them (never a guard who hasn't seen anyone)
+	var target = _ai_pick_target(leader)  # untyped: calls is_winding_up()
 	if target:
-		var to2: Vector3 = target.global_position - global_position
-		to2.y = 0.0
-		var d := to2.length()
-		var reach: float = kit["light"][0]["range"]
-		if ai_cd <= 0.0 and state == S.FREE and d < 7.0:
-			if ult >= 100.0:
-				press("ultimate")
-				ai_cd = 1.2
-				return
-			for i in 2:
-				if ability_ready(i) and randf() < 0.12:
-					face_yaw = _yaw_of(to2)
-					press("ability_%d" % (i + 1))
-					ai_cd = 0.9
-					return
-		if kit["heavy"].get("type", "") == "shot" and d > 3.0 and d < 11.0 and ai_cd <= 0.0 and randf() < 0.4:
-			face_yaw = _yaw_of(to2)
-			press("heavy")
-			ai_cd = randf_range(0.8, 1.4)
-		elif d > reach * 0.85:
-			ai_dir = to2 / d
-		elif ai_cd <= 0.0 and state == S.FREE:
-			if finisher_target:
-				press("finisher")
-			elif target.is_winding_up() and randf() < 0.35:
-				press("dodge")
-			else:
-				press("heavy" if randf() < 0.2 else "light")
-			ai_cd = randf_range(0.25, 0.6)
-		elif state == S.ATTACK and ai_cd <= 0.0 and randf() < 0.6:
-			press("light")  # keep the combo going
+		ai_target = target
+		_ai_fight(target, leader)
 		return
-	# 3. otherwise stay near the toy the player is controlling
-	if leader and leader != self:
-		var to3: Vector3 = leader.global_position - global_position
-		to3.y = 0.0
-		if to3.length() > (1.8 if main.get("mission") else 2.6):
-			ai_dir = to3.normalized()
+	# 3. otherwise keep our own spot beside the toy the player is controlling
+	_ai_follow(delta, leader)
+	_ai_sneak(delta)
 
 
-func _nearest_threat(max_dist: float):
+## Squadmates stand in a loose fan beside and a little behind the player, each in
+## their own spot, facing the way the player faces, so they never box them in.
+func _ai_follow(delta: float, leader) -> void:
+	if leader == null or leader == self:
+		return
+	ai_slot_t -= delta
+	if ai_slot_t <= 0.0:
+		ai_slot_t = 0.2
+		ai_slot = _ai_slot_pos(leader)
+	var to: Vector3 = ai_slot - global_position
+	to.y = 0.0
+	var d := to.length()
+	var lead_v := Vector2(leader.velocity.x, leader.velocity.z).length()
+	# hysteresis: set off when the spot is properly away, settle when close
+	if d > 0.7 or (ai_moving and d > 0.25):
+		ai_moving = true
+		var pace := clampf(d / 1.4, 0.35, 1.0)
+		if d > 4.0 or lead_v > 1.0:
+			pace = 1.0
+		ai_dir = to / d * pace
+	else:
+		ai_moving = false
+		if lead_v < 0.5:
+			face_yaw = lerp_angle(face_yaw, leader.face_yaw, 1.0 - exp(-4.0 * delta))
+
+
+func _ai_slot_pos(leader) -> Vector3:
+	var k := 0
+	for t in main.toys:
+		if t == self:
+			break
+		if t != leader and not t.is_down():
+			k += 1
+	var fwd: Vector3 = leader._forward()
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	var side := -1.0 if k % 2 == 0 else 1.0
+	var row := k / 2
+	var tight: bool = main.get("mission") != null
+	var out := (1.1 if tight else 1.4) + row * 0.9
+	var back := 0.5 + row * 0.9
+	var goal: Vector3 = leader.global_position + right * side * out - fwd * back
+	# don't pick a spot inside a wall: stop short of it
+	var from: Vector3 = leader.global_position + Vector3(0, 0.5, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, goal + Vector3(0, 0.5, 0), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var p: Vector3 = hit["position"]
+		var back_off: Vector3 = (from - p).normalized() * 0.45
+		goal = Vector3(p.x + back_off.x, leader.global_position.y, p.z + back_off.z)
+	return goal
+
+
+## The enemy nearest the player (so we stay with them), within reach of us.
+func _ai_pick_target(leader):
+	var anchor: Vector3 = leader.global_position if leader and leader != self else global_position
 	var best = null
-	var best_d := max_dist
+	var best_d := 11.0
 	for e in _enemies():
 		if not e.is_alive() or e.unaware or e.kind == "scientist":
 			continue
-		var d: float = (e.global_position - global_position).length()
+		var mine: float = (e.global_position - global_position).length()
+		if mine > 10.0:
+			continue
+		var d: float = (e.global_position - anchor).length()
 		if d < best_d:
 			best_d = d
 			best = e
 	return best
+
+
+## Support, not a show: one squadmate at a time works on an enemy while any other
+## waits a step back, attacks are paced, abilities are rare, ultimates are saved
+## for a crowd or a player in trouble.
+func _ai_fight(target, leader) -> void:
+	var to2: Vector3 = target.global_position - global_position
+	to2.y = 0.0
+	var d := to2.length()
+	var reach: float = kit["light"][0]["range"]
+	var shooter: bool = kit["heavy"].get("type", "") == "shot"
+	# is another squadmate already closer in on this one?
+	var second := false
+	for t in _toys():
+		if t == self or t.controlled or t.is_down() or t.ai_target != target:
+			continue
+		if (t.global_position - target.global_position).length() < d - 0.1:
+			second = true
+			break
+	if ai_cd <= 0.0 and state == S.FREE and d < 7.0:
+		var crowd := 0
+		for e in _enemies():
+			if e.is_alive() and not e.unaware and (e.global_position - global_position).length() < 5.0:
+				crowd += 1
+		var in_trouble: bool = leader != null and leader != self and leader.hp < leader.max_hp * 0.35
+		if ult >= 100.0 and (crowd >= 3 or in_trouble):
+			face_yaw = _yaw_of(to2)
+			press("ultimate")
+			ai_cd = 1.5
+			ai_ability_cd = 8.0
+			return
+		if ai_ability_cd <= 0.0:
+			for i in 2:
+				if ability_ready(i) and randf() < 0.25:
+					face_yaw = _yaw_of(to2)
+					press("ability_%d" % (i + 1))
+					ai_cd = 1.0
+					ai_ability_cd = randf_range(7.0, 11.0)
+					return
+			ai_ability_cd = randf_range(1.5, 3.0)  # not this time: think again shortly
+	if shooter and d > 3.0 and d < 11.0 and ai_cd <= 0.0 and randf() < 0.3:
+		face_yaw = _yaw_of(to2)
+		press("heavy")
+		ai_cd = randf_range(1.4, 2.2)
+	elif second:
+		# hang back a step to the side and wait our turn
+		var hold := 2.8
+		if d > hold + 0.5:
+			ai_dir = to2 / d * 0.7
+		elif d < hold - 0.6:
+			ai_dir = -to2 / d * 0.6
+		else:
+			face_yaw = _yaw_of(to2)
+		if target.is_winding_up() and d < 2.2 and ai_cd <= 0.0 and state == S.FREE:
+			press("dodge")
+			ai_cd = 0.8
+	elif d > reach * 0.85:
+		ai_dir = to2 / d
+	elif ai_cd <= 0.0 and state == S.FREE:
+		if finisher_target:
+			press("finisher")
+		elif target.is_winding_up() and randf() < 0.4:
+			press("dodge")
+		else:
+			press("heavy" if randf() < 0.15 else "light")
+		ai_cd = randf_range(0.55, 1.0)
+	elif state == S.ATTACK and ai_cd <= 0.0 and combo_step < 1 and randf() < 0.35:
+		press("light")  # sometimes a second hit, never the whole string
+
+
+# ---------- squad stealth ----------
+
+## Keep squadmates out of the vision cones of guards who haven't noticed anyone,
+## so switching to one of them never lands you in plain sight. Turns ai_dir aside,
+## or holds still, when the next step would be seen; walks out if already seen.
+func _ai_sneak(delta: float) -> void:
+	ai_sneak_t -= delta
+	if ai_sneak_t > 0.0:
+		match ai_sneak_mode:
+			1:
+				if ai_dir != Vector3.ZERO:
+					ai_dir = ai_sneak_dir * ai_dir.length()
+			2:
+				ai_dir = Vector3.ZERO
+			3:
+				ai_dir = ai_sneak_dir
+		return
+	ai_sneak_t = 0.12
+	ai_sneak_mode = 0
+	var watchers := []
+	for e in _enemies():
+		if e.unaware and e.is_alive() and e.is_visible_in_tree() \
+				and (e.global_position - global_position).length() < e.view_range + 3.0:
+			watchers.append(e)
+	if watchers.is_empty():
+		ai_sneak_t = 0.3
+		return
+	if _seen_at(watchers, global_position):
+		ai_sneak_mode = 3  # we're in plain view: get out by the quickest clear way
+		ai_sneak_t = 0.08
+		ai_sneak_dir = _cone_exit(watchers, ai_dir)
+		ai_dir = ai_sneak_dir
+		return
+	if ai_dir == Vector3.ZERO:
+		return
+	var pace := ai_dir.length()
+	var base := ai_dir / pace
+	for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+		var dir: Vector3 = base.rotated(Vector3.UP, turn)
+		if not _seen_at(watchers, global_position + dir * 0.9):
+			ai_sneak_mode = 1
+			ai_sneak_dir = dir
+			ai_dir = dir * pace
+			return
+	ai_sneak_mode = 2  # every way forward is watched: wait for them to look away
+	ai_dir = Vector3.ZERO
+
+
+## Could any of these guards see a squadmate standing at `pos`? (Their own sight
+## rule, with a little margin round the edge of the cone.)
+func _seen_at(watchers: Array, pos: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	for e in watchers:
+		var flat: Vector3 = pos - e.global_position
+		flat.y = 0.0
+		var d := flat.length()
+		if d > e.view_range + 0.6 or d < 0.01:
+			continue
+		if e._forward().dot(flat / d) < e.view_cos - 0.1:
+			continue
+		var eye: Vector3 = e.global_position + Vector3(0, 1.15 * e.size, 0)
+		var q := PhysicsRayQueryParameters3D.create(eye, pos + Vector3(0, 0.6, 0), 1)
+		if space.intersect_ray(q).is_empty():
+			return true
+	return false
+
+
+## The way out of sight: try directions all round and take the one that reaches
+## an unseen, unblocked spot soonest, leaning toward where we wanted to go.
+func _cone_exit(watchers: Array, wanted: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3(0, 0.5, 0)
+	var want := wanted.normalized() if wanted != Vector3.ZERO else Vector3.ZERO
+	var best := Vector3.ZERO
+	var best_score := -INF
+	for reach in [1.2, 2.4, 3.6]:
+		for i in 16:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 16.0)
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * (reach + 0.35), 1)
+			if not space.intersect_ray(q).is_empty():
+				continue  # a wall that way
+			if _seen_at(watchers, global_position + dir * reach):
+				continue
+			var score := dir.dot(want) * 0.5
+			for e in watchers:  # rather not walk toward a guard
+				var away: Vector3 = global_position - e.global_position
+				away.y = 0.0
+				score += dir.dot(away.normalized()) * 0.3
+			if score > best_score:
+				best_score = score
+				best = dir
+		if best != Vector3.ZERO:
+			return best
+	# nowhere clear nearby: back straight away from the nearest guard
+	var e0 = watchers[0]
+	var back: Vector3 = global_position - e0.global_position
+	back.y = 0.0
+	return back.normalized()
 
 
 func _nearest_downed_ally(max_dist: float):
