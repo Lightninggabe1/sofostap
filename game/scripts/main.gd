@@ -9,7 +9,11 @@ const CameraScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const BattleScript := preload("res://scripts/battle.gd")
 const MissionScript := preload("res://scripts/mission.gd")
-const Chapter2Script := preload("res://scripts/chapter2.gd")
+## Squad chapters from Chapter 2 on (chapter_base.gd): level name -> script.
+const CHAPTERS := {
+	"chapter2": preload("res://scripts/chapter2.gd"),
+	"chapter3": preload("res://scripts/chapter3.gd"),
+}
 const WorldMapScript := preload("res://scripts/world_map.gd")
 const MoonlitMapScript := preload("res://scripts/moonlit_map.gd")
 
@@ -104,8 +108,8 @@ func _ready() -> void:
 	# instead of a blank screen while the level is made
 	if level == "mission":
 		_load_total = 3.0 + MissionScript.ORIGIN.size()
-	elif level == "chapter2":
-		_load_total = 3.0 + Chapter2Script.ORIGIN.size()
+	elif level in CHAPTERS:
+		_load_total = 3.0 + CHAPTERS[level].ORIGIN.size()
 	_make_cover()
 	set_process(false)
 	set_process_unhandled_input(false)
@@ -123,7 +127,7 @@ func _ready() -> void:
 		_build_props()
 	elif level == "battle":
 		_build_battlefield()
-	elif level == "mission" or level == "chapter2" or level in MAP_LEVELS:
+	elif level == "mission" or level in CHAPTERS or level in MAP_LEVELS:
 		pass  # mission.gd / world_map.gd build their own worlds below
 	else:
 		_build_shore()
@@ -132,8 +136,8 @@ func _ready() -> void:
 		camera_rig = CameraScript.new()
 		add_child(camera_rig)
 
-	if level == "mission" or level == "chapter2":
-		mission = (MissionScript if level == "mission" else Chapter2Script).new()
+	if level == "mission" or level in CHAPTERS:
+		mission = (MissionScript if level == "mission" else CHAPTERS[level]).new()
 		mission.main = self
 		add_child(mission)
 		mission.build()
@@ -175,7 +179,7 @@ func _ready() -> void:
 
 	if level == "battle":
 		pass
-	elif level == "mission" or level == "chapter2":
+	elif level == "mission" or level in CHAPTERS:
 		mission.start()
 	elif level in MAP_LEVELS:
 		if level == "moonlitmap":
@@ -200,8 +204,10 @@ func _ready() -> void:
 		_touch_test()
 	if env("SOFO_FXTEST") != "":
 		_fx_test()
-	if env("SOFO_CH2TEST") != "" and level == "chapter2":
-		mission.run_test(env("SOFO_CH2TEST"))
+	# SOFO_CHTEST=<folder> runs any squad chapter's smoke test (SOFO_CH2TEST still works)
+	var ch_test := env("SOFO_CHTEST") if env("SOFO_CHTEST") != "" else env("SOFO_CH2TEST")
+	if ch_test != "" and level in CHAPTERS:
+		mission.run_test(ch_test)
 	if env("SOFO_MISSIONTEST") != "":
 		_mission_test(env("SOFO_MISSIONTEST"))
 	if env("SOFO_MAPTEST") != "" and world_map:
@@ -238,7 +244,7 @@ func _start_audio() -> void:
 			SFX.ambience("amb_field")
 			SFX.music("music_battle")
 			SFX.music_follows_intensity = false
-		"minnashore", "mission", "chapter2":
+		"minnashore", "mission", "chapter2", "chapter3":
 			SFX.ambience("amb_field")
 			SFX.music("music_fight")
 			SFX.music_follows_intensity = true

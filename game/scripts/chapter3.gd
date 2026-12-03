@@ -1,0 +1,985 @@
+extends "res://scripts/chapter_base.gd"
+## Chapter 3: the Balaria deal.
+## Balaria, the underwater kingdom east of Moonlit, has the best fleet in the world and hasn't
+## picked a side. SOFOSTAP sails out on the envoy ship Glimmora Star to win it over. Tide-Queen
+## Maressa (dry as a biscuit) has terms: Tonkinese smugglers have built a toll fort on the Kelp
+## Rocks, they charge every Balarian boat that passes, and they've caught her Admiral Barnaby Kelp.
+## Two teams:
+##   SCOUTS (Bruno, Hedwig, Waddle)                 sneak through the Kelp Rocks prison: Hedwig scouts
+##                                                  from the old lighthouse, Bruno picks the admiral's
+##                                                  cage, Waddle swims out and drops the harbour chain
+##   MUSCLE (William, Snorlax, Sheepy, Vanilia)     storm the toll fort's beach under cannon fire,
+##                                                  smash the three toll cannons, pull down the toll flag
+## Ellen, Paddington and Rocket keep the ship. When everything's done a Tonkinese commodore
+## boards the Glimmora Star to stop the deal being signed; beat him on deck and Balaria's fleet
+## comes up out of the sea.
+
+const TEAMS := [
+	{"id": "scouts", "name": "SCOUTS", "floor": "rocks", "toys": ["bruno", "hedwig", "waddle"], "col": Color(0.56, 0.83, 1.0)},
+	{"id": "muscle", "name": "MUSCLE", "floor": "fort", "toys": ["william", "snorlax", "sheepy", "vanilia"], "col": Color(1.0, 0.56, 0.64)},
+]
+const CREW := ["ellen", "paddington", "rocket"]
+const ORIGIN := {"ship": Vector3(0, 0, 0), "rocks": Vector3(300, 0, 0), "fort": Vector3(600, 0, 0)}
+const FLOOR_NAMES := {"ship": "THE GLIMMORA STAR", "rocks": "THE KELP ROCKS", "fort": "THE TOLL FORT"}
+const SEA := Color(0.1, 0.45, 0.6)
+const BALARIA := Color(0.25, 0.6, 0.78)
+
+var sun: DirectionalLight3D
+var water_mats: Array = []
+var fort_wave := 0
+var fort_pause := 2.5
+var shot_t := 5.0
+var assault_wave := 0
+var boss = null
+var nibs = null
+var cage_door: Node3D
+var chain: Node3D
+var flag: Node3D
+var cannons := {}  # id -> Node3D
+var fleet: Array = []  # Balarian ships waiting under the sea
+var maressa: Node3D
+var runners: Array = []  # rocks guards who run off to the fort when the fighting starts there
+
+
+func _init() -> void:
+	origin = ORIGIN
+	floor_names = FLOOR_NAMES
+	cur_floor = "ship"
+
+
+# ---------- setup ----------
+
+func build() -> void:
+	_build_env()
+	_make_areas()
+	_build_ship()
+	_build_rocks()
+	_build_fort()
+	for f in floors:
+		Perf.merge_static(floors[f])
+	_make_fade()
+	var order := ["ellen", "paddington", "rocket", "bruno", "hedwig", "waddle", "william", "snorlax", "sheepy", "vanilia"]
+	for i in order.size():
+		var p := Vector3((i % 4) * 1.4 - 2.1, 0.1, 2.0 + (i / 4) * 1.5)
+		var t = main._add_toy(order[i], p)
+		t.reparent(floors["ship"])
+		everyone.append(t)
+	main.toys = everyone.slice(0, 4)
+	for d in TEAMS:
+		var ts: Array = []
+		for id in d["toys"]:
+			ts.append(_toy(id))
+		teams.append({"def": d, "toys": ts, "floor": d["floor"], "idx": 0})
+	_show_floor("ship")
+
+
+func start() -> void:
+	main.hud.mission = self
+	main.hud.show_banner("CHAPTER 3", "Balaria · the deal", 3.5)
+	_objective("Go to the bow and call Tide-Queen Maressa")
+	await get_tree().create_timer(2.0).timeout
+	radio("DRAGON", "Balaria has the best fleet in the world and still hasn't picked a side. Today it picks ours.", 4.5)
+	radio("PADDINGTON", "I've got their frequency. The queen will answer if we call from the bow.", 4.0)
+	radio("ELLEN", "Everyone be polite. Waddle, that means you.", 3.0)
+	radio("WADDLE", "Waddle always polite. Waddle polite AND hungry.", 3.0)
+
+
+# ---------- every frame ----------
+
+func _process(delta: float) -> void:
+	_radio_tick(delta)
+	for m in water_mats:
+		(m as StandardMaterial3D).uv1_offset += Vector3(delta * 0.01, delta * 0.017, 0)
+	var p = main.player
+	if p == null:
+		return
+	match stage:
+		"infiltrate":
+			_warnings_tick(delta)
+			_loud_tick()
+			if cur_floor == "fort":
+				_fort_tick(delta)
+				_cannon_tick(delta)
+		"assault":
+			_assault_tick()
+	_prompt_tick(delta)
+
+
+func watch_targets(f: String) -> Array:
+	if f != cur_floor or main.player == null or in_lobby(main.player):
+		return []
+	return [main.player]
+
+
+## The scouts start in a rowboat tucked behind the rocks: nobody looks there.
+func in_lobby(t) -> bool:
+	if cur_floor != "rocks":
+		return false
+	var l: Vector3 = t.global_position - ORIGIN["rocks"]
+	return absf(l.x) < 3.5 and l.z > 15.0
+
+
+func intensity() -> float:
+	if stage == "assault" or (cur_floor == "fort" and stage == "infiltrate"):
+		return 1.0 if not _area_enemies(cur_floor).is_empty() else 0.4
+	if loud.get(cur_floor, false):
+		return 1.0
+	if stage == "infiltrate":
+		var worry := 0.0
+		for e in _area_enemies(cur_floor):
+			worry = maxf(worry, e.suspicion)
+		return 0.15 + worry * 0.5
+	return 0.12
+
+
+func _show_floor(f: String) -> void:
+	cur_floor = f
+	for k in floors:
+		var on: bool = k == f
+		floors[k].visible = on
+		floors[k].process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	SFX.ambience("amb_shore")
+
+
+func team_status(i: int) -> String:
+	if stage == "assault":
+		return "Defend the ship!"
+	if stage == "done":
+		return "Done ✓"
+	match teams[i]["def"]["id"]:
+		"scouts":
+			if not jobs.get("lighthouse"):
+				return "Hedwig: scout from the old lighthouse"
+			if not jobs.get("cage"):
+				return "Bruno: pick the lock on Admiral Kelp's cage"
+			if not jobs.get("chain"):
+				return "Waddle: swim out and drop the harbour chain"
+			return "Scouting done ✓"
+		"muscle":
+			var n := _cannons_down()
+			if n < 3:
+				return "Smash the toll cannons (%d/3)" % n
+			if not jobs.get("flag"):
+				return "Pull down the toll flag"
+			return "Fort taken ✓"
+	return ""
+
+
+func _locked_reason(id: String) -> String:
+	match id:
+		"cage":
+			return "Locked: Hedwig needs to find which cage he's in"
+		"flag":
+			return "Locked: smash all three cannons first"
+	return "Not yet"
+
+
+func _cannons_down() -> int:
+	return int(jobs.get("cannon_a", false)) + int(jobs.get("cannon_b", false)) + int(jobs.get("cannon_c", false))
+
+
+# ---------- story beats ----------
+
+func _call_maressa() -> void:
+	# the queen comes up in a bubble of sea water off the bow
+	var tw := create_tween()
+	tw.tween_property(maressa, "position:y", maressa.position.y + 5.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	FX.puff(maressa.global_position + Vector3(0, 3, 0), Color(0.6, 0.9, 1.0), 20, 0.1)
+	radio("MARESSA", "Moonlit. You've come to ask for my fleet. Everybody comes to ask for my fleet.", 4.5, true)
+	radio("ELLEN", "We've come to ask you to stand with us, Your Majesty. The fleet would be a lovely bonus.", 4.5)
+	radio("MARESSA", "Charming. Here's my problem. Tonkinese smugglers have built a toll fort on the Kelp Rocks. They charge my boats to sail through my own sea.", 6.0)
+	radio("MARESSA", "And they've locked up my Admiral, Barnaby Kelp. He's insufferable, but he's ours.", 4.5)
+	radio("MARESSA", "Free the admiral. Shut the toll. Then we'll talk. I might even smile.", 4.0)
+	radio("ELLEN", "Scouts to the rocks, muscle to the fort. Paddington, Rocket and I keep the ship.", 4.5)
+	await get_tree().create_timer(27.0).timeout
+	await _fade(true)
+	for tm in teams:
+		var f: String = tm["floor"]
+		var k := 0
+		for t in tm["toys"]:
+			t.reparent(floors[f])
+			var st := Vector3((k - 1) * 1.2, 0.1, 17.0) if f == "rocks" else Vector3((k - 1.5) * 1.3, 0.1, 16.0)
+			t.global_position = ORIGIN[f] + st
+			t.velocity = Vector3.ZERO
+			t.face_yaw = 0.0
+			k += 1
+	stage = "infiltrate"
+	main.camera_rig.yaw = 0.0
+	switch_team(0)
+	await _fade(false)
+	radio("BRUNO", "Quietly now. Stay low, stay out of their sight, and leave the noise to the others.", 4.0, true)
+	radio("NIBS", "Moved to a rock. In the sea. After Minnashore. It wasn't even my fault.", 4.0)
+	radio("HEDWIG", "Is that... the same guard from the Minnashore bank?", 3.5)
+	main.hud.show_hint("Sneak past the vision cones · TAKEDOWN from behind · tabs switch teams")
+
+
+func _do_lighthouse() -> void:
+	jobs["lighthouse"] = true
+	marked = true
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.set_marked(true)
+	radio("HEDWIG", "I can see everything from up here. Every guard's marked. The admiral is in the cage at the far end, by the drying nets.", 5.0)
+	_refresh_objective()
+
+
+func _do_cage() -> void:
+	jobs["cage"] = true
+	if cage_door:
+		var tw := create_tween()
+		tw.tween_property(cage_door, "rotation:y", -1.6, 0.8)
+	FX.burst(main.player.global_position + Vector3(0, 1, 0), "magic")
+	radio("BRUNO", "Got it open. Up you get, Admiral.", 3.0, true)
+	radio("ADMIRAL KELP", "About TIME! I've been in there two whole days. The food was dreadful. Who are you lot?", 4.5)
+	radio("BRUNO", "Moonlit. The queen sent us. Keep your voice down.", 3.5)
+	radio("ADMIRAL KELP", "I NEVER keep my voice down.", 3.0)
+	_refresh_objective()
+	_check_assault()
+
+
+func _do_chain() -> void:
+	jobs["chain"] = true
+	if chain:
+		var tw := create_tween()
+		tw.tween_property(chain, "position:y", chain.position.y - 2.5, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	FX.puff(main.player.global_position + Vector3(0, 0.4, 0), Color(0.7, 0.9, 1.0), 18, 0.1)
+	SFX.at("el_dust", main.player.global_position)
+	radio("WADDLE", "Waddle swim! Chain go splash! Boats go through now!", 3.5)
+	_refresh_objective()
+	_check_assault()
+
+
+func _do_cannon(id: String) -> void:
+	jobs[id] = true
+	var c: Node3D = cannons.get(id)
+	if c:
+		FX.burst(c.global_position + Vector3(0, 1, 0), "dust", true)
+		var tw := create_tween()
+		tw.tween_property(c, "rotation:z", 1.2, 0.5)
+		tw.parallel().tween_property(c, "position:y", c.position.y - 0.6, 0.5)
+	SFX.at("el_dust", main.player.global_position)
+	var n := _cannons_down()
+	if n == 1:
+		radio("SHEEPY", "One cannon down! Two to go.", 3.0)
+		# the noise draws two guards off the rocks, which makes things easier for the scouts
+		var gone := 0
+		for e in runners:
+			if is_instance_valid(e) and e.is_alive() and e.unaware:
+				e.queue_free()
+				gone += 1
+		if gone > 0:
+			radio("HEDWIG", "Scouts here. Two guards just ran off the rocks towards the fort. Keep it up, muscle!", 4.5)
+	elif n == 2:
+		radio("VANILIA", "That's two! The last one's on the wall.", 3.0)
+	else:
+		radio("WILLIAM", "All three cannons are scrap. Now that flag comes down.", 3.5)
+	_refresh_objective()
+
+
+func _do_flag() -> void:
+	jobs["flag"] = true
+	if flag:
+		var tw := create_tween()
+		tw.tween_property(flag, "position:y", flag.position.y - 5.5, 1.5)
+	FX.big_moment(BALARIA)
+	radio("SNORLAX", "Flag's down. No more toll.", 3.0)
+	radio("MARESSA", "I saw that from down here. Acceptable.", 3.0)
+	_refresh_objective()
+	_check_assault()
+
+
+func _check_assault() -> void:
+	if stage != "infiltrate":
+		return
+	for j in ["lighthouse", "cage", "chain", "cannon_a", "cannon_b", "cannon_c", "flag"]:
+		if not jobs.get(j, false):
+			return
+	_start_assault()
+
+
+func _start_assault() -> void:
+	stage = "assault"
+	await get_tree().create_timer(2.0).timeout
+	radio("PADDINGTON", "Ship here! A Tonkinese gunboat is coming alongside us. They're trying to stop the deal!", 4.5, true)
+	radio("ELLEN", "Everyone back to the Glimmora Star. NOW.", 3.0)
+	main.hud.show_banner("BOARDERS!", "Every team back to the ship", 3.0)
+	FX.big_moment(Color(1.0, 0.4, 0.3))
+	await _fade(true)
+	for f in ["rocks", "fort"]:
+		for e in _area_enemies(f):
+			e.queue_free()
+	var k := 0
+	for t in everyone:
+		t.reparent(floors["ship"])
+		if t.is_down():
+			t.revive(0.8)
+		t.global_position = Vector3((k % 5) * 1.4 - 2.8, 0.1, 1.0 + (k / 5) * 1.5)
+		t.velocity = Vector3.ZERO
+		t.face_yaw = 0.0
+		k += 1
+	team_i = -1
+	_show_floor("ship")
+	main.toys = everyone
+	if main.player:
+		main.player.controlled = false
+		main.player.move_input = Vector2.ZERO
+	main.player = null
+	main.switch_to(0)
+	main.camera_rig.yaw = 0.0
+	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	_objective("Defend the ship!")
+	await _fade(false)
+	assault_wave = 1
+	for i in 7:
+		_boarder(0, i)
+	_boarder(1, 7)
+
+
+func _assault_tick() -> void:
+	if assault_wave == 0 or not _area_enemies("ship").is_empty():
+		return
+	if assault_wave == 1:
+		assault_wave = 2
+		radio("CRABBE", "Commodore Crabbe, Tonkinese Navy! That deal is NOT getting signed while I'm afloat!", 4.5, true)
+		radio("ELLEN", "Top hat and sunglasses. Everyone on him!", 3.0)
+		for i in 4:
+			_boarder(0, i)
+		_boarder(2, 4)
+		boss = _boarder(3, 5)
+		var tag := Label3D.new()
+		tag.text = "COMMODORE CRABBE"
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.no_depth_test = true
+		tag.font_size = 44
+		tag.outline_size = 10
+		tag.modulate = Color(0.6, 1.0, 0.7)
+		tag.pixel_size = 0.005
+		tag.position.y = 2.6
+		boss.add_child(tag)
+	elif assault_wave == 2:
+		assault_wave = 3
+		_finish()
+
+
+func _finish() -> void:
+	stage = "done"
+	_objective("Chapter 3 complete")
+	SFX.play("victory")
+	FX.unlock("chapter3")
+	main.hud.show_banner("BALARIA JOINS MOONLIT", "The deal is done · Chapter 3", 6.0)
+	FX.big_moment(BALARIA)
+	# the fleet comes up out of the sea all round the ship
+	var i := 0
+	for s in fleet:
+		var tw := create_tween()
+		tw.tween_interval(i * 0.35)
+		tw.tween_property(s, "position:y", -1.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		i += 1
+	radio("MARESSA", "Well. You freed my admiral, shut the toll and threw a commodore in the sea before lunch.", 5.0, true)
+	radio("MARESSA", "Balaria stands with Moonlit. The fleet is yours when you need it. That was me smiling, by the way.", 5.5)
+	radio("ADMIRAL KELP", "HURRAH! Admiral Barnaby Kelp reporting for duty! Where's the enemy? Is there lunch?", 4.5)
+	radio("DRAGON", "Best day's work in a long time. Everyone home. New entry in the Moonlit Archives.", 4.5)
+
+
+# ---------- soldiers ----------
+
+## Tonkinese sailors climbing over the rails from the gunboat.
+func _boarder(rank: int, k: int):
+	var e = EnemyScript.new()
+	e.setup(rank, main, "shield" if rank == 0 and k % 4 == 3 else "melee")
+	floors["ship"].add_child(e)
+	e.floor_id = "ship"
+	var side := -1.0 if k % 2 == 0 else 1.0
+	e.global_position = ORIGIN["ship"] + Vector3(side * 3.6, 0.1, -8.0 + (k * 2.3))
+	e.died.connect(_on_enemy_died)
+	FX.puff(e.global_position + Vector3(side * 0.8, 0.3, 0), Color(0.75, 0.92, 1.0), 14, 0.08)
+	return e
+
+
+## The fort's garrison charges down the beach.
+func _defender(rank: int, k: int):
+	var e = EnemyScript.new()
+	e.setup(rank, main, "ranged" if rank == 0 and k % 3 == 2 else "melee")
+	floors["fort"].add_child(e)
+	e.floor_id = "fort"
+	e.global_position = stairs["fort"] + Vector3((k % 4) * 1.5 - 2.25, 0.1, (k / 4) * 1.5)
+	e.died.connect(_on_enemy_died)
+	FX.puff(e.global_position + Vector3(0, 0.5, 0), Color(0.35, 1.0, 0.6), 10, 0.05)
+	return e
+
+
+func _fort_tick(delta: float) -> void:
+	if jobs.get("flag") or not _area_enemies("fort").is_empty():
+		return
+	fort_pause -= delta
+	if fort_pause > 0.0:
+		return
+	fort_wave += 1
+	fort_pause = 6.0
+	var n: int = clampi(5 - _cannons_down(), 2, 5)
+	for k in n:
+		_defender(1 if k == 0 and fort_wave >= 2 else 0, k)
+	if fort_wave % 3 == 0:
+		_defender(2, n)
+
+
+## While a toll cannon still works, shots land round the muscle team. A red ring warns first.
+func _cannon_tick(delta: float) -> void:
+	if _cannons_down() >= 3:
+		return
+	shot_t -= delta
+	if shot_t > 0.0:
+		return
+	shot_t = 4.0 + _cannons_down() * 2.5
+	var p = main.player
+	var at: Vector3 = p.global_position + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+	at.y = 0.05
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.5
+	tm.outer_radius = 1.8
+	ring.mesh = tm
+	ring.material_override = _glow(Color(1.0, 0.2, 0.15), 2.5)
+	floors["fort"].add_child(ring)
+	ring.global_position = at
+	await get_tree().create_timer(1.2).timeout
+	if not is_instance_valid(ring):
+		return
+	ring.queue_free()
+	if cur_floor != "fort":
+		return
+	FX.burst(at + Vector3(0, 0.4, 0), "fire", true)
+	SFX.at("el_fire", at)
+	var src := Node3D.new()
+	floors["fort"].add_child(src)
+	src.global_position = at
+	for t in everyone:
+		if t.visible and (t.global_position - at).length() < 1.9 and not t.is_down():
+			t.receive_hit(9.0, src, true)
+	src.queue_free()
+	for e in _area_enemies("fort"):
+		if (e.global_position - at).length() < 1.9:
+			e.take_hit(18.0, 18.0, (e.global_position - at).normalized() * 5.0, true)
+
+
+func reinforce(pos: Vector3, count: int) -> void:
+	var f := cur_floor
+	for k in floors:
+		if (pos - ORIGIN[k]).length() < 100.0:
+			f = k
+	for i in count:
+		if f == "ship":
+			_boarder(0, i)
+		elif f == "fort":
+			_defender(0, i)
+		else:
+			_trainee(f, 0)
+
+
+# ---------- building blocks ----------
+
+## An invisible wall: keeps toys out of the sea.
+func _barrier(f: String, size: Vector3, local: Vector3) -> void:
+	var sb := StaticBody3D.new()
+	floors[f].add_child(sb)
+	sb.global_position = ORIGIN[f] + local
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	sb.add_child(col)
+
+
+func _water(f: String, size: Vector2, local: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	mi.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = SEA
+	m.roughness = 0.08
+	m.metallic = 0.2
+	m.metallic_specular = 1.0
+	var wn := NoiseTexture2D.new()
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.08
+	wn.noise = noise
+	wn.seamless = true
+	wn.as_normal_map = true
+	m.normal_enabled = true
+	m.normal_texture = wn
+	m.normal_scale = 0.5
+	m.uv1_scale = Vector3(size.x / 8.0, size.y / 8.0, 1)
+	mi.material_override = m
+	mi.set_meta("keep", true)
+	floors[f].add_child(mi)
+	mi.global_position = ORIGIN[f] + local
+	water_mats.append(m)
+
+
+func _rock(f: String, local: Vector3, r: float, h: float) -> void:
+	var rock := Perf.surface("rock", Color(0.42, 0.42, 0.44), 0.95)
+	var c := _cyl(f, r * 0.6, r, h, local + Vector3(0, h * 0.5 - 0.3, 0), rock, 7)
+	c.rotation.y = r * 1.7
+
+
+func _build_env() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var ps := ProceduralSkyMaterial.new()
+	ps.sky_top_color = Color(0.22, 0.48, 0.85)
+	ps.sky_horizon_color = Color(0.7, 0.86, 0.95)
+	ps.ground_horizon_color = Color(0.55, 0.75, 0.85)
+	ps.ground_bottom_color = Color(0.08, 0.25, 0.35)
+	sky.sky_material = ps
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.7, 0.78, 0.86)
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.4
+	env.glow_hdr_threshold = 1.3
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.62, 0.78, 0.88)
+	env.fog_density = 0.004
+	env.fog_sky_affect = 0.1
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = not main.lite
+	sun.directional_shadow_max_distance = 45.0
+	add_child(sun)
+	sun.look_at_from_position(Vector3(12, 20, 10), Vector3.ZERO)
+
+
+# ---------- the Glimmora Star ----------
+
+func _build_ship() -> void:
+	var f := "ship"
+	_water(f, Vector2(160, 160), Vector3(0, -1.2, 0))
+	var deck := Perf.surface("planks", Color(0.66, 0.5, 0.34), 0.7)
+	var hull := Plush.fabric(Color(0.2, 0.28, 0.5))
+	var trim := _mat(Color(0.95, 0.85, 0.5), 0.4, 0.6)
+	# deck and hull, pointed at the bow (north, -z)
+	_box(f, Vector3(9, 1, 26), Vector3(0, -0.5, 1), deck)
+	_box(f, Vector3(9.4, 2.2, 26.4), Vector3(0, -1.6, 1), hull, false)
+	var bow := _cyl(f, 0.0, 4.7, 6.0, Vector3(0, -0.6, -14.5), hull, 3, false)
+	bow.rotation = Vector3(-PI * 0.5, 0, 0)
+	_box(f, Vector3(5, 1, 4), Vector3(0, -0.5, -13.5), deck)
+	# rails (solid, so nobody falls in)
+	for side in [-1.0, 1.0]:
+		_box(f, Vector3(0.25, 1.0, 26), Vector3(side * 4.4, 0.5, 1), trim)
+		_box(f, Vector3(0.25, 1.0, 4.6), Vector3(side * 2.6, 0.5, -13.5), trim)
+	_box(f, Vector3(9, 1.0, 0.25), Vector3(0, 0.5, 14.0), trim)
+	_box(f, Vector3(5.2, 1.0, 0.25), Vector3(0, 0.5, -15.8), trim)
+	for side in [-1.0, 1.0]:
+		_box(f, Vector3(2.0, 1.0, 0.25), Vector3(side * 3.5, 0.5, -11.9), trim)
+	# masts and sails
+	for z in [-6.0, 6.0]:
+		_cyl(f, 0.18, 0.24, 12.0, Vector3(0, 6.0, z), _mat(Color(0.45, 0.32, 0.2)), 8)
+		_box(f, Vector3(6.5, 4.0, 0.12), Vector3(0, 6.5, z + 0.3), Plush.fabric(Color(0.97, 0.95, 0.88)), false)
+		_box(f, Vector3(4.5, 2.6, 0.12), Vector3(0, 10.3, z + 0.3), Plush.fabric(Color(0.97, 0.95, 0.88)), false)
+	_box(f, Vector3(1.4, 0.9, 0.05), Vector3(0, 12.4, -6.0), Plush.fabric(Color(0.35, 0.55, 0.95)), false)
+	# the cabin at the stern
+	_box(f, Vector3(6, 2.6, 3.5), Vector3(0, 1.3, 11.5), Plush.fabric(Color(0.55, 0.4, 0.28)))
+	_box(f, Vector3(6.6, 0.3, 4.0), Vector3(0, 2.75, 11.5), Plush.fabric(Color(0.25, 0.32, 0.55)), false)
+	_sign(f, "GLIMMORA STAR", Vector3(0, 2.0, 9.7), 0.0, Color(1.0, 0.9, 0.55), 48)
+	for c in [Vector3(-3, 0, -3), Vector3(3.2, 0, 3.5), Vector3(-3.2, 0, 8)]:
+		_box(f, Vector3(1.0, 1.0, 1.0), c + Vector3(0, 0.5, 0), Perf.surface("planks", Color(0.6, 0.45, 0.28), 0.8))
+	_light(f, Vector3(0, 3.0, 0), Color(1.0, 0.92, 0.8), 1.0, 12.0)
+	stairs[f] = ORIGIN[f] + Vector3(0, 0, -8)
+	# the Tonkinese gunboat waiting off the port side (only matters later, but it's always there)
+	var dark := Plush.fabric(Color(0.18, 0.24, 0.2))
+	_box(f, Vector3(6, 2.4, 18), Vector3(-14, -0.6, -2), dark, false)
+	_cyl(f, 0.2, 0.2, 7.0, Vector3(-14, 3.5, -2), _mat(Color(0.3, 0.3, 0.3)), 8, false)
+	_box(f, Vector3(1.4, 0.9, 0.05), Vector3(-14, 6.4, -2), _glow(Color(0.3, 1.0, 0.5), 1.2), false)
+	# Queen Maressa's bubble, under the water off the bow until you call
+	maressa = Node3D.new()
+	maressa.set_meta("keep", true)
+	floors[f].add_child(maressa)
+	maressa.position = Vector3(0, -3.6, -22)
+	var bubble := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 1.7
+	bm.height = 3.4
+	bubble.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.5, 0.85, 1.0, 0.3)
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.emission_enabled = true
+	bmat.emission = Color(0.3, 0.7, 1.0)
+	bmat.emission_energy_multiplier = 0.6
+	bmat.roughness = 0.05
+	bubble.material_override = bmat
+	maressa.add_child(bubble)
+	var queen := Plush.make_simple({"col": Color(0.35, 0.65, 0.8), "belly": Color(0.85, 0.95, 1.0), "body": Vector3(0.24, 0.27, 0.22), "head_r": 0.17, "ears": "pointy"})
+	queen.scale = Vector3.ONE * 2.0
+	queen.position = Vector3(0, -1.2, 0)
+	maressa.add_child(queen)
+	var crown := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.16
+	cm.bottom_radius = 0.12
+	cm.height = 0.16
+	cm.radial_segments = 6
+	crown.mesh = cm
+	crown.material_override = _glow(Color(0.6, 0.95, 1.0), 1.5)
+	queen.add_child(crown)
+	crown.position = Vector3(0, 1.3, 0)
+	var tag := Label3D.new()
+	tag.text = "TIDE-QUEEN MARESSA"
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 44
+	tag.outline_size = 10
+	tag.modulate = Color(0.75, 0.95, 1.0)
+	tag.pixel_size = 0.006
+	tag.position.y = 2.3
+	maressa.add_child(tag)
+	# Balaria's fleet, waiting under the sea: long whale-backed ships
+	var fleet_mat := Plush.fabric(Color(0.2, 0.42, 0.55))
+	var fin_mat := Plush.fabric(Color(0.85, 0.92, 0.95))
+	for spot in [Vector3(-18, 0, -18), Vector3(16, 0, -14), Vector3(20, 0, 6), Vector3(-20, 0, 12), Vector3(0, 0, 26), Vector3(14, 0, 22)]:
+		var s := Node3D.new()
+		s.set_meta("keep", true)
+		floors[f].add_child(s)
+		s.position = Vector3(spot.x, -7.0, spot.z)
+		s.rotation.y = atan2(spot.x, spot.z)
+		var body := MeshInstance3D.new()
+		var cap := CapsuleMesh.new()
+		cap.radius = 1.6
+		cap.height = 11.0
+		body.mesh = cap
+		body.rotation.x = PI * 0.5
+		body.material_override = fleet_mat
+		s.add_child(body)
+		var sail := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.25, 2.6, 3.4)
+		sail.mesh = sm
+		sail.material_override = fin_mat
+		sail.position = Vector3(0, 2.4, 0)
+		s.add_child(sail)
+		fleet.append(s)
+	_spot("maressa", f, Vector3(0, 0, -13.0), "CALL THE QUEEN", "Hold to call Tide-Queen Maressa", "", 1.0,
+		func(): return stage == "arrive",
+		func(): _call_maressa(), Color(0.6, 0.95, 1.0))
+
+
+# ---------- the Kelp Rocks ----------
+
+func _build_rocks() -> void:
+	var f := "rocks"
+	_water(f, Vector2(140, 140), Vector3(0, -0.35, 0))
+	var stone := Perf.surface("rock", Color(0.5, 0.48, 0.46), 0.95)
+	var boards := Perf.surface("planks", Color(0.55, 0.42, 0.3), 0.75)
+	# the main rock, with a plank walkway out to the rowboat
+	_box(f, Vector3(34, 1, 26), Vector3(0, -0.5, -2), stone)
+	_box(f, Vector3(4, 0.3, 8), Vector3(0, -0.15, 15), boards)
+	_barrier(f, Vector3(36, 4, 0.5), Vector3(0, 2, -15.2))
+	_barrier(f, Vector3(0.5, 4, 28), Vector3(-17.2, 2, -2))
+	_barrier(f, Vector3(0.5, 4, 15.5), Vector3(17.2, 2, -7.25))  # gap onto the chain jetty
+	_barrier(f, Vector3(0.5, 4, 7.5), Vector3(17.2, 2, 7.25))
+	_barrier(f, Vector3(15, 4, 0.5), Vector3(-9.5, 2, 11.2))
+	_barrier(f, Vector3(15, 4, 0.5), Vector3(9.5, 2, 11.2))
+	_barrier(f, Vector3(0.5, 4, 8), Vector3(-2.2, 2, 15))
+	_barrier(f, Vector3(0.5, 4, 8), Vector3(2.2, 2, 15))
+	_barrier(f, Vector3(5, 4, 0.5), Vector3(0, 2, 19.2))
+	# the rowboat they hide in
+	_box(f, Vector3(3.0, 0.5, 4.5), Vector3(0, -0.2, 17.2), Plush.fabric(Color(0.55, 0.35, 0.22)), false)
+	# boulders for cover, and rocks out in the sea
+	for r in [Vector3(-9, 0, 6), Vector3(7, 0, 7), Vector3(-3, 0, -1), Vector3(10, 0, -4), Vector3(-12, 0, -6), Vector3(3, 0, -9)]:
+		_rock(f, r, 1.4, 2.0)
+	for r in [Vector3(-26, 0, 10), Vector3(24, 0, -14), Vector3(-30, 0, -20), Vector3(28, 0, 14)]:
+		_rock(f, r, 3.0, 4.0)
+	# the old lighthouse
+	_cyl(f, 1.2, 1.6, 9.0, Vector3(-13, 4.5, 8), Plush.fabric(Color(0.95, 0.93, 0.88)), 10)
+	_cyl(f, 1.25, 1.25, 1.2, Vector3(-13, 3.0, 8), Plush.fabric(Color(0.85, 0.25, 0.25)), 10, false)
+	_cyl(f, 1.25, 1.25, 1.2, Vector3(-13, 6.4, 8), Plush.fabric(Color(0.85, 0.25, 0.25)), 10, false)
+	_box(f, Vector3(1.2, 1.2, 1.2), Vector3(-13, 9.6, 8), _glow(Color(1.0, 0.9, 0.5), 2.0), false)
+	# cages of captured Balarian sailors, and the admiral's at the far end
+	var iron := _mat(Color(0.25, 0.25, 0.28), 0.5, 0.7)
+	for c in [Vector3(-8, 0, -10), Vector3(-2, 0, -12), Vector3(8, 0, -11)]:
+		_cage(c, iron, false)
+	_cage(Vector3(13, 0, -11), iron, true)
+	# drying nets by the admiral's cage
+	_box(f, Vector3(3.0, 2.0, 0.05), Vector3(13, 1.2, -13.0), Plush.fabric(Color(0.55, 0.6, 0.45)), false)
+	_box(f, Vector3(0.12, 2.4, 0.12), Vector3(11.5, 1.2, -13.0), _mat(Color(0.42, 0.3, 0.2)), false)
+	_box(f, Vector3(0.12, 2.4, 0.12), Vector3(14.5, 1.2, -13.0), _mat(Color(0.42, 0.3, 0.2)), false)
+	# the harbour chain, strung from a winch on the east jetty across the channel
+	_box(f, Vector3(6, 0.3, 3), Vector3(19.5, -0.15, 2), boards)
+	_barrier(f, Vector3(6, 4, 0.5), Vector3(19.5, 2, 0.3))
+	_barrier(f, Vector3(6, 4, 0.5), Vector3(19.5, 2, 3.7))
+	_barrier(f, Vector3(0.5, 4, 3.5), Vector3(22.6, 2, 2))
+	_box(f, Vector3(1.2, 1.4, 1.2), Vector3(21.5, 0.7, 2), _mat(Color(0.35, 0.3, 0.25), 0.6, 0.4))
+	chain = Node3D.new()
+	chain.set_meta("keep", true)
+	floors[f].add_child(chain)
+	chain.position = Vector3(22, 1.1, 2)
+	for i in 14:
+		var link := MeshInstance3D.new()
+		var lm := TorusMesh.new()
+		lm.inner_radius = 0.12
+		lm.outer_radius = 0.22
+		link.mesh = lm
+		link.material_override = iron
+		link.position = Vector3(i * 0.38, -absf(sin(i * 0.22)) * 0.4, 0)
+		link.rotation = Vector3(0, 0, PI * 0.5) if i % 2 == 0 else Vector3(PI * 0.5, 0, 0)
+		chain.add_child(link)
+	# huts where reinforcements sleep
+	var hut := Plush.fabric(Color(0.3, 0.38, 0.3))
+	_box(f, Vector3(4, 2.6, 3.5), Vector3(-10, 1.3, -1), hut)
+	_box(f, Vector3(4.4, 0.25, 3.9), Vector3(-10, 2.7, -1), Plush.fabric(Color(0.25, 0.3, 0.25)), false)
+	stairs[f] = ORIGIN[f] + Vector3(-10, 0, 1.6)
+	_light(f, Vector3(0, 3.0, -6), Color(1.0, 0.95, 0.85), 1.0, 12.0)
+	# guards (two of them run off to the fort when the cannons start going down)
+	runners.append(_guard(f, Vector3(-4, 0, 5), 0, 0.0, [Vector2(-8, 4), Vector2(5, 4)]))
+	runners.append(_guard(f, Vector3(6, 0, -2), 0, 0.0, [Vector2(4, -2), Vector2(12, 2)]))
+	_guard(f, Vector3(-7, 0, -6), 0, PI)
+	_guard(f, Vector3(3, 0, -6), 0, PI * 0.9)
+	_guard(f, Vector3(14, 0, 4), 0, -PI * 0.5, [Vector2(14, 4), Vector2(14, -4)])
+	_guard(f, Vector3(-13, 0, 3), 0, PI * 0.5)
+	nibs = _guard(f, Vector3(11, 0, -7), 1, PI)
+	var tag := Label3D.new()
+	tag.text = "SGT. NIBS"
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 36
+	tag.outline_size = 8
+	tag.modulate = Color(0.75, 1.0, 0.8)
+	tag.pixel_size = 0.005
+	tag.position.y = 2.0
+	nibs.add_child(tag)
+	# jobs
+	_spot("lighthouse", f, Vector3(-11.4, 0, 9.4), "LIGHTHOUSE", "Hold to fly up the lighthouse and scout", "hedwig", 2.0,
+		func(): return true,
+		func(): _do_lighthouse(), Color(0.95, 0.95, 1.0))
+	_spot("cage", f, Vector3(13, 0, -9.6), "PICK LOCK", "Hold to pick the lock on the admiral's cage", "bruno", 3.0,
+		func(): return jobs.get("lighthouse", false),
+		func(): _do_cage(), Color(1.0, 0.85, 0.35))
+	_spot("chain", f, Vector3(20.5, 0, 2), "DROP CHAIN", "Hold to swim under and unhook the harbour chain", "waddle", 2.5,
+		func(): return true,
+		func(): _do_chain(), Color(0.6, 0.95, 1.0))
+
+
+func _cage(local: Vector3, iron: Material, admiral: bool) -> void:
+	var f := "rocks"
+	_box(f, Vector3(2.4, 0.15, 2.4), local + Vector3(0, 0.08, 0), iron)
+	_box(f, Vector3(2.4, 0.15, 2.4), local + Vector3(0, 2.2, 0), iron, false)
+	for i in 5:
+		var t := -1.1 + i * 0.55
+		_box(f, Vector3(0.08, 2.1, 0.08), local + Vector3(t, 1.1, -1.15), iron)
+		_box(f, Vector3(0.08, 2.1, 0.08), local + Vector3(-1.15, 1.1, t), iron)
+		_box(f, Vector3(0.08, 2.1, 0.08), local + Vector3(1.15, 1.1, t), iron)
+	var who: Node3D
+	if admiral:
+		who = Plush.make_simple({"col": Color(0.55, 0.5, 0.45), "belly": Color(0.85, 0.8, 0.7), "body": Vector3(0.3, 0.27, 0.28), "head_r": 0.18, "ears": "round"})
+		who.scale = Vector3.ONE * 1.6
+		var hat := MeshInstance3D.new()
+		var hm := CylinderMesh.new()
+		hm.top_radius = 0.2
+		hm.bottom_radius = 0.22
+		hm.height = 0.1
+		hat.mesh = hm
+		hat.material_override = Plush.fabric(Color(0.12, 0.15, 0.3))
+		who.add_child(hat)
+		hat.position = Vector3(0, 1.05, 0)
+		_sign(f, "ADMIRAL KELP", local + Vector3(0, 2.8, 1.2), 0.0, Color(0.75, 0.95, 1.0), 36)
+	else:
+		who = Plush.make_simple({"col": Color(0.3, 0.55, 0.7), "body": Vector3(0.22, 0.24, 0.2), "head_r": 0.15, "ears": "pointy"})
+		who.scale = Vector3.ONE * 1.2
+	floors[f].add_child(who)
+	who.global_position = ORIGIN[f] + local
+	# the door is the front (south) side: it swings open on a hinge
+	var door := Node3D.new()
+	door.set_meta("keep", true)
+	floors[f].add_child(door)
+	door.global_position = ORIGIN[f] + local + Vector3(-1.15, 0, 1.15)
+	for i in 5:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.08, 2.1, 0.08)
+		bar.mesh = bm
+		bar.material_override = iron
+		bar.position = Vector3(i * 0.55, 1.1, 0)
+		door.add_child(bar)
+	if admiral:
+		cage_door = door
+
+
+# ---------- the toll fort ----------
+
+func _build_fort() -> void:
+	var f := "fort"
+	_water(f, Vector2(160, 120), Vector3(0, -0.35, 30))
+	var sand := _mat(Color(0.88, 0.8, 0.6), 0.95)
+	var stone := Perf.surface("rock", Color(0.55, 0.52, 0.48), 0.9)
+	_box(f, Vector3(60, 1, 44), Vector3(0, -0.5, -4), sand)
+	_box(f, Vector3(60, 0.03, 2.5), Vector3(0, 0.015, 17.0), _mat(Color(0.75, 0.66, 0.5), 0.4), false)
+	_barrier(f, Vector3(60, 4, 0.5), Vector3(0, 2, 18.5))
+	_barrier(f, Vector3(0.5, 4, 44), Vector3(-30, 2, -4))
+	_barrier(f, Vector3(0.5, 4, 44), Vector3(30, 2, -4))
+	# the landing boats on the shore
+	for x in [-3.0, 3.0]:
+		_box(f, Vector3(2.2, 0.6, 4.0), Vector3(x, 0.3, 19.5), Plush.fabric(Color(0.55, 0.35, 0.22)), false)
+	# fort wall across the back of the beach, with a gate the garrison pours out of
+	_box(f, Vector3(24, 5, 2.0), Vector3(-17, 2.5, -20), stone)
+	_box(f, Vector3(24, 5, 2.0), Vector3(17, 2.5, -20), stone)
+	_box(f, Vector3(10, 1.6, 2.0), Vector3(0, 4.2, -20), stone)
+	_box(f, Vector3(60, 2, 4), Vector3(0, 1.0, -26), stone)
+	_sign(f, "TOLL — PAY HERE", Vector3(0, 4.3, -18.95), 0.0, Color(0.4, 1.0, 0.55), 56)
+	stairs[f] = ORIGIN[f] + Vector3(0, 0, -16.5)
+	# palm trees and rocks for cover
+	var trunk := _mat(Color(0.5, 0.36, 0.22))
+	var leaf := Plush.fabric(Color(0.25, 0.55, 0.25))
+	for p in [Vector3(-20, 0, 8), Vector3(18, 0, 10), Vector3(-24, 0, -6), Vector3(23, 0, -8)]:
+		_cyl(f, 0.18, 0.28, 5.0, p + Vector3(0, 2.5, 0), trunk, 7)
+		for a in 5:
+			var fr := _box(f, Vector3(0.6, 0.08, 2.6), p + Vector3(sin(a * 1.26) * 1.1, 5.0, cos(a * 1.26) * 1.1), leaf, false)
+			fr.rotation.y = a * 1.26
+	for r in [Vector3(-8, 0, 6), Vector3(9, 0, 3), Vector3(-14, 0, -8), Vector3(5, 0, -10)]:
+		_rock(f, r, 1.3, 1.6)
+	# three toll cannons: two on the sand, one by the wall
+	_cannon("cannon_a", Vector3(-12, 0, -2))
+	_cannon("cannon_b", Vector3(12, 0, -4))
+	_cannon("cannon_c", Vector3(-2, 0, -15))
+	# the toll flag on a tall pole
+	_cyl(f, 0.12, 0.15, 9.0, Vector3(8, 4.5, -16.5), _mat(Color(0.45, 0.32, 0.2)), 8)
+	flag = Node3D.new()
+	flag.set_meta("keep", true)
+	floors[f].add_child(flag)
+	flag.position = Vector3(8.9, 8.2, -16.5)
+	var cloth := MeshInstance3D.new()
+	var cbm := BoxMesh.new()
+	cbm.size = Vector3(1.8, 1.1, 0.05)
+	cloth.mesh = cbm
+	cloth.material_override = Plush.fabric(Color(0.2, 0.75, 0.4))
+	flag.add_child(cloth)
+	_light(f, Vector3(0, 3.0, -8), Color(1.0, 0.95, 0.85), 1.0, 12.0)
+	_spot("cannon_a", f, Vector3(-12, 0, 0.2), "SMASH", "Hold to smash the toll cannon", "", 1.5,
+		func(): return true, func(): _do_cannon("cannon_a"), Color(1.0, 0.55, 0.3))
+	_spot("cannon_b", f, Vector3(12, 0, -1.8), "SMASH", "Hold to smash the toll cannon", "", 1.5,
+		func(): return true, func(): _do_cannon("cannon_b"), Color(1.0, 0.55, 0.3))
+	_spot("cannon_c", f, Vector3(-2, 0, -13.0), "SMASH", "Hold to smash the toll cannon", "", 1.5,
+		func(): return true, func(): _do_cannon("cannon_c"), Color(1.0, 0.55, 0.3))
+	_spot("flag", f, Vector3(8, 0, -15.0), "PULL DOWN FLAG", "Hold to pull down the toll flag", "", 2.0,
+		func(): return _cannons_down() >= 3, func(): _do_flag(), Color(0.6, 0.95, 1.0))
+
+
+func _cannon(id: String, local: Vector3) -> void:
+	var f := "fort"
+	var root := Node3D.new()
+	root.set_meta("keep", true)
+	floors[f].add_child(root)
+	root.position = local
+	var iron := _mat(Color(0.18, 0.18, 0.2), 0.4, 0.8)
+	var wood := Perf.surface("planks", Color(0.5, 0.36, 0.22), 0.8)
+	var carriage := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(1.4, 0.6, 2.0)
+	carriage.mesh = cm
+	carriage.material_override = wood
+	carriage.position.y = 0.45
+	root.add_child(carriage)
+	var barrel := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.26
+	bm.bottom_radius = 0.36
+	bm.height = 2.4
+	barrel.mesh = bm
+	barrel.material_override = iron
+	barrel.position = Vector3(0, 1.0, 0.3)
+	barrel.rotation.x = PI * 0.5 - 0.25
+	root.add_child(barrel)
+	for side in [-1.0, 1.0]:
+		var w := MeshInstance3D.new()
+		var wm := CylinderMesh.new()
+		wm.top_radius = 0.45
+		wm.bottom_radius = 0.45
+		wm.height = 0.15
+		w.mesh = wm
+		w.material_override = wood
+		w.position = Vector3(side * 0.78, 0.45, 0)
+		w.rotation.z = PI * 0.5
+		root.add_child(w)
+	var sb := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(1.6, 1.4, 2.2)
+	col.shape = sh
+	col.position.y = 0.7
+	sb.add_child(col)
+	root.add_child(sb)
+	cannons[id] = root
+
+
+# ---------- smoke test (SOFO_LEVEL=chapter3 SOFO_CHTEST=<folder>) ----------
+
+func run_test(folder: String) -> void:
+	var shot := func(name: String) -> void:
+		main._save_shot("%s/%s.png" % [folder, name])
+		print("C3 shot ", name, " area=", cur_floor, " stage=", stage, " obj=", main.hud.objective)
+	var wait := func(secs: float) -> void:
+		await get_tree().create_timer(secs).timeout
+	var kill_all := func(f: String) -> void:
+		for e in _area_enemies(f):
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+	await wait.call(3.0)
+	shot.call("01_deck")
+	await _test_use("maressa")
+	await wait.call(4.0)
+	shot.call("02_maressa")
+	await wait.call(28.0)
+	print("C3 stage=", stage, " team=", team_i)
+	shot.call("03_rocks")
+	print("C3 rocks unaware=", _area_enemies("rocks").filter(func(e): return e.unaware).size(), "/", _area_enemies("rocks").size())
+	# spotted by a guard standing still
+	var g = null
+	for e in _area_enemies("rocks"):
+		if e.unaware and e.patrol.is_empty() and e != nibs:
+			g = e
+			break
+	if g:
+		main.player.global_position = g.global_position + g._forward() * 3.5
+		await wait.call(1.2)
+		print("C3 spot sus=%.2f warnings=%d" % [g.suspicion, warnings.size()])
+		await wait.call(4.0)
+		print("C3 spotted loud=", loud["rocks"])
+		kill_all.call("rocks")
+		await wait.call(1.0)
+		print("C3 quiet again=", not loud["rocks"])
+	await _test_job("bruno", "cage")
+	print("C3 cage locked ok=", not jobs.get("cage", false))
+	await _test_job("hedwig", "lighthouse")
+	await _test_job("bruno", "cage")
+	await _test_job("waddle", "chain")
+	await wait.call(1.5)
+	shot.call("04_admiral_free")
+	print("C3 scouts=", team_status(0))
+	# muscle
+	switch_team(1)
+	await wait.call(4.0)
+	shot.call("05_beach")
+	print("C3 fort wave=", fort_wave, " enemies=", _area_enemies("fort").size())
+	await _test_use("flag")
+	print("C3 flag locked ok=", not jobs.get("flag", false))
+	for c in ["cannon_a", "cannon_b", "cannon_c"]:
+		kill_all.call("fort")
+		await _test_use(c)
+	await wait.call(1.0)
+	shot.call("06_cannons_down")
+	kill_all.call("fort")
+	await _test_use("flag")
+	await wait.call(6.0)
+	print("C3 stage=", stage, " toys=", main.toys.size())
+	shot.call("07_boarders")
+	for k in 3:
+		await wait.call(2.0)
+		kill_all.call("ship")
+	await wait.call(4.0)
+	shot.call("08_fleet")
+	print("C3 done stage=", stage, " unlocked=", FX.unlocked("chapter3"), " kills=", main.kills)
+	get_tree().quit()

@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://scripts/chapter_base.gd"
 ## Chapter 2: the Siege of Quincer.
 ## SOFOSTAP pays Quincer, the medieval kingdom, a routine visit between kingdoms. King Aldwyn
 ## the Stout is, of course, in the middle of a feast. While they're greeting him, Tinselnee
@@ -14,7 +14,6 @@ extends Node3D
 ## the last charge on the gate himself. Everyone gathers there to send Tinselnee home.
 ## Like Chapter 1, only the area you're looking at runs, and nothing here can fail for good.
 
-const EnemyScript := preload("res://scripts/enemy.gd")
 
 const TEAMS := [
 	{"id": "gate", "name": "THE GATE", "floor": "castle", "toys": ["ellen", "william", "sheepy", "snorlax"], "col": Color(1.0, 0.56, 0.64)},
@@ -23,34 +22,10 @@ const TEAMS := [
 ]
 const ORIGIN := {"castle": Vector3(0, 0, 0), "camp": Vector3(300, 0, 0), "tent": Vector3(600, 0, 0)}
 const FLOOR_NAMES := {"castle": "QUINCER CASTLE", "camp": "THE SIEGE CAMP", "tent": "RIVETT'S COMMAND CAMP"}
-const GRACE := 3.0
-const REACH := 1.8
 const TIN := Color(0.62, 0.65, 0.72)  # Tinselnee silver
 const QUINCER := Color(0.85, 0.62, 0.25)  # Quincer gold-brown
 
-var main
-var floors := {}
-var cur_floor := "castle"
-var stage := "arrive"  # arrive | infiltrate | assault | done  (team tabs show during infiltrate)
-var teams: Array = []
-var team_i := -1
-var everyone: Array = []
-var jobs := {}
-var spots: Array = []
-var prompt = null
-var prompt_text := ""
-var prompt_usable := false
-var hold := 0.0
-var loud := {}
-var warnings: Array = []
-var stairs := {}  # area -> where Tinselnee reinforcements come from
-var area_lights := {}
-var radio_q: Array = []
-var radio_t := 0.0
-var fade: ColorRect
-var env: Environment
 var sun: DirectionalLight3D
-var marked := false
 var gate_wave := 0
 var gate_pause := 3.0
 var boulder_t := 6.0
@@ -61,31 +36,21 @@ var towers := {}  # id -> Node3D
 var catapults := {}  # id -> arm Node3D
 var siege: Node3D  # Tinselnee's tents in the field outside the castle, shown when they attack
 
+func _init() -> void:
+	origin = ORIGIN
+	floor_names = FLOOR_NAMES
+	cur_floor = "castle"
 
-# ---------- setup ----------
 
 func build() -> void:
 	_build_env()
-	for f in ORIGIN:
-		var n := Node3D.new()
-		n.name = f
-		add_child(n)
-		floors[f] = n
-		loud[f] = false
-		area_lights[f] = []
+	_make_areas()
 	_build_castle()
 	_build_camp()
 	_build_tent()
 	for f in floors:
 		Perf.merge_static(floors[f])
-	var layer := CanvasLayer.new()
-	layer.layer = 20
-	add_child(layer)
-	fade = ColorRect.new()
-	fade.color = Color(0, 0, 0, 0)
-	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(fade)
+	_make_fade()
 
 	# everyone arrives together in the courtyard; you lead the gate team
 	var order := ["ellen", "william", "sheepy", "snorlax", "rocket", "rudolph", "vanilia", "hedwig", "edith", "haneda"]
@@ -102,33 +67,6 @@ func build() -> void:
 		teams.append({"def": d, "toys": ts, "floor": d["floor"], "idx": 0})
 	_show_floor("castle")
 
-
-func warm_up(cam: Camera3D) -> void:
-	var wc := Camera3D.new()
-	wc.far = 200.0
-	add_child(wc)
-	wc.make_current()
-	for f in ORIGIN:
-		_show_floor(f)
-		floors[f].process_mode = Node.PROCESS_MODE_DISABLED
-		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
-			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), ORIGIN[f] + Vector3(0, 2.5, 6))
-			await get_tree().process_frame
-			await get_tree().process_frame
-		main.load_step(FLOOR_NAMES[f].capitalize())
-	if cam:
-		cam.make_current()
-	wc.queue_free()
-	_show_floor("castle")
-
-
-func _toy(id: String):
-	for t in everyone:
-		if t.kit_id == id:
-			return t
-	return null
-
-
 func start() -> void:
 	main.hud.mission = self
 	# they've just come in through the gate: face the courtyard and the feast
@@ -141,9 +79,6 @@ func start() -> void:
 	radio("DRAGON", "Quincer Castle. Just a routine visit: be polite, shake hands, eat whatever they give you.", 4.5)
 	radio("ELLEN", "The king's the one at the table. He's always at the table.", 3.5)
 	radio("KING ALDWYN", "SOFOSTAP! Come in, come in! Have a drumstick!", 3.5)
-
-
-# ---------- every frame ----------
 
 func _process(delta: float) -> void:
 	_radio_tick(delta)
@@ -161,14 +96,6 @@ func _process(delta: float) -> void:
 			_assault_tick()
 	_prompt_tick(delta)
 
-
-## Who the guards in an area can see: only the toy you're playing, unless it's hiding.
-func watch_targets(f: String) -> Array:
-	if f != cur_floor or main.player == null or in_lobby(main.player):
-		return []
-	return [main.player]
-
-
 ## Each sneaking team starts in a hiding place nobody can see into.
 func in_lobby(t) -> bool:
 	if cur_floor == "castle":
@@ -177,7 +104,6 @@ func in_lobby(t) -> bool:
 	if cur_floor == "camp":
 		return absf(l.x) < 4.0 and l.z > 20.5
 	return absf(l.x) < 3.5 and l.z > 12.0
-
 
 func intensity() -> float:
 	if stage == "assault" or (cur_floor == "castle" and stage == "infiltrate"):
@@ -191,9 +117,6 @@ func intensity() -> float:
 		return 0.15 + worry * 0.5
 	return 0.12
 
-
-# ---------- areas and teams ----------
-
 func _show_floor(f: String) -> void:
 	cur_floor = f
 	for k in floors:
@@ -202,34 +125,6 @@ func _show_floor(f: String) -> void:
 		floors[k].process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	env.fog_density = 0.0045 if f == "castle" else 0.006
 	SFX.ambience("amb_field")
-
-
-func switch_team(i: int) -> void:
-	if stage != "infiltrate" or i < 0 or i >= teams.size():
-		return
-	if team_i >= 0:
-		teams[team_i]["idx"] = maxi(main.toys.find(main.player), 0)
-	team_i = i
-	var tm: Dictionary = teams[i]
-	_show_floor(tm["floor"])
-	main.toys = tm["toys"]
-	for t in main.toys:
-		if t.is_down():
-			t.revive(0.5)
-	if main.player:
-		main.player.controlled = false
-		main.player.move_input = Vector2.ZERO
-	main.player = null
-	main.switch_to(tm["idx"])
-	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
-	main.hud.show_banner(tm["def"]["name"], FLOOR_NAMES[tm["floor"]], 1.8)
-	SFX.play("ui_select")
-	_objective(team_status(i))
-
-
-func next_team() -> void:
-	switch_team((team_i + 1) % teams.size())
-
 
 func team_status(i: int) -> String:
 	if stage == "assault":
@@ -255,97 +150,6 @@ func team_status(i: int) -> String:
 			return "Timetable done ✓"
 	return ""
 
-
-func _objective(text: String) -> void:
-	if main.hud:
-		main.hud.objective = text
-
-
-func _refresh_objective() -> void:
-	if team_i >= 0:
-		_objective(team_status(team_i))
-
-
-# ---------- radio ----------
-
-func radio(who: String, text: String, secs := 3.5, urgent := false) -> void:
-	if urgent:
-		radio_q.clear()
-		radio_t = 0.0
-	radio_q.append([who, text, secs])
-
-
-func _radio_tick(delta: float) -> void:
-	radio_t -= delta
-	if radio_t <= 0.0 and not radio_q.is_empty():
-		var r: Array = radio_q.pop_front()
-		radio_t = r[2]
-		main.hud.radio(r[0], r[1], r[2])
-
-
-# ---------- interactables ----------
-
-func _spot(id: String, f: String, local: Vector3, verb: String, text: String, who: String, secs: float, ready: Callable, done: Callable, col := Color(1.0, 0.85, 0.35)) -> void:
-	var pos: Vector3 = ORIGIN[f] + local
-	var l := Label3D.new()
-	l.text = "◆ " + verb
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.font_size = 52
-	l.outline_size = 12
-	l.outline_modulate = Color(0.03, 0.03, 0.08)
-	l.modulate = col
-	l.pixel_size = 0.005
-	floors[f].add_child(l)
-	l.global_position = pos + Vector3(0, 1.6, 0)
-	spots.append({"id": id, "floor": f, "pos": pos, "text": text, "verb": verb, "who": who, "hold": secs, "ready": ready, "done": done, "label": l, "finished": false, "col": col})
-
-
-func _prompt_tick(delta: float) -> void:
-	var p = main.player
-	prompt = null
-	prompt_text = ""
-	prompt_usable = false
-	for s in spots:
-		if s["finished"] or s["floor"] != cur_floor:
-			continue
-		var ready: bool = s["ready"].call()
-		var l: Label3D = s["label"]
-		l.visible = ready or s["who"] != ""
-		l.modulate = s["col"] if ready else Color(0.6, 0.6, 0.7, 0.6)
-		l.text = ("◆ " + s["verb"]) if ready else ("◇ " + s["verb"] + " (LOCKED)")
-		var d: float = (p.global_position - s["pos"]).length()
-		if d > REACH or prompt != null:
-			continue
-		prompt = s
-		if s["who"] != "" and p.kit_id != s["who"]:
-			prompt_text = "Only %s can do this" % s["who"].to_upper()
-		elif not ready:
-			prompt_text = _locked_reason(s["id"])
-		else:
-			prompt_text = s["text"]
-			prompt_usable = p.finisher_target == null
-	var held: bool = main.hud.use_held or Input.is_action_pressed("finisher")
-	if prompt_usable and held and not p.is_down():
-		hold += delta
-		p.velocity.x = 0.0
-		p.velocity.z = 0.0
-		if hold >= prompt["hold"]:
-			hold = 0.0
-			prompt["finished"] = true
-			(prompt["label"] as Label3D).visible = false
-			SFX.play("ui_order")
-			prompt["done"].call()
-	else:
-		hold = 0.0
-
-
-func hold_ratio() -> float:
-	if prompt == null or not prompt_usable:
-		return 0.0
-	return clampf(hold / float(prompt["hold"]), 0.0, 1.0)
-
-
 func _locked_reason(id: String) -> String:
 	match id:
 		"timetable":
@@ -355,9 +159,6 @@ func _locked_reason(id: String) -> String:
 		"king":
 			return "Not yet"
 	return "Not yet"
-
-
-# ---------- story beats ----------
 
 func _meet_king() -> void:
 	radio("KING ALDWYN", "Welcome to Quincer! Sit, sit. Try the pie. We were just about to start the third course—", 4.5, true)
@@ -395,7 +196,6 @@ func _meet_king() -> void:
 	radio("SHEEPY", "Here they come. Silver, shiny and right on time.", 3.5, true)
 	main.hud.show_hint("Hold the gate · tabs switch teams · the other teams sneak past vision cones")
 
-
 func _gate_tick(delta: float) -> void:
 	if not _area_enemies("castle").is_empty():
 		return
@@ -415,7 +215,6 @@ func _gate_tick(delta: float) -> void:
 		nudged = true
 		radio("ELLEN", "The gate's holding. But they'll keep coming until the other teams do their jobs. Check on them!", 5.0)
 		main.hud.show_hint("Tap the team tabs at the top to switch teams")
-
 
 ## While the catapults work, boulders land in front of the gate. A red ring warns you first.
 func _boulder_tick(delta: float) -> void:
@@ -454,7 +253,6 @@ func _boulder_tick(delta: float) -> void:
 		if (e.global_position - at).length() < 2.0:
 			e.take_hit(20.0, 20.0, (e.global_position - at).normalized() * 5.0, true)
 
-
 func _do_jam(id: String) -> void:
 	jobs[id] = true
 	var arm: Node3D = catapults.get(id)
@@ -469,7 +267,6 @@ func _do_jam(id: String) -> void:
 	else:
 		radio("ROCKET", "One catapult down. Gears full of carrot. Don't ask, Vanilia's idea.", 4.0)
 	_refresh_objective()
-
 
 func _do_bomb(id: String) -> void:
 	jobs[id] = true
@@ -495,7 +292,6 @@ func _do_bomb(id: String) -> void:
 	_refresh_objective()
 	_check_assault()
 
-
 func _do_perch() -> void:
 	jobs["perch"] = true
 	marked = true
@@ -504,14 +300,12 @@ func _do_perch() -> void:
 	radio("HEDWIG", "From up here I can see both camps. Every guard is marked. And the timetable's in the iron chest at the back of the big tent.", 5.5)
 	_refresh_objective()
 
-
 func _do_timetable() -> void:
 	jobs["timetable"] = true
 	FX.burst(main.player.global_position + Vector3(0, 1, 0), "magic")
 	radio("EDITH", "Got it. A whole book of timetables: every charge, every shot, to the minute. Rivett has no idea what to do next without it.", 5.5)
 	_refresh_objective()
 	_check_assault()
-
 
 func _do_bell() -> void:
 	jobs["bell"] = true
@@ -524,7 +318,6 @@ func _do_bell() -> void:
 	_refresh_objective()
 	_check_assault()
 
-
 func _check_assault() -> void:
 	if stage != "infiltrate":
 		return
@@ -532,7 +325,6 @@ func _check_assault() -> void:
 		if not jobs.get(j, false):
 			return
 	_start_assault()
-
 
 func _start_assault() -> void:
 	stage = "assault"
@@ -575,7 +367,6 @@ func _start_assault() -> void:
 	_field_soldier(1, 6)
 	_field_soldier(1, 7)
 
-
 func _assault_tick() -> void:
 	if assault_wave == 0 or not _area_enemies("castle").is_empty():
 		return
@@ -601,7 +392,6 @@ func _assault_tick() -> void:
 		assault_wave = 3
 		_finish()
 
-
 func _finish() -> void:
 	stage = "done"
 	_objective("Chapter 2 complete")
@@ -614,23 +404,19 @@ func _finish() -> void:
 	radio("EDITH", "One thing bothers me. Rivett's timetable has a page for Moonlit, too. Glenwood Village.", 5.0)
 	radio("ELLEN", "Then we read every page of it. New entry in the Moonlit Archives.", 4.0)
 
-
-# ---------- the gate: Tinselnee soldiers marching out of the field ----------
-
 func _field_soldier(rank: int, k: int):
 	var e = EnemyScript.new()
 	e.setup(rank, main, "shield" if rank == 0 and k % 4 == 3 else "melee")
 	floors["castle"].add_child(e)
-	_tinselnee(e)
+	_dress(e)
 	e.floor_id = "castle"
 	e.global_position = ORIGIN["castle"] + Vector3((k % 5) * 1.6 - 3.2, 0.1, -40.0 - (k / 5) * 1.8)
 	e.died.connect(_on_enemy_died)
 	FX.puff(e.global_position + Vector3(0, 0.5, 0), Color(0.85, 0.88, 0.95), 10, 0.05)
 	return e
 
-
 ## Tinselnee's soldiers wear silver felt and a little steel helmet.
-func _tinselnee(e) -> void:
+func _dress(e) -> void:
 	if e.skin:
 		e.skin.albedo_color = TIN.darkened(0.08 * e.rank)
 	var body: Node3D = e.model.get_meta("body")
@@ -653,101 +439,6 @@ func _tinselnee(e) -> void:
 		helm.position = Vector3(0, 0.86, 0)
 		body.add_child(helm)
 
-
-# ---------- being seen (the two sneaking camps) ----------
-
-func on_spotted(e) -> void:
-	if loud[e.floor_id]:
-		return
-	warnings.append({"enemy": e, "t": GRACE})
-	main.hud.show_banner("SPOTTED!", "Take him down before he rings for help", 2.0)
-
-
-func scientist_alarm(e) -> void:
-	_area_alarm(e.floor_id)
-
-
-func _warnings_tick(delta: float) -> void:
-	for w in warnings.duplicate():
-		var e = w["enemy"]
-		if not is_instance_valid(e) or not e.is_alive():
-			warnings.erase(w)
-			main.hud.show_banner("PHEW", "Nobody else noticed", 1.4)
-			continue
-		w["t"] -= delta
-		if w["t"] <= 0.0:
-			warnings.erase(w)
-			_area_alarm(e.floor_id)
-
-
-func _area_alarm(f: String) -> void:
-	if loud[f]:
-		return
-	loud[f] = true
-	for e in _area_enemies(f):
-		e.alert()
-	for l in area_lights[f]:
-		(l as OmniLight3D).light_color = Color(1.0, 0.55, 0.45)
-	SFX.play("alarm", -4.0)
-	main.hud.show_banner("THEY KNOW YOU'RE HERE", "Fight them off. More are coming out of the tents.", 3.0)
-	_trainee(f, 0)
-	_trainee(f, 0)
-
-
-func _loud_tick() -> void:
-	for f in ["camp", "tent"]:
-		if not loud[f]:
-			continue
-		if _area_enemies(f).is_empty():
-			loud[f] = false
-			for l in area_lights[f]:
-				(l as OmniLight3D).light_color = Color(1.0, 0.75, 0.45)
-			if f == cur_floor:
-				main.hud.show_banner("QUIET AGAIN", "Back to sneaking", 1.8)
-
-
-func _area_enemies(f: String) -> Array:
-	var out: Array = []
-	if not floors.has(f):
-		return out
-	for c in floors[f].get_children():
-		if c.is_in_group("enemies") and c.is_alive():
-			out.append(c)
-	return out
-
-
-func _guard(f: String, local: Vector3, rank: int, yaw: float, route := [], kind := "melee"):
-	var e = EnemyScript.new()
-	e.setup(rank, main, kind)
-	floors[f].add_child(e)
-	_tinselnee(e)
-	e.global_position = ORIGIN[f] + local + Vector3(0, 0.1, 0)
-	var pts: Array = []
-	for r in route:
-		pts.append(ORIGIN[f] + Vector3(r.x, 0, r.y))
-	e.setup_stealth(self, f, pts, yaw)
-	e.died.connect(_on_enemy_died)
-	return e
-
-
-func _trainee(f: String, rank: int) -> void:
-	var e = EnemyScript.new()
-	e.setup(rank, main, "melee")
-	floors[f].add_child(e)
-	_tinselnee(e)
-	e.floor_id = f
-	e.mission = self
-	e.global_position = stairs[f] + Vector3(randf_range(-1.2, 1.2), 0.1, randf_range(-1.2, 1.2))
-	e.died.connect(_on_enemy_died)
-	FX.puff(e.global_position + Vector3(0, 0.5, 0), Color(0.85, 0.88, 0.95), 14, 0.06)
-	if marked:
-		e.set_marked(true)
-
-
-func _on_enemy_died(_e) -> void:
-	main.kills += 1
-
-
 ## Top hats calling for help. Once Haneda has cut the signal bell, nobody hears them.
 func reinforce(pos: Vector3, count: int) -> void:
 	if jobs.get("bell"):
@@ -763,90 +454,6 @@ func reinforce(pos: Vector3, count: int) -> void:
 		return
 	for i in count:
 		_trainee(f, 0)
-
-
-# ---------- building blocks ----------
-
-func _mat(col: Color, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
-	return Perf.mat(col, rough, metal)  # shared: never change what this returns
-
-
-func _glow(col: Color, energy := 3.0) -> StandardMaterial3D:
-	return Perf.glow(col, energy)  # shared: never change what this returns
-
-
-func _box(f: String, size: Vector3, local: Vector3, mat: Material, solid := true) -> Node3D:
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	mi.mesh = b
-	mi.material_override = mat
-	if solid:
-		var sb := StaticBody3D.new()
-		floors[f].add_child(sb)
-		sb.global_position = ORIGIN[f] + local
-		var col := CollisionShape3D.new()
-		var sh := BoxShape3D.new()
-		sh.size = size
-		col.shape = sh
-		sb.add_child(col)
-		sb.add_child(mi)
-		return sb
-	floors[f].add_child(mi)
-	mi.global_position = ORIGIN[f] + local
-	return mi
-
-
-func _cyl(f: String, r_top: float, r_bot: float, h: float, local: Vector3, mat: Material, sides := 12, solid := true) -> Node3D:
-	var mi := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = r_top
-	c.bottom_radius = r_bot
-	c.height = h
-	c.radial_segments = sides
-	c.rings = 1
-	mi.mesh = c
-	mi.material_override = mat
-	if solid:
-		var sb := StaticBody3D.new()
-		floors[f].add_child(sb)
-		sb.global_position = ORIGIN[f] + local
-		var col := CollisionShape3D.new()
-		var sh := CylinderShape3D.new()
-		sh.radius = maxf(r_top, r_bot)
-		sh.height = h
-		col.shape = sh
-		sb.add_child(col)
-		sb.add_child(mi)
-		return sb
-	floors[f].add_child(mi)
-	mi.global_position = ORIGIN[f] + local
-	return mi
-
-
-func _light(f: String, local: Vector3, col: Color, energy := 2.0, rng := 9.0) -> OmniLight3D:
-	var l := OmniLight3D.new()
-	l.light_color = col
-	l.light_energy = energy
-	l.omni_range = rng
-	floors[f].add_child(l)
-	l.global_position = ORIGIN[f] + local
-	area_lights[f].append(l)
-	return l
-
-
-func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size := 64) -> void:
-	var l := Label3D.new()
-	l.text = text
-	l.font_size = size
-	l.pixel_size = 0.006
-	l.modulate = col
-	l.outline_size = 8
-	l.outline_modulate = Color(0, 0, 0, 0.7)
-	floors[f].add_child(l)
-	l.global_position = ORIGIN[f] + local
-	l.rotation.y = yaw
-
 
 func _build_env() -> void:
 	env = Environment.new()
@@ -884,11 +491,6 @@ func _build_env() -> void:
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-14, 9, -30), Vector3.ZERO)
 
-
-func _ground(f: String, size: Vector2, col: Color, center := Vector2.ZERO) -> void:
-	_box(f, Vector3(size.x, 1, size.y), Vector3(center.x, -0.5, center.y), _mat(col, 0.95))
-
-
 func _crenellated_wall(f: String, a: Vector2, b: Vector2, stone: Material, h := 6.0) -> void:
 	var c := (a + b) * 0.5
 	var len := (b - a).length()
@@ -900,32 +502,9 @@ func _crenellated_wall(f: String, a: Vector2, b: Vector2, stone: Material, h := 
 		var p := a.lerp(b, t)
 		_box(f, Vector3(0.8, 0.7, 1.3), Vector3(p.x, h + 0.35, p.y), stone, false)
 
-
 func _tower(f: String, at: Vector2, r: float, h: float, stone: Material, roof: Material) -> void:
 	_cyl(f, r, r * 1.08, h, Vector3(at.x, h * 0.5, at.y), stone, 14)
 	_cyl(f, 0.0, r * 1.3, r * 2.0, Vector3(at.x, h + r, at.y), roof, 14, false)
-
-
-func _banner(f: String, local: Vector3, col: Color, yaw := 0.0) -> void:
-	var mi := _box(f, Vector3(1.0, 2.2, 0.06), local, Plush.fabric(col), false)
-	mi.rotation.y = yaw
-	var trim := _box(f, Vector3(1.1, 0.14, 0.1), local + Vector3(0, 1.1, 0), _mat(Color(0.3, 0.2, 0.12)), false)
-	trim.rotation.y = yaw
-
-
-func _tent(f: String, local: Vector3, size: float, col: Color) -> void:
-	# a four-sided felt tent with a pole on top
-	var mi := _cyl(f, 0.0, size, size * 1.3, local + Vector3(0, size * 0.65, 0), Plush.fabric(col), 4)
-	mi.rotation.y = PI * 0.25
-	_cyl(f, 0.04, 0.04, 0.8, local + Vector3(0, size * 1.3 + 0.3, 0), _mat(Color(0.35, 0.25, 0.15)), 6, false)
-
-
-func _torch(f: String, local: Vector3) -> void:
-	_cyl(f, 0.06, 0.08, 1.8, local + Vector3(0, 0.9, 0), _mat(Color(0.3, 0.2, 0.12)), 6, false)
-	_box(f, Vector3(0.22, 0.3, 0.22), local + Vector3(0, 1.95, 0), _glow(Color(1.0, 0.6, 0.2), 3.5), false)
-
-
-# ---------- Quincer Castle ----------
 
 func _build_castle() -> void:
 	var f := "castle"
@@ -992,7 +571,6 @@ func _build_castle() -> void:
 		func(): return stage == "arrive",
 		func(): _meet_king(), Color(1.0, 0.85, 0.35))
 
-
 func _build_king(local: Vector3) -> void:
 	var king := Plush.make_simple({"col": Color(0.72, 0.45, 0.3), "belly": Color(0.95, 0.85, 0.7), "body": Vector3(0.42, 0.36, 0.38), "head_r": 0.22, "ears": "round"})
 	king.scale = Vector3.ONE * 1.9
@@ -1018,7 +596,6 @@ func _build_king(local: Vector3) -> void:
 	cape.position = Vector3(0, 0.55, 0.36)
 	_sign("castle", "KING ALDWYN THE STOUT", local + Vector3(0, 3.4, 0), PI, Color(1.0, 0.88, 0.55), 40)
 
-
 func _knight(local: Vector3) -> void:
 	var k := Plush.make_simple({"col": Color(0.55, 0.42, 0.3), "body": Vector3(0.24, 0.26, 0.22), "head_r": 0.16, "ears": "round"})
 	k.scale = Vector3.ONE * 1.3
@@ -1033,9 +610,6 @@ func _knight(local: Vector3) -> void:
 	helm.material_override = _mat(Color(0.75, 0.6, 0.3), 0.4, 0.7)
 	k.add_child(helm)
 	helm.position = Vector3(0, 0.86, 0)
-
-
-# ---------- the siege camp ----------
 
 func _build_camp() -> void:
 	var f := "camp"
@@ -1084,7 +658,6 @@ func _build_camp() -> void:
 	_guard(f, Vector3(14, 0, -16), 0, PI)
 	_guard(f, Vector3(-17, 0, 12), 0, -PI * 0.5)
 
-
 func _catapult(id: String, local: Vector3, yaw: float) -> void:
 	var f := "camp"
 	var wood := Perf.surface("planks", Color(0.5, 0.35, 0.22), 0.8)
@@ -1120,7 +693,6 @@ func _catapult(id: String, local: Vector3, yaw: float) -> void:
 	_spot(id, f, local + Vector3(0, 0, 2.2), "JAM GEARS", "Hold to jam the catapult's clockwork", "rocket", 2.5,
 		func(): return true,
 		func(): _do_jam(id), Color(0.5, 0.9, 1.0))
-
 
 func _siege_tower(id: String, local: Vector3) -> void:
 	var f := "camp"
@@ -1163,9 +735,6 @@ func _siege_tower(id: String, local: Vector3) -> void:
 	_spot(id, f, local + Vector3(0, 0, 2.6), "PLANT BOMB", "Hold to plant a bomb on the siege tower", "rudolph", 2.5,
 		func(): return jobs.get("jam_a", false) and jobs.get("jam_b", false),
 		func(): _do_bomb(id), Color(1.0, 0.55, 0.3))
-
-
-# ---------- Rivett's command camp ----------
 
 func _build_tent() -> void:
 	var f := "tent"
@@ -1253,15 +822,6 @@ func _build_tent() -> void:
 		func(): return true,
 		func(): _do_bell(), Color(1.0, 0.6, 0.6))
 
-
-func _fade(out: bool) -> void:
-	var tw := create_tween()
-	tw.tween_property(fade, "color:a", 1.0 if out else 0.0, 0.45)
-	await tw.finished
-
-
-# ---------- smoke test (SOFO_LEVEL=chapter2 SOFO_CH2TEST=<folder>) ----------
-
 func run_test(folder: String) -> void:
 	var shot := func(name: String) -> void:
 		main._save_shot("%s/%s.png" % [folder, name])
@@ -1338,32 +898,3 @@ func run_test(folder: String) -> void:
 	shot.call("08_complete")
 	print("C2 done stage=", stage, " unlocked=", FX.unlocked("chapter2"), " kills=", main.kills)
 	get_tree().quit()
-
-
-func _test_job(toy_id: String, spot_id: String) -> void:
-	var t = _toy(toy_id)
-	var idx: int = main.toys.find(t)
-	if idx >= 0:
-		main.switch_to(idx)
-	await _test_use(spot_id)
-
-
-func _test_use(id: String) -> void:
-	for s in spots:
-		if s["id"] == id:
-			main.player.global_position = s["pos"] + Vector3(0.6, 0.1, 0.0)
-			break
-	await get_tree().create_timer(0.3).timeout
-	main.hud.use_held = true
-	var t := 0.0
-	while t < 4.0:
-		await get_tree().create_timer(0.1).timeout
-		t += 0.1
-		var done := false
-		for s in spots:
-			if s["id"] == id and s["finished"]:
-				done = true
-		if done:
-			break
-	main.hud.use_held = false
-	print("C2 used ", id, " after %.1fs prompt='%s'" % [t, prompt_text])

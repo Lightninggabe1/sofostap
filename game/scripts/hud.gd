@@ -867,7 +867,7 @@ func _draw_menu(sz: Vector2) -> void:
 	var sections := [
 		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
 		["SWAP YOUR TOY", []],
-		["TRAVEL", [["Chapter 1: Minnashore bank", "travel:mission"], ["Chapter 2: Siege of Quincer", "travel:chapter2"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]],
+		["TRAVEL", [["Ch 1 · Minnashore", "travel:mission"], ["Ch 2 · Quincer", "travel:chapter2"], ["Ch 3 · Balaria", "travel:chapter3"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]],
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
 		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Button size: %s" % button_size, "bsize"]]],
 	]
@@ -1115,6 +1115,10 @@ func _speaker_col(who: String) -> Color:
 			return Color(0.78, 0.82, 0.92)
 		"KING ALDWYN":
 			return Color(1.0, 0.85, 0.35)
+		"MARESSA", "ADMIRAL KELP":
+			return Color(0.6, 0.92, 1.0)
+		"CRABBE", "NIBS":
+			return Color(0.35, 1.0, 0.55)
 		"VANILIA", "SNORLAX":
 			return Color(1.0, 0.72, 0.42) if who == "VANILIA" else Color(1.0, 0.56, 0.64)
 		"ELLEN", "WILLIAM", "SHEEPY", "WADDLE":
