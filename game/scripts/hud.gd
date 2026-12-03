@@ -165,6 +165,8 @@ func toggle_menu() -> void:
 		close_codex()
 		return
 	menu_open = not menu_open
+	if menu_open:
+		release_all_touches()  # fingers lifted while the menu is up never reach the stick
 	get_tree().paused = menu_open
 	SFX.play("ui_open" if menu_open else "ui_back")
 	if player:
@@ -234,8 +236,29 @@ func _rts_click(p: Vector2) -> bool:
 	return false
 
 
+## Lets go of every held control: the stick springs back and held buttons release.
+## Used whenever the game might miss a finger lifting (menu, codex, the browser losing focus).
+func release_all_touches() -> void:
+	for i in touches.keys():
+		_touch_up(i)
+	touches.clear()
+	touch_last.clear()
+	stick_active = false
+	stick_center = stick_home
+	stick_pos = stick_home
+	if player:
+		player.move_input = Vector2.ZERO
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		release_all_touches()
+
+
 func _input(event: InputEvent) -> void:
 	if codex and codex.visible:
+		if not touches.is_empty():
+			release_all_touches()
 		codex.handle(event)
 		if not (event is InputEventKey):
 			get_viewport().set_input_as_handled()
@@ -328,6 +351,9 @@ func _free_slot(i: int) -> int:
 
 
 func _touch_down(i: int, p: Vector2) -> void:
+	if touch_last.size() >= 4:
+		release_all_touches()  # nobody plays with 5 fingers: the old ones were lost
+		i = 0
 	touch_last[i] = p
 	if _menu_rect().grow(8 * u).has_point(p):
 		touches[i] = "menu"
@@ -374,7 +400,13 @@ func _touch_down(i: int, p: Vector2) -> void:
 			else:
 				player.press(role)
 			return
-	if p.x < get_viewport_rect().size.x * 0.42 and not stick_active:
+	if p.x < get_viewport_rect().size.x * 0.42:
+		# a new finger on the left always gets the stick, even if an old stick finger was
+		# never seen lifting (iOS swallows some releases) - otherwise you could get stuck
+		for k in touches.keys():
+			if touches[k] == "stick":
+				touches.erase(k)
+				touch_last.erase(k)
 		touches[i] = "stick"
 		stick_active = true
 		stick_center = p
@@ -876,7 +908,8 @@ func _draw_menu(sz: Vector2) -> void:
 		sections.remove_at(0)
 	else:
 		for id in kits:
-			sections[1][1].append([kits[id]["name"], "toy:" + id])
+			if not kits[id].get("ally", false):
+				sections[1][1].append([kits[id]["name"], "toy:" + id])
 	var cols := 5
 	var pad := 24.0 * u
 	var panel_w := minf(sz.x - 60 * u, 1100 * u)

@@ -1770,4 +1770,21 @@ func _touch_test() -> void:
 		await send.call(drag.call(0, cam, Vector2(500, 0)))
 	var yaw2: float = camera_rig.yaw
 	print("TOUCHTEST first_drag=%.3f after_renumber=%.3f move_input=%s stick_active=%s" % [yaw1 - yaw0, yaw2 - yaw1, player.move_input, hud.stick_active])
+	await send.call(touch.call(0, cam, false))
+	# stuck-stick cases: (1) the finger lifts while the menu is open
+	await send.call(touch.call(0, stick, true))
+	await send.call(drag.call(0, stick + Vector2(40, 0), Vector2(40, 0)))
+	hud.toggle_menu()
+	await send.call(touch.call(0, stick + Vector2(40, 0), false))
+	hud.toggle_menu()
+	var after_menu: Vector2 = player.move_input
+	await send.call(touch.call(0, stick, true))
+	await send.call(drag.call(0, stick + Vector2(0, -50), Vector2(0, -50)))
+	var moved1: Vector2 = player.move_input
+	# (2) iOS never sends the release at all; the next left touch must still steer
+	await send.call(touch.call(1, stick + Vector2(30, 0), true))
+	await send.call(drag.call(1, stick + Vector2(80, 0), Vector2(50, 0)))
+	var moved2: Vector2 = player.move_input
+	var ok := after_menu == Vector2.ZERO and moved1.y < -0.3 and moved2.x > 0.3
+	print("TOUCHTEST stuck after_menu=%s moved_after_menu=%s moved_after_lost_release=%s %s" % [after_menu, moved1, moved2, "OK" if ok else "FAIL"])
 	get_tree().quit()
