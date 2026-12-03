@@ -1,14 +1,18 @@
 extends Node3D
-## Chapter 1: the Minnashore bank.
-## The squad walks through Minnashore City at night, finds an old boarded-up tunnel,
-## rides an elevator down into the Tonkinese powder bank and splits into teams:
+## Chapter 1: the Minnashore bank. One big set piece: one connected bank around a glass atrium.
+## The squad sneaks through Minnashore City at night past the Tonkinese night patrol, finds an
+## old boarded-up tunnel, slips through a guard checkpoint and reaches the top of the bank: a
+## huge glass atrium dropping down through every floor, with a glass lift in the middle.
+## From any balcony you can see the other teams working on the floors above and below.
 ##   ADMIN (Edith, Hedwig, Rocket)        hack the cameras, scout the vents, steal the delivery papers
 ##   MEETING ROOMS (Paddington, Bruno, Haneda)   bug the commanders' meeting for the codes
+##   TRAINING                              skipped on the way in (watch the trainees drill below you)
 ##   LABORATORY (Snowy, Smanbow, Rudolph)  open the vault, take a powder sample, copy the notes
-##   EXIT TEAM (Ellen, William, Sheepy, Waddle)  hold the elevator
-## The training level is skipped; when the alarm finally goes off, its trainees pour out.
-## Every area is its own part of the world (side by side, far apart); only the one you're
-## looking at runs, so teams you aren't controlling hide and wait.
+##   EXIT TEAM (Ellen, William, Sheepy, Waddle)  hold the lift hall at the top of the atrium
+## When the papers go, the alarm sounds: each team rides the glass lift up. The commander cuts
+## the power at Training, so the lab team has to fight through every trainee in the bank first.
+## Then everyone holds the lift hall, climbs back out to the street, and wins the big battle for
+## Minnashore's square, with Dragon swooping in overhead.
 ## Tension without frustration: being spotted never fails the mission. A guard who sees you
 ## gives you a few seconds to stop him before he warns the floor.
 
@@ -20,19 +24,36 @@ const TEAMS := [
 	{"id": "lab", "name": "LABORATORY", "floor": "lab", "toys": ["snowy", "smanbow", "rudolph"], "col": Color(0.78, 0.61, 1.0)},
 	{"id": "exit", "name": "EXIT TEAM", "floor": "tunnel", "toys": ["ellen", "william", "sheepy", "waddle"], "col": Color(1.0, 0.56, 0.64)},
 ]
+const LEVEL_H := 9.0  # the bank's floors are stacked this far apart round the atrium
+# the city on the surface; the bank far off under it, its floors stacked round one atrium
 const ORIGIN := {
-	"city": Vector3(0, 0, 0), "tunnel": Vector3(300, 0, 0),
-	"admin": Vector3(600, 0, 0), "meeting": Vector3(900, 0, 0), "lab": Vector3(1200, 0, 0),
+	"city": Vector3(0, 0, 0),
+	"tunnel": Vector3(300, 0, 0),
+	"admin": Vector3(300, -9, 0),
+	"meeting": Vector3(300, -18, 0),
+	"training": Vector3(300, -27, 0),
+	"lab": Vector3(300, -36, 0),
 }
-const FLOOR_NAMES := {"admin": "LEVEL 1 · ADMIN", "meeting": "LEVEL 2 · MEETING ROOMS", "lab": "BASEMENT · LABORATORY", "tunnel": "THE OLD TUNNEL", "city": "MINNASHORE CITY"}
+const UNDER := ["tunnel", "admin", "meeting", "training", "lab"]
+const BANK_FLOORS := ["admin", "meeting", "training", "lab"]
+const SHAFT := Vector3(0, 0, 24)  # the glass lift, in the middle of the atrium (local to each level)
+const FLOOR_NAMES := {"admin": "LEVEL 1 · ADMIN", "meeting": "LEVEL 2 · MEETING ROOMS", "training": "LEVEL 3 · TRAINING", "lab": "BASEMENT · LABORATORY", "tunnel": "THE LIFT HALL", "city": "MINNASHORE CITY"}
 const GRACE := 3.0  # seconds a guard who spotted you takes to warn everyone
 const REACH := 1.8
+const SQUARE_WAVES := [
+	{"title": "The night patrol", "grunts": 9, "shields": 3, "throwers": 3, "sg": 2,
+		"line": ["ELLEN", "The whole night patrol's in the square. Spread out, everyone pick a fight!"]},
+	{"title": "The vans", "grunts": 8, "shields": 3, "throwers": 3, "sg": 2, "thg": 2, "vans": true,
+		"line": ["ROCKET", "Vans! They've called in everyone with a hat!"]},
+	{"title": "The Commander", "grunts": 7, "shields": 2, "throwers": 3, "sg": 2, "thg": 1, "boss": true,
+		"line": ["PADDINGTON", "Top hat AND sunglasses. That's the commander from the meeting."]},
+]
 
 var main
 var floors := {}  # id -> Node3D holding that area's walls, lights, toys and soldiers
 var cur_floor := "city"
-var stage := "city"  # city | tunnel | infiltrate | escape | done
-var teams: Array = []  # {def, toys, floor, idx, out}
+var stage := "city"  # city | tunnel | descend | infiltrate | escape | hold | square | done
+var teams: Array = []  # {def, toys, floor, idx}
 var team_i := -1
 var everyone: Array = []  # all thirteen toys
 var jobs := {}
@@ -55,8 +76,17 @@ var fade: ColorRect
 var env: Environment
 var moon: DirectionalLight3D
 var hint_tunnel := false
+var hint_square := false
 var tunnel_wave := 0
+var square_wave := 0
+var strafe_t := 7.0
 var flags := {}
+var brawl := false  # big fights: squadmates spread out and each take their own opponent
+var car: Node3D  # the glass lift
+var riding := false
+var barrier: StaticBody3D
+var vans: Array = []  # Node3D, drive into the square in wave two
+var _glass_mat: StandardMaterial3D
 
 
 # ---------- setup ----------
@@ -70,11 +100,15 @@ func build() -> void:
 		floors[f] = n
 		loud[f] = false
 		floor_lights[f] = []
+		alarms[f] = []
 	_build_city()
+	_build_square()
 	_build_tunnel()
 	_build_admin()
 	_build_meeting()
+	_build_training()
 	_build_lab()
+	_build_shaft()
 	for f in floors:
 		Perf.merge_static(floors[f])
 	var layer := CanvasLayer.new()
@@ -86,19 +120,19 @@ func build() -> void:
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(fade)
 
-	# the whole squad walks through the city together; you lead the exit team
+	# the whole squad walks through the city together
 	var order := ["ellen", "william", "sheepy", "waddle", "edith", "hedwig", "rocket", "paddington", "bruno", "haneda", "snowy", "smanbow", "rudolph"]
 	for i in order.size():
 		var p := Vector3((i % 4) * 1.4 - 2.1, 0.1, 16.0 + (i / 4) * 1.6)
 		var t = main._add_toy(order[i], p)
 		t.reparent(floors["city"])
 		everyone.append(t)
-	main.toys = everyone.slice(0, 4)
+	main.toys = everyone.duplicate()
 	for d in TEAMS:
 		var ts: Array = []
 		for id in d["toys"]:
 			ts.append(_toy(id))
-		teams.append({"def": d, "toys": ts, "floor": d["floor"], "idx": 0, "out": d["id"] == "exit"})
+		teams.append({"def": d, "toys": ts, "floor": d["floor"], "idx": 0})
 	_show_floor("city")
 
 
@@ -133,12 +167,19 @@ func _toy(id: String):
 
 func start() -> void:
 	main.hud.mission = self
+	main.camera_rig.yaw = PI
+	for t in everyone:
+		t.face_yaw = PI
 	main.hud.show_banner("CHAPTER 1", "Minnashore · the powder bank", 3.5)
-	_objective("Explore Minnashore City")
+	_objective("Sneak through Minnashore City")
+	if main.env("SOFO_CH1TEST") != "":
+		run_test(main.env("SOFO_CH1TEST"))
 	await get_tree().create_timer(2.0).timeout
 	radio("DRAGON", "Minnashore. Rich houses, shady characters. Stay together and keep your eyes open.", 4.5)
 	radio("ELLEN", "You heard Dragon. Nobody wanders off.", 3.0)
 	radio("WADDLE", "Waddle no wander. Waddle hungry.", 3.0)
+	radio("HEDWIG", "Torches up the street. Tonkinese night patrol. They'll see whoever's in front.", 4.5)
+	main.hud.show_hint("Stay out of the patrol's light cones · sneak up behind a guard to TAKEDOWN")
 
 
 # ---------- every frame ----------
@@ -148,17 +189,29 @@ func _process(delta: float) -> void:
 	var p = main.player
 	if p == null:
 		return
+	brawl = stage == "hold" or stage == "square" or (stage == "escape" and cur_floor == "training" and not jobs.get("power", false))
 	match stage:
 		"city":
-			if not hint_tunnel and p.global_position.z < -28.0:
+			_warnings_tick(delta)
+			_loud_tick()
+			if not hint_tunnel and p.global_position.z < -40.0:
 				hint_tunnel = true
 				radio("HEDWIG", "Down that alley! An old tunnel, all boarded up. Nobody's used it in years.", 4.0)
 				radio("EDITH", "Then why are there fresh footprints going in?", 3.5)
-				_objective("Check out the old tunnel")
-		"infiltrate", "escape":
+				_objective("Check out the old tunnel in the alley")
+			if not hint_square and p.global_position.z < -78.0:
+				hint_square = true
+				radio("PADDINGTON", "The square. That big building with the hourglass sign is a Tonkinese trading house.", 4.5)
+		"tunnel", "infiltrate", "escape":
+			if stage == "tunnel" and p.global_position.z - ORIGIN["tunnel"].z > 13.5:
+				_reach_hall()
 			_cams_tick(delta)
 			_warnings_tick(delta)
 			_loud_tick()
+		"hold":
+			_hold_tick()
+		"square":
+			_square_tick(delta)
 	_prompt_tick(delta)
 
 
@@ -169,18 +222,19 @@ func watch_targets(f: String) -> Array:
 	return [main.player]
 
 
-## The elevator alcove on each bank floor is a safe spot: nobody can see into it.
+## Just outside each bank floor's doors, on the balcony by the lift bridge, is a safe spot:
+## nobody inside can see out to it.
 func in_lobby(t) -> bool:
-	if not ORIGIN.has(cur_floor) or cur_floor == "city" or cur_floor == "tunnel":
+	if not cur_floor in BANK_FLOORS:
 		return false
 	var l: Vector3 = t.global_position - ORIGIN[cur_floor]
-	return absf(l.x) < 3.2 and l.z > 9.4
+	return absf(l.x) < 3.4 and l.z > 11.6 and l.z < 17.2 and absf(l.y) < 3.0
 
 
 func intensity() -> float:
-	if stage == "escape" or loud.get(cur_floor, false):
+	if stage in ["escape", "hold", "square"] or loud.get(cur_floor, false):
 		return 1.0
-	if stage == "infiltrate":
+	if stage == "infiltrate" or stage == "tunnel" or stage == "city":
 		var worry := 0.0
 		for e in _floor_enemies(cur_floor):
 			worry = maxf(worry, e.suspicion)
@@ -190,16 +244,19 @@ func intensity() -> float:
 
 # ---------- areas ----------
 
+## Underground, every level of the bank is visible and running at once (it's one atrium);
+## the city is a separate place up top.
 func _show_floor(f: String) -> void:
 	cur_floor = f
+	var under: bool = f in UNDER
 	for k in floors:
-		var on: bool = k == f
+		var on: bool = (k in UNDER) == under
 		floors[k].visible = on
 		floors[k].process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
-	var outdoors := f == "city"
+	var outdoors := not under
 	moon.visible = outdoors
 	env.fog_enabled = true
-	env.fog_density = 0.028 if outdoors else 0.012
+	env.fog_density = 0.022 if outdoors else 0.009
 	env.fog_light_color = Color(0.1, 0.11, 0.22) if outdoors else Color(0.07, 0.06, 0.05)
 	env.ambient_light_color = Color(0.42, 0.46, 0.75) if outdoors else Color(0.66, 0.6, 0.54)
 	env.ambient_light_energy = 0.6 if outdoors else 0.62
@@ -209,10 +266,10 @@ func _show_floor(f: String) -> void:
 func switch_team(i: int) -> void:
 	if stage != "infiltrate" and stage != "escape":
 		return
-	if i < 0 or i >= teams.size():
+	if i < 0 or i >= teams.size() or riding:
 		return
 	if stage == "escape" and teams[i]["floor"] == "tunnel":
-		i = 3  # teams that got out are already up the tunnel
+		i = 3  # teams that got out are already in the lift hall
 	if team_i >= 0:
 		teams[team_i]["idx"] = maxi(main.toys.find(main.player), 0)
 	team_i = i
@@ -242,10 +299,21 @@ func next_team() -> void:
 
 func team_status(i: int) -> String:
 	var id: String = teams[i]["def"]["id"]
+	if stage == "hold":
+		return "Hold the lift hall!"
+	if stage == "square":
+		return "Win the battle for the square!"
 	if stage == "escape":
 		if id == "exit":
-			return "Hold the tunnel!" if _all_out() else "Hold the elevator for the others"
-		return "Out ✓" if teams[i]["floor"] == "tunnel" else "Get to the elevator!"
+			return "Hold the lift hall!" if _all_out() else "Hold the lift hall for the others"
+		match teams[i]["floor"]:
+			"tunnel":
+				return "Out ✓"
+			"training":
+				if not jobs.get("power"):
+					return "Fight through the training floor! (%d left)" % _fighters("training") if _fighters("training") > 0 else "Rudolph: get the lift's power back on"
+				return "Ride the lift up!"
+		return "Get to the glass lift!"
 	if stage == "done":
 		return "Done ✓"
 	match id:
@@ -276,7 +344,7 @@ func team_status(i: int) -> String:
 				return "Smanbow: copy the head scientist's notes"
 			return "Sample and notes ✓"
 		"exit":
-			return "Guard the elevator"
+			return "Guard the lift hall"
 	return ""
 
 
@@ -327,10 +395,13 @@ func _prompt_tick(delta: float) -> void:
 	prompt_text = ""
 	prompt_usable = false
 	for s in spots:
-		if s["finished"] or s["floor"] != cur_floor:
+		var l: Label3D = s["label"]
+		if s["finished"]:
+			continue
+		if s["floor"] != cur_floor:
+			l.visible = false  # the other levels of the atrium are in view: keep their markers quiet
 			continue
 		var ready: bool = s["ready"].call()
-		var l: Label3D = s["label"]
 		l.visible = ready or s["who"] != ""
 		l.modulate = s["col"] if ready else Color(0.6, 0.6, 0.7, 0.6)
 		l.text = ("◆ " + s["verb"]) if ready else ("◇ " + s["verb"] + " (LOCKED)")
@@ -374,6 +445,14 @@ func _locked_reason(id: String) -> String:
 			return "Locked: the meeting-room team needs the vault code"
 		"sample":
 			return "Open the vault first"
+		"call":
+			return "Locked: lift the checkpoint barrier first"
+		"power":
+			return "Locked: clear the training floor first"
+		"street":
+			return "Not yet: hold the lift hall"
+	if id.begins_with("elev_"):
+		return "The lift's busy" if riding else "Only on the way out"
 	return "Not yet"
 
 
@@ -382,40 +461,70 @@ func _locked_reason(id: String) -> String:
 func _enter_tunnel() -> void:
 	stage = "tunnel"
 	await _fade(true)
-	var t0 := Time.get_ticks_usec()
+	for e in _floor_enemies("city"):
+		e.queue_free()  # the street goes quiet behind them (the square fills up again later)
+	loud["city"] = false
+	warnings.clear()
 	var i := 0
 	for t in everyone:
 		t.reparent(floors["tunnel"])
-		t.global_position = ORIGIN["tunnel"] + Vector3((i % 4) * 1.3 - 2.0, 0.1, 22.0 + (i / 4) * 1.4)
+		if t.is_down():
+			t.revive(0.6)
+		t.global_position = ORIGIN["tunnel"] + Vector3((i % 4) * 1.2 - 1.8, 0.1, -32.5 + (i / 4) * 1.3)
 		t.velocity = Vector3.ZERO
+		t.face_yaw = PI
 		i += 1
-	var t1 := Time.get_ticks_usec()
 	_show_floor("tunnel")
-	if main.env("SOFO_HITCH") != "":
-		print("TIMING tunnel reparent=%dms show=%dms" % [(t1 - t0) / 1000, (Time.get_ticks_usec() - t1) / 1000])
+	main.camera_rig.yaw = PI
 	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
-	_objective("Follow the tunnel")
+	_objective("Get past the tunnel checkpoint")
 	await _fade(false)
 	radio("WADDLE", "Is very dark. Waddle no like.", 3.0)
 	radio("ROCKET", "Power cables. New ones. Somebody's running a whole building down here.", 4.0)
+	radio("HEDWIG", "Checkpoint ahead: a barrier and guards. Take them quietly, then lift the barrier from the booth.", 5.0)
+
+
+func _do_barrier() -> void:
+	jobs["barrier"] = true
+	var tw := create_tween()
+	tw.tween_property(barrier, "rotation:z", 1.35, 0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for c in barrier.get_children():
+		if c is CollisionShape3D:
+			(c as CollisionShape3D).set_deferred("disabled", true)
+	radio("ELLEN", "Barrier's up. Keep moving.", 2.5)
+	if not flags.get("hall"):
+		_objective("Follow the tunnel to the bank")
+
+
+func _reach_hall() -> void:
+	if flags.get("hall"):
+		return
+	flags["hall"] = true
+	main.hud.show_banner("THE TONKINESE POWDER BANK", "One glass lift, every floor", 3.5)
+	radio("SHEEPY", "Woah. Look DOWN. It just keeps going.", 3.0)
+	radio("ELLEN", "Admin, meeting rooms, training, and the lab at the very bottom. All round one big hole.", 4.5)
+	_objective("Call the glass lift")
 
 
 func _reach_elevator() -> void:
-	radio("ELLEN", "An elevator, under an abandoned tunnel. That's the bank.", 3.5)
-	radio("ELLEN", "Admin team, meeting team, lab team: you know your jobs. The rest of us hold this elevator.", 5.0)
-	await get_tree().create_timer(3.0).timeout
+	stage = "descend"
+	radio("ELLEN", "Admin team, meeting team, lab team: you know your jobs. The rest of us hold this hall.", 5.0, true)
+	radio("ROCKET", "And on the way out, everyone comes back up this lift. Don't miss it.", 3.5)
+	await _move_car(ORIGIN["tunnel"].y)
+	await get_tree().create_timer(2.5).timeout
 	await _fade(true)
-	# drop each team on its floor, in the elevator lobby
+	# drop each team on its floor's balcony, just outside the doors
 	for tm in teams:
 		var f: String = tm["floor"]
 		var k := 0
 		for t in tm["toys"]:
 			t.reparent(floors[f])
-			var lobby := Vector3((k - 1) * 1.2, 0.1, 10.5) if f != "tunnel" else Vector3((k - 1.5) * 1.2, 0.1, -3.5)
-			t.global_position = ORIGIN[f] + lobby
+			var at := Vector3((k - 1) * 1.2, 0.1, 15.2) if f != "tunnel" else Vector3((k - 1.5) * 1.3, 0.1, 15.5)
+			t.global_position = ORIGIN[f] + at
 			t.velocity = Vector3.ZERO
-			t.face_yaw = 0.0
+			t.face_yaw = 0.0 if f != "tunnel" else PI
 			k += 1
+	car.global_position = ORIGIN["lab"] + SHAFT + Vector3(0, 0.05, 0)
 	stage = "infiltrate"
 	main.camera_rig.yaw = 0.0
 	switch_team(0)
@@ -474,7 +583,7 @@ func _do_vault() -> void:
 	var door = get_node_or_null("lab/VaultDoor")
 	if door:
 		var tw := create_tween()
-		tw.tween_property(door, "position:y", -3.8, 1.2)
+		tw.tween_property(door, "position:y", door.position.y - 3.8, 1.2)
 	SFX.at("el_dust", ORIGIN["lab"] + Vector3(8, 1, -8))
 	radio("SNOWY", "Vault's open. So many hourglasses...", 3.0)
 	_refresh_objective()
@@ -509,51 +618,122 @@ func _start_escape() -> void:
 	stage = "escape"
 	await get_tree().create_timer(1.5).timeout
 	radio("THSG", "THE DELIVERY PAPERS ARE GONE! Sound the alarm! Everybody out of training!", 4.5, true)
-	radio("ELLEN", "That's our cue. Everyone, back to the elevator. NOW.", 3.5)
-	main.hud.show_banner("ALARM!", "Get every team back to the elevator", 3.0)
+	radio("ELLEN", "That's our cue. Everyone, back up the glass lift. NOW.", 3.5)
+	main.hud.show_banner("ALARM!", "Get every team up the glass lift", 3.0)
 	FX.big_moment(Color(1.0, 0.25, 0.2))
 	for t in everyone:
 		t.disguise_ok = false
-	for f in ["admin", "meeting", "lab"]:
+	for f in ["admin", "meeting", "lab", "tunnel"]:
 		_floor_alarm(f, true)
 		for k in 3:
 			_trainee(f, 0)
 	_refresh_objective()
 
 
-func _ride_up(f: String) -> void:
-	var tm: Dictionary = {}
-	for t in teams:
-		if t["floor"] == f:
-			tm = t
-	if tm.is_empty():
+## The glass lift: travel to a level. Whoever is riding goes with it.
+func _move_car(y: float) -> void:
+	var to := car.global_position
+	to.y = y + 0.05
+	var d := absf(to.y - car.global_position.y)
+	if d < 0.1:
 		return
-	await _fade(true)
+	SFX.at("el_dust", car.global_position, -10.0)
+	var tw := create_tween()
+	tw.tween_property(car, "global_position", to, 0.8 + d / 7.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	FX.shake(0.12)
+
+
+## A team rides the lift from one level to another: the car comes to them, they step in, and
+## everyone can watch the car climb the atrium.
+func _ride(tm: Dictionary, from_f: String, to_f: String) -> void:
+	main.hud.show_banner("THE LIFT IS COMING", "", 1.4)
+	await _move_car(ORIGIN[from_f].y)
 	var k := 0
 	for t in tm["toys"]:
 		if t.is_down():
 			t.revive(0.6)
-		# they head straight up the tunnel to the city; the exit team covers them
-		t.reparent(floors["tunnel"])
-		t.global_position = ORIGIN["tunnel"] + Vector3((k - 1) * 1.3, 0.1, 40.0 + team_i)
 		t.velocity = Vector3.ZERO
-		t.visible = false
+		t.reparent(car)
+		t.position = Vector3(cos(k * 2.1) * 0.75, 0.15, sin(k * 2.1) * 0.75)
 		t.process_mode = Node.PROCESS_MODE_DISABLED
 		k += 1
+	await get_tree().create_timer(0.4).timeout
+	await _move_car(ORIGIN[to_f].y)
+	k = 0
+	for t in tm["toys"]:
+		t.reparent(floors[to_f])
+		t.global_position = ORIGIN[to_f] + Vector3(0, 0.1, 20.6 - k * 1.2)
+		t.velocity = Vector3.ZERO
+		t.face_yaw = 0.0
+		t.process_mode = Node.PROCESS_MODE_INHERIT
+		k += 1
+	_show_floor(to_f)
+
+
+func _team_on(f: String) -> Dictionary:
+	for t in teams:
+		if t["floor"] == f:
+			return t
+	return {}
+
+
+func _ride_up(f: String) -> void:
+	var tm := _team_on(f)
+	if tm.is_empty() or riding:
+		return
+	riding = true
+	if f == "lab":
+		radio("SNOWY", "Everyone in! Going up!", 2.0, true)
+		await _ride(tm, "lab", "training")
+		tm["floor"] = "training"
+		for e in _floor_enemies("lab"):
+			e.queue_free()  # left behind at the bottom
+		riding = false
+		_training_stop()
+		return
+	await _ride(tm, f, "tunnel")
+	if f != "training":
+		for e in _floor_enemies(f):
+			e.queue_free()
+	riding = false
+	_arrive_top(tm)
+
+
+## The commander cuts the lift at Training: the lab team has to beat every trainee in the bank.
+func _training_stop() -> void:
+	jobs["training_stop"] = true
+	FX.shake(0.6)
+	main.hud.show_banner("THE LIFT STOPPED!", "Level 3 · the training floor", 3.0)
+	radio("THSG", "Cut the lift at Training! Drill Sergeant, they're all YOURS!", 4.0, true)
+	radio("SMANBOW", "We're stuck on the training floor. And they've ALL seen us.", 3.5)
+	radio("RUDOLPH", "Clear them out and I'll hot-wire the lift. Everyone pick a fight!", 4.0)
+	_floor_alarm("training", true)
+	for k in 6:
+		_trainee("training", 0)
+	_trainee("training", 1)
+	_refresh_objective()
+
+
+func _do_power() -> void:
+	jobs["power"] = true
+	FX.burst(main.player.global_position + Vector3(0, 1.2, 0), "magic", true)
+	radio("RUDOLPH", "Lift's got power! Back on the bridge, quick!", 3.0, true)
+	_refresh_objective()
+
+
+func _arrive_top(tm: Dictionary) -> void:
 	tm["floor"] = "tunnel"
-	radio(tm["def"]["toys"][0].to_upper(), "%s team is out! Heading up the tunnel." % tm["def"]["name"].capitalize(), 3.0, true)
-	# go and help whoever is still inside, or make the last stand at the tunnel
+	radio(tm["def"]["toys"][0].to_upper(), "%s team is out! We're in the lift hall." % tm["def"]["name"].capitalize(), 3.0, true)
 	var next := -1
 	for i in teams.size():
 		if teams[i]["floor"] != "tunnel":
 			next = i
 			break
 	if next < 0:
-		next = 3
+		_start_hold()
+		return
 	switch_team(next)
-	await _fade(false)
-	if _all_out() and tunnel_wave == 0:
-		_tunnel_fight()
 
 
 func _all_out() -> bool:
@@ -563,51 +743,195 @@ func _all_out() -> bool:
 	return true
 
 
-func _tunnel_fight() -> void:
+func _fighters(f: String) -> int:
+	var n := 0
+	for e in _floor_enemies(f):
+		if e.kind != "scientist":
+			n += 1
+	return n
+
+
+## Everyone's out of the bank. The last of its guards come up the stairs into the lift hall.
+func _start_hold() -> void:
+	stage = "hold"
+	team_i = -1
+	for f in BANK_FLOORS:
+		for e in _floor_enemies(f):
+			e.queue_free()
+	var cur = main.player
+	main.toys = everyone.duplicate()
+	for t in everyone:
+		if t.is_down():
+			t.revive(0.6)
+	main.switch_to(maxi(everyone.find(cur), 0))
+	_show_floor("tunnel")
 	tunnel_wave = 1
-	radio("DRAGON", "Everyone else is out. Trainees are coming up the stairs. Hold that tunnel!", 4.0, true)
-	_objective("Hold the tunnel!")
-	for k in 6:
+	radio("DRAGON", "Everyone's out of the bank. Now the whole guard's coming up the stairs. Hold that hall!", 4.5, true)
+	main.hud.show_banner("HOLD THE LIFT HALL", "All thirteen of you · everyone picks a fight", 3.0)
+	_objective("Hold the lift hall!")
+	for k in 8:
 		_trainee("tunnel", 0)
 	_trainee("tunnel", 1)
 	_trainee("tunnel", 1)
 
 
-func _check_tunnel() -> void:
-	if stage != "escape" or tunnel_wave == 0:
-		return
-	if not _floor_enemies("tunnel").is_empty():
+func _hold_tick() -> void:
+	if tunnel_wave == 0 or tunnel_wave >= 3 or not _floor_enemies("tunnel").is_empty():
 		return
 	if tunnel_wave == 1:
 		tunnel_wave = 2
-		radio("ELLEN", "More of them! And that's the commander from the meeting!", 3.5)
-		for k in 5:
+		radio("ELLEN", "More of them! Sunglasses and top hats!", 3.5)
+		for k in 7:
 			_trainee("tunnel", 0)
-		_trainee("tunnel", 1)
-		_trainee("tunnel", 1)
-		_trainee("tunnel", 2)
-		_trainee("tunnel", 3)
+		for k in 3:
+			_trainee("tunnel", 1)
+		_named_trainee("tunnel", 2, "SECURITY CHIEF")
 	elif tunnel_wave == 2:
 		tunnel_wave = 3
-		_finish()
+		radio("DRAGON", "That's the bank cleared. But the night patrol's gathering in the square. Get back up to the street!", 5.0, true)
+		radio("ELLEN", "Up the tunnel, everyone. One last fight.", 3.0)
+		_objective("Back up the tunnel to the street")
+		main.hud.show_banner("THE BANK IS CLEAR", "Back up the tunnel to the street", 3.0)
+
+
+# ---------- the battle for the square ----------
+
+func _start_square() -> void:
+	stage = "square"
+	await _fade(true)
+	for f in UNDER:
+		for e in _floor_enemies(f):
+			e.queue_free()
+	var k := 0
+	for t in everyone:
+		t.reparent(floors["city"])
+		if t.is_down():
+			t.revive(0.8)
+		t.global_position = Vector3((k % 5) * 1.6 - 3.2, 0.1, -72.0 - (k / 5) * 1.5)
+		t.velocity = Vector3.ZERO
+		t.face_yaw = 0.0
+		t.ai_post = t.global_position + Vector3(0, 0, -14)
+		k += 1
+	_show_floor("city")
+	main.toys = everyone.duplicate()
+	if main.player:
+		main.player.controlled = false
+		main.player.move_input = Vector2.ZERO
+	main.player = null
+	main.switch_to(0)
+	main.camera_rig.yaw = 0.0
+	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	_objective("Win the battle for the square!")
+	await _fade(false)
+	radio("WILLIAM", "The whole square's full of them. Vans, lights, the lot.", 3.5, true)
+	radio("DRAGON", "I'm coming in low. Watch for my fire, and stay out of it!", 4.0)
+	strafe_t = 8.0
+	_square_wave()
+
+
+func _square_wave() -> void:
+	square_wave += 1
+	var w: Dictionary = SQUARE_WAVES[square_wave - 1]
+	main.hud.show_banner("WAVE %d" % square_wave, w["title"], 2.5)
+	SFX.play("alarm", -10.0)
+	if w.has("line"):
+		radio(w["line"][0], w["line"][1], 4.0)
+	if w.get("vans", false):
+		for v in vans:
+			var n: Node3D = v
+			n.visible = true
+			var to: Vector3 = n.get_meta("to")
+			var tw := create_tween()
+			tw.tween_property(n, "global_position", to, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var i := 0
+	var kinds := []
+	for n in w.get("grunts", 0):
+		kinds.append([0, "melee"])
+	for n in w.get("shields", 0):
+		kinds.append([0, "shield"])
+	for n in w.get("throwers", 0):
+		kinds.append([0, "ranged"])
+	for n in w.get("sg", 0):
+		kinds.append([1, "melee"])
+	for n in w.get("thg", 0):
+		kinds.append([2, "melee"])
+	for kd in kinds:
+		var at := Vector3((i % 7) * 5.0 - 15.0 + randf_range(-1, 1), 0.1, -104.0 - (i / 7) * 3.0 + randf_range(-1, 1))
+		var e = _street_soldier(kd[0], kd[1], at)
+		if kd[0] == 2:
+			_named(e, "TOP HAT")
+		i += 1
+	if w.get("boss", false):
+		_named(_street_soldier(3, "melee", Vector3(0, 0.1, -112)), "THE COMMANDER")
+		radio("THSG", "You. Stole. My. PAPERS. Nobody leaves this square!", 4.0, true)
+
+
+func _square_tick(delta: float) -> void:
+	_dragon_tick(delta)
+	if square_wave == 0 or square_wave > SQUARE_WAVES.size():
+		return
+	if not _floor_enemies("city").is_empty():
+		return
+	if square_wave < SQUARE_WAVES.size():
+		var chat := [["SHEEPY", "That's the patrol! What's next?"], ["WADDLE", "Waddle won. Waddle STILL hungry."]]
+		var c: Array = chat[(square_wave - 1) % chat.size()]
+		radio(c[0], c[1], 3.0)
+		for t in everyone:
+			if t.is_down():
+				t.revive(0.6)
+		_square_wave()
+		return
+	square_wave += 1
+	_finish()
+
+
+## Dragon dives over the square and breathes fire on a cluster of soldiers. A ring shows where.
+func _dragon_tick(delta: float) -> void:
+	strafe_t -= delta
+	if strafe_t > 0.0:
+		return
+	strafe_t = 9.0
+	var foes := _floor_enemies("city")
+	if foes.size() < 3:
+		return
+	var at: Vector3 = foes[randi() % foes.size()].global_position
+	at.y = 0.05
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 2.6
+	tm.outer_radius = 2.95
+	ring.mesh = tm
+	ring.material_override = _glow(Color(1.0, 0.5, 0.15), 2.5)
+	floors["city"].add_child(ring)
+	ring.global_position = at
+	if randf() < 0.5:
+		radio("DRAGON", ["Incoming! Mind your tails!", "Coming through!", "Here's a little warmth for you."][randi() % 3], 2.5)
+	await get_tree().create_timer(1.3).timeout
+	if not is_instance_valid(ring) or stage != "square":
+		return
+	ring.queue_free()
+	for k in 3:
+		FX.burst(at + Vector3(randf_range(-1.5, 1.5), 0.6, randf_range(-1.5, 1.5)), "fire", k == 0)
+	SFX.at("el_fire", at)
+	FX.shake(0.4)
+	for e in _floor_enemies("city"):
+		var d: Vector3 = e.global_position - at
+		d.y = 0.0
+		if d.length() < 3.0:
+			e.take_hit(55.0, 40.0, d.normalized() * 7.0 + Vector3(0, 4, 0), true)
 
 
 func _finish() -> void:
 	stage = "done"
+	brawl = false
 	_objective("Chapter 1 complete")
 	main.hud.show_banner("MISSION COMPLETE", "The Minnashore bank · Chapter 1", 6.0)
 	SFX.play("victory")
 	FX.unlock("chapter1")
-	# everyone gathers at the elevator for the end
-	var k := 0
-	for t in everyone:
-		if not t.visible:
-			t.visible = true
-			t.process_mode = Node.PROCESS_MODE_INHERIT
-			t.global_position = ORIGIN["tunnel"] + Vector3((k % 5) * 1.3 - 2.6, 0.1, 0.5 + (k / 5) * 1.3)
-			k += 1
-	radio("DRAGON", "Everyone's out. Good work, all of you.", 3.5, true)
+	radio("THSG", "This isn't over! The powder ALWAYS gets delivered!", 3.5, true)
+	radio("DRAGON", "Everyone's out, and the square is ours. Good work, all of you.", 3.5)
 	radio("EDITH", "Delivery routes, dates, how much powder goes where. This is going to keep the Tonkinese very busy.", 5.0)
+	radio("SMANBOW", "And their notes. They want stronger powder. We need to know why.", 4.0)
 	radio("DRAGON", "Then let's get home and read them. New entry in the Moonlit Archives.", 4.5)
 
 
@@ -661,7 +985,12 @@ func _floor_alarm(f: String, silent := false) -> void:
 			t.disguise_ok = false
 	if not silent:
 		SFX.play("alarm", -4.0)
-		main.hud.show_banner("THEY KNOW YOU'RE HERE", "Fight your way through. Trainees are coming up the stairs.", 3.0)
+		var sub := "Fight your way through. Trainees are coming up the stairs."
+		if f == "city":
+			sub = "Fight them off. A patrol van's pulling up."
+		elif f == "tunnel":
+			sub = "Fight them off. More guards are coming."
+		main.hud.show_banner("THEY KNOW YOU'RE HERE", sub, 3.0)
 		_trainee(f, 0)
 		_trainee(f, 0)
 
@@ -671,11 +1000,7 @@ func _loud_tick() -> void:
 	for f in loud:
 		if not loud[f] or stage == "escape":
 			continue
-		var fighters := 0
-		for e in _floor_enemies(f):
-			if e.kind != "scientist":
-				fighters += 1
-		if fighters == 0:
+		if _fighters(f) == 0:
 			loud[f] = false
 			for l in floor_lights[f]:
 				(l as OmniLight3D).light_color = Color(0.85, 1.0, 0.92)
@@ -684,8 +1009,8 @@ func _loud_tick() -> void:
 			if f == "lab" and stage == "infiltrate":
 				var s = _toy("snowy")
 				s.disguise_ok = cur_floor == "lab"
-	if stage == "escape":
-		_check_tunnel()
+	if stage == "escape" and cur_floor == "training" and not jobs.get("power") and team_i >= 0:
+		_refresh_objective()
 
 
 func _floor_enemies(f: String, include_dead := false) -> Array:
@@ -798,14 +1123,57 @@ func _on_enemy_died(_e) -> void:
 	main.kills += 1
 
 
-## Top hats calling for help: trainees come up the stairs of that floor.
+
+## Top hats calling for help: trainees come up the stairs of whichever level they're on.
 func reinforce(pos: Vector3, count: int) -> void:
 	var f := cur_floor
+	var best := INF
 	for k in floors:
-		if (pos - ORIGIN[k]).length() < 100.0:
+		var d: float = (pos - ORIGIN[k]).length()
+		if d < best:
+			best = d
 			f = k
 	for i in count:
 		_trainee(f, 0)
+
+
+func _named(e, title: String):
+	var tag := Label3D.new()
+	tag.text = title
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 40
+	tag.outline_size = 10
+	tag.modulate = Color(0.75, 1.0, 0.8)
+	tag.pixel_size = 0.005
+	tag.position.y = 2.3
+	e.add_child(tag)
+	return e
+
+
+func _named_trainee(f: String, rank: int, title: String) -> void:
+	_trainee(f, rank)
+	var last = null
+	for c in floors[f].get_children():
+		if c.is_in_group("enemies"):
+			last = c
+	if last:
+		_named(last, title)
+
+
+## A Tonkinese soldier out on the street, already looking for a fight.
+func _street_soldier(rank: int, kind: String, local: Vector3):
+	var e = EnemyScript.new()
+	e.setup(rank, main, kind)
+	floors["city"].add_child(e)
+	e.floor_id = "city"
+	e.mission = self
+	e.global_position = ORIGIN["city"] + local
+	e.died.connect(_on_enemy_died)
+	FX.puff(e.global_position + Vector3(0, 0.5, 0), Color(0.35, 1.0, 0.6), 10, 0.05)
+	if marked:
+		e.set_marked(true)
+	return e
 
 
 # ---------- building blocks ----------
@@ -831,6 +1199,33 @@ func _box(f: String, size: Vector3, local: Vector3, mat: Material, solid := true
 		var col := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
 		sh.size = size
+		col.shape = sh
+		sb.add_child(col)
+		sb.add_child(mi)
+		return sb
+	floors[f].add_child(mi)
+	mi.global_position = ORIGIN[f] + local
+	return mi
+
+
+func _cyl(f: String, r_top: float, r_bot: float, h: float, local: Vector3, mat: Material, sides := 12, solid := true) -> Node3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = h
+	c.radial_segments = sides
+	c.rings = 1
+	mi.mesh = c
+	mi.material_override = mat
+	if solid:
+		var sb := StaticBody3D.new()
+		floors[f].add_child(sb)
+		sb.global_position = ORIGIN[f] + local
+		var col := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = maxf(r_top, r_bot)
+		sh.height = h
 		col.shape = sh
 		sb.add_child(col)
 		sb.add_child(mi)
@@ -891,7 +1286,7 @@ func _wall(f: String, a: Vector2, b: Vector2, mat: Material, h := 3.6) -> void:
 	var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
 	var size := Vector3(len + 0.3, h, 0.3) if horizontal else Vector3(0.3, h, len + 0.3)
 	_box(f, size, Vector3(c.x, h * 0.5, c.y), mat)
-	if f in ["admin", "meeting", "lab"]:
+	if f in ["admin", "meeting", "training", "lab"]:
 		# skirting board and a ceiling trim, so walls meet floor and ceiling cleanly
 		var sk := Vector3(len + 0.34, 0.22, 0.4) if horizontal else Vector3(0.4, 0.22, len + 0.34)
 		_box(f, sk, Vector3(c.x, 0.11, c.y), _mat(Color(0.16, 0.13, 0.11), 0.6), false)
@@ -920,7 +1315,6 @@ func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size
 	floors[f].add_child(l)
 	l.global_position = ORIGIN[f] + local
 	l.rotation.y = yaw
-
 
 func _build_env() -> void:
 	env = Environment.new()
@@ -991,25 +1385,39 @@ static func night_sky() -> Texture2D:
 func _ground(f: String, size: Vector2, col: Color, center := Vector2.ZERO) -> void:
 	_box(f, Vector3(size.x, 1, size.y), Vector3(center.x, -0.5, center.y), _mat(col, 0.85))
 
+## See-through glass for the atrium: walls, railings, the lift shaft.
+func _glass() -> StandardMaterial3D:
+	if _glass_mat == null:
+		_glass_mat = StandardMaterial3D.new()
+		_glass_mat.albedo_color = Color(0.62, 0.86, 0.95, 0.09)
+		_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glass_mat.roughness = 0.05
+		_glass_mat.metallic = 0.3
+		_glass_mat.rim_enabled = true
+		_glass_mat.rim = 0.25
+		_glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _glass_mat
 
-## The shared shell of a bank floor: 40 x 26 m, elevator lobby on the south wall,
-## stairs in the south-west corner, ceiling lights.
+
+## The shared shell of a bank floor: 40 x 26 m, stairs in the south-west corner, ceiling
+## lights. Its south side is a glass wall onto the atrium, with the doors in the middle.
 func _bank_shell(f: String, wall_col: Color, floor_col: Color, light_col: Color) -> Material:
-	var looks := {"admin": ["carpet", "panels"], "meeting": ["planks", "panels"], "lab": ["tiles", "tiles"]}
-	_box(f, Vector3(41, 1, 27), Vector3(0, -0.5, 0), Perf.surface(looks[f][0], floor_col, 0.85))
+	var looks := {"admin": ["carpet", "panels"], "meeting": ["planks", "panels"], "training": ["planks", "concrete"], "lab": ["tiles", "tiles"]}
+	var fm := Perf.surface(looks[f][0], floor_col, 0.85)
+	_box(f, Vector3(41, 1, 27), Vector3(0, -0.5, 0), fm)
 	var wm := Perf.surface(looks[f][1], wall_col, 0.8)
 	_wall(f, Vector2(-20, -13), Vector2(20, -13), wm)
-	_wall(f, Vector2(-20, 13), Vector2(-3, 13), wm)
-	_wall(f, Vector2(3, 13), Vector2(20, 13), wm)
 	_wall(f, Vector2(-20, -13), Vector2(-20, 13), wm)
 	_wall(f, Vector2(20, -13), Vector2(20, 13), wm)
 	_box(f, Vector3(41, 0.3, 27), Vector3(0, 3.75, 0), _mat(wall_col.darkened(0.4)))
-	# elevator doors behind the lobby
-	_box(f, Vector3(6, 3.6, 0.3), Vector3(0, 1.8, 13.6), _mat(Color(0.12, 0.11, 0.14), 0.4, 0.6))
-	_box(f, Vector3(2.6, 2.8, 0.1), Vector3(0, 1.4, 13.42), _mat(Color(0.65, 0.55, 0.3), 0.35, 0.8), false)
-	_box(f, Vector3(0.05, 2.8, 0.12), Vector3(0, 1.4, 13.38), _mat(Color(0.1, 0.1, 0.1)), false)
-	_box(f, Vector3(1.4, 0.18, 0.06), Vector3(0, 3.0, 13.4), _glow(Color(1.0, 0.75, 0.3), 3.0), false)
-	_sign(f, FLOOR_NAMES[f], Vector3(0, 3.25, 13.3), PI, Color(0.95, 0.9, 0.7), 40)
+	# the glass wall onto the atrium, with steel frames, and the doors in the middle
+	var steel := _mat(Color(0.2, 0.2, 0.23), 0.35, 0.7)
+	for side in [-1.0, 1.0]:
+		_box(f, Vector3(17, 3.6, 0.12), Vector3(side * 11.5, 1.8, 13), _glass())
+		for k in 5:
+			_box(f, Vector3(0.14, 3.6, 0.2), Vector3(side * (3.0 + k * 4.25), 1.8, 13), steel, false)
+		_box(f, Vector3(17, 0.14, 0.22), Vector3(side * 11.5, 0.07, 13), steel, false)
+	_box(f, Vector3(40.6, 0.3, 0.3), Vector3(0, 3.6, 13), steel, false)
 	# stairs door, where trainees come from
 	_box(f, Vector3(2.0, 2.6, 0.1), Vector3(-17, 1.3, 12.82), _mat(Color(0.2, 0.32, 0.22)), false)
 	_sign(f, "STAIRS", Vector3(-17, 2.85, 12.8), PI, Color(0.4, 1.0, 0.6), 36)
@@ -1018,14 +1426,76 @@ func _bank_shell(f: String, wall_col: Color, floor_col: Color, light_col: Color)
 	for x in [-12.0, 0.0, 12.0]:
 		for z in [-7.0, 5.0]:
 			_box(f, Vector3(2.4, 0.06, 0.8), Vector3(x, 3.58, z), _glow(light_col, 2.0), false)
-			floor_lights[f].append(_light(f, Vector3(x, 3.2, z), light_col, 1.6, 12.0))
-	# elevator call button: only matters on the way out
+			floor_lights[f].append(_light(f, Vector3(x, 3.2, z), light_col, 1.6, 11.0))
+	_atrium_ring(f, fm, wm, light_col, f == "lab")
+	_sign(f, FLOOR_NAMES[f], Vector3(0, 5.0, 13.2), 0.0, light_col.lightened(0.2), 90)
+	# the lift: only matters on the way out (and, for the training floor, once its power is back)
 	var fl := f
-	_spot("elev_" + f, f, Vector3(1.8, 0, 12.2), "ELEVATOR", "Hold to ride the elevator up", "", 1.0,
-		func(): return stage == "escape" and teams_on(fl),
+	_spot("elev_" + f, f, SHAFT + Vector3(0, 0, -2.8), "LIFT", "Hold to ride the glass lift up", "", 1.0,
+		func(): return stage == "escape" and teams_on(fl) and not riding and (fl != "training" or jobs.get("power", false)),
 		func(): _ride_up(fl), Color(1.0, 0.75, 0.3))
-	alarms[f] = []
+	if f == "training":
+		_box(f, Vector3(0.9, 1.4, 0.4), Vector3(4.6, 1.2, 13.35), _mat(Color(0.3, 0.32, 0.3), 0.4, 0.6))
+		_box(f, Vector3(0.6, 0.25, 0.05), Vector3(4.6, 1.5, 13.58), _glow(Color(1.0, 0.8, 0.2), 2.0), false)
+		_sign(f, "LIFT POWER", Vector3(4.6, 2.2, 13.6), 0.0, Color(1.0, 0.8, 0.3), 30)
+		_spot("power", f, Vector3(4.6, 0, 14.6), "POWER", "Hold to hot-wire the lift's power", "rudolph", 2.5,
+			func(): return jobs.get("training_stop", false) and _fighters("training") == 0,
+			func(): _do_power(), Color(1.0, 0.8, 0.3))
 	return wm
+
+
+## One level of the atrium: a balcony all round a big hole, glass railings, a bridge out to
+## the glass lift, and tall walls up to the next level's balcony. bottom closes the hole (the
+## lab is the floor of the atrium). The atrium is 24 x 14 m and drops through every level.
+func _atrium_ring(f: String, floor_mat: Material, wall_mat: Material, light_col: Color, bottom := false) -> void:
+	var h := LEVEL_H - 0.5
+	_box(f, Vector3(40.6, 1, 4), Vector3(0, -0.5, 15), floor_mat)
+	_box(f, Vector3(40.6, 1, 4), Vector3(0, -0.5, 33), floor_mat)
+	_box(f, Vector3(8.3, 1, 14), Vector3(-16.15, -0.5, 24), floor_mat)
+	_box(f, Vector3(8.3, 1, 14), Vector3(16.15, -0.5, 24), floor_mat)
+	_box(f, Vector3(0.4, h, 22.4), Vector3(-20.2, h * 0.5, 24), wall_mat)
+	_box(f, Vector3(0.4, h, 22.4), Vector3(20.2, h * 0.5, 24), wall_mat)
+	_box(f, Vector3(40.8, h, 0.4), Vector3(0, h * 0.5, 35.2), wall_mat)
+	if f != "tunnel":
+		_box(f, Vector3(40.6, h - 3.75, 0.3), Vector3(0, 3.75 + (h - 3.75) * 0.5, 13), wall_mat)
+	var steel := _mat(Color(0.2, 0.2, 0.23), 0.35, 0.7)
+	var brass := _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85)
+	if bottom:
+		# the floor of the atrium: green-lit tiles round the foot of the lift
+		_box(f, Vector3(24, 1, 14), Vector3(0, -0.5, 24), Perf.surface("tiles", Color(0.3, 0.42, 0.38), 0.6))
+		for r in [3.0, 5.0]:
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = r
+			tm.outer_radius = r + 0.12
+			ring.mesh = tm
+			ring.material_override = _glow(Color(0.3, 1.0, 0.55), 2.0)
+			floors[f].add_child(ring)
+			ring.global_position = ORIGIN[f] + SHAFT + Vector3(0, 0.03, 0)
+	else:
+		# glass railings round the hole, a gap on the north side for the bridge
+		for seg in [[Vector2(-12, 17), Vector2(-1.3, 17)], [Vector2(1.3, 17), Vector2(12, 17)], [Vector2(-12, 31), Vector2(12, 31)],
+				[Vector2(-12, 17), Vector2(-12, 31)], [Vector2(12, 17), Vector2(12, 31)]]:
+			var a: Vector2 = seg[0]
+			var b: Vector2 = seg[1]
+			var c := (a + b) * 0.5
+			var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
+			var len := (b - a).length()
+			_box(f, Vector3(len, 1.1, 0.08) if horizontal else Vector3(0.08, 1.1, len), Vector3(c.x, 0.55, c.y), _glass())
+			_box(f, Vector3(len + 0.1, 0.08, 0.14) if horizontal else Vector3(0.14, 0.08, len + 0.1), Vector3(c.x, 1.12, c.y), brass, false)
+		# the bridge out to the lift, with its own railings and a stop at the end
+		_box(f, Vector3(2.6, 0.3, 5.3), Vector3(0, -0.15, 19.65), steel)
+		for x in [-1.3, 1.3]:
+			_box(f, Vector3(0.08, 1.1, 5.3), Vector3(x, 0.55, 19.65), _glass())
+			_box(f, Vector3(0.14, 0.08, 5.4), Vector3(x, 1.12, 19.65), brass, false)
+		_box(f, Vector3(2.6, 1.4, 0.12), Vector3(0, 0.7, 22.35), _glass())
+	# lights and glowing trim round the balcony
+	floor_lights[f].append(_light(f, Vector3(-16, 5.0, 24), light_col, 1.6, 9.5))
+	floor_lights[f].append(_light(f, Vector3(16, 5.0, 24), light_col, 1.6, 9.5))
+	floor_lights[f].append(_light(f, Vector3(0, 4.5, 33), light_col, 1.4, 9.0))
+	for x in [-20.0, 20.0]:
+		_box(f, Vector3(0.06, 0.12, 22.0), Vector3(x * 0.99, 3.9, 24), _glow(light_col, 2.2), false)
+	_box(f, Vector3(40.0, 0.12, 0.06), Vector3(0, 3.9, 35.0), _glow(light_col, 2.2), false)
 
 
 func teams_on(f: String) -> bool:
@@ -1033,6 +1503,75 @@ func teams_on(f: String) -> bool:
 		if t["floor"] == f:
 			return true
 	return false
+
+
+## The glass lift shaft right down the middle of the atrium, and the lift car itself.
+func _build_shaft() -> void:
+	var f := "tunnel"
+	var top := LEVEL_H - 0.5
+	var bot: float = ORIGIN["lab"].y
+	var hgt: float = top - bot
+	var mid: float = (top + bot) * 0.5
+	_cyl(f, 1.75, 1.75, hgt, Vector3(SHAFT.x, mid, SHAFT.z), _glass(), 24, false)
+	var steel := _mat(Color(0.22, 0.22, 0.26), 0.3, 0.8)
+	for c in [Vector2(-1.75, -1.75), Vector2(1.75, -1.75), Vector2(-1.75, 1.75), Vector2(1.75, 1.75)]:
+		_box(f, Vector3(0.18, hgt, 0.18), Vector3(SHAFT.x + c.x, mid, SHAFT.z + c.y), steel, false)
+	for c in [Vector2(-1.75, 1.75), Vector2(1.75, 1.75)]:
+		_box(f, Vector3(0.06, hgt, 0.06), Vector3(SHAFT.x + c.x, mid, SHAFT.z + c.y - 0.12), _glow(Color(0.3, 1.0, 0.55), 1.8), false)
+	# long Tonkinese banners hanging down the atrium walls, green with a gold hourglass
+	var cloth := Plush.fabric(Color(0.16, 0.42, 0.28))
+	var gold := _mat(Color(0.85, 0.65, 0.25), 0.3, 0.85)
+	for x in [-19.75, 19.75]:
+		for z in [19.5, 28.5]:
+			_box(f, Vector3(0.06, 26.0, 2.4), Vector3(x, top - 13.5, z), cloth, false)
+			for y in [top - 4.0, top - 14.0, top - 24.0]:
+				_box(f, Vector3(0.08, 1.4, 0.8), Vector3(x * 0.995, y, z), gold, false)
+	# a giant hourglass hanging over the atrium: the bank's emblem
+	main._hourglass(ORIGIN[f] + Vector3(-7, 2.5, 24), 2.2)
+	main._hourglass(ORIGIN[f] + Vector3(7, 2.5, 24), 2.2)
+	# the car: a glass drum with a brass rim and its own lamp
+	car = Node3D.new()
+	car.name = "LiftCar"
+	car.set_meta("keep", true)
+	floors[f].add_child(car)
+	car.global_position = ORIGIN["lab"] + SHAFT + Vector3(0, 0.05, 0)
+	var add := func(mesh: Mesh, mat: Material, y: float) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position.y = y
+		car.add_child(mi)
+	var floor_disc := CylinderMesh.new()
+	floor_disc.top_radius = 1.55
+	floor_disc.bottom_radius = 1.55
+	floor_disc.height = 0.16
+	floor_disc.radial_segments = 20
+	add.call(floor_disc, _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85), 0.0)
+	var wall := CylinderMesh.new()
+	wall.top_radius = 1.5
+	wall.bottom_radius = 1.5
+	wall.height = 2.4
+	wall.radial_segments = 20
+	wall.cap_top = false
+	wall.cap_bottom = false
+	add.call(wall, _glass(), 1.28)
+	var rim := CylinderMesh.new()
+	rim.top_radius = 1.6
+	rim.bottom_radius = 1.6
+	rim.height = 0.18
+	rim.radial_segments = 20
+	add.call(rim, _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85), 2.55)
+	var lamp := CylinderMesh.new()
+	lamp.top_radius = 0.5
+	lamp.bottom_radius = 0.5
+	lamp.height = 0.06
+	add.call(lamp, _glow(Color(1.0, 0.85, 0.55), 3.0), 2.48)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.85, 0.6)
+	l.light_energy = 1.4
+	l.omni_range = 5.0
+	l.position.y = 2.2
+	car.add_child(l)
 
 
 func _alarm_button(f: String, local: Vector3) -> void:
@@ -1096,7 +1635,8 @@ func _build_city() -> void:
 		func(): return true, func(): _enter_tunnel(), Color(0.4, 1.0, 0.6))
 	# invisible walls keep the walk on the street
 	for w in [[Vector3(-8, 2, -20), Vector3(0.5, 4, 110)], [Vector3(8, 2, -5), Vector3(0.5, 4, 80)], [Vector3(8, 2, -68), Vector3(0.5, 4, 16)],
-			[Vector3(0, 2, 30), Vector3(16, 4, 0.5)], [Vector3(0, 2, -75), Vector3(16, 4, 0.5)]]:
+			[Vector3(0, 2, 30), Vector3(16, 4, 0.5)], [Vector3(17, 2, -77), Vector3(18, 4, 0.5)], [Vector3(-17, 2, -77), Vector3(18, 4, 0.5)],
+			[Vector3(26, 2, -102), Vector3(0.5, 4, 50)], [Vector3(-26, 2, -102), Vector3(0.5, 4, 50)], [Vector3(0, 2, -126), Vector3(52, 4, 0.5)]]:
 		var sb := StaticBody3D.new()
 		floors[f].add_child(sb)
 		sb.global_position = w[0]
@@ -1138,50 +1678,197 @@ func _build_city() -> void:
 		_box(f, Vector3(1.6, 0.6, 2.2), c[0] + Vector3(0, 0.75, 0.2), _mat(Color(0.1, 0.12, 0.16), 0.15, 0.3), false)
 
 
-# ---------- the tunnel and the elevator top ----------
+
+## The night patrol on the street, and Minnashore's big square at the top of it, where the
+## chapter ends.
+func _build_square() -> void:
+	var f := "city"
+	# the night patrol: two pairs walking the pavements, one watching the alley
+	_guard(f, Vector3(-4.2, 0, -14), 0, PI, [Vector2(-4.2, -14), Vector2(-4.2, -32)])
+	_guard(f, Vector3(4.0, 0, -36), 1, 0.0, [Vector2(4.0, -30), Vector2(4.0, -48)])
+	_guard(f, Vector3(-2.0, 0, -58), 0, 0.0, [Vector2(-3.0, -56), Vector2(3.0, -66)])
+	_guard(f, Vector3(13.0, 0, -52.5), 0, -PI / 2)
+	_guard(f, Vector3(-10, 0, -92), 1, 0.0, [Vector2(-14, -88), Vector2(14, -88)])
+	_guard(f, Vector3(10, 0, -104), 0, PI, [Vector2(12, -108), Vector2(12, -94)])
+	# the square: paving, a fountain with the hourglass statue, lamps, shops all round
+	_box(f, Vector3(56, 1, 46), Vector3(0, -0.5, -103), Perf.surface("tiles", Color(0.42, 0.38, 0.36), 0.85))
+	_box(f, Vector3(12, 0.03, 4), Vector3(0, 0.015, -77), Perf.surface("asphalt", Color(0.2, 0.2, 0.24), 0.75), false)
+	var stone := Perf.surface("rock", Color(0.6, 0.58, 0.55), 0.9)
+	_cyl(f, 4.2, 4.4, 0.8, Vector3(0, 0.4, -96), stone, 20)
+	var water := _glow(Color(0.25, 0.6, 0.9), 0.9)
+	_cyl(f, 3.8, 3.8, 0.05, Vector3(0, 0.82, -96), water, 20, false)
+	_cyl(f, 0.6, 0.8, 2.0, Vector3(0, 1.0, -96), stone, 10)
+	main._hourglass(Vector3(0, 2.0, -96), 2.6)
+	_light(f, Vector3(0, 4.0, -96), Color(0.3, 0.95, 0.6), 1.6, 12.0)
+	var shop_cols := [Color(0.2, 0.17, 0.28), Color(0.25, 0.18, 0.2), Color(0.17, 0.2, 0.26)]
+	var win: StandardMaterial3D = _mat(Color(0.15, 0.13, 0.22)).duplicate()
+	win.emission_enabled = true
+	win.emission = Color.BLACK
+	win.emission_texture = main._window_texture()
+	win.uv1_scale = Vector3(2, 2, 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for side in [-1.0, 1.0]:
+		var z := -80.0
+		while z > -122.0:
+			var depth := rng.randf_range(8.0, 12.0)
+			var h := rng.randf_range(12.0, 24.0)
+			_box(f, Vector3(10, h, depth), Vector3(side * 33.0, h / 2.0, z - depth / 2.0), win)
+			z -= depth + 0.5
+	# the Tonkinese trading house on the north side, with its hourglass sign
+	_box(f, Vector3(30, 18, 10), Vector3(0, 9, -132), _mat(shop_cols[0], 0.8))
+	_box(f, Vector3(8, 4, 0.3), Vector3(0, 2.0, -126.9), _mat(Color(0.06, 0.05, 0.07)), false)
+	_sign(f, "TONKINESE TRADING HOUSE", Vector3(0, 7.5, -126.8), 0.0, Color(0.4, 2.0, 0.9), 110)
+	_box(f, Vector3(14, 0.2, 0.2), Vector3(0, 6.2, -126.8), _glow(Color(0.3, 1.0, 0.55), 3.0), false)
+	for x in [-20.0, 20.0]:
+		_box(f, Vector3(12, 14, 10), Vector3(x, 7, -130), _mat(shop_cols[1 if x < 0 else 2], 0.8))
+	_sign(f, "CAFÉ", Vector3(-27.8, 4, -86), PI / 2, Color(2.4, 1.4, 0.5), 80)
+	_sign(f, "PAWN", Vector3(27.8, 4, -110), -PI / 2, Color(0.5, 1.6, 2.6), 80)
+	# lamps and benches
+	for p in [Vector3(-14, 0, -84), Vector3(14, 0, -84), Vector3(-14, 0, -112), Vector3(14, 0, -112)]:
+		_box(f, Vector3(0.16, 5.0, 0.16), p + Vector3(0, 2.5, 0), _mat(Color(0.1, 0.09, 0.14), 0.4, 0.6), false)
+		_box(f, Vector3(0.5, 0.3, 0.5), p + Vector3(0, 5.1, 0), _glow(Color(1.0, 0.7, 0.4), 5.0), false)
+		_light(f, p + Vector3(0, 4.8, 0), Color(1.0, 0.66, 0.38), 2.4, 14.0)
+	var wood := Perf.surface("planks", Color(0.45, 0.32, 0.22), 0.8)
+	for p in [Vector3(-8, 0, -88), Vector3(8, 0, -88), Vector3(-8, 0, -106), Vector3(8, 0, -106)]:
+		_box(f, Vector3(2.4, 0.5, 0.7), p + Vector3(0, 0.25, 0), wood)
+	var trees := ["nature/CommonTree_1.gltf", "nature/CommonTree_2.gltf", "nature/CommonTree_3.gltf"]
+	for i in 6:
+		var p := Vector3(-22.0 + (i % 3) * 22.0, 0, -82.0 - (i / 3) * 34.0)
+		_box(f, Vector3(1.4, 0.3, 1.4), p + Vector3(0, 0.15, 0), _mat(Color(0.32, 0.3, 0.34), 0.9), false)
+		_prop(f, trees[i % 3], p + Vector3(0, 0.3, 0), rng.randf() * TAU, 0.45)
+	# barricades and a market stall or two for cover in the big fight
+	for p in [Vector3(-18, 0, -96), Vector3(18, 0, -100), Vector3(-6, 0, -116), Vector3(9, 0, -82)]:
+		_box(f, Vector3(3.0, 1.0, 0.5), p + Vector3(0, 0.5, 0), _mat(Color(0.75, 0.25, 0.2), 0.7))
+		_box(f, Vector3(3.0, 0.2, 0.52), p + Vector3(0, 0.75, 0), _mat(Color(0.95, 0.92, 0.85), 0.7), false)
+	for p in [Vector3(-21, 0, -108), Vector3(21, 0, -90)]:
+		_box(f, Vector3(3.2, 0.9, 1.6), p + Vector3(0, 0.45, 0), wood)
+		var roof := _box(f, Vector3(3.8, 0.12, 2.4), p + Vector3(0, 2.4, 0), Plush.fabric(Color(0.3, 0.55, 0.45)), false)
+		roof.rotation.x = 0.2
+	stairs[f] = Vector3(0, 0, -118)
+	# two Tonkinese vans, parked out of sight up the side streets until they're called in
+	for side in [-1.0, 1.0]:
+		var v := Node3D.new()
+		v.set_meta("keep", true)
+		floors[f].add_child(v)
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(4.6, 2.2, 2.2)
+		body.mesh = bm
+		body.material_override = _mat(Color(0.18, 0.3, 0.22), 0.4, 0.4)
+		body.position.y = 1.4
+		v.add_child(body)
+		var cab := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(1.0, 1.0, 2.0)
+		cab.mesh = cm
+		cab.material_override = _glow(Color(1.0, 0.9, 0.6), 1.2)
+		cab.position = Vector3(-side * 1.9, 1.9, 0)
+		v.add_child(cab)
+		var stripe := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(4.62, 0.25, 2.22)
+		stripe.mesh = sm
+		stripe.material_override = _glow(Color(0.3, 1.0, 0.55), 2.0)
+		stripe.position.y = 1.1
+		v.add_child(stripe)
+		v.global_position = Vector3(side * 48.0, 0, -112)
+		v.set_meta("to", Vector3(side * 20.0, 0, -114))
+		v.visible = false
+		vans.append(v)
+
+
+# ---------- the tunnel, the checkpoint and the lift hall ----------
 
 func _build_tunnel() -> void:
 	var f := "tunnel"
-	_box(f, Vector3(16, 1, 44), Vector3(0, -0.5, 10), Perf.surface("concrete", Color(0.26, 0.24, 0.22), 1.0))
 	var rock := Perf.surface("rock", Color(0.36, 0.31, 0.27), 1.0)
-	_wall(f, Vector2(-2.5, 30), Vector2(-2.5, 2), rock, 3.4)
-	_wall(f, Vector2(2.5, 30), Vector2(2.5, 2), rock, 3.4)
-	_box(f, Vector3(5.4, 0.4, 30), Vector3(0, 3.4, 16), rock)
-	_wall(f, Vector2(-2.5, 30), Vector2(2.5, 30), rock, 3.4)
-	# old rails
-	for x in [-0.6, 0.6]:
-		_box(f, Vector3(0.08, 0.08, 28), Vector3(x, 0.04, 16), _mat(Color(0.35, 0.3, 0.28), 0.4, 0.8), false)
-	for z in range(4, 30, 6):
-		_light(f, Vector3(0, 3.0, z), Color(1.0, 0.75, 0.45), 1.2, 7.0)
-		_box(f, Vector3(0.3, 0.15, 0.3), Vector3(0, 3.15, z), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
-	# the elevator hall: new concrete, out of place down here
-	for z in [7.0, 19.0]:
-		_prop(f, "dungeon/torch_mounted.gltf", Vector3(-2.35, 1.6, z), PI / 2, 0.6)
-		_prop(f, "dungeon/torch_mounted.gltf", Vector3(2.35, 1.6, z + 6.0), -PI / 2, 0.6)
-	_prop(f, "dungeon/barrel_large.gltf", Vector3(-1.8, 0, 26.5), 0.0, 0.45, true)
-	_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(1.7, 0, 13.0), -PI / 2, 0.5, true)
-	_prop(f, "dungeon/crates_stacked.gltf", Vector3(-6.5, 0, 0.6), 0.3, 0.6, true)
-	_prop(f, "dungeon/keg.gltf", Vector3(6.6, 0, 0.8), -0.4, 0.45, true)
-	_prop(f, "dungeon/box_large.gltf", Vector3(6.8, 0, -7.4), 0.2, 0.6, true)
-	_prop(f, "dungeon/shelves.gltf", Vector3(-7.7, 0, -2.0), PI / 2, 0.8, true)
 	var conc := Perf.surface("concrete", Color(0.48, 0.48, 0.5), 0.85)
-	_wall(f, Vector2(-8, 2), Vector2(-2.5, 2), conc)
-	_wall(f, Vector2(2.5, 2), Vector2(8, 2), conc)
-	_wall(f, Vector2(-8, 2), Vector2(-8, -9), conc)
-	_wall(f, Vector2(8, 2), Vector2(8, -9), conc)
-	_wall(f, Vector2(-8, -9), Vector2(8, -9), conc)
-	_box(f, Vector3(16.3, 0.3, 11.3), Vector3(0, 3.75, -3.5), conc)
-	_box(f, Vector3(3.0, 3.0, 0.1), Vector3(0, 1.5, -8.8), _mat(Color(0.65, 0.55, 0.3), 0.35, 0.8), false)
-	_box(f, Vector3(0.05, 3.0, 0.12), Vector3(0, 1.5, -8.75), _mat(Color(0.1, 0.1, 0.1)), false)
-	_box(f, Vector3(1.6, 0.2, 0.06), Vector3(0, 3.2, -8.8), _glow(Color(1.0, 0.75, 0.3), 3.0), false)
-	_box(f, Vector3(2.0, 2.6, 0.1), Vector3(-7.85, 1.3, -6), _mat(Color(0.2, 0.32, 0.22)), false)
-	_sign(f, "STAIRS", Vector3(-7.8, 2.85, -6), PI / 2, Color(0.4, 1.0, 0.6), 36)
-	stairs[f] = ORIGIN[f] + Vector3(-6.5, 0, -6)
-	for x in [-4.0, 4.0]:
-		floor_lights[f].append(_light(f, Vector3(x, 3.2, -4), Color(0.85, 1.0, 0.92), 1.8, 11.0))
-	_spot("call", f, Vector3(1.9, 0, -8.0), "ELEVATOR", "Hold to call the elevator", "", 1.0,
-		func(): return stage == "tunnel", func(): _reach_elevator(), Color(1.0, 0.75, 0.3))
-	alarms[f] = []
+	_box(f, Vector3(14.4, 1, 47.4), Vector3(0, -0.5, -10.5), Perf.surface("concrete", Color(0.26, 0.24, 0.22), 1.0))
+	# the old tunnel (south end), a wide chamber with the checkpoint, then the new tunnel to the hall
+	_wall(f, Vector2(-2.5, -34), Vector2(2.5, -34), rock, 3.4)
+	_wall(f, Vector2(-2.5, -34), Vector2(-2.5, -26), rock, 3.4)
+	_wall(f, Vector2(2.5, -34), Vector2(2.5, -26), rock, 3.4)
+	_box(f, Vector3(5.4, 0.4, 8.4), Vector3(0, 3.6, -30), rock)
+	_wall(f, Vector2(-7, -26), Vector2(-2.5, -26), rock, 4.5)
+	_wall(f, Vector2(2.5, -26), Vector2(7, -26), rock, 4.5)
+	_wall(f, Vector2(-7, -6), Vector2(-2.5, -6), rock, 4.5)
+	_wall(f, Vector2(2.5, -6), Vector2(7, -6), rock, 4.5)
+	_wall(f, Vector2(-7, -26), Vector2(-7, -6), rock, 4.5)
+	_wall(f, Vector2(7, -26), Vector2(7, -6), rock, 4.5)
+	_box(f, Vector3(14.4, 0.4, 20.4), Vector3(0, 4.7, -16), rock)
+	_wall(f, Vector2(-2.5, -6), Vector2(-2.5, 13), conc, 3.4)
+	_wall(f, Vector2(2.5, -6), Vector2(2.5, 13), conc, 3.4)
+	_box(f, Vector3(5.4, 0.4, 19.4), Vector3(0, 3.6, 3.5), conc)
+	# old rails all the way along
+	for x in [-0.6, 0.6]:
+		_box(f, Vector3(0.08, 0.08, 46), Vector3(x, 0.04, -11), _mat(Color(0.35, 0.3, 0.28), 0.4, 0.8), false)
+	for z in [-31.0, -4.0, 2.0, 8.0]:
+		floor_lights[f].append(_light(f, Vector3(0, 3.0, z), Color(1.0, 0.75, 0.45), 1.2, 7.0))
+		_box(f, Vector3(0.3, 0.15, 0.3), Vector3(0, 3.35, z), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
+	for p in [Vector3(-4, 4.2, -22), Vector3(4, 4.2, -22), Vector3(-4, 4.2, -11), Vector3(4, 4.2, -11)]:
+		floor_lights[f].append(_light(f, p, Color(1.0, 0.72, 0.42), 2.2, 11.0))
+		_box(f, Vector3(0.3, 0.15, 0.3), p + Vector3(0, 0.3, 0), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
+	_prop(f, "dungeon/torch_mounted.gltf", Vector3(-6.85, 1.8, -18), PI / 2, 0.6)
+	_prop(f, "dungeon/torch_mounted.gltf", Vector3(6.85, 1.8, -20), -PI / 2, 0.6)
+	_prop(f, "dungeon/torch_mounted.gltf", Vector3(-2.35, 1.6, -30), PI / 2, 0.6)
+	# cover in the chamber: crates, barrels, an old mine cart on the rails
+	_prop(f, "dungeon/crates_stacked.gltf", Vector3(-4.6, 0, -21.5), 0.3, 0.6, true)
+	_prop(f, "dungeon/crates_stacked.gltf", Vector3(4.4, 0, -15.0), -0.2, 0.6, true)
+	_prop(f, "dungeon/barrel_large.gltf", Vector3(-5.6, 0, -11.5), 0.0, 0.45, true)
+	_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(5.6, 0, -23.5), -PI / 2, 0.5, true)
+	_prop(f, "dungeon/keg.gltf", Vector3(-2.8, 0, -14.0), -0.4, 0.45, true)
+	_prop(f, "dungeon/shelves.gltf", Vector3(-6.6, 0, -16.5), PI / 2, 0.8, true)
+	_prop(f, "dungeon/box_large.gltf", Vector3(2.8, 0, -9.0), 0.2, 0.6, true)
+	var cart := Perf.surface("planks", Color(0.4, 0.3, 0.2), 0.8)
+	_box(f, Vector3(1.5, 1.0, 2.2), Vector3(0, 0.75, -19.5), cart)
+	_box(f, Vector3(1.6, 0.15, 2.3), Vector3(0, 1.3, -19.5), _mat(Color(0.3, 0.3, 0.32), 0.4, 0.7), false)
+	# the checkpoint: a booth, a striped barrier across the new tunnel, and the lever
+	_box(f, Vector3(2.4, 2.6, 2.4), Vector3(5.4, 1.3, -8.4), conc)
+	_box(f, Vector3(0.06, 0.9, 1.6), Vector3(4.18, 1.6, -8.4), _glow(Color(1.0, 0.85, 0.55), 1.2), false)
+	_sign(f, "CHECKPOINT", Vector3(0, 3.9, -6.25), PI, Color(1.0, 0.85, 0.4), 50)
+	barrier = StaticBody3D.new()
+	barrier.set_meta("keep", true)
+	floors[f].add_child(barrier)
+	barrier.global_position = ORIGIN[f] + Vector3(-2.3, 1.0, -4.5)
+	var bcol := CollisionShape3D.new()
+	var bsh := BoxShape3D.new()
+	bsh.size = Vector3(4.8, 2.0, 0.3)
+	bcol.shape = bsh
+	bcol.position = Vector3(2.4, 0.0, 0)
+	barrier.add_child(bcol)
+	for k in 6:
+		var seg := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.8, 0.18, 0.18)
+		seg.mesh = sb
+		seg.material_override = _mat(Color(0.85, 0.15, 0.12) if k % 2 == 0 else Color(0.95, 0.93, 0.88), 0.6)
+		seg.position = Vector3(0.4 + k * 0.8, 0, 0)
+		barrier.add_child(seg)
+	_box(f, Vector3(0.3, 1.1, 0.3), Vector3(-2.3, 0.55, -4.5), _mat(Color(0.2, 0.2, 0.22), 0.4, 0.7), false)
+	_spot("barrier", f, Vector3(3.2, 0, -7.0), "BARRIER", "Hold to lift the checkpoint barrier", "", 1.2,
+		func(): return true, func(): _do_barrier(), Color(1.0, 0.75, 0.3))
+	# checkpoint guards: one pacing the barrier, one walking the chamber, one by the booth
+	_guard(f, Vector3(0, 0, -7.6), 1, 0.0, [Vector2(-3.5, -7.6), Vector2(3.0, -7.6)])
+	_guard(f, Vector3(-5, 0, -24), 0, 0.0, [Vector2(-5, -24), Vector2(-5, -10), Vector2(5, -10), Vector2(5, -24)])
+	_guard(f, Vector3(-5.8, 0, -7.2), 0, -PI * 0.25)
+	# the way back out to the street, for the end
+	_spot("street", f, Vector3(0, 0, -32.0), "STREET", "Hold to climb back out to the street", "", 1.0,
+		func(): return tunnel_wave >= 3, func(): _start_square(), Color(0.4, 1.0, 0.6))
+	# the lift hall: the top of the atrium. A wall with the tunnel's doorway in it, a roof over it
+	_box(f, Vector3(17.6, LEVEL_H - 0.5, 0.3), Vector3(-11.25, (LEVEL_H - 0.5) * 0.5, 13), conc)
+	_box(f, Vector3(17.6, LEVEL_H - 0.5, 0.3), Vector3(11.25, (LEVEL_H - 0.5) * 0.5, 13), conc)
+	_box(f, Vector3(5.0, LEVEL_H - 3.9, 0.3), Vector3(0, 3.4 + (LEVEL_H - 3.9) * 0.5, 13), conc)
+	_atrium_ring(f, Perf.surface("concrete", Color(0.42, 0.42, 0.45), 0.85), conc, Color(0.85, 1.0, 0.92))
+	_box(f, Vector3(40.8, 0.6, 22.4), Vector3(0, LEVEL_H - 0.2, 24), conc)
+	_sign(f, "TONKINESE POWDER BANK", Vector3(0, 6.2, 34.9), PI, Color(0.4, 2.0, 0.9), 120)
+	_box(f, Vector3(2.0, 2.6, 0.1), Vector3(17, 1.3, 34.9), _mat(Color(0.2, 0.32, 0.22)), false)
+	_sign(f, "STAIRS", Vector3(17, 2.85, 34.85), PI, Color(0.4, 1.0, 0.6), 36)
+	stairs[f] = ORIGIN[f] + Vector3(17, 0, 32.5)
+	for p in [Vector3(-17, 0, 33), Vector3(-15.5, 0, 33.2), Vector3(16, 0, 15.5)]:
+		_prop(f, "dungeon/crates_stacked.gltf", p, randf() * TAU, 0.55, true)
+	_spot("call", f, SHAFT + Vector3(0, 0, -2.8), "LIFT", "Hold to call the glass lift", "", 1.0,
+		func(): return stage == "tunnel" and jobs.get("barrier", false), func(): _reach_elevator(), Color(1.0, 0.75, 0.3))
 
 
 # ---------- level 1: admin ----------
@@ -1359,6 +2046,63 @@ func _build_lab() -> void:
 	_camera(f, Vector3(3.8, 3.3, 12.4), 0.0)
 
 
+
+# ---------- level 3: training ----------
+
+## Nobody goes in on the way down: you can watch the trainees drilling through the glass.
+## On the way out, the commander stops the lab team's lift here.
+func _build_training() -> void:
+	var f := "training"
+	var wm := _bank_shell(f, Color(0.45, 0.5, 0.58), Color(0.62, 0.48, 0.32), Color(1.0, 0.96, 0.88))
+	# a running track round the hall, blue mats in the middle, the drill stage at the north end
+	var track := _mat(Color(0.75, 0.35, 0.22), 0.9)
+	_box(f, Vector3(36, 0.03, 1.4), Vector3(0, 0.015, -11.2), track, false)
+	_box(f, Vector3(36, 0.03, 1.4), Vector3(0, 0.015, 10.2), track, false)
+	_box(f, Vector3(1.4, 0.03, 21.4), Vector3(-18.2, 0.015, -0.5), track, false)
+	_box(f, Vector3(1.4, 0.03, 21.4), Vector3(18.2, 0.015, -0.5), track, false)
+	var mat_col := Plush.fabric(Color(0.25, 0.42, 0.72))
+	for x in [-6.0, 0.0, 6.0]:
+		for z in [-4.0, 1.0]:
+			_box(f, Vector3(5.6, 0.12, 4.6), Vector3(x, 0.06, z), mat_col, false)
+	_box(f, Vector3(8, 0.6, 3.2), Vector3(0, 0.3, -10.0), Perf.surface("planks", Color(0.5, 0.36, 0.24), 0.7))
+	_sign(f, "TRAIN HARD · DELIVER ON TIME", Vector3(0, 2.6, -12.8), 0.0, Color(1.0, 0.85, 0.4), 60)
+	# punching bags along the west wall, weights along the east
+	var rope := _mat(Color(0.3, 0.25, 0.2))
+	var bag := Plush.fabric(Color(0.6, 0.18, 0.15))
+	for z in [-6.0, -2.0, 2.0, 6.0]:
+		_cyl(f, 0.03, 0.03, 1.4, Vector3(-15.0, 2.95, z), rope, 6, false)
+		_cyl(f, 0.38, 0.38, 1.3, Vector3(-15.0, 1.6, z), bag, 12)
+	var iron := _mat(Color(0.2, 0.2, 0.22), 0.4, 0.7)
+	for z in [-7.0, -3.0, 1.0, 5.0]:
+		_box(f, Vector3(1.0, 0.8, 2.4), Vector3(15.5, 0.4, z), iron)
+		var bar := _cyl(f, 0.04, 0.04, 2.2, Vector3(15.5, 1.0, z), iron, 6, false)
+		bar.rotation.x = PI * 0.5
+		for s in [-1.0, 1.0]:
+			var plate := _cyl(f, 0.32, 0.32, 0.12, Vector3(15.5, 1.0, z + s * 1.0), iron, 12, false)
+			plate.rotation.x = PI * 0.5
+	# a climbing wall of coloured holds on the north wall, and hurdles on the track
+	var holds := [_glow(Color(1.0, 0.4, 0.3), 0.8), _glow(Color(0.3, 0.8, 1.0), 0.8), _glow(Color(1.0, 0.9, 0.3), 0.8)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 40:
+		_box(f, Vector3(0.2, 0.15, 0.1), Vector3(rng.randf_range(-18, -8), rng.randf_range(0.4, 3.3), -12.8), holds[i % 3], false)
+	for x in [-10.0, -4.0, 4.0, 10.0]:
+		_box(f, Vector3(0.08, 0.6, 1.2), Vector3(x, 0.3, 10.2), _mat(Color(0.95, 0.95, 0.95), 0.6), false)
+		_box(f, Vector3(0.12, 0.08, 1.3), Vector3(x, 0.62, 10.2), _mat(Color(0.9, 0.2, 0.15), 0.6), false)
+	# the trainees: two rows doing star jumps for the drill sergeant, three running laps
+	for z in [-5.0, -1.5]:
+		for x in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+			_guard(f, Vector3(x, 0, z), 0, 0.0)
+	_named(_guard(f, Vector3(0, 0.6, -10.0), 2, PI), "DRILL SERGEANT")
+	var lap := [Vector2(-18.2, -11.2), Vector2(18.2, -11.2), Vector2(18.2, 10.2), Vector2(-18.2, 10.2)]
+	for k in 3:
+		var r: Array = []
+		for j in 4:
+			r.append(lap[(j + k) % 4])
+		_guard(f, Vector3(r[0].x, 0, r[0].y), 0, 0.0, r)
+	_camera(f, Vector3(19.5, 3.3, -12.4), deg_to_rad(135.0))
+
+
 # ---------- fades ----------
 
 func _fade(out: bool) -> void:
@@ -1366,3 +2110,183 @@ func _fade(out: bool) -> void:
 	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)  # never leave the screen stuck black
 	t.tween_property(fade, "color:a", 1.0 if out else 0.0, 0.45)
 	await t.finished
+
+
+# ---------- smoke test (SOFO_LEVEL=mission SOFO_CH1TEST=<folder>) ----------
+
+func _t_use(id: String) -> void:
+	for s in spots:
+		if s["id"] == id:
+			main.player.global_position = s["pos"] + Vector3(0.6, 0.1, 0.0)
+			break
+	await get_tree().create_timer(0.3).timeout
+	main.hud.use_held = true
+	var t := 0.0
+	while t < 5.0:
+		await get_tree().create_timer(0.1).timeout
+		t += 0.1
+		var done := false
+		for s in spots:
+			if s["id"] == id and s["finished"]:
+				done = true
+		if done:
+			break
+	main.hud.use_held = false
+	print("C1 used ", id, " after %.1fs prompt='%s'" % [t, prompt_text])
+
+
+func _t_job(toy_id: String, id: String) -> void:
+	var t = _toy(toy_id)
+	var idx: int = main.toys.find(t)
+	if idx >= 0:
+		main.switch_to(idx)
+	await _t_use(id)
+
+
+func run_test(folder: String) -> void:
+	var shot := func(name: String) -> void:
+		main._save_shot("%s/%s.png" % [folder, name])
+		print("C1 shot ", name, " floor=", cur_floor, " stage=", stage, " obj=", main.hud.objective)
+	var wait := func(secs: float) -> void:
+		await get_tree().create_timer(secs).timeout
+	var view := func(name: String, from: Vector3, to: Vector3) -> void:
+		var c := Camera3D.new()
+		c.far = 300.0
+		c.fov = 70.0
+		add_child(c)
+		c.look_at_from_position(from, to)
+		c.make_current()
+		await get_tree().create_timer(0.4).timeout
+		main._save_shot("%s/%s.png" % [folder, name])
+		main.camera_rig.cam.make_current()
+		c.queue_free()
+	var kill := func(f: String, all := true) -> void:
+		for e in _floor_enemies(f):
+			if all or not e.unaware:
+				e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+	await wait.call(3.0)
+	shot.call("01_city")
+	print("C1 city guards=", _floor_enemies("city").size(), " toys=", main.toys.size())
+	main.player.global_position = Vector3(1, 0.1, -24)
+	await wait.call(1.5)
+	shot.call("02_patrol")
+	main.player.global_position = Vector3(0, 0.1, -80)
+	main.camera_rig.yaw = 0.0
+	await wait.call(1.5)
+	shot.call("03_square")
+	kill.call("city")
+	await wait.call(0.5)
+	await _t_use("boards")
+	await wait.call(2.0)
+	shot.call("04_tunnel")
+	main.player.global_position = ORIGIN["tunnel"] + Vector3(0, 0.1, -20)
+	await wait.call(1.0)
+	shot.call("05_checkpoint")
+	await view.call("v0_checkpoint", ORIGIN["tunnel"] + Vector3(-5.5, 3.2, -25), ORIGIN["tunnel"] + Vector3(1, 0.5, -6))
+	await _t_use("call")
+	print("C1 call locked ok=", stage == "tunnel")
+	kill.call("tunnel")
+	await _t_use("barrier")
+	await wait.call(1.2)
+	main.player.global_position = ORIGIN["tunnel"] + Vector3(0, 0.1, 15.5)
+	main.camera_rig.yaw = PI
+	await wait.call(1.0)
+	_reach_hall()
+	shot.call("06_lift_hall")
+	await _t_use("call")
+	await wait.call(3.0)
+	shot.call("07_lift_arrives")
+	await wait.call(4.0)
+	print("C1 stage=", stage, " team=", team_i, " floor=", cur_floor)
+	main.camera_rig.yaw = PI
+	main.player.global_position = ORIGIN["admin"] + Vector3(-6, 0.1, 15.5)
+	await wait.call(1.5)
+	shot.call("08_atrium_from_admin")
+	main.player.global_position = ORIGIN["admin"] + Vector3(0, 0.1, 15.2)
+	main.camera_rig.yaw = 0.0
+	await wait.call(1.0)
+	shot.call("09_admin")
+	await view.call("v1_atrium_down", ORIGIN["tunnel"] + Vector3(-10, 4, 18), ORIGIN["lab"] + Vector3(0, 0, 26))
+	await view.call("v2_atrium_up", ORIGIN["training"] + Vector3(-9, 1.6, 30), ORIGIN["tunnel"] + Vector3(4, 6, 18))
+	await view.call("v3_admin_balcony", ORIGIN["admin"] + Vector3(14, 2.5, 33), ORIGIN["admin"] + Vector3(-4, -1, 14))
+	await _t_job("rocket", "hack")
+	await _t_job("hedwig", "scout")
+	switch_team(1)
+	await wait.call(1.0)
+	shot.call("10_meeting")
+	await _t_job("paddington", "bug")
+	Engine.time_scale = 4.0
+	await wait.call(36.0)
+	Engine.time_scale = 1.0
+	print("C1 codes=", jobs.get("codes", false))
+	switch_team(2)
+	await wait.call(1.0)
+	print("C1 snowy disguised=", _toy("snowy").disguised)
+	shot.call("11_lab")
+	await _t_job("snowy", "vault")
+	await wait.call(1.5)
+	await _t_job("snowy", "sample")
+	await _t_job("smanbow", "notes")
+	switch_team(0)
+	await _t_job("edith", "safe")
+	await wait.call(3.0)
+	print("C1 stage=", stage, " loud=", loud)
+	shot.call("12_alarm")
+	# ride each team up: admin, meeting, then the lab (stopped at training)
+	for ti in [0, 1]:
+		switch_team(ti)
+		await wait.call(0.8)
+		kill.call(teams[ti]["floor"])
+		await wait.call(0.3)
+		await _t_use("elev_" + teams[ti]["floor"])
+		if ti == 0:
+			await wait.call(3.0)
+			await view.call("13_riding", ORIGIN["meeting"] + Vector3(-11, 2.5, 30), car.global_position + Vector3(0, 1, 0))
+		var tt := 0.0
+		while riding and tt < 20.0:
+			await wait.call(0.5)
+			tt += 0.5
+		print("C1 rode ", ti, " floors=", teams.map(func(t): return t["floor"]))
+	switch_team(2)
+	await wait.call(0.8)
+	kill.call("lab")
+	await _t_use("elev_lab")
+	var tt2 := 0.0
+	while riding and tt2 < 20.0:
+		await wait.call(0.5)
+		tt2 += 0.5
+	await wait.call(4.0)
+	print("C1 training stop floor=", cur_floor, " fighters=", _fighters("training"), " brawl=", brawl)
+	shot.call("14_training_brawl")
+	await _t_job("rudolph", "power")
+	print("C1 power locked ok=", not jobs.get("power", false))
+	for k in 3:
+		kill.call("training")
+		await wait.call(0.6)
+	await _t_job("rudolph", "power")
+	await _t_use("elev_training")
+	var tt3 := 0.0
+	while stage == "escape" and tt3 < 20.0:
+		await wait.call(0.5)
+		tt3 += 0.5
+	await wait.call(2.0)
+	print("C1 hold stage=", stage, " toys=", main.toys.size(), " enemies=", _floor_enemies("tunnel").size())
+	shot.call("15_hold")
+	await view.call("v4_hold", ORIGIN["tunnel"] + Vector3(-15, 5, 32), ORIGIN["tunnel"] + Vector3(8, 0, 18))
+	for k in 4:
+		kill.call("tunnel")
+		await wait.call(1.0)
+	print("C1 tunnel_wave=", tunnel_wave)
+	await _t_use("street")
+	await wait.call(4.0)
+	print("C1 square stage=", stage, " enemies=", _floor_enemies("city").size())
+	shot.call("16_square")
+	await wait.call(6.0)
+	shot.call("17_square_fight")
+	for k in 4:
+		kill.call("city")
+		await wait.call(2.5)
+	await wait.call(1.0)
+	shot.call("18_complete")
+	print("C1 done stage=", stage, " unlocked=", FX.unlocked("chapter1"), " kills=", main.kills)
+	get_tree().quit()
