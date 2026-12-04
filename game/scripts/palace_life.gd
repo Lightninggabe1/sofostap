@@ -145,6 +145,15 @@ func build() -> void:
 	_flush()
 
 
+## Another chapter's clutter: Chapter 5's furniture, stores and gardens in the given areas
+## (see PalaceFill.build_areas), drawn as the same cheap MultiMeshes.
+func build_fill(areas: Array, lanes := [], clear := []) -> void:
+	if OS.get_environment("SOFO_NOFILL") != "":
+		return
+	preload("res://scripts/palace_fill.gd").new(self).build_areas(areas, lanes, clear)
+	_flush()
+
+
 ## The palace's glass: the wing and gallery roofs are skylights, so the roof team runs over
 ## the life below.
 func glass() -> StandardMaterial3D:

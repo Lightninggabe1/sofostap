@@ -22,6 +22,9 @@ var rng := RandomNumberGenerator.new()
 var occ := {}  # Vector2i (1 m cell) -> Array of Vector2(y_min, y_max)
 var bodies := {}  # floor -> StaticBody3D for the furniture colliders
 var placed := 0
+var lanes: Array = LANES  # Chapter 5's; other chapters pass their own to build_areas()
+var clear: Array = CLEAR
+var no_soldiers := false
 
 const GOLD := Color(1.0, 0.8, 0.32)
 const WOODS := [Color(0.55, 0.4, 0.25), Color(0.45, 0.3, 0.18), Color(0.62, 0.46, 0.3), Color(0.38, 0.25, 0.15)]
@@ -85,6 +88,38 @@ func build() -> void:
 	L.bit_cell = ""
 	_folk()
 	print("PALACE FILL %d things in %d ms" % [placed, Time.get_ticks_msec() - t0])
+
+
+## Any other chapter: fill these areas ([floor, Rect2 in world x/z, y, theme, indoor, edge_only,
+## density])
+## the same way, with no folk. Keeps clear of the lanes and spots given, plus every job spot,
+## team start and guard (where it stands and the beat it walks), found by itself.
+func build_areas(areas: Array, extra_lanes: Array, extra_clear: Array) -> void:
+	var t0 := Time.get_ticks_msec()
+	no_soldiers = true
+	lanes = extra_lanes.duplicate()
+	clear = extra_clear.duplicate()
+	for f in ch.floors:
+		if ch.stairs.has(f):
+			var st: Vector3 = ch.stairs[f]
+			clear.append([f, st.x, st.z, 5.0])
+		for n in ch.floors[f].find_children("*", "", true, false):
+			if not ("patrol" in n) or not (n is Node3D):
+				continue
+			var gp: Vector3 = (n as Node3D).global_position
+			clear.append([f, gp.x, gp.z, 2.5])
+			var prev := Vector2(gp.x, gp.z)
+			for q in n.patrol:
+				var qp: Vector3 = q
+				lanes.append([f, prev, Vector2(qp.x, qp.z), 1.8])
+				prev = Vector2(qp.x, qp.z)
+	_map_colliders()
+	_map_bits()
+	L.bit_cell = "fill"
+	for a in areas:
+		_area(a[0], a[1], a[2], a[3], a[4], a[5] if a.size() > 5 else 0.0, a[6] if a.size() > 6 else 0.8)
+	L.bit_cell = ""
+	print("CHAPTER FILL %d things in %d ms" % [placed, Time.get_ticks_msec() - t0])
 
 
 # ---------- the occupancy map ----------
@@ -156,10 +191,10 @@ func _seg_d(p: Vector2, a: Vector2, b: Vector2) -> float:
 
 
 func _keep_clear(f: String, p: Vector2, pad: float) -> bool:
-	for l in LANES:
+	for l in lanes:
 		if l[0] == f and _seg_d(p, l[1], l[2]) < l[3] + pad:
 			return true
-	for c in CLEAR:
+	for c in clear:
 		if c[0] == f and p.distance_to(Vector2(c[1], c[2])) < c[3] + pad:
 			return true
 	for s in ch.spots:
@@ -171,7 +206,7 @@ func _keep_clear(f: String, p: Vector2, pad: float) -> bool:
 
 # ---------- placing ----------
 
-func _area(f: String, r: Rect2, y: float, theme: String, indoor: bool, edge_only := 0.0) -> void:
+func _area(f: String, r: Rect2, y: float, theme: String, indoor: bool, edge_only := 0.0, density := 0.8) -> void:
 	if not bodies.has(f):
 		var sb := StaticBody3D.new()
 		sb.set_meta("keep", true)
@@ -209,7 +244,7 @@ func _area(f: String, r: Rect2, y: float, theme: String, indoor: bool, edge_only
 			var az := fposmod(p.z - r.position.y, aisle)
 			if ax < 1.8 or az < 1.8:
 				continue  # an aisle
-			if rng.randf() > (0.8 if indoor else 0.8):
+			if rng.randf() > density:
 				continue
 			if _keep_clear(f, Vector2(p.x, p.z), 1.2):
 				continue
@@ -993,7 +1028,7 @@ func _campfire(f: String, p: Vector3) -> void:
 		var a := TAU * k / 8.0
 		_b(f, "ball", p + Vector3(cos(a) * 0.6, 0.1, sin(a) * 0.6), Color(0.45, 0.43, 0.42), Vector3(0.3, 0.2, 0.3))
 	_b(f, "cone", p + Vector3(0, 0.35, 0), Color(1.0, 0.55, 0.15), Vector3(0.5, 0.7, 0.5), 0.0, 3.0)
-	for k in 3:
+	for k in (0 if no_soldiers else 3):  # other chapters: real soldiers only, no pretend ones
 		var a := TAU * k / 3.0
 		L.folk(f, "soldier", p + Vector3(cos(a) * 1.5, 0, sin(a) * 1.5), a + PI * 0.5, CHAT, 0.0, 0.8)
 

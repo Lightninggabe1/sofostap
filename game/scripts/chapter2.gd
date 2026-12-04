@@ -110,6 +110,7 @@ func build() -> void:
 	_build_castle()
 	_build_camp()
 	_build_tent()
+	_clutter()
 	for f in floors:
 		Perf.merge_static(floors[f])
 	_make_fade()
@@ -1706,6 +1707,34 @@ func _dress_valley() -> void:
 		_prop(f, "dungeon/torch_mounted.gltf", Vector3(19.5, 1.8, z), -PI / 2, 0.6)
 	for p in [Vector3(-12, 0, -17.5), Vector3(12, 0, -17.5), Vector3(-17.5, 0, 6), Vector3(17.5, 0, -6)]:
 		_prop(f, "furniture/cactus_medium_A.gltf", p, 0.0, 0.9)
+
+
+## Chapter 5's clutter round Quincer: stores along the courtyard walls, a market among the
+## town's houses, farms and stables behind the castle, wreckage on the battlefield and the
+## siege camps' gear. The road, the gate and the feast stay clear.
+func _clutter() -> void:
+	var areas := [
+		["castle", Rect2(-19, -19, 38, 38), 0.0, "yard", false, 4.0, 0.6],
+		["castle", Rect2(-68, -30, 42, 52), 0.0, "market", false, 0.0, 0.35],
+		["castle", Rect2(26, -24, 40, 76), 0.0, "veg", false],
+		["castle", Rect2(-20, 24, 40, 30), 0.0, "stable", false],
+		["castle", Rect2(-62, -100, 50, 72), 0.0, "road", false, 0.0, 0.25],
+		["castle", Rect2(8, -100, 52, 72), 0.0, "road", false, 0.0, 0.25],
+		["camp", Rect2(-62, -140, 56, 46), 0.0, "training", false, 0.0, 0.5],
+		["tent", Rect2(23, -164, 34, 24), 0.0, "training", false, 0.0, 0.5],
+	]
+	var lanes := [
+		["castle", Vector2(0, -16), Vector2(0, -84), 6.0],  # the road and the gate
+		["castle", Vector2(-4, -86), Vector2(-20, -100), 4.0],
+		["castle", Vector2(8, -86), Vector2(32, -140), 4.0],
+		["castle", Vector2(-20, -12), Vector2(20, -12), 3.0],  # where everyone arrives
+		["castle", Vector2(-28, 2), Vector2(-68, 2), 2.5],  # through the town
+		["castle", Vector2(-12, -20), Vector2(-12, -14), 3.0], ["castle", Vector2(12, -20), Vector2(12, -14), 3.0],  # the ladders
+		["camp", Vector2(-34, -89), Vector2(-34, -130), 2.5],  # in from the ditch
+		["tent", Vector2(40, -137), Vector2(40, -160), 2.5],  # in through the gap
+	]
+	var clear := [["castle", 0.0, 8.0, 7.5]]  # the feast and the king
+	preload("res://scripts/palace_life.gd").new(self).build_fill(areas, lanes, clear)
 
 
 ## Flames on the town's roofs and townsfolk stuck in the streets, both hidden until the attack.

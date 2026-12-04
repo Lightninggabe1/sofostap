@@ -105,6 +105,7 @@ func build() -> void:
 	_build_village()
 	_build_inlet()
 	_build_ridge()
+	_clutter()
 	# only three lamps on the whole map, so big merge cells are fine: far fewer draw calls
 	for f in floors:
 		Perf.merge_static(floors[f], 64.0)
@@ -1084,6 +1085,32 @@ func _build_land() -> void:
 	_box(f, Vector3(2.4, 0.3, 2.0), Vector3(0, 0.15, 47.0), Perf.surface("planks", Color(0.45, 0.32, 0.2), 0.8), false)
 	_sign(f, "GLENWOOD FOREST", Vector3(4.5, 2.4, 44.0), PI, Color(0.8, 1.0, 0.75), 56)
 	stairs[f] = ORIGIN[f] + Vector3(14, 0, -6)
+
+
+## Chapter 5's clutter round Glenwood: farms north of the palace, gardens either side of the
+## south road, stores on the way to the ridge, a busy village and the siege camp. The
+## courtyard, the beach and the Demolisher's road stay clear for the fighting.
+func _clutter() -> void:
+	var areas := [
+		["palace", Rect2(-62, -78, 42, 56), 0.0, "orchard", false],
+		["palace", Rect2(-18, -78, 36, 54), 0.0, "veg", false],
+		["palace", Rect2(20, -78, 44, 56), 0.0, "stable", false],
+		["palace", Rect2(-50, 28, 38, 22), 0.0, "garden", false, 0.0, 0.6],
+		["palace", Rect2(12, 28, 38, 22), 0.0, "garden", false, 0.0, 0.6],
+		["palace", Rect2(22, -18, 36, 18), 0.0, "yard", false, 0.0, 0.5],
+		["inlet", Rect2(-76, -12, 46, 54), 0.0, "market", false, 0.0, 0.5],
+		["ridge", Rect2(107, -41, 20, 46), 0.0, "training", false],
+		["ridge", Rect2(64, -40, 40, 50), 0.0, "training", false, 0.0, 0.25],
+	]
+	var lanes := [
+		["palace", Vector2(0, 16), Vector2(0, 100), 6.0],  # the south road: the Demolisher walks up it
+		["palace", Vector2(-72, 24), Vector2(-8, 24), 3.5],
+		["palace", Vector2(15, 4), Vector2(80, 4), 3.5],
+		["inlet", Vector2(-92, 14), Vector2(-30, 14), 3.0],
+		["ridge", Vector2(61, 0), Vector2(85, -15), 3.0],  # from the hedge up to the trebuchets
+	]
+	var clear := [["palace", 0.0, 0.0, 22.0], ["palace", 0.0, 47.0, 4.0], ["ridge", 109.0, -15.0, 4.0]]
+	preload("res://scripts/palace_life.gd").new(self).build_fill(areas, lanes, clear)
 
 
 ## A tower from the castle kit: base, window storey and roof (s is the kit scale).
