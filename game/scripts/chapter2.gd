@@ -1648,8 +1648,8 @@ func _build_valley() -> void:
 		_cyl(f, 0.2, 0.3, 2.0, at + Vector3(0, 1.0, 0), trunk, 6, false)
 		_cyl(f, 0.0, h * 0.35, h, at + Vector3(0, 2.0 + h * 0.5, 0), leaves[i % 2], 7, false)
 	# Quincer town outside the west wall: little houses and a windmill
-	var walls := [Perf.surface("concrete", Color(0.95, 0.9, 0.8), 0.95), Perf.surface("concrete", Color(0.92, 0.84, 0.7), 0.95)]
-	var roofs := [Perf.surface("planks", Color(0.62, 0.26, 0.2), 0.9), Perf.surface("planks", Color(0.4, 0.3, 0.24), 0.9)]
+	var walls := [Perf.surface("plaster", Color(0.95, 0.9, 0.8), 0.95), Perf.surface("plaster", Color(0.93, 0.85, 0.7), 0.95)]
+	var roofs := [Perf.surface("rooftiles", Color(0.72, 0.34, 0.24), 0.9), Perf.surface("rooftiles", Color(0.42, 0.36, 0.34), 0.9)]
 	for i in 14:
 		var at := Vector3(-30 - (i % 4) * 9.0 - rng.randf_range(0, 3), 0, 18 - (i / 4) * 11.0)
 		var w := rng.randf_range(4.0, 6.0)

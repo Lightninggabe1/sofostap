@@ -123,7 +123,7 @@ static func surface(kind: String, col: Color, rough := 0.9) -> StandardMaterial3
 	m.albedo_texture = _surface_texture(kind)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
-	var metres: float = {"tiles": 3.2, "carpet": 1.5, "planks": 4.0, "panels": 2.4, "concrete": 4.0, "asphalt": 5.0, "rock": 3.0, "grass": 6.0, "sand": 5.0, "dirt": 5.0, "cobble": 3.0}.get(kind, 3.0)
+	var metres: float = {"tiles": 3.2, "carpet": 1.5, "planks": 4.0, "panels": 2.4, "concrete": 4.0, "asphalt": 5.0, "rock": 3.0, "grass": 6.0, "sand": 5.0, "dirt": 5.0, "cobble": 3.0, "rooftiles": 2.2, "bricks": 1.6, "plaster": 3.0}.get(kind, 3.0)
 	m.uv1_scale = Vector3.ONE / metres
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats[key] = m
@@ -181,6 +181,30 @@ static func _surface_texture(kind: String) -> Texture2D:
 				"rock":
 					var w := n.get_noise_2d(x * 2.0, y * 2.0) * 0.5 + 0.5
 					g = 0.72 + v * 0.2 + w * 0.12
+				"rooftiles":
+					# overlapping rows of round-bottomed clay tiles, each a little different
+					var row := y / 16
+					var xx := x + (row % 2) * 8
+					var k := Vector2i(xx / 16, row)
+					if not tile_tone.has(k):
+						tile_tone[k] = rng.randf_range(0.8, 1.0)
+					var fx := float(xx % 16) / 16.0 - 0.5
+					var fy := float(y % 16) / 16.0
+					var curve := 0.82 + 0.18 * sqrt(maxf(0.0, 1.0 - 4.0 * fx * fx))  # rounded lower lip
+					g = tile_tone[k] * (0.78 + fy * 0.26) - v * 0.05
+					if fy > curve or absf(fx) > 0.47:
+						g = 0.42  # shadow under the next row and between tiles
+				"bricks":
+					var row := y / 8
+					var xx := x + (row % 2) * 12
+					var k := Vector2i(xx / 24, row)
+					if not tile_tone.has(k):
+						tile_tone[k] = rng.randf_range(0.78, 1.0)
+					g = tile_tone[k] - v * 0.06 + rng.randf() * 0.04
+					if y % 8 == 0 or xx % 24 == 0:
+						g = 1.12  # pale mortar
+				"plaster":
+					g = 0.9 + v * 0.08 + rng.randf() * 0.025 - (0.06 if n.get_noise_2d(x * 3.0, y * 3.0) > 0.45 else 0.0)
 			g = clampf(g, 0.0, 1.0)
 			var tint := Color(g, g, g)
 			match kind:

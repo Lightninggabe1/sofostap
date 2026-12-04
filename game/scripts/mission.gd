@@ -1522,10 +1522,18 @@ func _dress_atrium(f: String, h: float, light_col: Color, bottom: bool) -> void:
 	var brass := _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85)
 	for cx in [-12.4, 12.4]:
 		for cz in [16.6, 31.4]:
-			_cyl(f, 0.42, 0.42, h, Vector3(cx, h * 0.5, cz), marble, 12)
-			_box(f, Vector3(1.1, 0.35, 1.1), Vector3(cx, 0.17, cz), marble, false)
-			_box(f, Vector3(1.1, 0.3, 1.1), Vector3(cx, h - 0.15, cz), marble, false)
-			_box(f, Vector3(0.95, 0.06, 0.95), Vector3(cx, 0.37, cz), brass, false)
+			_cyl(f, 0.4, 0.44, h, Vector3(cx, h * 0.5, cz), marble, 16)
+			# fluting: shallow ribs up the shaft
+			for k in 12:
+				var a := TAU * k / 12.0
+				_cyl(f, 0.045, 0.045, h - 1.3, Vector3(cx + cos(a) * 0.42, h * 0.5 + 0.05, cz + sin(a) * 0.42), marble, 5, false)
+			# a stepped base and capital with brass bands
+			_box(f, Vector3(1.2, 0.25, 1.2), Vector3(cx, 0.12, cz), marble, false)
+			_cyl(f, 0.55, 0.58, 0.3, Vector3(cx, 0.4, cz), marble, 16, false)
+			_cyl(f, 0.47, 0.47, 0.08, Vector3(cx, 0.6, cz), brass, 16, false)
+			_cyl(f, 0.47, 0.47, 0.08, Vector3(cx, h - 0.75, cz), brass, 16, false)
+			_cyl(f, 0.6, 0.44, 0.4, Vector3(cx, h - 0.5, cz), marble, 16, false)
+			_box(f, Vector3(1.2, 0.3, 1.2), Vector3(cx, h - 0.15, cz), marble, false)
 	# planters with real plants against the back wall and the side walls
 	var planter := _mat(Color(0.3, 0.24, 0.2), 0.7)
 	for x in [-17.5, -7.0, 7.0, 17.5]:

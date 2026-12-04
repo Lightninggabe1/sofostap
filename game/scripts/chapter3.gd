@@ -1294,79 +1294,11 @@ func _build_fort() -> void:
 
 ## The Glimmora Star's hull shape, spars, rigging, deck guns and lamps (all looks, no collision).
 func _rig_ship(f: String, hull: Material, trim: Material) -> void:
-	var dark := _mat(Color(0.14, 0.12, 0.1), 0.9)
-	var wood := _mat(Color(0.45, 0.32, 0.2), 0.8)
-	var iron := _mat(Color(0.18, 0.18, 0.2), 0.4, 0.8)
-	# sides that slope in towards a keel, a gold stripe and a row of portholes
-	for side in [-1.0, 1.0]:
-		var flank := _box(f, Vector3(0.4, 2.8, 26.0), Vector3(side * 3.9, -2.6, 1), hull, false)
-		flank.rotation.z = side * 0.35
-		_box(f, Vector3(0.1, 0.25, 26.2), Vector3(side * 4.72, -0.9, 1), trim, false)
-		for k in 8:
-			_box(f, Vector3(0.08, 0.45, 0.45), Vector3(side * 4.72, -1.6, -8.0 + k * 2.6), dark, false)
-	_box(f, Vector3(2.4, 1.0, 27.0), Vector3(0, -3.6, 1), hull, false)
-	# stern windows, lit from inside
-	for x in [-1.8, 0.0, 1.8]:
-		_box(f, Vector3(0.9, 0.9, 0.08), Vector3(x, 1.4, 13.28), _glow(Color(1.0, 0.8, 0.45), 1.4), false)
-	_box(f, Vector3(6.2, 0.2, 0.15), Vector3(0, 0.85, 13.3), trim, false)
-	# yards across the masts, a crow's nest, a bowsprit and the rigging lines
-	for z in [-6.0, 6.0]:
-		_rod(f, Vector3(-3.6, 8.6, z + 0.15), Vector3(3.6, 8.6, z + 0.15), 0.1, wood)
-		_rod(f, Vector3(-2.6, 11.7, z + 0.15), Vector3(2.6, 11.7, z + 0.15), 0.08, wood)
-		for side in [-1.0, 1.0]:
-			for dz in [-2.5, 0.0, 2.5]:
-				_rod(f, Vector3(0, 11.8, z), Vector3(side * 4.3, 1.0, z + dz), 0.025, dark)
-		_box(f, Vector3(0.3, 0.4, 0.3), Vector3(0, 3.0, z - 0.3), _glow(Color(1.0, 0.82, 0.5), 1.6), false)
-	_cyl(f, 0.75, 0.6, 0.6, Vector3(0, 12.6, 6.0), wood, 10, false)
-	_rod(f, Vector3(0, 0.8, -15.6), Vector3(0, 2.8, -21.5), 0.16, wood)
-	_rod(f, Vector3(0, 2.8, -21.5), Vector3(0, 11.8, -6.0), 0.025, dark)
-	_rod(f, Vector3(0, 11.8, -6.0), Vector3(0, 11.8, 6.0), 0.025, dark)
-	_rod(f, Vector3(0, 11.8, 6.0), Vector3(0, 2.9, 13.2), 0.025, dark)
-	# deck guns poking through the rails, and coils of rope
-	for g in [Vector3(-3.5, 0, 1.0), Vector3(-3.5, 0, -7.0), Vector3(3.5, 0, 0.0), Vector3(3.5, 0, -4.0)]:
-		var out: float = signf(g.x)
-		_box(f, Vector3(1.0, 0.45, 1.0), g + Vector3(-out * 0.2, 0.25, 0), wood, false)
-		_rod(f, g + Vector3(-out * 0.6, 0.6, 0), g + Vector3(out * 1.3, 0.65, 0), 0.17, iron)
-	for c in [Vector3(-1.6, 0.08, -9.5), Vector3(2.0, 0.08, 6.8), Vector3(-2.2, 0.08, 4.0)]:
-		var coil := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.22
-		tm.outer_radius = 0.42
-		coil.mesh = tm
-		coil.material_override = _mat(Color(0.7, 0.6, 0.42), 0.95)
-		floors[f].add_child(coil)
-		coil.global_position = ORIGIN[f] + c
-	# the gunboat: a pointed iron bow, a funnel, a gun turret and a green stripe
-	var gdark := Plush.fabric(Color(0.18, 0.24, 0.2))
-	var giron := _mat(Color(0.22, 0.24, 0.24), 0.5, 0.7)
-	var add := func(mesh: Mesh, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = mat
-		mi.position = pos
-		mi.rotation = rot
-		gunboat.add_child(mi)
-	var bw := BoxMesh.new()
-	bw.size = Vector3(4.24, 2.4, 4.24)
-	add.call(bw, Vector3(0, -0.6, -9.0), gdark, Vector3(0, PI * 0.25, 0))
-	var fun := CylinderMesh.new()
-	fun.top_radius = 0.6
-	fun.bottom_radius = 0.7
-	fun.height = 3.2
-	add.call(fun, Vector3(0, 2.6, 1.5), giron)
-	var tur := CylinderMesh.new()
-	tur.top_radius = 1.0
-	tur.bottom_radius = 1.2
-	tur.height = 0.9
-	add.call(tur, Vector3(0, 1.05, -5.0), giron)
-	var gun := CylinderMesh.new()
-	gun.top_radius = 0.16
-	gun.bottom_radius = 0.22
-	gun.height = 2.6
-	add.call(gun, Vector3(0, 1.2, -6.4), giron, Vector3(PI * 0.5, 0, 0))
-	var stripe := BoxMesh.new()
-	stripe.size = Vector3(6.1, 0.25, 18.1)
-	add.call(stripe, Vector3(0, 0.3, 0), _glow(TONK, 0.6))
+	var fit := Detail.ship_fittings(hull, trim)
+	floors[f].add_child(fit)
+	fit.global_position = ORIGIN[f]
+	Detail.flatten(fit, floors[f])
+	gunboat.add_child(Detail.gunboat_fittings(TONK))  # stays on the boat: it sails off later
 
 
 ## The Kelp Rocks: jetty posts, a proper rowboat, drying nets and crab pots.
@@ -1393,15 +1325,12 @@ func _dress_rocks(f: String, boards: Material) -> void:
 
 ## The toll fort's courtyard: soldiers' tents, a well, weapon racks and banners on the walls.
 func _dress_fort(f: String) -> void:
-	var canvas := Plush.fabric(Color(0.42, 0.5, 0.38))
 	var pole := _mat(Color(0.35, 0.26, 0.18), 0.85)
 	for t in [Vector3(-24, 0, -26), Vector3(-24, 0, -33), Vector3(24, 0, -38), Vector3(-12, 0, -43)]:
-		var tent := _box(f, Vector3(3.6, 2.4, 4.0), t + Vector3(0, 1.2, 0), canvas, false) as MeshInstance3D
-		var pm := PrismMesh.new()
-		pm.size = Vector3(3.6, 2.4, 4.0)
-		tent.mesh = pm
-		_rod(f, t + Vector3(0, 0, -2.1), t + Vector3(0, 2.6, -2.1), 0.06, pole)
-		_box(f, Vector3(1.2, 1.6, 0.05), t + Vector3(0, 0.8, 2.02), Plush.fabric(Color(0.2, 0.22, 0.18)), false)
+		var tent := Detail.tent(Color(0.42, 0.5, 0.38))
+		floors[f].add_child(tent)
+		tent.global_position = ORIGIN[f] + t
+		Detail.flatten(tent, floors[f])
 	# a stone well
 	var stone := Perf.surface("rock", Color(0.6, 0.57, 0.52), 0.9)
 	_cyl(f, 1.2, 1.3, 1.0, Vector3(14, 0.5, -28), stone, 10)
