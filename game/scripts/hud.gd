@@ -43,6 +43,7 @@ var codex  # the Moonlit Archives screen (codex.gd), opened from the menu
 # Chapter 1 mission
 var mission  # untyped: mission.gd
 var objective := ""
+var cinema := false  # a cutscene: black bars, subtitles, nothing else; any tap or key skips
 var radio_who := ""
 var radio_text := ""
 var radio_t := 0.0
@@ -267,6 +268,12 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if cinema:
+		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo):
+			if mission and "cine_skip" in mission:
+				mission.cine_skip = true
+		get_viewport().set_input_as_handled()
+		return
 	if codex and codex.visible:
 		if not touches.is_empty():
 			release_all_touches()
@@ -578,6 +585,9 @@ func _draw() -> void:
 		_text(Vector2(0, sz.y * 0.47), "Turn your phone", fs, TEXT, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		_text(Vector2(0, sz.y * 0.47 + fs * 1.3), "sideways to play", fs, SUB, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		return
+	if cinema:
+		_draw_cinema(sz)
+		return
 	if mode == "rts" and main and main.battle:
 		_draw_rts(sz)
 		return
@@ -623,6 +633,21 @@ func _draw() -> void:
 			_draw_button(role, buttons[role])
 	if menu_open:
 		_draw_menu(sz)
+
+
+func _draw_cinema(sz: Vector2) -> void:
+	var bar := sz.y * 0.12
+	draw_rect(Rect2(Vector2.ZERO, Vector2(sz.x, bar)), Color(0, 0, 0))
+	draw_rect(Rect2(Vector2(0, sz.y - bar), Vector2(sz.x, bar)), Color(0, 0, 0))
+	if radio_t > 0.0 and radio_text != "":
+		var a := clampf(radio_t / 0.3, 0.0, 1.0)
+		var fs := int(20 * u)
+		var lines := _wrap_text(radio_text, sz.x * 0.7, fs)
+		var y := sz.y - bar - lines.size() * fs * 1.25 - 14 * u
+		_text(Vector2(0, y), radio_who, int(14 * u), Color(_speaker_col(radio_who), a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		for li in lines.size():
+			_text(Vector2(0, y + (li + 1) * fs * 1.25), lines[li], fs, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	_text(Vector2(0, sz.y - bar * 0.4), "tap to skip" if show_touch else "any key to skip", int(12 * u), Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 30 * u)
 
 
 func _draw_squad(m: float) -> void:

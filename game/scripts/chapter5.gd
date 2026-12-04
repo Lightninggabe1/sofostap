@@ -98,11 +98,11 @@ func build() -> void:
 	_build_north()
 	_build_cellars()
 	_build_roof_route()
-	if OS.get_environment("SOFO_NOLIFE") == "":
-		life.build()
 	_build_wagon()
 	_make_zones()
 	_make_spots()
+	if OS.get_environment("SOFO_NOLIFE") == "":
+		life.build()  # after the spots: the furniture keeps clear of them
 	for f in floors:
 		Perf.merge_static(floors[f], 256.0, true)  # big cells, plain colours baked together: fewer draw calls on a phone
 		# moonlit buildings' shadows were drawn again for every shadow split: only toys and
@@ -172,6 +172,7 @@ func start() -> void:
 
 func _process(delta: float) -> void:
 	_radio_tick(delta)
+	_cine_tick(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam and not cutaway:
 		floors["cellars"].visible = cam.global_position.y < -1.0  # under the hall: unseen from anywhere else
@@ -187,6 +188,7 @@ func _process(delta: float) -> void:
 			for t in everyone:
 				t.global_position = wagon.global_position + Vector3(0, 1.3, 0) + (Vector3(0, 0.4, -1.4) if t.kit_id == "sheepy" else Vector3.ZERO)
 		"infiltrate":
+			_hazards_tick(delta)
 			brawl = loud.get(cur_floor, false)
 			_zones_tick(delta)
 			_warnings_tick(delta)
@@ -203,6 +205,7 @@ func _process(delta: float) -> void:
 			_rekindle_tick(delta)
 			_assault_tick(delta)
 		"run":
+			_hazards_tick(delta)
 			run_t += delta
 			_rekindle_tick(delta)
 			_follow_tick(delta)
@@ -337,19 +340,154 @@ func _on_enemy_died(e) -> void:
 
 # ---------- the convoy (hidden loading) ----------
 
+var cine_cam: Camera3D
+var cine_skip := false
+var cine_from := Vector3.ZERO  # where the camera sits (world, or relative to cine_from_node)
+var cine_to := Vector3.ZERO  # what it looks at (world, or relative to cine_to_node)
+var cine_from_node: Node3D
+var cine_to_node: Node3D
+var cine_drift := Vector3.ZERO  # a slow push while the shot holds
+var cine_t := 0.0
+var portcullis: Node3D
+var inspector
+
+
+## Cut to a new camera angle. Positions are world points, or offsets from a node.
+func _shot(from: Vector3, to: Vector3, fov := 50.0, from_node: Node3D = null, to_node: Node3D = null, drift := Vector3.ZERO) -> void:
+	cine_from = from
+	cine_to = to
+	cine_from_node = from_node
+	cine_to_node = to_node
+	cine_drift = drift
+	cine_t = 0.0
+	cine_cam.fov = fov
+	_cine_tick(0.0)
+
+
+func _cine_tick(delta: float) -> void:
+	if cine_cam == null or not cine_cam.current:
+		return
+	cine_t += delta
+	var from := cine_from + cine_drift * cine_t + (cine_from_node.global_position if cine_from_node else Vector3.ZERO)
+	var to := cine_to + (cine_to_node.global_position if cine_to_node else Vector3.ZERO)
+	cine_cam.global_position = from
+	if from.distance_to(to) > 0.01:
+		cine_cam.look_at(to)
+
+
+## A close-up of someone's face, from in front of where they're looking.
+func _face_shot(who: Node3D, dist: float, h: float, side: float) -> void:
+	var yaw: float = who.face_yaw
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := fwd.cross(Vector3.UP)
+	var at := who.global_position
+	_shot(at + fwd * dist + right * side + Vector3(0, h, 0), at + Vector3(0, 1.2, 0), 38.0)
+
+
+## Wait in a cutscene; returns at once once the player skips.
+func _cine_wait(secs: float) -> void:
+	var t := 0.0
+	while t < secs and not cine_skip:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+
+func _say(who: String, text: String, secs: float) -> void:
+	if cine_skip:
+		return
+	main.hud.radio(who, text, secs)
+	await _cine_wait(secs)
+
+
+## The convoy at the outer gate: the inspector walks out, looks the wagon over, a barrel
+## sneezes, he lets it through and the portcullis goes up. Tap or press any key to skip.
+func _gate_scene() -> void:
+	cine_skip = false
+	cine_cam = Camera3D.new()
+	cine_cam.far = 900.0
+	add_child(cine_cam)
+	cine_cam.make_current()
+	main.hud.cinema = true
+	# the inspector waits in the gate passage; the portcullis is down
+	inspector = _guard("bailey", Vector3(7, 0, 404.5) - ORIGIN["bailey"], 1, PI, [])
+	inspector.patrol = []
+	var tw := create_tween()
+	tw.tween_property(wagon, "position", Vector3(0, 0, 420), 13.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	# 1: wide, high over the road: the palace walls in the dark, the wagon's lamp coming up the road
+	_shot(Vector3(-34, 16, 486), Vector3(0, 9, 400), 46.0, null, null, Vector3(0.6, -0.15, -0.8))
+	await _cine_wait(5.0)
+	# 2: low beside the wheels, tracking: Sheepy on the driver's seat
+	_shot(Vector3(-3.4, 2.3, -6.5), Vector3(0, 2.8, -1.4), 42.0, wagon, wagon)
+	await _cine_wait(4.5)
+	# 3: the gate: a lantern, a portcullis, someone stepping out
+	_shot(Vector3(-5, 2.2, 415), Vector3(6, 1.5, 404.5), 40.0, null, null, Vector3(0.12, 0, -0.1))
+	inspector.patrol = [Vector3(2.8, 0, 416.2)]
+	inspector.patrol_i = 0
+	inspector.wait_t = 0.0
+	await _cine_wait(1.6)
+	await _say("GATE INSPECTOR", "Halt! State your business. It's half past nine.", 3.2)
+	if tw.is_running():
+		await _cine_wait(maxf(13.0 - tw.get_total_elapsed_time(), 0.0))
+	# 4: over the inspector's shoulder, up at Sheepy
+	_shot(Vector3(4.6, 2.6, 413.0), Vector3(0, 2.9, 418.4), 42.0)
+	await _say("SHEEPY", "Powder for the king's ball, sir. Sheepy and Son. Very good powder.", 4.0)
+	_face_shot(inspector, 2.6, 1.7, 0.6)
+	await _say("GATE INSPECTOR", "You're late. And you're a sheep. Papers.", 3.2)
+	# 5: he walks down the side of the wagon and knocks on a barrel
+	inspector.patrol = [Vector3(2.7, 0, 420.6)]
+	inspector.patrol_i = 0
+	inspector.wait_t = 0.0
+	_shot(Vector3(7.5, 1.5, 424.5), Vector3(0.5, 2.0, 420.0), 40.0)
+	await _cine_wait(2.4)
+	SFX.at("block", wagon.global_position + Vector3(0.7, 2.3, 0), -4.0)
+	await _cine_wait(0.8)
+	if not cine_skip:
+		var barrel: Node3D = wagon.get_child(3)
+		var wob := create_tween()
+		wob.tween_property(barrel, "rotation:z", 0.25, 0.08)
+		wob.tween_property(barrel, "rotation:z", -0.2, 0.1)
+		wob.tween_property(barrel, "rotation:z", 0.0, 0.12)
+		FX.puff(wagon.global_position + Vector3(0.7, 2.9, 0), Color(0.6, 1.0, 0.7), 18)
+		SFX.at("poof", wagon.global_position + Vector3(0.7, 2.5, 0), -2.0)
+	await _say("BARREL", "...hhh... HHH-CHOO.", 2.4)
+	_face_shot(inspector, 2.2, 1.6, -0.5)
+	await _say("GATE INSPECTOR", "...Bless you?", 2.4)
+	_shot(Vector3(-3.4, 2.4, -5.8), Vector3(0, 2.8, -1.4), 38.0, wagon, wagon)
+	await _say("SHEEPY", "The powder. It settles. Noisily. It's the extra gold specks, sir. The king asked for them personally.", 5.0)
+	# 6: gold wins. He waves them through and the portcullis goes up
+	_face_shot(inspector, 2.4, 1.6, 0.7)
+	await _say("GATE INSPECTOR", "...Extra gold. Hm. Raise the gate! In you go.", 3.4)
+	inspector.patrol = [Vector3(7, 0, 404)]
+	inspector.patrol_i = 0
+	inspector.wait_t = 0.0
+	_shot(Vector3(-9, 3.0, 382), Vector3(0, 4.5, 405), 50.0, null, null, Vector3(0.1, 0.05, 0.25))
+	if not cine_skip:
+		var up := create_tween()
+		up.tween_property(portcullis, "position:y", 11.0, 3.5).set_trans(Tween.TRANS_SINE)
+		SFX.at("cannon", Vector3(0, 6, 400), -14.0)
+		FX.shake(0.25)
+	await _cine_wait(2.6)
+	# skipped, or done: put everything where the scene leaves it
+	tw.kill()
+	wagon.position = Vector3(0, 0, 420)
+	portcullis.position.y = 11.0
+	inspector.global_position = Vector3(7, 0.1, 404)
+	inspector.patrol = []
+	inspector.post_yaw = 0.0
+	main.hud.cinema = false
+	main.camera_rig.global_position = wagon.global_position + Vector3(0, 2, 0)
+	main.camera_rig.yaw = 0.0
+	main.camera_rig.cam.make_current()
+	cine_cam.queue_free()
+	cine_cam = null
+
 func _convoy() -> void:
 	main.switch_to(0)
 	main.camera_rig.global_position = wagon.global_position + Vector3(0, 2, 0)
 	await get_tree().create_timer(2.0).timeout
 	radio("DRAGON", "Edith's papers were right. Powder convoy, nine o'clock, the night of the king's ball.", 4.5)
 	radio("SHEEPY", "Sheepy and Son, Powder Merchants. Everyone else, stay in the barrels and don't sneeze.", 4.5)
-	var tw := create_tween()
-	tw.tween_property(wagon, "position", Vector3(0, 0, 420), 11.0).set_trans(Tween.TRANS_SINE)
-	await tw.finished
-	radio("GATE INSPECTOR", "Halt. Powder for the ball? You're late. And you're a sheep.", 4.0, true)
-	radio("SHEEPY", "Late because it's the GOOD powder, sir. Extra gold specks. The king asked for it personally.", 4.5)
-	radio("GATE INSPECTOR", "...Extra gold. Hm. In you go.", 3.0)
-	await get_tree().create_timer(9.0).timeout
+	await _gate_scene()
 	var tw2 := create_tween()
 	tw2.tween_property(wagon, "position", Vector3(40, 0, 335), 9.0).set_trans(Tween.TRANS_SINE)
 	radio("PADDINGTON", "Look at the size of it. You could fit Glenwood in that courtyard. Twice.", 4.0)
@@ -371,8 +509,8 @@ func _convoy() -> void:
 	switch_team(0)
 	main.camera_rig.yaw = START_YAW["roof"]
 	await _fade(false)
-	main.hud.show_hint("NEW: JUMP button (Q). Run at a ledge to climb it · jump beside a tapestry to wall-run · drums bounce", 16.0)
-	radio("EDITH", "Roof team. Up the crates and onto the wall. Quietly.", 3.5)
+	main.hud.show_hint("Keep running to build speed · green posts are zip lines · gaps are jumped for you · JUMP rolling barrels or DODGE through · red ring = falling barrel · JUMP at a tapestry to wall-run", 16.0)
+	radio("EDITH", "Roof team. Up the stair and onto the wall. Quietly.", 3.5)
 
 
 func _to_posts() -> void:
@@ -1363,6 +1501,211 @@ func _zip(f: String, a: Vector3, b: Vector3, ground_a: float, ground_b: float) -
 	_cy(f, 1.3, 0.08, Vector3(a.x, ground_a + 0.05, a.z), _glow(GREEN, 2.0), 12, false)
 
 
+# ---------- roof hazards ----------
+
+var chutes: Array = []  # {"a": start, "dir", "len", "t"}
+var rollers: Array = []  # {"node", "pos", "dir", "side", "gone", "vy", "hit"}
+var hoists: Array = []  # {"p": ground point, "barrel", "ring", "state", "t", "y"}
+var _barrel_mesh: Mesh
+
+
+func _barrel() -> MeshInstance3D:
+	if _barrel_mesh == null:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.5
+		c.bottom_radius = 0.5
+		c.height = 1.3
+		c.radial_segments = 10
+		c.rings = 0
+		_barrel_mesh = c
+	var m := MeshInstance3D.new()
+	m.mesh = _barrel_mesh
+	m.material_override = _mat(Color(0.5, 0.33, 0.18))
+	for y in [-0.42, 0.42]:
+		var band := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.53
+		bm.bottom_radius = 0.53
+		bm.height = 0.08
+		bm.radial_segments = 10
+		bm.rings = 0
+		band.mesh = bm
+		band.material_override = _mat(Color(0.22, 0.2, 0.2), 0.5, 0.5)
+		m.add_child(band)
+		band.position.y = y
+	m.set_meta("keep", true)
+	return m
+
+
+## A stack of barrels at a: every few seconds one rolls off along dir while you're coming.
+func _chute(f: String, a: Vector3, dir: Vector3, length: float) -> void:
+	var side := dir.cross(Vector3.UP).normalized()
+	for i in 3:
+		var b := _barrel()
+		floors[f].add_child(b)
+		b.global_transform = Transform3D(Basis(Vector3.UP, rng_seeded(i) * 0.4), a - dir * 1.4 + side * (i - 1) * 1.05 + Vector3(0, 0.65, 0))
+	var b2 := _barrel()
+	floors[f].add_child(b2)
+	b2.global_transform = Transform3D(Basis.IDENTITY, a - dir * 1.4 + Vector3(0, 1.95, 0))
+	chutes.append({"a": a, "dir": dir, "len": length, "t": 1.0, "f": f})
+
+
+func rng_seeded(i: int) -> float:
+	return float((i * 7919) % 13) / 13.0
+
+
+## A hoist on a post: a barrel hangs over the path and drops when you come close.
+func _hoist(f: String, p: Vector3) -> void:
+	var post := _mat(Color(0.4, 0.3, 0.2))
+	_rod(f, p + Vector3(1.6, 0, 0) - ORIGIN[f], p + Vector3(1.6, 6.2, 0) - ORIGIN[f], 0.12, post)
+	_rod(f, p + Vector3(1.6, 6.0, 0) - ORIGIN[f], p + Vector3(-0.2, 6.0, 0) - ORIGIN[f], 0.1, post)
+	_rod(f, p + Vector3(0, 6.0, 0) - ORIGIN[f], p + Vector3(0, 5.3, 0) - ORIGIN[f], 0.03, _mat(Color(0.85, 0.8, 0.65)))
+	var b := _barrel()
+	floors[f].add_child(b)
+	b.global_position = p + Vector3(0, 4.6, 0)
+	var ring := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 1.4
+	rm.bottom_radius = 1.4
+	rm.height = 0.04
+	rm.radial_segments = 16
+	ring.mesh = rm
+	ring.material_override = _glow(Color(1.0, 0.25, 0.2), 2.0)
+	ring.set_meta("keep", true)
+	floors[f].add_child(ring)
+	ring.global_position = p + Vector3(0, 0.06, 0)
+	ring.hide()
+	hoists.append({"p": p, "barrel": b, "ring": ring, "state": "up", "t": 0.0, "vy": 0.0})
+
+
+func _hazards_tick(delta: float) -> void:
+	var pl = main.player
+	if pl == null or not pl.parkour:
+		return
+	var pp: Vector3 = pl.global_position
+	# barrels start rolling while you're coming at them
+	for c in chutes:
+		c["t"] -= delta
+		var to: Vector3 = pp - c["a"]
+		var ahead: float = to.dot(c["dir"])
+		if c["t"] <= 0.0 and ahead > 4.0 and ahead < c["len"] and absf(to.y) < 3.0 and (to - c["dir"] * ahead).length() < 4.0:
+			c["t"] = randf_range(2.4, 3.6)
+			var b := _barrel()
+			floors[c["f"]].add_child(b)
+			var side: Vector3 = (c["dir"] as Vector3).cross(Vector3.UP).normalized()
+			rollers.append({"node": b, "pos": c["a"] + Vector3(0, 0.5, 0), "dir": c["dir"], "side": side, "gone": 0.0, "vy": 0.0, "hit": false, "len": c["len"], "spin": 0.0})
+			SFX.at("block", c["a"], -6.0)
+	for i in range(rollers.size() - 1, -1, -1):
+		var r: Dictionary = rollers[i]
+		var step: float = 8.5 * delta
+		r["pos"] += r["dir"] * step
+		r["gone"] += step
+		r["spin"] += step / 0.5
+		var under := _hz_ray(r["pos"] + Vector3(0, 0.3, 0), r["pos"] + Vector3(0, -0.9, 0))
+		if under.is_empty():
+			r["vy"] -= 20.0 * delta
+			r["pos"].y += r["vy"] * delta
+		else:
+			r["vy"] = 0.0
+			r["pos"].y = under["position"].y + 0.5
+		var n: MeshInstance3D = r["node"]
+		var side: Vector3 = r["side"]
+		# the barrel lies across the path, its axis along `side`, rolling forward
+		var d: Vector3 = r["dir"]
+		var basis := Basis(side, r["spin"]) * Basis(d, side, d.cross(side))
+		n.global_transform = Transform3D(basis, r["pos"])
+		if not r["hit"]:
+			var rel: Vector3 = pp - (r["pos"] - Vector3(0, 0.5, 0))
+			var along: float = rel.dot(r["dir"])
+			var across: float = rel.dot(side)
+			if absf(along) < 0.75 and absf(across) < 0.95 and rel.y < 0.85 and rel.y > -0.6:
+				r["hit"] = true
+				_hz_hit(pl, n, 7.0, "BONK!")
+		if r["gone"] > r["len"] + 6.0 or r["pos"].y < -2.0:
+			FX.puff(r["pos"], Color(0.6, 0.45, 0.3), 10)
+			n.queue_free()
+			rollers.remove_at(i)
+	# hoists: a red ring warns you, then the barrel drops
+	for h in hoists:
+		var b: MeshInstance3D = h["barrel"]
+		var ring: MeshInstance3D = h["ring"]
+		var gp: Vector3 = h["p"]
+		var flat := Vector2(pp.x - gp.x, pp.z - gp.z).length()
+		match h["state"]:
+			"up":
+				if flat < 7.5 and absf(pp.y - gp.y) < 2.5:
+					h["state"] = "armed"
+					h["t"] = 0.75
+					ring.show()
+			"armed":
+				h["t"] -= delta
+				var s := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.03)
+				ring.scale = Vector3(s, 1, s)
+				b.rotation.z = sin(Time.get_ticks_msec() * 0.04) * 0.12
+				if h["t"] <= 0.0:
+					h["state"] = "fall"
+					h["vy"] = 0.0
+			"fall":
+				h["vy"] -= 26.0 * delta
+				b.global_position.y += h["vy"] * delta
+				if b.global_position.y <= gp.y + 0.65:
+					b.global_position.y = gp.y + 0.65
+					FX.puff(gp + Vector3(0, 0.5, 0), Color(0.6, 0.45, 0.3), 22)
+					FX.burst(gp + Vector3(0, 0.6, 0), "dust", false)
+					SFX.at("hit_heavy", gp, -2.0)
+					if flat < 1.5 and pp.y - gp.y < 1.6:
+						_hz_hit(pl, b, 10.0, "CRASH!")
+					ring.hide()
+					h["state"] = "down"
+					h["t"] = 5.0
+			"down":
+				h["t"] -= delta
+				if h["t"] <= 0.0 and flat > 9.0:
+					b.global_position = gp + Vector3(0, 4.6, 0)
+					b.rotation = Vector3.ZERO
+					h["state"] = "up"
+
+
+func _hz_ray(a: Vector3, b: Vector3) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _hz_hit(pl, by: Node3D, dmg: float, text: String) -> void:
+	var res: String = pl.receive_hit(dmg, by, true)
+	if res == "hit":
+		FX.number(pl.global_position + Vector3(0, 1.8, 0), text, Color(1.0, 0.6, 0.3), true)
+		FX.shake(0.35)
+		pl.flow = 0.0
+
+
+## Ramp up to a 4 m plank walk, a gap too wide to jump with a tapestry wall along it, the far
+## plank walk, and a ramp back down. Jump at the wall to run along it across the gap.
+func _wallrun_course(f: String, start: Vector3, along: Vector3) -> void:
+	var h := 4.0
+	var top := _ramp(f, start, along, h, start.y, 1.8)
+	var side := along.cross(Vector3.UP).normalized()
+	var stone := _mat(Color(0.62, 0.58, 0.52))
+	var plank := Perf.surface("planks", Color(0.58, 0.42, 0.26), 0.85)
+	# the first plank walk
+	var a := top + along * 0.2
+	_bx(f, (along.abs() * 5.0 + side.abs() * 1.8) + Vector3(0, 0.3, 0), a + along * 2.5 + Vector3(0, -0.15, 0), plank)
+	_bx(f, (along.abs() * 0.5 + side.abs() * 0.5) + Vector3(0, h - 0.3, 0), a + along * 2.5 + Vector3(0, -h * 0.5 - 0.15, 0), stone)
+	# the gap and the wall beside it
+	var g0 := a + along * 5.0
+	var g1 := g0 + along * 8.5
+	var wall_c := (g0 + g1) * 0.5 + side * 1.1 + Vector3(0, 1.2, 0)
+	_runwall(f, wall_c, (along.abs() * 13.0 + side.abs() * 1.0) + Vector3(0, 5.0, 0), Color(0.55, 0.18, 0.28))
+	# the far plank walk and the way down
+	_bx(f, (along.abs() * 5.0 + side.abs() * 1.8) + Vector3(0, 0.3, 0), g1 + along * 2.5 + Vector3(0, -0.15, 0), plank)
+	_bx(f, (along.abs() * 0.5 + side.abs() * 0.5) + Vector3(0, h - 0.3, 0), g1 + along * 2.5 + Vector3(0, -h * 0.5 - 0.15, 0), stone)
+	var end := g1 + along * 5.0 + along * h * 1.54
+	_ramp(f, Vector3(end.x, start.y, end.z), -along, h, start.y, 1.8)
+	# a pennant so you can see it from across the roof
+	_rod(f, a + Vector3(0, 0, 0) - ORIGIN[f], a + Vector3(0, 3.5, 0) - ORIGIN[f], 0.06, _mat(Color(0.3, 0.25, 0.2)))
+	_bx(f, Vector3(0.05, 0.8, 1.2), a + Vector3(0, 3.0, 0.6), _glow(Color(0.55, 0.18, 0.28), 1.2), false)
+
+
 ## A low crate or skylight you vault without slowing down.
 func _vault(f: String, at: Vector3, size: Vector3) -> void:
 	_bx(f, size, at + Vector3(0, size.y * 0.5, 0), Perf.surface("planks", Color(0.55, 0.4, 0.25), 0.85))
@@ -1481,7 +1824,29 @@ func _build_walls() -> void:
 			Vector2(-288, 100), Vector2(288, 100), Vector2(-288, 0), Vector2(288, 0), Vector2(-288, -95), Vector2(288, -95), Vector2(-16, 406), Vector2(16, 406)]:
 		_cy(f, 6.0, 26.0, Vector3(p.x, 13, p.y), tower, 14)
 		_cyl(f, 0.0, 7.5, 9.0, Vector3(p.x, 30.5, p.y) - ORIGIN[f], roof, 14, false)
-	# the gate's portcullis (raised) and banners
+	# the portcullis: down until the convoy is let in (never solid: it's scenery)
+	portcullis = Node3D.new()
+	portcullis.set_meta("keep", true)
+	floors[f].add_child(portcullis)
+	portcullis.global_position = Vector3(0, 0, 400)
+	var iron := _mat(Color(0.18, 0.17, 0.17), 0.6, 0.5)
+	for i in 11:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.22, 12.0, 0.22)
+		bar.mesh = bm
+		bar.material_override = iron
+		portcullis.add_child(bar)
+		bar.position = Vector3(-9 + i * 1.8, 6.0, 0)
+	for j in 6:
+		var rail := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(20, 0.22, 0.26)
+		rail.mesh = rm
+		rail.material_override = iron
+		portcullis.add_child(rail)
+		rail.position = Vector3(0, 1.0 + j * 2.0, 0)
+	# the gate's banners
 	for x in [-30.0, 30.0]:
 		_bx(f, Vector3(4, 12, 0.3), Vector3(x * 0.25, 10, 402.2), Plush.fabric(Color(0.15, 0.4, 0.25)), false)
 	var l := _light(f, Vector3(0, 8, 396) - ORIGIN[f], Color(1.0, 0.7, 0.4), 3.0, 30.0)
@@ -1832,6 +2197,22 @@ func _build_cellars() -> void:
 ## wall over the courtyard gap, the gallery roof, then buttress steps up the hall's north face.
 func _build_roof_route() -> void:
 	var f := "roofs"
+	# hazards: barrels rolled down the run at you (jump them or dodge through), and barrels
+	# dropped from hoists (a red ring shows where: keep moving or dodge)
+	_chute(f, Vector3(-280, 18, 151), Vector3(0, 0, 1), 26.0)
+	_chute(f, Vector3(-204, 18, 40), Vector3(-1, 0, 0), 40.0)
+	_chute(f, Vector3(-8, 20, -76.4), Vector3(-52, 0, 36).normalized(), 55.0)
+	_chute(f, Vector3(-60, 20, -40), Vector3(-1, 0, 0.23).normalized(), 50.0)
+	for p in [Vector3(-280, 18, 170), Vector3(-240, 18, 39), Vector3(-130, 20, 1.5), Vector3(-75, 20, -36.5), Vector3(-30, 20, -61), Vector3(-15, 20, -71.5)]:
+		_hoist(f, p)
+	# wall-run courses: up onto a high plank walk, then a gap too wide to jump with a tapestry
+	# wall alongside: jump at it and run along it to the far side
+	_wallrun_course(f, Vector3(-110, 20, 28), Vector3(1, 0, 0))
+	_wallrun_course(f, Vector3(-190, 20, -75), Vector3(1, 0, 0))
+	# low walls across the paths: vault, vault, vault
+	for p in [Vector3(-246, 18, 39.5), Vector3(-228, 18, 40.5), Vector3(-158, 20, 4), Vector3(-126, 20, 0.5),
+			Vector3(-105, 20, -29.5), Vector3(-82, 20, -35), Vector3(-45, 20, -50.5), Vector3(-22, 20, -66.5)]:
+		_vault(f, p, Vector3(2.2, 0.9, 2.2))
 	# a long wooden stair straight up the curtain wall: just keep running
 	_ramp(f, Vector3(-276.8, 0, 302), Vector3(0, 0, -1), 18.0)
 	_building(f, -278, -200, 30, 50, 18, Perf.surface("plaster", Color(0.7, 0.64, 0.55), 0.9), [])
@@ -1922,8 +2303,16 @@ func run_test(folder: String) -> void:
 		return
 	await _t_wait(2.0)
 	_t_shot(folder, tag, "01_convoy")
+	var cine_shots := OS.get_environment("SOFO_CINESHOTS") != ""
+	var ck := 0
 	while stage == "convoy":
-		await _t_wait(0.5)
+		await _t_wait(2.5 if cine_shots else 0.5)
+		if cine_shots and cine_cam:
+			ck += 1
+			_t_shot(folder, tag, "cine_%02d" % ck)
+	if cine_shots:
+		get_tree().quit()
+		return
 	print("C5 stage=", stage, " team=", team_i, " player=", main.player.kit_id, " parkour=", main.player.parkour)
 	_t_shot(folder, tag, "02_roof_start")
 	# roof team: the bot really climbs the route
@@ -2156,7 +2545,10 @@ func _perf_route() -> void:
 	var p = main.player
 	var pts := [["wall top", Vector3(-279.6, 18, 290), PI], ["wall-walk", Vector3(-280, 18, 160), PI], ["bridge", Vector3(-240, 18, 41), -PI * 0.5],
 		["wing roof", Vector3(-160, 20, 30), -PI * 0.6], ["wall-run", Vector3(-120, 20, -8), PI], ["gallery roof", Vector3(-60, 20, -40), -PI * 0.7],
-		["hall roof", Vector3(0, 30.4, 93), PI], ["ballroom", Vector3(0, 0, 90), PI], ["courtyard", Vector3(0, 0, 200), PI], ["bailey", Vector3(0, 0, 360), PI]]
+		["hall roof", Vector3(0, 30.4, 93), PI], ["ballroom", Vector3(0, 0, 90), PI], ["courtyard", Vector3(0, 0, 200), PI], ["bailey", Vector3(0, 0, 360), PI],
+		["kitchen", Vector3(80, 0, 40), -PI * 0.5], ["study", Vector3(-80, 0, 40), PI * 0.5], ["orchard", Vector3(-140, 0, 175), PI * 0.5],
+		["stable yard", Vector3(140, 0, 175), -PI * 0.5], ["veg garden", Vector3(150, 0, -55), -PI * 0.5], ["market", Vector3(-60, 0, 330), PI * 0.5],
+		["training", Vector3(60, 0, 330), -PI * 0.5], ["cellars", Vector3(54, -16, 78), PI * 0.75], ["garden", Vector3(-40, 0, 150), -PI * 0.3]]
 	for pt in pts:
 		p.global_position = pt[1] + Vector3(0, 0.2, 0)
 		p.velocity = Vector3.ZERO
@@ -2172,6 +2564,9 @@ func _perf_route() -> void:
 			dc += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 			prims += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 		print("PERF %-12s draws=%4d tris=%7d frame=%.1fms" % [pt[0], dc / 60, prims / 60, (Time.get_ticks_usec() - t0) / 60000.0])
+		var shots := OS.get_environment("SOFO_CHTEST")
+		if shots != "":
+			_t_shot(shots, "PERF", pt[0].replace(" ", "_"))
 		if pt[0] in ["wing roof", "gallery roof"]:
 			_perf_breakdown()
 	get_tree().quit()

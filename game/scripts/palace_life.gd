@@ -113,6 +113,7 @@ var rng := RandomNumberGenerator.new()
 var groups := {}  # "f|look|palette" -> {"f", "look", "pal", "xf": [], "cd": []}
 var bit_groups := {}  # static coloured bits: "f|kind|glow" -> {...}
 var hall_folk: Array = []  # the ball guests: they leave when the standoff starts
+var bit_cell := ""  # splits big batches of bits into pieces, so far ones get culled
 var tag := ""  # "ball" while placing the ball guests
 var smoke: Array = []
 var all_mmis: Array = []  # every crowd and bits batch (the cutaway pictures lift their draw range)
@@ -139,6 +140,8 @@ func build() -> void:
 	_road()
 	_roofs()
 	_cellars()
+	if OS.get_environment("SOFO_NOFILL") == "":
+		preload("res://scripts/palace_fill.gd").new(self).build()
 	_flush()
 
 
@@ -232,6 +235,12 @@ func _dress(look: String, pal: int) -> Color:
 			return pick.call(SUITS)
 		"waiter", "sweep":
 			return BLACK
+		"maid":
+			return pick.call([Color(0.15, 0.15, 0.25), Color(0.3, 0.3, 0.35), Color(0.35, 0.2, 0.3)])
+		"gardener":
+			return pick.call([Color(0.3, 0.45, 0.25), Color(0.45, 0.4, 0.25), Color(0.25, 0.35, 0.3)])
+		"footman":
+			return pick.call([Color(0.6, 0.1, 0.15), Color(0.15, 0.3, 0.55)])
 		"cook":
 			return WHITE
 		"porter":
@@ -290,7 +299,7 @@ func _flush() -> void:
 		mi.multimesh = mm
 		mi.material_override = _bits_mat(b["glow"])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 130.0 if b["f"] in ["hall", "cellars"] else 220.0
+		mi.visibility_range_end = 130.0 if b["f"] in ["hall", "cellars"] else (140.0 if b["cell"] != "" else 220.0)
 		mi.set_meta("keep", true)
 		ch.floors[b["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
@@ -349,6 +358,32 @@ func _look_mesh(look: String) -> ArrayMesh:
 			parts.append([_sph(0.035), Vector3(0, 0.94, -0.15), WHITE])  # pearl
 			_head(parts, 1.12)
 			parts.append([_box(Vector3(0.14, 0.09, 0.09)), Vector3(0.12, 1.3, 0.02), DRESS(0.8)])  # a bow
+		"maid":
+			parts.append([_cone(0.14, 0.42, 0.7, 10), Vector3(0, 0.35, 0), DRESS()])
+			parts.append([_caps(0.17, 0.5), Vector3(0, 0.76, 0), DRESS()])
+			parts.append([_box(Vector3(0.32, 0.6, 0.04)), Vector3(0, 0.5, -0.24), WHITE])  # apron
+			parts.append([_box(Vector3(0.22, 0.14, 0.04)), Vector3(0, 0.88, -0.17), WHITE])
+			_head(parts, 1.12)
+			parts.append([_cyl(0.16, 0.18, 0.08, 10), Vector3(0, 1.3, 0), WHITE])  # cap
+			parts.append([_cyl(0.02, 0.02, 0.9, 5), Vector3(0.26, 0.75, -0.05), Color(0.5, 0.35, 0.2)])  # feather duster
+			parts.append([_sph(0.12), Vector3(0.26, 1.22, -0.05), Color(0.95, 0.8, 0.85)])
+		"gardener":
+			parts.append([_cyl(0.15, 0.15, 0.44, 8), Vector3(0, 0.22, 0), Color(0.35, 0.28, 0.2)])
+			parts.append([_caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS()])
+			parts.append([_box(Vector3(0.32, 0.5, 0.04)), Vector3(0, 0.6, -0.2), Color(0.45, 0.35, 0.2)])
+			_head(parts, 1.13)
+			parts.append([_cyl(0.34, 0.34, 0.03, 12), Vector3(0, 1.32, 0), Color(0.88, 0.75, 0.42)])  # straw hat
+			parts.append([_cyl(0.15, 0.17, 0.14, 10), Vector3(0, 1.4, 0), Color(0.88, 0.75, 0.42)])
+			parts.append([_cyl(0.02, 0.02, 1.5, 5), Vector3(0.28, 0.8, 0), Color(0.5, 0.35, 0.2)])  # hoe
+			parts.append([_box(Vector3(0.2, 0.04, 0.14)), Vector3(0.28, 0.06, -0.06), Color(0.6, 0.6, 0.62)])
+		"footman":
+			parts.append([_cyl(0.15, 0.15, 0.44, 8), Vector3(0, 0.22, 0), WHITE])
+			parts.append([_caps(0.19, 0.6), Vector3(0, 0.73, 0), DRESS()])
+			parts.append([_box(Vector3(0.3, 0.06, 0.3)), Vector3(0, 0.98, 0), GOLD])  # epaulettes
+			parts.append([_box(Vector3(0.06, 0.4, 0.04)), Vector3(0, 0.75, -0.19), GOLD])
+			_head(parts, 1.13)
+			parts.append([_sph(0.2), Vector3(0, 1.28, 0.04), WHITE])  # powdered wig
+			parts.append([_sph(0.07), Vector3(0, 1.18, 0.2), WHITE])
 		"suit", "musician", "waiter", "cook", "sweep", "porter":
 			var legs := Color(0.12, 0.12, 0.15) if look != "cook" else Color(0.85, 0.84, 0.8)
 			if look == "porter":
@@ -513,9 +548,12 @@ func _prism(s: Vector3) -> PrismMesh:
 func bit(f: String, kind: String, p: Vector3, col: Color, scl := Vector3.ONE, yaw := 0.0, glow := 0.0, _emit := Color.BLACK, roll := 0.0) -> void:
 	# glow comes in a few strengths, so a handful of materials cover everything
 	glow = 0.0 if glow <= 0.0 else (0.5 if glow < 0.9 else (1.2 if glow < 2.0 else 3.0))
-	var key := "%s|%s|%.1f" % [f, kind, glow]
+	var cell := bit_cell
+	if cell == "clutter" or cell == "fill":
+		cell = "%s%d_%d" % [cell, floori(p.x / 90.0), floori(p.z / 90.0)]
+	var key := "%s|%s|%.1f|%s" % [f, kind, glow, cell]
 	if not bit_groups.has(key):
-		bit_groups[key] = {"f": f, "mesh": _bit_mesh(kind), "xf": [], "col": [], "glow": glow}
+		bit_groups[key] = {"f": f, "mesh": _bit_mesh(kind), "xf": [], "col": [], "glow": glow, "cell": cell}
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), roll) * Basis.from_scale(scl)
 	bit_groups[key]["xf"].append(Transform3D(b, p))
 	bit_groups[key]["col"].append(col)
@@ -540,25 +578,25 @@ func _bit_mesh(kind: String) -> Mesh:
 			var b := SphereMesh.new()
 			b.radius = 0.5
 			b.height = 1.0
-			b.radial_segments = 8
-			b.rings = 4
+			b.radial_segments = 6
+			b.rings = 3
 			return b
 		"cyl":
 			var c := CylinderMesh.new()
 			c.top_radius = 0.5
 			c.bottom_radius = 0.5
 			c.height = 1.0
-			c.radial_segments = 10
+			c.radial_segments = 7
 			c.rings = 0
 			return c
 		"cone":
-			return _cone(0.0, 0.5, 1.0, 8)
+			return _cone(0.0, 0.5, 1.0, 6)
 		"ring":
 			var t := TorusMesh.new()
 			t.inner_radius = 0.42
 			t.outer_radius = 0.5
-			t.rings = 16
-			t.ring_segments = 6
+			t.rings = 10
+			t.ring_segments = 4
 			return t
 	return _box(Vector3.ONE)
 
@@ -1246,6 +1284,8 @@ func _roofs() -> void:
 	flock(f, Vector3(-60, 34, -55), 22, 18.0)
 	flock(f, Vector3(0, 50, 40), 18, 26.0)
 	flock(f, Vector3(-260, 30, 160), 14, 10.0)
+	bit_cell = "clutter"
+	_roof_clutter()
 
 
 # ---------- the cellars: powder carts, porters, torches ----------
@@ -1314,3 +1354,220 @@ void fragment() {
 	EMISSION = tint * glow;
 }
 """
+
+
+# ---------- roof clutter: every roof packed with stuff, with a clear path along the run ----------
+
+var clutter_body: StaticBody3D
+
+## Paths the roof team runs (pairs of xz points) and spots to keep clear (x, z, radius).
+const RUN_LANES := [
+	[Vector2(-252, 38), Vector2(-214, 40)], [Vector2(-205, 41), Vector2(-188, 40)], [Vector2(-188, 40), Vector2(-150, 4)],
+	[Vector2(-166, 4), Vector2(-120.2, 0)], [Vector2(-120.2, 0), Vector2(-120.2, -8)],
+	[Vector2(-120.2, -26), Vector2(-60, -40)], [Vector2(-60, -40), Vector2(0, -82)], [Vector2(0, -82), Vector2(12, -24)],
+	[Vector2(-50, -22), Vector2(11.2, -86.5)], [Vector2(-60, -40), Vector2(-50, -22)],
+	# guards' beats
+	[Vector2(-180, 60), Vector2(-90, 60)], [Vector2(-160, 5), Vector2(-135, 5)], [Vector2(-100, -40), Vector2(-30, -40)], [Vector2(-40, -70), Vector2(20, -70)],
+]
+const ZIP_LANES := [[Vector2(-280, 150), Vector2(-252, 40)], [Vector2(-215, 40), Vector2(-166, 4)]]
+const KEEP_CLEAR := [
+	Vector3(-150, 2, 4.0), Vector3(0, -85, 5.0), Vector3(-100, 20, 2.5), Vector3(15, -80, 2.5), Vector3(-90, 50, 3.0), Vector3(-40, -50, 3.0),
+	Vector3(11.2, -88, 3.5), Vector3(-215, 40, 3.0), Vector3(-252, 40, 3.0), Vector3(-166, 4, 3.0), Vector3(-262, 36, 1.6), Vector3(-238, 44, 1.6), Vector3(-225, 38, 1.6),
+	Vector3(-140, 4, 1.6), Vector3(-90, -32, 1.6), Vector3(-30, -50, 1.6), Vector3(-10, -70, 1.6),
+	Vector3(-240, 47.5, 2.0), Vector3(-215, 32.5, 2.0), Vector3(-70, -5, 2.5), Vector3(-180, -80, 2.5), Vector3(-60, -80, 2.5), Vector3(40, -80, 2.5),
+]
+## Boxes kept clear (x0, z0, x1, z1): the shed runs, the ramps, the wall-run gap.
+const KEEP_RECTS := [
+	Rect2(-193, 66.5, 70, 7), Rect2(-114, -63.5, 74, 7), Rect2(8, -26, 24, 6), Rect2(-162, -22, 46, 12),
+	Rect2(-112, 25.5, 35, 5.5), Rect2(-192, -77.5, 35, 5.5),
+]
+
+
+func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+## 0: keep clear, 1: low things only (beside a path), 2: anything.
+func _clutter_room(p: Vector2) -> int:
+	for k in KEEP_CLEAR:
+		if p.distance_to(Vector2(k.x, k.y)) < k.z + 0.9:
+			return 0
+	for r in KEEP_RECTS:
+		if (r as Rect2).grow(0.9).has_point(p):
+			return 0
+	for l in ZIP_LANES:
+		if _seg_dist(p, l[0], l[1]) < 3.0:
+			return 0
+	var near := 99.0
+	for i in RUN_LANES.size():
+		var l: Array = RUN_LANES[i]
+		var d := _seg_dist(p, l[0], l[1])
+		if i >= RUN_LANES.size() - 4:
+			d += 0.5  # guards' beats need less room than the run
+		near = minf(near, d)
+	if near < 1.7:
+		return 0
+	return 1 if near < 3.4 else 2
+
+
+func _solid(size: Vector3, center: Vector3, yaw := 0.0) -> void:
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	clutter_body.add_child(col)
+	col.transform = Transform3D(Basis(Vector3.UP, yaw), center)
+
+
+func _wood() -> Color:
+	return Color(0.55, 0.4, 0.25).lerp(Color(0.72, 0.56, 0.36), rng.randf())
+
+
+func _roof_clutter() -> void:
+	var f := "roofs"
+	clutter_body = StaticBody3D.new()
+	clutter_body.set_meta("keep", true)
+	ch.floors[f].add_child(clutter_body)
+	clutter_body.global_transform = Transform3D.IDENTITY
+	rng.seed = 5150
+	# the wall-walk: crates, barrels, powder kegs and cannonballs hugging both sides
+	var z := 268.0
+	var s := 1.0
+	while z > 44.0:
+		if absf(z - 168.0) > 2.0 and absf(z - 158.0) > 2.0 and fmod(z, 25.0) > 1.5:
+			_clutter_low(f, Vector3(-280 + s * 1.25, 18, z), rng.randf() * TAU)
+			if rng.randf() < 0.4:
+				_clutter_low(f, Vector3(-280 + s * 1.25, 18, z - 1.3), rng.randf() * TAU)
+		s = -s
+		z -= rng.randf_range(2.6, 4.4)
+	# the roofs: a jittered grid, as full as it gets away from the paths
+	for area in [[Rect2(-276, 32, 74, 16), 18.0], [Rect2(-197, -7, 134, 89), 20.0], [Rect2(-197, -82, 274, 54), 20.0]]:
+		var r: Rect2 = area[0]
+		var y: float = area[1]
+		var x := r.position.x + 1.5
+		while x < r.end.x - 1.0:
+			var zz := r.position.y + 1.5
+			while zz < r.end.y - 1.0:
+				var p := Vector2(x + rng.randf_range(-1.1, 1.1), zz + rng.randf_range(-1.1, 1.1))
+				p = p.clamp(r.position + Vector2.ONE, r.end - Vector2.ONE)
+				var room := _clutter_room(p)
+				if room > 0 and rng.randf() < 0.78:
+					var at := Vector3(p.x, y, p.y)
+					if room == 1 or rng.randf() < 0.45:
+						_clutter_low(f, at, rng.randf() * TAU)
+					else:
+						_clutter_big(f, at, rng.randf() * TAU)
+				zz += 4.2
+			x += 4.2
+	bit_cell = ""
+
+
+## Waist-high or lower: you vault it without slowing.
+func _clutter_low(f: String, p: Vector3, yaw: float) -> void:
+	var r := rng.randf()
+	if r < 0.3:  # a crate, sometimes with a smaller one on top
+		var w := rng.randf_range(0.8, 1.1)
+		bit(f, "box", p + Vector3(0, w * 0.5, 0), _wood(), Vector3.ONE * w, yaw)
+		bit(f, "box", p + Vector3(0, w * 0.5, 0), Color(0.35, 0.25, 0.15), Vector3(w + 0.04, 0.1, w + 0.04), yaw)
+		_solid(Vector3.ONE * w, p + Vector3(0, w * 0.5, 0), yaw)
+		if rng.randf() < 0.3:
+			bit(f, "box", p + Vector3(0, w + 0.25, 0), _wood(), Vector3.ONE * 0.5, yaw + 0.4)
+	elif r < 0.52:  # barrels
+		var n := 1 + rng.randi() % 3
+		for i in n:
+			var q := p + Vector3(cos(yaw + i * 2.1), 0, sin(yaw + i * 2.1)) * (0.0 if n == 1 else 0.55)
+			var c: Color = [Color(0.45, 0.3, 0.18), Color(0.2, 0.35, 0.25), Color(0.5, 0.2, 0.15)][rng.randi() % 3]
+			bit(f, "cyl", q + Vector3(0, 0.5, 0), c, Vector3(0.9, 1.0, 0.9))
+			bit(f, "cyl", q + Vector3(0, 0.25, 0), Color(0.25, 0.22, 0.2), Vector3(0.95, 0.06, 0.95))
+			bit(f, "cyl", q + Vector3(0, 0.75, 0), Color(0.25, 0.22, 0.2), Vector3(0.95, 0.06, 0.95))
+		_solid(Vector3(1.8 if n > 1 else 0.9, 1.0, 1.8 if n > 1 else 0.9), p + Vector3(0, 0.5, 0), yaw)
+	elif r < 0.66:  # sacks of flour and powder
+		for i in 4:
+			bit(f, "ball", p + Vector3(rng.randf_range(-0.5, 0.5), 0.3 + (0.35 if i == 3 else 0.0), rng.randf_range(-0.5, 0.5)), Color(0.85, 0.78, 0.6).lerp(Color(0.6, 0.55, 0.45), rng.randf()), Vector3(0.75, 0.55, 0.6), rng.randf() * TAU)
+		_solid(Vector3(1.4, 0.7, 1.4), p + Vector3(0, 0.35, 0), yaw)
+	elif r < 0.78:  # a planter full of flowers
+		bit(f, "box", p + Vector3(0, 0.3, 0), Color(0.5, 0.36, 0.28), Vector3(1.8, 0.6, 0.8), yaw)
+		bit(f, "box", p + Vector3(0, 0.62, 0), Color(0.3, 0.5, 0.25), Vector3(1.6, 0.12, 0.6), yaw)
+		for i in 6:
+			var q := p + Basis(Vector3.UP, yaw) * Vector3(rng.randf_range(-0.7, 0.7), 0.8, rng.randf_range(-0.2, 0.2))
+			bit(f, "ball", q, [Color(0.95, 0.35, 0.5), Color(1.0, 0.85, 0.3), Color(0.7, 0.5, 0.95), Color(1.0, 0.98, 0.95)][rng.randi() % 4], Vector3.ONE * 0.22)
+		_solid(Vector3(1.8, 0.65, 0.8), p + Vector3(0, 0.32, 0), yaw)
+	elif r < 0.88:  # a stack of spare roof tiles and planks
+		for i in 3:
+			bit(f, "box", p + Vector3(0, 0.12 + i * 0.2, 0), Color(0.72, 0.36, 0.25) if i % 2 == 0 else _wood(), Vector3(1.6 - i * 0.2, 0.18, 1.0), yaw + i * 0.15)
+		_solid(Vector3(1.6, 0.6, 1.0), p + Vector3(0, 0.3, 0), yaw)
+	else:  # cannonballs and a powder keg, or a coil of rope and buckets (no collider: kicked about)
+		if rng.randf() < 0.5:
+			for i in 4:
+				bit(f, "ball", p + Vector3((i % 2) * 0.36 - 0.18, 0.17 + (0.3 if i == 3 else 0.0), (i / 2) * 0.36 - 0.18), Color(0.18, 0.18, 0.2), Vector3.ONE * 0.34)
+		else:
+			bit(f, "ring", p + Vector3(0, 0.06, 0), Color(0.8, 0.7, 0.5), Vector3(1.0, 1.4, 1.0))
+			bit(f, "cyl", p + Vector3(0.7, 0.2, 0.3), Color(0.55, 0.5, 0.45), Vector3(0.4, 0.4, 0.4))
+		bit(f, "cyl", p + Vector3(-0.6, 0.35, -0.2), Color(0.25, 0.4, 0.3), Vector3(0.55, 0.7, 0.55))
+
+
+## Taller things: climb them, go round them, jump between them.
+func _clutter_big(f: String, p: Vector3, yaw: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var r := rng.randf()
+	if r < 0.2:  # a crate stack: two or three high, steps up the side
+		var h := 2 + rng.randi() % 2
+		for i in h:
+			var o := b * Vector3(0.0 if i < 2 else 0.5, 0, -0.5 * i)
+			bit(f, "box", p + o + Vector3(0, i * 1.05 + 0.5, 0), _wood(), Vector3.ONE * 1.05, yaw + rng.randf_range(-0.1, 0.1))
+			_solid(Vector3.ONE * 1.05, p + o + Vector3(0, i * 1.05 + 0.5, 0), yaw)
+		var o2 := b * Vector3(1.1, 0, 0)
+		bit(f, "box", p + o2 + Vector3(0, 0.5, 0), _wood(), Vector3.ONE, yaw)
+		_solid(Vector3.ONE, p + o2 + Vector3(0, 0.5, 0), yaw)
+	elif r < 0.33:  # a water tank on legs
+		for s in [Vector3(-0.9, 0, -0.9), Vector3(0.9, 0, -0.9), Vector3(-0.9, 0, 0.9), Vector3(0.9, 0, 0.9)]:
+			bit(f, "box", p + b * s + Vector3(0, 0.6, 0), Color(0.3, 0.22, 0.15), Vector3(0.18, 1.2, 0.18), yaw)
+		bit(f, "cyl", p + Vector3(0, 2.1, 0), Color(0.35, 0.55, 0.5), Vector3(2.6, 1.8, 2.6))
+		bit(f, "cone", p + Vector3(0, 3.3, 0), Color(0.3, 0.45, 0.42), Vector3(2.8, 0.6, 2.8))
+		_solid(Vector3(2.4, 2.6, 2.4), p + Vector3(0, 1.9, 0), yaw)
+	elif r < 0.45:  # a little shed with a pitched roof
+		bit(f, "box", p + Vector3(0, 1.0, 0), Color(0.78, 0.72, 0.6), Vector3(2.6, 2.0, 2.0), yaw)
+		bit(f, "box", p + Vector3(0, 2.15, 0), [Color(0.62, 0.22, 0.2), Color(0.2, 0.42, 0.32), Color(0.25, 0.3, 0.5)][rng.randi() % 3], Vector3(2.9, 0.3, 2.3), yaw)
+		bit(f, "box", p + b * Vector3(0, 0.8, 1.01), Color(0.35, 0.25, 0.15), Vector3(0.8, 1.5, 0.05), yaw)
+		bit(f, "box", p + b * Vector3(0.9, 1.3, 1.01), Color(1.0, 0.8, 0.45), Vector3(0.45, 0.45, 0.05), yaw, 1.5)
+		_solid(Vector3(2.6, 2.3, 2.0), p + Vector3(0, 1.15, 0), yaw)
+	elif r < 0.57:  # scaffolding with a plank deck at 2.2 m: climb on, jump off
+		for s in [Vector3(-1.4, 0, -0.7), Vector3(1.4, 0, -0.7), Vector3(-1.4, 0, 0.7), Vector3(1.4, 0, 0.7)]:
+			bit(f, "box", p + b * s + Vector3(0, 1.4, 0), Color(0.45, 0.35, 0.22), Vector3(0.12, 2.8, 0.12), yaw)
+		bit(f, "box", p + Vector3(0, 2.15, 0), _wood(), Vector3(3.0, 0.12, 1.6), yaw)
+		bit(f, "box", p + b * Vector3(0, 2.8, -0.7), Color(0.45, 0.35, 0.22), Vector3(3.0, 0.08, 0.08), yaw)
+		bit(f, "box", p + b * Vector3(0.6, 2.45, 0.2), Color(0.72, 0.36, 0.25), Vector3(0.8, 0.5, 0.6), yaw)
+		_solid(Vector3(3.0, 0.2, 1.6), p + Vector3(0, 2.15, 0), yaw)
+		bit(f, "box", p + b * Vector3(-0.5, 0.5, 0), _wood(), Vector3.ONE, yaw)
+		_solid(Vector3.ONE, p + b * Vector3(-0.5, 0.5, 0), yaw)  # a crate to step up from
+	elif r < 0.68:  # a chimney stack with pots
+		bit(f, "box", p + Vector3(0, 1.3, 0), Color(0.55, 0.38, 0.3), Vector3(1.4, 2.6, 1.0), yaw)
+		bit(f, "box", p + Vector3(0, 2.65, 0), Color(0.4, 0.32, 0.28), Vector3(1.6, 0.15, 1.2), yaw)
+		for s in [-0.35, 0.35]:
+			bit(f, "cyl", p + b * Vector3(s, 2.95, 0), Color(0.7, 0.42, 0.3), Vector3(0.3, 0.45, 0.3))
+		_solid(Vector3(1.4, 2.6, 1.0), p + Vector3(0, 1.3, 0), yaw)
+	elif r < 0.77:  # a pigeon coop on a post, pigeons about
+		bit(f, "box", p + Vector3(0, 0.9, 0), Color(0.35, 0.28, 0.2), Vector3(0.2, 1.8, 0.2))
+		bit(f, "box", p + Vector3(0, 2.2, 0), Color(0.9, 0.86, 0.78), Vector3(1.4, 0.9, 1.0), yaw)
+		bit(f, "cone", p + Vector3(0, 2.95, 0), Color(0.62, 0.22, 0.2), Vector3(1.8, 0.6, 1.4), yaw + PI * 0.25)
+		for i in 3:
+			folk(f, "bird", p + Vector3(rng.randf_range(-1.5, 1.5), 0.05, rng.randf_range(-1.5, 1.5)), rng.randf() * TAU, HOP, 0.0, 1.0)
+		_solid(Vector3(0.3, 1.8, 0.3), p + Vector3(0, 0.9, 0))
+	elif r < 0.88:  # a washing line full of laundry (walk under it)
+		var l := 4.0
+		for s in [-0.5, 0.5]:
+			bit(f, "box", p + b * Vector3(s * l, 1.2, 0), Color(0.4, 0.3, 0.2), Vector3(0.1, 2.4, 0.1), yaw)
+		bit(f, "box", p + Vector3(0, 2.3, 0), Color(0.85, 0.85, 0.8), Vector3(l, 0.03, 0.03), yaw)
+		for i in 5:
+			var c: Color = [Color(0.95, 0.95, 0.9), Color(0.6, 0.75, 0.95), Color(0.95, 0.6, 0.65), Color(0.95, 0.88, 0.5), Color(0.7, 0.9, 0.7)][rng.randi() % 5]
+			bit(f, "box", p + b * Vector3(-1.6 + i * 0.8, 1.95, 0), c, Vector3(0.6, rng.randf_range(0.5, 0.8), 0.03), yaw)
+		_solid(Vector3(0.12, 2.4, 0.12), p + b * Vector3(-0.5 * l, 1.2, 0), yaw)
+		_solid(Vector3(0.12, 2.4, 0.12), p + b * Vector3(0.5 * l, 1.2, 0), yaw)
+	else:  # a low wall of stacked stone blocks: a ledge to vault
+		var l2 := rng.randf_range(2.5, 4.5)
+		bit(f, "box", p + Vector3(0, 0.45, 0), Color(0.6, 0.57, 0.52), Vector3(l2, 0.9, 0.7), yaw)
+		bit(f, "box", p + Vector3(0, 0.93, 0), Color(0.5, 0.47, 0.43), Vector3(l2 + 0.1, 0.08, 0.8), yaw)
+		lamp(f, p + b * Vector3(l2 * 0.5 - 0.2, 1.2, 0))
+		_solid(Vector3(l2, 0.95, 0.7), p + Vector3(0, 0.47, 0), yaw)
