@@ -86,6 +86,7 @@ func build() -> void:
 	_area("bailey", Rect2(-40, 268, 80, 128), 0.0, "market", false)
 	_area("bailey", Rect2(-60, 404, 120, 150), 0.0, "road", false)
 	L.bit_cell = ""
+	cur_area = -1
 	_folk()
 	print("PALACE FILL %d things in %d ms" % [placed, Time.get_ticks_msec() - t0])
 
@@ -165,8 +166,8 @@ func _map_bits() -> void:
 	for key in L.groups:
 		var g: Dictionary = L.groups[key]
 		for i in g["xf"].size():
-			var mode := int(g["cd"][i].g)
-			if mode == CHAT or mode == STILL or mode == HOP:
+			var mode := int(g["cd"][i].g) % 16
+			if mode in [CHAT, STILL, HOP, WORK, SIT]:
 				var p: Vector3 = g["xf"][i].origin
 				_mark(AABB(p - Vector3(0.4, 0, 0.4), Vector3(0.8, 1.8, 0.8)))
 
@@ -213,6 +214,8 @@ func _area(f: String, r: Rect2, y: float, theme: String, indoor: bool, edge_only
 		ch.floors[f].add_child(sb)
 		sb.global_transform = Transform3D.IDENTITY
 		bodies[f] = sb
+	areas_list.append({"f": f, "r": r, "y": y, "theme": theme, "indoor": indoor})
+	cur_area = areas_list.size() - 1
 	var step := 3.4 if indoor else 4.0
 	var aisle := 9.0 if indoor else 13.0
 	# along the walls first (indoors): shelves, cupboards, cabinets, crates
@@ -267,6 +270,7 @@ func _take(f: String, p: Vector3, size: Vector3, yaw: float, solid: bool) -> boo
 		bodies[f].add_child(col)
 		col.transform = Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, size.y * 0.5, 0))
 	placed += 1
+	_rec_site(f, p, size, yaw)
 	return true
 
 
@@ -315,6 +319,7 @@ func _wall_item(f: String, theme: String, c: Vector3, yaw: float, w: float) -> v
 
 
 func _shelves(f: String, c: Vector3, yaw: float, w: float, fill: String) -> void:
+	cur_kind = "shelves"
 	var h := rng.randf_range(2.2, 3.2)
 	if not _take(f, c, Vector3(w, h, 0.7), yaw, true):
 		return
@@ -343,6 +348,7 @@ func _shelves(f: String, c: Vector3, yaw: float, w: float, fill: String) -> void
 
 
 func _dresser(f: String, c: Vector3, yaw: float, w: float) -> void:
+	cur_kind = "dresser"
 	if not _take(f, c, Vector3(w, 2.6, 0.7), yaw, true):
 		return
 	var wood := _wood()
@@ -358,6 +364,7 @@ func _dresser(f: String, c: Vector3, yaw: float, w: float) -> void:
 
 
 func _side_table(f: String, c: Vector3, yaw: float, w: float) -> void:
+	cur_kind = "side_table"
 	if not _take(f, c, Vector3(w, 1.6, 0.8), yaw, true):
 		return
 	_b(f, "box", c + Vector3(0, 0.45, 0), Color(0.92, 0.88, 0.8), Vector3(w, 0.9, 0.8), yaw)
@@ -371,6 +378,7 @@ func _side_table(f: String, c: Vector3, yaw: float, w: float) -> void:
 
 
 func _palm(f: String, c: Vector3, _yaw: float) -> void:
+	cur_kind = "palm"
 	if not _take(f, c, Vector3(1.4, 2.8, 1.4), 0.0, true):
 		return
 	_b(f, "cyl", c + Vector3(0, 0.4, 0), Color(0.8, 0.5, 0.35), Vector3(0.9, 0.8, 0.9))
@@ -381,6 +389,7 @@ func _palm(f: String, c: Vector3, _yaw: float) -> void:
 
 
 func _pedestal(f: String, c: Vector3, yaw: float) -> void:
+	cur_kind = "pedestal"
 	if not _take(f, c, Vector3(0.9, 2.2, 0.9), yaw, true):
 		return
 	_b(f, "box", c + Vector3(0, 0.6, 0), Color(0.9, 0.88, 0.84), Vector3(0.8, 1.2, 0.8), yaw)
@@ -393,6 +402,7 @@ func _pedestal(f: String, c: Vector3, yaw: float) -> void:
 
 
 func _cabinet(f: String, c: Vector3, yaw: float, w: float) -> void:
+	cur_kind = "cabinet"
 	if not _take(f, c, Vector3(w, 2.0, 0.6), yaw, true):
 		return
 	_b(f, "box", c + Vector3(0, 1.0, 0), _wood().darkened(0.2), Vector3(w, 2.0, 0.6), yaw)
@@ -402,6 +412,7 @@ func _cabinet(f: String, c: Vector3, yaw: float, w: float) -> void:
 
 
 func _crates(f: String, c: Vector3, yaw: float) -> void:
+	cur_kind = "crates"
 	var n := 1 + rng.randi() % 3
 	if not _take(f, c, Vector3(1.2 * n * 0.8 + 0.4, 1.1 * (1 + int(n > 2)), 1.2), yaw, true):
 		return
@@ -517,6 +528,7 @@ func _floor_item(f: String, theme: String, p: Vector3, yaw: float) -> void:
 
 
 func _table(f: String, p: Vector3, yaw: float, what: String) -> void:
+	cur_kind = "table"
 	var w := rng.randf_range(2.0, 3.2)
 	if not _take(f, p, Vector3(w + 1.2, 1.4, 2.2), yaw, true):
 		return
@@ -549,6 +561,7 @@ func _table(f: String, p: Vector3, yaw: float, what: String) -> void:
 
 
 func _sacks(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "sacks"
 	if not _take(f, p, Vector3(1.6, 0.9, 1.6), yaw, false):
 		return
 	for i in 5:
@@ -556,6 +569,7 @@ func _sacks(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _barrels(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "barrels"
 	var n := 1 + rng.randi() % 4
 	if not _take(f, p, Vector3(2.0, 1.1 * (2 if n == 4 else 1), 2.0), yaw, true):
 		return
@@ -570,6 +584,7 @@ func _barrels(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _veg_crates(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "veg_crates"
 	if not _take(f, p, Vector3(2.2, 0.9, 1.0), yaw, false):
 		return
 	for k in 2:
@@ -581,6 +596,7 @@ func _veg_crates(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _chopping(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "chopping"
 	if not _take(f, p, Vector3(1.2, 1.2, 1.2), yaw, true):
 		return
 	_b(f, "cyl", p + Vector3(0, 0.45, 0), Color(0.55, 0.38, 0.22), Vector3(0.9, 0.9, 0.9))
@@ -590,6 +606,7 @@ func _chopping(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _pots(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "pots"
 	if not _take(f, p, Vector3(1.6, 1.3, 1.6), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.35, 0), Color(0.22, 0.22, 0.24), Vector3(1.4, 0.7, 1.0), yaw)
@@ -599,6 +616,7 @@ func _pots(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _desk(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "desk"
 	if not _take(f, p, Vector3(2.4, 1.4, 1.8), yaw, true):
 		return
 	var wood := _wood().darkened(0.2)
@@ -614,6 +632,7 @@ func _desk(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _armchairs(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "armchairs"
 	if not _take(f, p, Vector3(3.0, 1.2, 1.6), yaw, true):
 		return
 	var cloth: Color = _pick(CLOTHS)
@@ -628,6 +647,7 @@ func _armchairs(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _globe(f: String, p: Vector3) -> void:
+	cur_kind = "globe"
 	if not _take(f, p, Vector3(1.0, 1.7, 1.0), 0.0, true):
 		return
 	_b(f, "cyl", p + Vector3(0, 0.4, 0), _wood(), Vector3(0.5, 0.8, 0.5))
@@ -637,6 +657,7 @@ func _globe(f: String, p: Vector3) -> void:
 
 
 func _book_piles(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "book_piles"
 	if not _take(f, p, Vector3(1.2, 0.8, 1.2), yaw, false):
 		return
 	for s in 2:
@@ -646,6 +667,7 @@ func _book_piles(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _rug(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "rug"
 	if not _take(f, p, Vector3(3.0, 0.1, 2.0), yaw, false):
 		return
 	var c: Color = _pick(CLOTHS)
@@ -655,6 +677,7 @@ func _rug(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _candelabra(f: String, p: Vector3) -> void:
+	cur_kind = "candelabra"
 	if not _take(f, p, Vector3(0.8, 2.4, 0.8), 0.0, true):
 		return
 	_b(f, "cyl", p + Vector3(0, 1.0, 0), GOLD, Vector3(0.1, 2.0, 0.1))
@@ -666,6 +689,7 @@ func _candelabra(f: String, p: Vector3) -> void:
 
 
 func _bench(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "bench"
 	if not _take(f, p, Vector3(2.2, 1.0, 0.8), yaw, true):
 		return
 	var c := _wood() if f != "roofs" else Color(0.9, 0.88, 0.84)
@@ -676,6 +700,7 @@ func _bench(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _easel(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "easel"
 	if not _take(f, p, Vector3(1.2, 2.2, 1.0), yaw, true):
 		return
 	_b(f, "box", _o(p, yaw, Vector3(0, 1.0, 0.2)), _wood(), Vector3(0.08, 2.0, 0.08), yaw, 0.0, 0.0)
@@ -686,6 +711,7 @@ func _easel(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _armour(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "armour"
 	if not _take(f, p, Vector3(0.9, 2.2, 0.9), yaw, true):
 		return
 	var steel := Color(0.72, 0.74, 0.78)
@@ -699,6 +725,7 @@ func _armour(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _kegs(f: String, p: Vector3) -> void:
+	cur_kind = "kegs"
 	if not _take(f, p, Vector3(1.8, 1.4, 1.8), 0.0, true):
 		return
 	for i in 6:
@@ -711,6 +738,7 @@ func _kegs(f: String, p: Vector3) -> void:
 
 
 func _lantern_post(f: String, p: Vector3) -> void:
+	cur_kind = "lantern_post"
 	if not _take(f, p, Vector3(0.5, 2.6, 0.5), 0.0, true):
 		return
 	_b(f, "cyl", p + Vector3(0, 1.2, 0), Color(0.2, 0.2, 0.22), Vector3(0.1, 2.4, 0.1))
@@ -719,6 +747,7 @@ func _lantern_post(f: String, p: Vector3) -> void:
 
 
 func _hedge(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "hedge"
 	var w := rng.randf_range(2.4, 4.0)
 	if not _take(f, p, Vector3(w, 1.3, 1.0), yaw, true):
 		return
@@ -729,6 +758,7 @@ func _hedge(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _topiary(f: String, p: Vector3) -> void:
+	cur_kind = "topiary"
 	if not _take(f, p, Vector3(1.2, 2.6, 1.2), 0.0, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.35, 0), Color(0.75, 0.72, 0.66), Vector3(0.9, 0.7, 0.9))
@@ -740,6 +770,7 @@ func _topiary(f: String, p: Vector3) -> void:
 
 
 func _flowerbed(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "flowerbed"
 	if not _take(f, p, Vector3(2.6, 0.6, 1.4), yaw, false):
 		return
 	_b(f, "box", p + Vector3(0, 0.15, 0), Color(0.36, 0.26, 0.18), Vector3(2.4, 0.3, 1.2), yaw)
@@ -751,6 +782,7 @@ func _flowerbed(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _lamp_post(f: String, p: Vector3) -> void:
+	cur_kind = "lamp_post"
 	if not _take(f, p, Vector3(0.6, 3.4, 0.6), 0.0, true):
 		return
 	_b(f, "cyl", p + Vector3(0, 1.6, 0), Color(0.15, 0.15, 0.17), Vector3(0.12, 3.2, 0.12))
@@ -759,6 +791,7 @@ func _lamp_post(f: String, p: Vector3) -> void:
 
 
 func _urn(f: String, p: Vector3) -> void:
+	cur_kind = "urn"
 	if not _take(f, p, Vector3(1.0, 1.8, 1.0), 0.0, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.4, 0), Color(0.8, 0.78, 0.72), Vector3(0.8, 0.8, 0.8))
@@ -768,6 +801,7 @@ func _urn(f: String, p: Vector3) -> void:
 
 
 func _birdbath(f: String, p: Vector3) -> void:
+	cur_kind = "birdbath"
 	if not _take(f, p, Vector3(1.0, 1.3, 1.0), 0.0, true):
 		return
 	_b(f, "cyl", p + Vector3(0, 0.5, 0), Color(0.78, 0.76, 0.72), Vector3(0.25, 1.0, 0.25))
@@ -777,6 +811,7 @@ func _birdbath(f: String, p: Vector3) -> void:
 
 
 func _arch(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "arch"
 	if not _take(f, p, Vector3(2.6, 3.0, 0.6), yaw, false):
 		return
 	for s in [-1.1, 1.1]:
@@ -788,6 +823,7 @@ func _arch(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _wheelbarrow(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "wheelbarrow"
 	if not _take(f, p, Vector3(1.8, 0.9, 0.9), yaw, false):
 		return
 	_b(f, "box", p + Vector3(0, 0.5, 0), Color(0.55, 0.38, 0.22), Vector3(1.0, 0.35, 0.7), yaw, 0.0, 0.1)
@@ -799,6 +835,7 @@ func _wheelbarrow(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _fruit_tree(f: String, p: Vector3) -> void:
+	cur_kind = "fruit_tree"
 	if not _take(f, p, Vector3(1.0, 4.5, 1.0), 0.0, true):
 		return
 	var h := rng.randf_range(1.6, 2.4)
@@ -815,6 +852,7 @@ func _fruit_tree(f: String, p: Vector3) -> void:
 
 
 func _apple_baskets(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "apple_baskets"
 	if not _take(f, p, Vector3(1.8, 0.8, 1.0), yaw, false):
 		return
 	for k in 3:
@@ -826,6 +864,7 @@ func _apple_baskets(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _ladder(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "ladder"
 	if not _take(f, p, Vector3(0.8, 3.0, 1.4), yaw, false):
 		return
 	for s in [-0.25, 0.25]:
@@ -835,6 +874,7 @@ func _ladder(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _hay(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "hay"
 	var stack := rng.randf() < 0.4
 	if not _take(f, p, Vector3(2.4, 1.8 if stack else 0.9, 1.2), yaw, true):
 		return
@@ -847,6 +887,7 @@ func _hay(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _trough(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "trough"
 	if not _take(f, p, Vector3(2.6, 0.8, 1.0), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.35, 0), _wood(), Vector3(2.4, 0.7, 0.8), yaw)
@@ -855,6 +896,7 @@ func _trough(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _cart(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "cart"
 	if not _take(f, p, Vector3(1.8, 1.8, 3.2), yaw, true):
 		return
 	var wood := _wood()
@@ -874,6 +916,7 @@ func _cart(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _fence(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "fence"
 	if not _take(f, p, Vector3(4.0, 1.2, 0.3), yaw, true):
 		return
 	for k in 5:
@@ -883,6 +926,7 @@ func _fence(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _saddle_rack(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "saddle_rack"
 	if not _take(f, p, Vector3(2.0, 1.4, 0.8), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.9, 0), _wood(), Vector3(2.0, 0.1, 0.2), yaw)
@@ -894,6 +938,7 @@ func _saddle_rack(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _veg_row(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "veg_row"
 	if not _take(f, p, Vector3(3.6, 0.6, 1.0), yaw, false):
 		return
 	_b(f, "box", p + Vector3(0, 0.08, 0), Color(0.32, 0.22, 0.14), Vector3(3.6, 0.16, 0.9), yaw)
@@ -906,6 +951,7 @@ func _veg_row(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _scarecrow(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "scarecrow"
 	if not _take(f, p, Vector3(1.4, 2.4, 0.6), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 1.0, 0), _wood(), Vector3(0.08, 2.0, 0.08), yaw)
@@ -917,6 +963,7 @@ func _scarecrow(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _compost(f: String, p: Vector3) -> void:
+	cur_kind = "compost"
 	if not _take(f, p, Vector3(1.8, 1.0, 1.8), 0.0, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.45, 0), _wood(), Vector3(1.6, 0.9, 1.6))
@@ -924,6 +971,7 @@ func _compost(f: String, p: Vector3) -> void:
 
 
 func _laundry(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "laundry"
 	if not _take(f, p, Vector3(4.4, 2.4, 0.6), yaw, false):
 		return
 	for s in [-2.0, 2.0]:
@@ -934,6 +982,7 @@ func _laundry(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _wash_tubs(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "wash_tubs"
 	if not _take(f, p, Vector3(2.0, 0.8, 1.2), yaw, false):
 		return
 	for k in 2:
@@ -944,6 +993,7 @@ func _wash_tubs(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _baskets(f: String, p: Vector3) -> void:
+	cur_kind = "baskets"
 	if not _take(f, p, Vector3(1.4, 0.7, 1.4), 0.0, false):
 		return
 	for k in 3:
@@ -953,6 +1003,7 @@ func _baskets(f: String, p: Vector3) -> void:
 
 
 func _woodpile(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "woodpile"
 	if not _take(f, p, Vector3(2.4, 1.2, 1.0), yaw, true):
 		return
 	for row in 3:
@@ -962,6 +1013,7 @@ func _woodpile(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _stall(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "stall"
 	if not _take(f, p, Vector3(3.2, 2.8, 2.4), yaw, true):
 		return
 	var cloth: Color = _pick(CLOTHS)
@@ -979,10 +1031,12 @@ func _stall(f: String, p: Vector3, yaw: float) -> void:
 			2: _b(f, "cyl", q + Vector3(0, 0.1, 0), _pick([Color(0.6, 0.95, 0.7), Color(0.95, 0.75, 0.5), Color(0.8, 0.2, 0.3)]), Vector3(0.12, 0.3, 0.12))
 			3: _b(f, "ball", q, Color(0.85, 0.65, 0.35), Vector3(0.4, 0.2, 0.25), rng.randf())
 	_b(f, "ball", _o(p, yaw, Vector3(1.2, 2.2, -0.6)), Color(1.0, 0.8, 0.45), Vector3.ONE * 0.2, 0.0, 3.0)
-	L.folk(f, "porter", _o(p, yaw, Vector3(0, 0, 1.0)), yaw + PI, CHAT, 0.0, rng.randf_range(0.8, 1.3))
+	if not L.defer_walks:
+		L.folk(f, "porter", _o(p, yaw, Vector3(0, 0, 1.0)), yaw + PI, CHAT, 0.0, rng.randf_range(0.8, 1.3))
 
 
 func _dummy(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "dummy"
 	if not _take(f, p, Vector3(1.0, 2.0, 1.0), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.6, 0), _wood(), Vector3(0.12, 1.2, 0.12))
@@ -992,6 +1046,7 @@ func _dummy(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _target(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "target"
 	if not _take(f, p, Vector3(1.4, 2.0, 0.8), yaw, true):
 		return
 	for s in [-0.4, 0.4]:
@@ -1002,6 +1057,7 @@ func _target(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _weapon_rack(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "weapon_rack"
 	if not _take(f, p, Vector3(2.2, 2.2, 0.8), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 0.3, 0), _wood(), Vector3(2.0, 0.1, 0.5), yaw)
@@ -1013,6 +1069,7 @@ func _weapon_rack(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _tent(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "tent"
 	if not _take(f, p, Vector3(3.2, 2.4, 3.4), yaw, true):
 		return
 	var c: Color = _pick([Color(0.9, 0.88, 0.8), Color(0.75, 0.7, 0.55), Color(0.62, 0.2, 0.22)])
@@ -1022,6 +1079,7 @@ func _tent(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _campfire(f: String, p: Vector3) -> void:
+	cur_kind = "campfire"
 	if not _take(f, p, Vector3(2.0, 1.0, 2.0), 0.0, false):
 		return
 	for k in 8:
@@ -1030,10 +1088,13 @@ func _campfire(f: String, p: Vector3) -> void:
 	_b(f, "cone", p + Vector3(0, 0.35, 0), Color(1.0, 0.55, 0.15), Vector3(0.5, 0.7, 0.5), 0.0, 3.0)
 	for k in (0 if no_soldiers else 3):  # other chapters: real soldiers only, no pretend ones
 		var a := TAU * k / 3.0
-		L.folk(f, "soldier", p + Vector3(cos(a) * 1.5, 0, sin(a) * 1.5), a + PI * 0.5, CHAT, 0.0, 0.8)
+		var q := p + Vector3(cos(a) * 1.5, 0, sin(a) * 1.5)
+		_b(f, "cyl", q + Vector3(0, 0.2, 0), Color(0.4, 0.28, 0.16), Vector3(0.35, 0.4, 0.35))  # a log to sit on
+		L.folk(f, "soldier", q + Vector3(0, -0.02, 0), L._yaw_to(p - q), SIT, [0.0, 2.0, 4.0][k], 0.8)
 
 
 func _signpost(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "signpost"
 	if not _take(f, p, Vector3(1.4, 2.6, 0.4), yaw, true):
 		return
 	_b(f, "box", p + Vector3(0, 1.2, 0), _wood(), Vector3(0.12, 2.4, 0.12))
@@ -1043,69 +1104,377 @@ func _signpost(f: String, p: Vector3, yaw: float) -> void:
 
 # ---------- folk at work ----------
 
-func _walk(f: String, looks: Array, r: Rect2, y: float, n: int, spd := 1.0) -> void:
-	for i in n:
-		for k in 12:
-			var p := Vector3(rng.randf_range(r.position.x, r.end.x), y, rng.randf_range(r.position.y, r.end.y))
-			if not _keep_clear(f, Vector2(p.x, p.z), 0.0):
-				L.walker(f, looks, p, rng.randf() * TAU, rng.randf_range(6.0, 18.0), spd)
-				break
+const WORK := 7
+const SIT := 8
+const WANDER := 9
+const SCRUB := 0
+const CHOP := 1
+const REACH := 2
+const STIR := 3
+const BEND := 4
+const SWEEP := 5
+const WRITE := 6
+const ADMIRE := 7
+const AIM := 8
+const BECKON := 9
+const GRAZE := 10
+const IDLE := 11
+const CLIP := 12
+const PLAY := 15
+
+## What people do at each kind of thing, by area: [look, job, weight].
+const JOBS := {
+	"kitchen": {"table": [["cook", SCRUB, 2], ["cook", CHOP, 2], ["maid", SCRUB, 1]], "chopping": [["cook", CHOP, 1]], "pots": [["cook", STIR, 1]],
+		"sacks": [["porter", BEND, 1], ["maid", BEND, 1]], "barrels": [["porter", BEND, 1]], "veg_crates": [["cook", BEND, 1], ["maid", BEND, 1]],
+		"shelves": [["maid", REACH, 1], ["cook", REACH, 1]], "dresser": [["maid", REACH, 1], ["maid", SCRUB, 1]]},
+	"study": {"shelves": [["scribe", REACH, 1], ["maid", REACH, 1]], "globe": [["suit", ADMIRE, 1], ["scribe", ADMIRE, 1]],
+		"book_piles": [["maid", BEND, 1], ["scribe", BEND, 1]], "rug": [["maid", SWEEP, 1]], "palm": [["maid", REACH, 1]]},
+	"hall": {"side_table": [["footman", STIR, 1], ["maid", SCRUB, 1]], "candelabra": [["footman", REACH, 1]], "palm": [["maid", REACH, 1]]},
+	"gallery": {"pedestal": [["gown", ADMIRE, 2], ["suit", ADMIRE, 2], ["maid", REACH, 1]], "easel": [["gown", ADMIRE, 1], ["suit", ADMIRE, 1], ["scribe", WRITE, 1]],
+		"armour": [["maid", SCRUB, 1], ["suit", ADMIRE, 1]], "cabinet": [["maid", REACH, 1], ["gown", ADMIRE, 1]], "rug": [["maid", SWEEP, 1]]},
+	"cellar": {"barrels": [["porter", BEND, 1], ["porter", SCRUB, 1]], "crates": [["porter", BEND, 1]], "sacks": [["porter", BEND, 1]], "kegs": [["porter", STIR, 1]], "shelves": [["porter", REACH, 1]]},
+	"garden": {"hedge": [["gardener", CLIP, 1]], "topiary": [["gardener", CLIP, 1]], "flowerbed": [["gardener", BEND, 2], ["gown", ADMIRE, 1]], "urn": [["gown", ADMIRE, 1], ["suit", ADMIRE, 1]],
+		"birdbath": [["gown", ADMIRE, 1], ["kid", PLAY, 1]], "arch": [["gown", ADMIRE, 1], ["suit", ADMIRE, 1]], "wheelbarrow": [["gardener", BEND, 1]]},
+	"orchard": {"fruit_tree": [["gardener", REACH, 2], ["towna", REACH, 1]], "apple_baskets": [["gardener", BEND, 1], ["towna", BEND, 1]], "ladder": [["gardener", REACH, 1]],
+		"wheelbarrow": [["gardener", BEND, 1]], "flowerbed": [["gardener", BEND, 1]]},
+	"stable": {"hay": [["groom", CHOP, 2]], "trough": [["groom", SCRUB, 1]], "cart": [["porter", BEND, 1], ["groom", REACH, 1]], "barrels": [["porter", BEND, 1]],
+		"saddle_rack": [["groom", SCRUB, 1]], "crates": [["porter", BEND, 1]], "fence": [["towns", ADMIRE, 1]]},
+	"veg": {"veg_row": [["gardener", CHOP, 1], ["gardener", BEND, 2], ["towna", BEND, 1]], "wheelbarrow": [["gardener", BEND, 1]], "veg_crates": [["towna", BEND, 1]], "compost": [["gardener", CHOP, 1]]},
+	"drying": {"laundry": [["maid", REACH, 2], ["towna", REACH, 1]], "wash_tubs": [["maid", SCRUB, 2], ["towna", SCRUB, 1]], "baskets": [["maid", BEND, 1]]},
+	"yard": {"crates": [["porter", BEND, 1]], "barrels": [["porter", BEND, 1]], "cart": [["porter", BEND, 1]], "hay": [["groom", CHOP, 1]], "woodpile": [["porter", CHOP, 2], ["towns", CHOP, 1]], "sacks": [["porter", BEND, 1]]},
+	"market": {"barrels": [["towns", BEND, 1]], "cart": [["porter", BEND, 1]], "crates": [["towns", BEND, 1]], "veg_crates": [["towna", BEND, 1]]},
+	"training": {"dummy": [["soldier", CHOP, 1]], "target": [["soldier", AIM, 1]], "weapon_rack": [["soldier", SCRUB, 1]], "barrels": [["soldier", BEND, 1]], "hay": [["soldier", CHOP, 1]]},
+	"road": {"cart": [["towns", BEND, 1], ["porter", BEND, 1]], "fence": [["towns", ADMIRE, 1]], "crates": [["porter", BEND, 1]], "signpost": [["towns", ADMIRE, 1], ["towna", ADMIRE, 1]]},
+}
+## Who strolls about each area between jobs, and who sits down in it.
+const STROLLERS := {
+	"kitchen": ["cook", "maid", "porter", "cook"], "study": ["scribe", "suit", "maid", "gown"], "hall": ["footman", "maid"],
+	"gallery": ["gown", "suit", "maid", "footman"], "cellar": ["porter"], "garden": ["gown", "suit", "gardener", "kid"],
+	"orchard": ["gardener", "towna", "gown", "suit"], "stable": ["groom", "porter", "towns"], "veg": ["gardener", "towna"],
+	"drying": ["maid", "towna"], "yard": ["porter", "groom", "towns"], "market": ["towns", "towna", "towns", "towna", "kid", "gown", "suit", "porter"],
+	"training": ["soldier"], "road": ["towns", "towna", "porter"],
+}
+const SITTERS := {"study": ["suit", "gown", "scribe"], "gallery": ["gown", "suit"], "hall": ["gown", "suit"], "garden": ["gown", "suit", "towna"],
+	"orchard": ["towna", "gardener"], "drying": ["maid", "towna"], "kitchen": ["cook", "maid"]}
+
+var cur_kind := ""
+var cur_theme := ""
+var cur_area := -1
+var areas_list: Array = []  # {f, r, y, theme, indoor}
+var sites: Array = []  # every placed thing: {f, p, size, yaw, kind, area}
+var navs := {}
+var used := {}  # cells a worker already stands on
+var routes_made := 0
+var t_nav := 0
+var t_way := 0
+var t_astar := 0
+var fails := 0
 
 
-func _workers(f: String, looks: Array, r: Rect2, y: float, n: int, mode := CHAT) -> void:
-	for i in n:
-		for k in 16:
-			var p := Vector3(rng.randf_range(r.position.x, r.end.x), y, rng.randf_range(r.position.y, r.end.y))
-			if _free(p, Vector2(0.4, 0.4), 1.6) and not _keep_clear(f, Vector2(p.x, p.z), 0.0):
-				L.folk(f, looks[rng.randi() % looks.size()], p, rng.randf() * TAU, mode, 0.0, rng.randf_range(0.7, 1.4))
-				_mark(AABB(p - Vector3(0.4, 0, 0.4), Vector3(0.8, 1.8, 0.8)))
-				break
+func _rec_site(f: String, p: Vector3, size: Vector3, yaw: float) -> void:
+	if cur_area < 0:
+		return
+	sites.append({"f": f, "p": p, "size": size, "yaw": yaw, "kind": cur_kind, "area": cur_area})
 
 
-func _sentry(f: String, p: Vector3, yaw: float) -> void:
-	L.folk(f, "soldier", p, yaw, STILL, 0.0, 1.0)
+## The walkable grid of a rectangle of a floor, from the occupancy map.
+func _nav(f: String, y: float, r: Rect2) -> AStarGrid2D:
+	var key := "%s|%d|%s" % [f, roundi(y), str(r)]
+	if navs.has(key):
+		return navs[key]
+	var tn := Time.get_ticks_usec()
+	var g := AStarGrid2D.new()
+	g.region = Rect2i(floori(r.position.x), floori(r.position.y), ceili(r.size.x) + 1, ceili(r.size.y) + 1)
+	g.cell_size = Vector2.ONE
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.update()
+	for x in range(g.region.position.x, g.region.end.x):
+		for z in range(g.region.position.y, g.region.end.y):
+			var k := Vector2i(x, z)
+			if occ.has(k):
+				for s in occ[k]:
+					var sp: Vector2 = s
+					if sp.x < y + 1.6 and sp.y > y + 0.15:
+						g.set_point_solid(k)
+						break
+	navs[key] = g
+	t_nav += Time.get_ticks_usec() - tn
+	return g
+
+
+func _snap(g: AStarGrid2D, p: Vector2) -> Vector2i:
+	var c := Vector2i(floori(p.x), floori(p.y))
+	for rad in 5:
+		for dx in range(-rad, rad + 1):
+			for dz in range(-rad, rad + 1):
+				if maxi(absi(dx), absi(dz)) != rad:
+					continue
+				var k := c + Vector2i(dx, dz)
+				if g.region.has_point(k) and not g.is_point_solid(k):
+					return k
+	return Vector2i(-999999, -999999)
+
+
+## Can someone walk straight from a to b (with a little room either side)?
+func _los(g: AStarGrid2D, a: Vector2, b: Vector2) -> bool:
+	var d := b - a
+	var side := d.orthogonal().normalized() * 0.3
+	var n := int(d.length() / 0.5) + 1
+	for i in n + 1:
+		var q := a + d * (float(i) / n)
+		for o in [Vector2.ZERO, side, -side]:
+			var k := Vector2i(floori(q.x + o.x), floori(q.y + o.y))
+			if not g.region.has_point(k) or g.is_point_solid(k):
+				return false
+	return true
+
+
+## The corners of a walk from a to b round everything in the way (empty: no way through).
+func _way(g: AStarGrid2D, a: Vector2, b: Vector2) -> Array:
+	var ca := _snap(g, a)
+	var cb := _snap(g, b)
+	if ca.x < -99999 or cb.x < -99999:
+		return []
+	var ta := Time.get_ticks_usec()
+	var ids := g.get_id_path(ca, cb)
+	t_astar += Time.get_ticks_usec() - ta
+	if ids.is_empty():
+		fails += 1
+		return []
+	var pts: Array = []
+	for k in ids.size():
+		# only where it turns
+		if k > 0 and k < ids.size() - 1 and ids[k] - ids[k - 1] == ids[k + 1] - ids[k]:
+			continue
+		pts.append(Vector2(ids[k]) + Vector2(0.5, 0.5))
+	var out: Array = [pts[0]]
+	var i := 0
+	while i < pts.size() - 1:
+		var j := i + 1
+		while j + 1 < pts.size() and _los(g, pts[i], pts[j + 1]):
+			j += 1
+		out.append(pts[j])
+		i = j
+	return out
+
+
+## A looping route through stops ({pos, pause, job, carry, face}), walking round things.
+func _route(f: String, y: float, r: Rect2, stops: Array, spd: float) -> int:
+	if stops.size() < 2:
+		return -1
+	var g := _nav(f, y, r)
+	var pts: Array = []
+	for i in stops.size():
+		var s: Dictionary = stops[i]
+		var nxt: Dictionary = stops[(i + 1) % stops.size()]
+		pts.append([s["pos"], s["pause"], s["job"], s["carry"], s["face"]])
+		var tw := Time.get_ticks_usec()
+		var way := _way(g, s["pos"], nxt["pos"])
+		t_way += Time.get_ticks_usec() - tw
+		if way.is_empty():
+			return -1
+		for q in way:
+			var qv: Vector2 = q
+			if qv.distance_to(s["pos"]) > 0.5 and qv.distance_to(nxt["pos"]) > 0.5:
+				pts.append([qv, 0.0, 0, s["carry"], NAN])
+	if pts.size() > 31:
+		return -1
+	routes_made += 1
+	return L.add_path(pts, spd)
+
+
+func _stop(pos: Vector2, pause: float, job: int, carry := false, face := NAN) -> Dictionary:
+	return {"pos": pos, "pause": pause, "job": job, "carry": carry, "face": face}
+
+
+## Where someone stands to work at a site, facing it ({} if nowhere free).
+func _spot(s: Dictionary, reach := 0.45) -> Dictionary:
+	var size: Vector3 = s["size"]
+	var p: Vector3 = s["p"]
+	var a: Dictionary = areas_list[s["area"]]
+	var sides := [Vector3(0, 0, -(size.z * 0.5 + reach)), Vector3(0, 0, size.z * 0.5 + reach), Vector3(size.x * 0.5 + reach, 0, 0), Vector3(-(size.x * 0.5 + reach), 0, 0)]
+	if s["kind"] == "target":
+		sides = [Vector3(0, 0, -7.0), Vector3(0, 0, -6.0)]
+	var k0 := rng.randi() % sides.size()
+	for i in sides.size():
+		var w: Vector3 = p + Basis(Vector3.UP, s["yaw"]) * sides[(k0 + i) % sides.size()]
+		var c := Vector2i(floori(w.x), floori(w.z))
+		if used.has(c) or not (a["r"] as Rect2).grow(-0.4).has_point(Vector2(w.x, w.z)):
+			continue
+		if _keep_clear(s["f"], Vector2(w.x, w.z), 0.0) or not _free_but(s, w):
+			continue
+		used[c] = true
+		return {"pos": Vector2(w.x, w.z), "face": atan2(-(p.x - w.x), -(p.z - w.z))}
+	return {}
+
+
+## Is this cell free of everything except the site's own reserved square?
+func _free_but(s: Dictionary, w: Vector3) -> bool:
+	var own := Vector2((s["p"] as Vector3).y, (s["p"] as Vector3).y + (s["size"] as Vector3).y)
+	var k := Vector2i(floori(w.x), floori(w.z))
+	if not occ.has(k):
+		return true
+	for sp in occ[k]:
+		var v: Vector2 = sp
+		if v.x < w.y + 1.6 and v.y > w.y + 0.15 and not (absf(v.x - own.x) < 0.01 and absf(v.y - own.y) < 0.01):
+			return false
+	return true
+
+
+func _pick_w(opts: Array) -> Array:
+	var tot := 0.0
+	for o in opts:
+		tot += o[2]
+	var r := rng.randf() * tot
+	for o in opts:
+		r -= o[2]
+		if r <= 0.0:
+			return o
+	return opts[0]
+
+
+## The seats on a site: [{pos, face, y}].
+func _seats(s: Dictionary) -> Array:
+	var p: Vector3 = s["p"]
+	var yaw: float = s["yaw"]
+	var size: Vector3 = s["size"]
+	var out: Array = []
+	match s["kind"]:
+		"bench":
+			for x in [-0.5, 0.5]:
+				out.append({"pos": _o(p, yaw, Vector3(x, 0, -0.02)), "face": yaw, "y": 0.02})
+		"armchairs":
+			for x in [-1.0, 1.0]:
+				out.append({"pos": _o(p, yaw, Vector3(x, 0, -0.05)), "face": yaw, "y": 0.17})
+		"desk":
+			out.append({"pos": _o(p, yaw, Vector3(0, 0, 0.62)), "face": yaw, "y": 0.06, "job": 3})
+		"table":
+			var w := size.x - 1.2
+			for sz in [-1.0, 1.0]:
+				for k in 2:
+					out.append({"pos": _o(p, yaw, Vector3(-w * 0.25 + k * w * 0.5, 0, sz * 0.95)), "face": yaw + (PI if sz < 0 else 0.0), "y": 0.04})
+	return out
+
+
+func _area_sites(i: int) -> Array:
+	var out: Array = []
+	for s in sites:
+		if s["area"] == i:
+			out.append(s)
+	return out
+
+
+## A free spot in an area that nothing stands on.
+func _open_spot(a: Dictionary, tries := 20) -> Vector3:
+	var r: Rect2 = a["r"]
+	for k in tries:
+		var p := Vector3(rng.randf_range(r.position.x + 1, r.end.x - 1), a["y"], rng.randf_range(r.position.y + 1, r.end.y - 1))
+		var c := Vector2i(floori(p.x), floori(p.z))
+		if not used.has(c) and _free(p, Vector2(0.45, 0.45), 1.6) and not _keep_clear(a["f"], Vector2(p.x, p.z), 0.0):
+			used[c] = true
+			return p
+	return Vector3.INF
 
 
 func _folk() -> void:
-	# kitchen: cooks at work, maids and porters running about, footmen waiting for the next tray
-	_workers("hall", ["cook"], Rect2(64, -6, 132, 92), 0.0, 40)
-	_walk("hall", ["maid", "maid", "porter"], Rect2(64, -6, 132, 92), 0.0, 30, 1.3)
-	_workers("hall", ["footman"], Rect2(62, 30, 10, 20), 0.0, 6)
-	# study: scribes, clerks, maids dusting, footmen at the doors
-	_workers("hall", ["suit", "maid", "footman"], Rect2(-196, -6, 132, 92), 0.0, 30)
-	_walk("hall", ["maid", "footman", "suit"], Rect2(-196, -6, 132, 92), 0.0, 18)
-	# the ball: footmen and maids round the edges (they leave with the guests)
-	L.tag = "ball"
-	_workers("hall", ["footman", "footman", "maid"], Rect2(-57, -17, 114, 8), 0.0, 14)
-	_workers("hall", ["footman", "footman", "maid"], Rect2(-57, 88, 114, 9), 0.0, 14)
-	_workers("hall", ["footman", "maid"], Rect2(-57, -10, 8, 100), 0.0, 10)
-	_workers("hall", ["footman", "maid"], Rect2(49, -10, 8, 100), 0.0, 10)
+	var t0 := Time.get_ticks_msec()
+	var n_folk := 0
+	for i in areas_list.size():
+		var a: Dictionary = areas_list[i]
+		var f: String = a["f"]
+		var theme: String = a["theme"]
+		var y: float = a["y"]
+		var r: Rect2 = a["r"]
+		L.tag = "ball" if theme == "hall" and f == "hall" else ""
+		var asites := _area_sites(i)
+		asites.shuffle()
+		var jobs: Dictionary = JOBS.get(theme, {})
+		# people at work by the things they work at
+		var budget := mini(int(r.get_area() / (90.0 if a["indoor"] else 160.0)), 60)
+		var placed_here := 0
+		for s in asites:
+			if placed_here >= budget:
+				break
+			if s["kind"] == "stall":
+				_stall_folk(f, s)
+				continue
+			if not jobs.has(s["kind"]) or rng.randf() < 0.35:
+				continue
+			var o := _pick_w(jobs[s["kind"]])
+			var sp := _spot(s)
+			if sp.is_empty():
+				continue
+			var look: String = o[0]
+			L.folk(f, look, Vector3(sp["pos"].x, y, sp["pos"].y), sp["face"], WORK, float(o[1]), rng.randf_range(0.7, 1.3), -1.0, -1, -1.0, -1, false)
+			placed_here += 1
+			n_folk += 1
+			# sparring partners at the dummies' yard
+			if theme == "training" and s["kind"] == "dummy" and rng.randf() < 0.3:
+				var q: Vector2 = sp["pos"] + Vector2(-sin(sp["face"]), -cos(sp["face"])) * -1.8
+				if not used.has(Vector2i(floori(q.x), floori(q.y))) and _free(Vector3(q.x, y, q.y), Vector2(0.4, 0.4), 1.6):
+					L.folk(f, "soldier", Vector3(q.x, y, q.y), sp["face"] + PI, WORK, CHOP, 1.0, 0.5)
+		# people sitting down
+		if SITTERS.has(theme):
+			for s in asites:
+				if not (s["kind"] in ["bench", "armchairs", "desk"]) and not (s["kind"] == "table" and theme in ["kitchen", "hall"]):
+					continue
+				for seat in _seats(s):
+					if rng.randf() < (0.75 if s["kind"] == "desk" else 0.45):
+						var look: String = "scribe" if s["kind"] == "desk" else _pick(SITTERS[theme])
+						var job: int = seat.get("job", [0, 0, 1, 2, 4, 5][rng.randi() % 6] if theme != "kitchen" else 4)
+						var sp3: Vector3 = seat["pos"]
+						L.folk(f, look, Vector3(sp3.x, y + seat["y"], sp3.z), seat["face"], SIT, float(job), rng.randf_range(0.6, 1.2))
+						n_folk += 1
+						if theme == "study" and job == 1:
+							_b(f, "box", _o(sp3, seat["face"], Vector3(0, 0.75 + seat["y"], -0.32)), _pick(CLOTHS), Vector3(0.3, 0.05, 0.22), seat["face"], 0.0, 0.4)
+		# errands: walking between jobs with things to carry, round the furniture
+		var n_routes := mini(int(r.get_area() / (220.0 if a["indoor"] else 420.0)), 26)
+		var walkers: Array = STROLLERS.get(theme, ["towns"])
+		for k in n_routes:
+			var look: String = _pick(walkers)
+			var stops: Array = []
+			var n_stops := rng.randi_range(2, 4)
+			var carry: bool = look in L.CARRIERS
+			for j in n_stops * 3:
+				if stops.size() >= n_stops or asites.is_empty():
+					break
+				var s: Dictionary = asites[rng.randi() % asites.size()]
+				var sp := _spot(s, 0.5)
+				if sp.is_empty():
+					continue
+				var job := IDLE
+				if jobs.has(s["kind"]):
+					var o2 := _pick_w(jobs[s["kind"]])
+					job = o2[1]
+				if look in ["gown", "suit", "kid"]:
+					job = PLAY if look == "kid" else ADMIRE
+				stops.append(_stop(sp["pos"], rng.randf_range(3.0, 8.0), job, carry and stops.size() % 2 == 0, sp["face"]))
+				used.erase(Vector2i(floori(sp["pos"].x), floori(sp["pos"].y)))  # a stop, not a post
+			if stops.size() < 2:
+				continue
+			var spd := rng.randf_range(0.9, 1.4) if look != "kid" else 2.0
+			var row := _route(f, y, r.grow(1.0), stops, spd)
+			if row < 0:
+				continue
+			if look in ["gown", "suit", "towns", "towna"] and rng.randf() < 0.35:
+				# a couple walking together
+				L.on_path(f, look, row, y, -1.0, -1, -1.0, false, 1)
+				L.on_path(f, "suit" if look == "gown" else ("gown" if look == "suit" else ("towns" if look == "towna" else "towna")), row, y, -1.0, -1, -1.0, false, 2)
+				n_folk += 2
+			else:
+				L.on_path(f, look, row, y, -1.0, -1, 0.65 if look == "kid" else -1.0, carry)
+				n_folk += 1
+			if not a["indoor"] and rng.randf() < 0.2:
+				L.on_path(f, "dog", row, y, -1.0, -1, 0.7, false, 6)  # and the dog
+		# animals, children, a performer
+		n_folk += _animals(i, asites)
+		if theme == "gallery":
+			n_folk += _tours(i, asites)
 	L.tag = ""
-	# the gallery: maids dusting, footmen showing guests round
-	_workers("roofs", ["maid", "footman"], Rect2(-196, -84, 272, 58), 0.0, 40)
-	_walk("roofs", ["maid", "footman"], Rect2(-196, -84, 272, 58), 0.0, 20)
-	# the cellars: porters hauling powder
-	_walk("cellars", ["porter"], Rect2(-56, -16, 112, 112), -16.0, 24, 1.2)
-	_workers("cellars", ["porter"], Rect2(-56, -16, 112, 112), -16.0, 14)
-	# gardens: gardeners in every bed, guests taking the air
-	_workers("hall", ["gardener"], Rect2(-95, 102, 190, 154), 0.0, 40)
-	_walk("hall", ["gown", "suit", "gardener"], Rect2(-95, 102, 190, 154), 0.0, 40, 0.9)
-	_workers("hall", ["gardener", "gardener", "porter"], Rect2(-276, 94, 177, 162), 0.0, 36)
-	_walk("hall", ["gardener", "gown", "suit"], Rect2(-276, 94, 177, 162), 0.0, 20)
-	_workers("hall", ["porter", "porter", "gardener"], Rect2(99, 94, 177, 162), 0.0, 36)
-	_walk("hall", ["porter", "cart"], Rect2(99, 94, 177, 162), 0.0, 16, 1.4)
-	_workers("hall", ["gardener"], Rect2(84, -96, 192, 82), 0.0, 36)
-	_workers("hall", ["maid"], Rect2(204, -8, 72, 98), 0.0, 24)
-	_walk("hall", ["maid", "porter"], Rect2(204, -8, 72, 98), 0.0, 10)
-	_workers("hall", ["porter", "gardener"], Rect2(-276, -96, 72, 122), 0.0, 14)
-	# the bailey: market folk, townsfolk, soldiers off duty
-	_walk("bailey", ["porter", "gown", "suit", "maid", "cart"], Rect2(-165, 268, 123, 128), 0.0, 50)
-	_workers("bailey", ["porter", "gown", "suit", "maid"], Rect2(-165, 268, 123, 128), 0.0, 40)
-	_workers("bailey", ["soldier"], Rect2(42, 268, 123, 128), 0.0, 30)
-	_walk("bailey", ["soldier"], Rect2(42, 268, 123, 128), 0.0, 16, 1.2)
-	_walk("bailey", ["porter", "cart", "maid"], Rect2(-276, 264, 110, 134), 0.0, 16)
-	_walk("bailey", ["porter", "cart", "maid"], Rect2(166, 264, 110, 134), 0.0, 16)
-	_workers("bailey", ["porter", "suit"], Rect2(-60, 404, 120, 150), 0.0, 20)
+	n_folk += _waiters()
+	n_folk += _pending()
 	# sentries: at the gates, on the gatehouse, at the palace doors, along the east wall-walk
 	for p in [Vector3(-7, 0, 404.5), Vector3(-12, 0, 396), Vector3(12, 0, 396), Vector3(-6, 18, 400), Vector3(6, 18, 400),
 			Vector3(-16, 0, 255), Vector3(16, 0, 255), Vector3(-14, 18, 260), Vector3(14, 18, 260)]:
@@ -1117,3 +1486,217 @@ func _folk() -> void:
 	for x in range(-260, 261, 40):
 		if absf(x) > 20:
 			_sentry("bailey", Vector3(x, 18, 400), 0.0)
+	# a few on the east wall walk their stretch
+	for z in range(-60, 380, 90):
+		L.folk("bailey", "soldier", Vector3(280, 18, z + 15), PI * 0.5, MARCH, 24.0, 1.1, -1.0, -1, -1.0, 2 | 1)
+	print("PALACE FOLK %d placed, %d routes in %d ms (grids %d ms, paths %d ms, a* %d ms, %d fails, %d grids)" % [n_folk, routes_made, Time.get_ticks_msec() - t0, t_nav / 1000, t_way / 1000, t_astar / 1000, fails, navs.size()])
+	navs.clear()
+
+
+func _stall_folk(f: String, s: Dictionary) -> void:
+	var p: Vector3 = s["p"]
+	var yaw: float = s["yaw"]
+	L.folk(f, _pick(["towns", "towna"]), _o(p, yaw, Vector3(0, 0, 1.0)), yaw + PI, WORK, BECKON if rng.randf() < 0.5 else STIR, rng.randf_range(0.8, 1.3))
+	if rng.randf() < 0.6:
+		var q := _o(p, yaw, Vector3(rng.randf_range(-0.8, 0.8), 0, -1.25))
+		L.folk(f, _pick(["towns", "towna", "gown", "suit", "kid"]), q, yaw, WORK, ADMIRE, 1.0, -1.0, -1, -1.0)
+
+
+func _sentry(f: String, p: Vector3, yaw: float) -> void:
+	L.folk(f, "soldier", p, yaw, STILL, 0.0, 1.0, -1.0, -1, -1.0, 2 | (1 if rng.randf() < 0.6 else 0) | (4 if rng.randf() < 0.4 else 0))
+
+
+## Hens, dogs, cats and horses where they belong; children playing chase.
+func _animals(i: int, asites: Array) -> int:
+	var a: Dictionary = areas_list[i]
+	var f: String = a["f"]
+	var y: float = a["y"]
+	var theme: String = a["theme"]
+	var n := 0
+	if theme in ["yard", "veg", "stable", "market", "road"]:
+		for k in (8 if theme != "market" else 4):
+			var c := _open_spot(a)
+			if c == Vector3.INF:
+				continue
+			for j in rng.randi_range(3, 7):
+				L.folk(f, "hen", c + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5)), 0.0, WANDER, rng.randf_range(1.5, 3.5) + 100.0 * BEND, rng.randf_range(0.4, 0.8), -1.0, -1, rng.randf_range(0.28, 0.34))
+				n += 1
+	if theme in ["yard", "stable", "market", "garden", "orchard", "road", "training"]:
+		for k in 3:
+			var c := _open_spot(a)
+			if c != Vector3.INF:
+				L.folk(f, "dog", c, 0.0, WANDER, rng.randf_range(3.0, 6.0) + 100.0 * BEND, rng.randf_range(0.9, 1.4), -1.0, -1, rng.randf_range(0.6, 0.8))
+				n += 1
+	if theme == "stable":
+		for s in asites:
+			if s["kind"] in ["trough", "hay"] and rng.randf() < 0.7:
+				var sp := _spot(s, 0.9)
+				if not sp.is_empty():
+					var pos: Vector2 = sp["pos"]
+					L.folk(f, "horse", Vector3(pos.x, y, pos.y), sp["face"], WORK, GRAZE, rng.randf_range(0.6, 1.1), -1.0, -1, rng.randf_range(0.95, 1.1))
+					n += 1
+	# cats on top of the crates and barrels, and by the stoves
+	for s in asites:
+		if s["kind"] in ["crates", "barrels", "sacks", "hay"] and rng.randf() < 0.06:
+			var p: Vector3 = s["p"]
+			L.folk(f, "cat", p + Vector3(rng.randf_range(-0.2, 0.2), (s["size"] as Vector3).y * (0.92 if s["kind"] != "sacks" else 0.7), rng.randf_range(-0.2, 0.2)), rng.randf() * TAU, WORK, IDLE, rng.randf_range(0.4, 0.8), -1.0, -1, 0.42)
+			n += 1
+	# children chasing each other round something
+	if theme in ["garden", "market", "orchard", "yard", "drying"]:
+		for k in (4 if theme in ["garden", "market"] else 2):
+			if asites.is_empty():
+				break
+			var s: Dictionary = asites[rng.randi() % asites.size()]
+			var c: Vector3 = s["p"]
+			var rad: float = maxf((s["size"] as Vector3).x, (s["size"] as Vector3).z) * 0.5 + 1.0
+			var g := _nav(f, y, (a["r"] as Rect2).grow(1.0))
+			var stops: Array = []
+			var ok := true
+			for j in 10:
+				var ang := TAU * j / 10.0
+				var q := Vector2(c.x + cos(ang) * rad, c.z + sin(ang) * rad)
+				var ck := Vector2i(floori(q.x), floori(q.y))
+				if not g.region.has_point(ck) or g.is_point_solid(ck):
+					ok = false
+					break
+				stops.append([q, 0.0, 0, false, NAN])
+			if not ok:
+				continue
+			var row: int = L.add_path(stops, 2.4)
+			var ph := rng.randf()
+			for j in rng.randi_range(2, 4):
+				L.on_path(f, "kid", row, y, fmod(ph + j * 0.07, 1.0), -1, rng.randf_range(0.6, 0.7))
+				n += 1
+	if theme == "market":
+		for k in 2:
+			var c := _open_spot(a)
+			if c == Vector3.INF:
+				continue
+			L.folk(f, "jester", c, rng.randf() * TAU, HOP, 0.0, rng.randf_range(1.2, 1.6))
+			for j in 7:
+				var ang := TAU * j / 7.0 + rng.randf_range(-0.2, 0.2)
+				var q: Vector3 = c + Vector3(cos(ang), 0, sin(ang)) * rng.randf_range(2.0, 2.6)
+				if _free(q, Vector2(0.3, 0.3), 1.6):
+					L.folk(f, _pick(["towns", "towna", "kid", "gown", "suit"]), q, L._yaw_to(c - q), CHAT if rng.randf() < 0.6 else WORK, 0.0 if rng.randf() < 0.5 else PLAY, rng.randf_range(0.8, 1.4), -1.0, -1, 0.65 if j == 0 else -1.0)
+					n += 1
+	return n
+
+
+## Gallery tours: a footman leads a line of guests from one treasure to the next.
+func _tours(i: int, asites: Array) -> int:
+	var a: Dictionary = areas_list[i]
+	var n := 0
+	var arts: Array = []
+	for s in asites:
+		if s["kind"] in ["pedestal", "easel", "armour", "cabinet"]:
+			arts.append(s)
+	for k in 6:
+		var stops: Array = []
+		for j in 12:
+			if stops.size() >= 4 or arts.is_empty():
+				break
+			var sp := _spot(arts[rng.randi() % arts.size()], 1.2)
+			if not sp.is_empty():
+				stops.append(_stop(sp["pos"], rng.randf_range(6.0, 9.0), BECKON, false, sp["face"]))
+				used.erase(Vector2i(floori(sp["pos"].x), floori(sp["pos"].y)))
+		var row := _route(a["f"], a["y"], (a["r"] as Rect2).grow(1.0), stops, 0.8)
+		if row < 0:
+			continue
+		var ph := rng.randf()
+		L.on_path(a["f"], _pick(["footman", "scribe"]), row, a["y"], ph)
+		for form in [3, 4, 5, 8].slice(0, rng.randi_range(2, 4)):
+			L.on_path(a["f"], _pick(["gown", "suit"]), row, a["y"], ph, -1, -1.0, false, form)
+			n += 1
+		n += 1
+	return n
+
+
+## Waiters carrying trays from the kitchen to the ball and back.
+func _waiters() -> int:
+	var kitchen := -1
+	var hall := -1
+	for i in areas_list.size():
+		if areas_list[i]["theme"] == "kitchen":
+			kitchen = i
+		elif areas_list[i]["theme"] == "hall":
+			hall = i
+	if kitchen < 0 or hall < 0:
+		return 0
+	var ks: Array = []
+	var hs: Array = []
+	for s in sites:
+		if s["area"] == kitchen and s["kind"] in ["table", "pots"]:
+			ks.append(s)
+		elif s["area"] == hall and s["kind"] in ["table", "side_table"]:
+			hs.append(s)
+	if ks.is_empty() or hs.is_empty():
+		return 0
+	var big := (areas_list[kitchen]["r"] as Rect2).merge(areas_list[hall]["r"]).grow(2.0)
+	var n := 0
+	L.tag = "ball"
+	for k in 16:
+		var a := _spot(ks[rng.randi() % ks.size()], 0.5)
+		var b := _spot(hs[rng.randi() % hs.size()], 0.5)
+		if a.is_empty() or b.is_empty():
+			continue
+		used.erase(Vector2i(floori(a["pos"].x), floori(a["pos"].y)))
+		used.erase(Vector2i(floori(b["pos"].x), floori(b["pos"].y)))
+		var row := _route("hall", 0.0, big, [_stop(a["pos"], 3.0, STIR, true, a["face"]), _stop(b["pos"], 4.0, STIR, false, b["face"])], 1.6)
+		if row >= 0:
+			L.on_path("hall", _pick(["waiter", "waiter", "footman"]), row, 0.0, -1.0, -1, -1.0, true)
+			n += 1
+	L.tag = ""
+	return n
+
+
+## The life layer's walkers: turned into routes round the furniture, with stops along them.
+func _pending() -> int:
+	var n := 0
+	for w in L.pending_walks:
+		var p: Vector3 = w["p"]
+		var area := -1
+		for i in areas_list.size():
+			var a: Dictionary = areas_list[i]
+			if a["f"] == w["f"] and absf(a["y"] - p.y) < 0.5 and (a["r"] as Rect2).has_point(Vector2(p.x, p.z)):
+				area = i
+				break
+		var look: String = w["look"]
+		L.tag = w["tag"]
+		if area < 0:
+			L.folk(w["f"], look, p, w["yaw"], L.STROLL, w["len"], w["spd"])
+			continue
+		var a2: Dictionary = areas_list[area]
+		var r: Rect2 = (a2["r"] as Rect2).grow(1.0)
+		var dir := Vector3(cos(w["yaw"]), 0, -sin(w["yaw"]))
+		var ends: Array = []
+		for e in [-0.5, 0.5]:
+			var q: Vector3 = p + dir * w["len"] * e
+			ends.append(Vector2(clampf(q.x, r.position.x + 1, r.end.x - 1), clampf(q.z, r.position.y + 1, r.end.y - 1)))
+		var job := IDLE
+		match look:
+			"gown", "suit":
+				job = [ADMIRE, IDLE, 14][rng.randi() % 3]
+			"waiter", "footman", "cook":
+				job = STIR
+			"porter", "gardener":
+				job = BEND
+			"maid":
+				job = [REACH, SCRUB, SWEEP][rng.randi() % 3]
+			"scribe":
+				job = WRITE
+		var carry: bool = look in L.CARRIERS
+		var stops := [_stop(ends[0], rng.randf_range(2.0, 6.0), job, carry), _stop(ends[1], rng.randf_range(2.0, 6.0), job, false)]
+		var row := _route(w["f"], p.y, r, stops, w["spd"])
+		if row < 0:
+			L.folk(w["f"], look, p, w["yaw"], L.STROLL, w["len"], w["spd"])
+			continue
+		if look in ["gown", "suit"] and rng.randf() < 0.4:
+			L.on_path(w["f"], look, row, p.y, -1.0, -1, -1.0, false, 1)
+			L.on_path(w["f"], "suit" if look == "gown" else "gown", row, p.y, -1.0, -1, -1.0, false, 2)
+			n += 2
+		else:
+			L.on_path(w["f"], look, row, p.y, -1.0, -1, -1.0, carry)
+			n += 1
+	L.tag = ""
+	L.pending_walks.clear()
+	return n

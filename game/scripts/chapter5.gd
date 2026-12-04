@@ -2298,6 +2298,9 @@ func run_test(folder: String) -> void:
 	if cutaway:
 		await _cutaway_shots(folder)
 		return
+	if OS.get_environment("SOFO_FOLKSHOTS") != "":
+		await _folk_shots(folder)
+		return
 	if OS.get_environment("SOFO_PERFROUTE") != "":
 		await _perf_route()
 		return
@@ -2496,6 +2499,41 @@ func _fight_finale() -> void:
 		await _t_wait(1.0)
 		if stage != "assault":
 			break
+
+
+## Pictures only (SOFO_FOLKSHOTS=1 SOFO_CHTEST=<folder>, in a window): close looks at the folk
+## at work round the palace, two pictures a second apart at each place.
+func _folk_shots(folder: String) -> void:
+	AudioServer.set_bus_mute(0, true)
+	while stage == "convoy":
+		cine_skip = true
+		await _t_wait(0.5)
+	main.hud.visible = false
+	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 55.0
+	cam.make_current()
+	var lit := DirectionalLight3D.new()
+	add_child(lit)
+	lit.rotation_degrees = Vector3(-55, 30, 0)
+	lit.light_energy = 0.8
+	for s in [["kitchen", Vector3(118, 3.2, 31), Vector3(126, 0.6, 40)], ["ballroom", Vector3(-30, 4.5, 80), Vector3(-45, 0.6, 70)],
+			["study", Vector3(-118, 3.2, 30), Vector3(-130, 0.6, 42)], ["gallery", Vector3(-70, 3.2, -62), Vector3(-82, 0.6, -55)],
+			["garden", Vector3(-30, 3.5, 132), Vector3(-20, 0.6, 145)], ["orchard", Vector3(-160, 3.5, 150), Vector3(-170, 0.6, 165)],
+			["stable", Vector3(150, 3.5, 140), Vector3(165, 0.6, 152)], ["veg", Vector3(150, 3.5, -30), Vector3(160, 0.6, -48)],
+			["drying", Vector3(215, 3.5, 12), Vector3(232, 0.6, 28)], ["market", Vector3(-100, 3.5, 300), Vector3(-100, 0.6, 318)],
+			["training", Vector3(80, 3.5, 300), Vector3(95, 0.6, 318)], ["cellars", Vector3(-30, -12.5, 20), Vector3(-40, -15.4, 32)]]:
+		cam.make_current()
+		cam.global_position = s[1]
+		cam.look_at(s[2])
+		for k in 40:
+			await get_tree().process_frame
+		_t_shot(folder, "FOLK", s[0] + "_a")
+		await _t_wait(1.2)
+		_t_shot(folder, "FOLK", s[0] + "_b")
+	print("C5 folk shots done")
+	get_tree().quit()
 
 
 ## Pictures only (SOFO_CUTAWAY=1 with SOFO_CHTEST=<folder>, in a window): the palace from the air
