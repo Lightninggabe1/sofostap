@@ -231,7 +231,7 @@ func _prompt_tick(delta: float) -> void:
 			prompt_text = _locked_reason(s["id"])
 		else:
 			prompt_text = s["text"]
-			prompt_usable = p.finisher_target == null
+			prompt_usable = p.finisher_target == null or not p.finisher_target.is_staggered()
 	var held: bool = main.hud.use_held or Input.is_action_pressed("finisher")
 	if prompt_usable and held and not p.is_down():
 		hold += delta

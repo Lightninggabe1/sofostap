@@ -1,0 +1,1303 @@
+class_name PalaceLife
+extends RefCounted
+## Chapter 5's life: everything that makes the Tonkinese palace feel lived in.
+##
+## Folk (guests, cooks, waiters, musicians, soldiers on drill, porters, pigeons, carts) are
+## MultiMeshes moved by a vertex shader: each instance carries (phase, mode, size, speed) in its
+## custom data and the GPU makes it chat, waltz, stroll, hop, march or fly. Hundreds of them
+## cost a handful of draw calls and no CPU at all. Furniture, food, flowers and lamps are
+## static MultiMeshes or props that Perf.merge_static bakes. Interior folk only draw within
+## visibility range, so a phone never draws a crowd it can't see.
+
+# what an instance does (INSTANCE_CUSTOM.y)
+const CHAT := 0    # stands, turns a little, bobs as it talks
+const WALTZ := 1   # circles a point (size = radius), always facing it: a dancing partner
+const STROLL := 2  # walks a line and back (size = length, speed in m/s)
+const HOP := 3     # bounces: musicians, performers, cheering
+const FLY := 4     # circles high (size = radius), flapping: pigeons
+const STILL := 5   # statues
+const MARCH := 6   # like STROLL but in step, stiff
+
+const FOLK_SHADER := """
+shader_type spatial;
+render_mode cull_back, specular_disabled;
+uniform float glow = 0.2;
+varying vec3 tint;
+const vec3 FURS[5] = { vec3(0.62, 0.47, 0.33), vec3(0.8, 0.68, 0.5), vec3(0.82, 0.8, 0.76), vec3(0.52, 0.53, 0.57), vec3(0.45, 0.34, 0.25) };
+
+void vertex() {
+	vec4 c = INSTANCE_CUSTOM;
+	int m = int(c.y + 0.5);
+	float spd = c.w;
+	float t = TIME * spd + c.x * 6.2831853;
+	vec3 off = vec3(0.0);
+	float yaw = 0.0;
+	if (m == 0) {
+		yaw = sin(t * 0.6) * 0.35;
+		off.y = max(sin(t * 2.3), 0.0) * 0.04;
+	} else if (m == 1) {
+		off.x = cos(t) * c.z;
+		off.z = sin(t) * c.z;
+		yaw = 1.5707963 - t;
+		off.y = abs(sin(t * 3.0)) * 0.05;
+	} else if (m == 2 || m == 6) {
+		float L = max(c.z, 0.5);
+		float s = TIME * spd + c.x * 2.0 * L;
+		float u = fract(s / (2.0 * L));
+		off.x = L * (0.5 - abs(2.0 * u - 1.0));
+		yaw = u < 0.5 ? -1.5707963 : 1.5707963;
+		off.y = m == 2 ? abs(sin(s * 3.5)) * 0.07 : abs(sin(s * 4.5)) * 0.11;
+	} else if (m == 3) {
+		off.y = abs(sin(t * 2.0)) * 0.25;
+		yaw = sin(t * 0.5) * 0.4;
+	} else if (m == 4) {
+		off.x = cos(t) * c.z;
+		off.z = sin(t) * c.z;
+		off.y = sin(t * 0.7) * 1.2;
+		yaw = 3.1415926 - t;
+		float ax = abs(VERTEX.x);
+		if (ax > 0.08) {
+			VERTEX.y += sin(TIME * 18.0 + c.x * 30.0) * (ax - 0.08) * 0.9;
+		}
+	}
+	float cy = cos(yaw);
+	float sy = sin(yaw);
+	VERTEX = vec3(VERTEX.x * cy + VERTEX.z * sy, VERTEX.y, -VERTEX.x * sy + VERTEX.z * cy) + off;
+	NORMAL = vec3(NORMAL.x * cy + NORMAL.z * sy, NORMAL.y, -NORMAL.x * sy + NORMAL.z * cy);
+	vec3 base = COLOR.rgb;  // the dress: the mesh's shade times the instance's colour
+	if (UV2.y > 1.5) {
+		int i = int(clamp(COLOR.a, 0.0, 0.999) * 5.0);  // fur: picked by the instance's alpha
+		base = FURS[i] * UV.x;
+	} else if (UV2.y > 0.5) {
+		base = vec3(UV.x, UV.y, UV2.x);  // a fixed colour (eyes, hats, trays)
+	}
+	tint = pow(base, vec3(2.2));
+}
+
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 0.85;
+	EMISSION = tint * glow;
+}
+"""
+
+const SMOKE_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;
+varying float fade;
+
+void vertex() {
+	vec4 c = INSTANCE_CUSTOM;
+	float u = fract(TIME * c.w + c.x);
+	VERTEX *= 0.5 + u * 2.2;
+	VERTEX += vec3(u * 2.5, u * 10.0, u * 0.8);
+	fade = (1.0 - u) * smoothstep(0.0, 0.12, u);
+}
+
+void fragment() {
+	ALBEDO = vec3(0.78, 0.77, 0.75);
+	ALPHA = fade * 0.42;
+}
+"""
+
+const FURS := [Color(0.62, 0.47, 0.33), Color(0.8, 0.68, 0.5), Color(0.82, 0.8, 0.76), Color(0.52, 0.53, 0.57), Color(0.45, 0.34, 0.25)]
+const GOWNS := [Color(0.88, 0.42, 0.58), Color(0.22, 0.62, 0.62), Color(0.92, 0.74, 0.3), Color(0.62, 0.48, 0.82), Color(0.22, 0.56, 0.36), Color(0.78, 0.2, 0.24), Color(0.52, 0.72, 0.96)]
+const SUITS := [Color(0.16, 0.18, 0.26), Color(0.42, 0.14, 0.2), Color(0.18, 0.36, 0.26), Color(0.5, 0.42, 0.62), Color(0.9, 0.88, 0.82)]
+const WHITE := Color(0.96, 0.95, 0.92)
+const BLACK := Color(0.1, 0.1, 0.12)
+const GOLD := Color(1.0, 0.8, 0.32)
+const STONE := Color(0.72, 0.71, 0.68)
+
+var ch  # Chapter 5
+var rng := RandomNumberGenerator.new()
+var groups := {}  # "f|look|palette" -> {"f", "look", "pal", "xf": [], "cd": []}
+var bit_groups := {}  # static coloured bits: "f|kind|glow" -> {...}
+var hall_folk: Array = []  # the ball guests: they leave when the standoff starts
+var tag := ""  # "ball" while placing the ball guests
+var smoke: Array = []
+var all_mmis: Array = []  # every crowd and bits batch (the cutaway pictures lift their draw range)
+var _meshes := {}
+var _folk_mat: ShaderMaterial
+var _smoke_mat: ShaderMaterial
+var _glass: StandardMaterial3D
+
+
+func _init(chapter) -> void:
+	ch = chapter
+	rng.seed = 5150
+
+
+func build() -> void:
+	_lawns()
+	_hall()
+	_kitchen()
+	_study()
+	_gallery()
+	_courtyard()
+	_grounds()
+	_bailey()
+	_road()
+	_roofs()
+	_cellars()
+	_flush()
+
+
+## The palace's glass: the wing and gallery roofs are skylights, so the roof team runs over
+## the life below.
+func glass() -> StandardMaterial3D:
+	if _glass == null:
+		_glass = StandardMaterial3D.new()
+		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glass.albedo_color = Color(0.62, 0.82, 0.9, 0.22)
+		_glass.metallic = 0.4
+		_glass.roughness = 0.05
+		_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _glass
+
+
+# ---------- folk ----------
+
+## One person (or bird, or cart): goes in the MultiMesh for its area, look and palette.
+func folk(f: String, look: String, p: Vector3, yaw: float, mode: int, size := 0.0, spd := 1.0, phase := -1.0, pal := -1, scl := -1.0) -> void:
+	var col := _dress(look, pal)
+	if phase < 0.0:
+		phase = rng.randf()
+	if scl < 0.0:
+		scl = rng.randf_range(0.9, 1.12)
+	var key := "%s|%s|%s" % [f, look, tag]
+	if not groups.has(key):
+		groups[key] = {"f": f, "look": look, "xf": [], "cd": [], "col": [], "tag": tag}
+	groups[key]["xf"].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scl), p))
+	groups[key]["cd"].append(Color(phase, float(mode), size, spd))
+	col.a = (float(rng.randi() % 5) + 0.5) / 5.0  # which fur
+	groups[key]["col"].append(col)
+
+
+## A ring of people chatting, facing the middle.
+func cluster(f: String, looks: Array, c: Vector3, n: int, r := 1.3) -> void:
+	var a0 := rng.randf() * TAU
+	for i in n:
+		var a := a0 + TAU * i / float(n) + rng.randf_range(-0.2, 0.2)
+		var rr := r * rng.randf_range(0.85, 1.15)
+		var p := c + Vector3(cos(a), 0, sin(a)) * rr
+		folk(f, looks[rng.randi() % looks.size()], p, _yaw_to(c - p), CHAT, 0.0, rng.randf_range(0.7, 1.3))
+
+
+## Someone walking up and down a line through p (yaw turns the line).
+func walker(f: String, looks: Array, p: Vector3, yaw: float, length: float, spd := 1.1, mode := STROLL) -> void:
+	folk(f, looks[rng.randi() % looks.size()], p, yaw, mode, length, spd * rng.randf_range(0.85, 1.15))
+
+
+func _yaw_to(d: Vector3) -> float:
+	return atan2(-d.x, -d.z)
+
+
+## A random spot in a rectangle that isn't too close to any of the points to avoid.
+func _free_spot(x0: float, x1: float, z0: float, z1: float, avoid: Array, gap: float, y := 0.0) -> Vector3:
+	for k in 30:
+		var p := Vector3(rng.randf_range(x0, x1), y, rng.randf_range(z0, z1))
+		var ok := true
+		for a in avoid:
+			var av: Vector3 = a
+			if Vector2(p.x - av.x, p.z - av.z).length() < gap + (av.y if av.y > 0.0 else 0.0):
+				ok = false
+				break
+		if ok:
+			return p
+	return Vector3(rng.randf_range(x0, x1), y, rng.randf_range(z0, z1))
+
+
+## A walking line that stays inside a rectangle.
+func _walk_in(f: String, looks: Array, x0: float, x1: float, z0: float, z1: float, n: int, lmin: float, lmax: float, y := 0.0, spd := 1.1, axis := -1.0) -> void:
+	for i in n:
+		var L := rng.randf_range(lmin, lmax)
+		var yaw := axis if axis >= -0.5 else rng.randf() * TAU
+		if axis >= -0.5 and rng.randf() < 0.5:
+			yaw += PI
+		var dx := Vector3(cos(yaw), 0, -sin(yaw)) * L * 0.5  # local X after the yaw
+		var lo := Vector2(x0 + absf(dx.x), z0 + absf(dx.z))
+		var hi := Vector2(x1 - absf(dx.x), z1 - absf(dx.z))
+		if lo.x > hi.x or lo.y > hi.y:
+			continue
+		walker(f, looks, Vector3(rng.randf_range(lo.x, hi.x), y, rng.randf_range(lo.y, hi.y)), yaw, L, spd)
+
+
+## The colour of someone's clothes (pal picks one, -1 at random).
+func _dress(look: String, pal: int) -> Color:
+	var pick := func(list: Array) -> Color: return list[pal % list.size()] if pal >= 0 else list[rng.randi() % list.size()]
+	match look:
+		"gown":
+			return pick.call(GOWNS)
+		"suit", "musician":
+			return pick.call(SUITS)
+		"waiter", "sweep":
+			return BLACK
+		"cook":
+			return WHITE
+		"porter":
+			return pick.call([Color(0.55, 0.42, 0.28), Color(0.4, 0.45, 0.3), Color(0.5, 0.35, 0.3)])
+		"soldier":
+			return pick.call([Color(0.22, 0.4, 0.28), Color(0.3, 0.32, 0.36)])
+		"statue":
+			return STONE
+		"bird":
+			return pick.call([Color(0.58, 0.6, 0.66), Color(0.85, 0.84, 0.82), Color(0.45, 0.42, 0.42)])
+		"cart":
+			return Color(0.42, 0.3, 0.2)
+	return WHITE
+
+
+func _flush() -> void:
+	_folk_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = FOLK_SHADER
+	_folk_mat.shader = sh
+	for key in groups:
+		var g: Dictionary = groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = true
+		mm.mesh = _look_mesh(g["look"])
+		mm.instance_count = g["xf"].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, g["xf"][i])
+			mm.set_instance_custom_data(i, g["cd"][i])
+			mm.set_instance_color(i, g["col"][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = _folk_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 24.0  # they walk out of their resting box
+		mi.visibility_range_end = 260.0 if g["look"] == "bird" else (170.0 if g["f"] in ["hall", "cellars"] else 230.0)
+		mi.set_meta("keep", true)
+		ch.floors[g["f"]].add_child(mi)
+		mi.global_transform = Transform3D.IDENTITY
+		all_mmis.append(mi)
+		if g["tag"] == "ball":
+			hall_folk.append(mi)
+	for key in bit_groups:
+		var b: Dictionary = bit_groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = b["mesh"]
+		mm.instance_count = b["xf"].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, b["xf"][i])
+			mm.set_instance_color(i, b["col"][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = _bits_mat(b["glow"])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 200.0 if b["f"] in ["hall", "cellars"] else 320.0
+		mi.set_meta("keep", true)
+		ch.floors[b["f"]].add_child(mi)
+		mi.global_transform = Transform3D.IDENTITY
+		all_mmis.append(mi)
+	if not smoke.is_empty():
+		_smoke_mat = ShaderMaterial.new()
+		var s2 := Shader.new()
+		s2.code = SMOKE_SHADER
+		_smoke_mat.shader = s2
+		var puff := SphereMesh.new()
+		puff.radius = 0.7
+		puff.height = 1.4
+		puff.radial_segments = 8
+		puff.rings = 4
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = puff
+		mm.instance_count = smoke.size() * 4
+		for i in smoke.size():
+			var sp := rng.randf_range(0.12, 0.2)
+			for k in 4:
+				mm.set_instance_transform(i * 4 + k, Transform3D(Basis(), smoke[i]))
+				mm.set_instance_custom_data(i * 4 + k, Color(k * 0.25 + rng.randf() * 0.05, 0, 0, sp))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = _smoke_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 16.0
+		mi.set_meta("keep", true)
+		ch.floors["roofs"].add_child(mi)
+		mi.global_transform = Transform3D.IDENTITY
+
+
+# ---------- the looks ----------
+
+## A part's colour: a Color is fixed; DRESS(shade) takes the instance's colour; FUR(shade) the
+## instance's fur.
+func DRESS(shade := 1.0) -> Vector2:
+	return Vector2(1, shade)
+
+
+func FUR(shade := 1.0) -> Vector2:
+	return Vector2(2, shade)
+
+
+func _look_mesh(look: String) -> ArrayMesh:
+	if _meshes.has(look):
+		return _meshes[look]
+	var parts: Array = []
+	match look:
+		"gown":
+			parts.append([_cone(0.12, 0.44, 0.62, 10), Vector3(0, 0.31, 0), DRESS()])
+			parts.append([_caps(0.16, 0.5), Vector3(0, 0.74, 0), DRESS()])
+			parts.append([_box(Vector3(0.42, 0.06, 0.06)), Vector3(0, 0.62, -0.13), DRESS(0.6)])  # sash
+			parts.append([_sph(0.035), Vector3(0, 0.94, -0.15), WHITE])  # pearl
+			_head(parts, 1.12)
+			parts.append([_box(Vector3(0.14, 0.09, 0.09)), Vector3(0.12, 1.3, 0.02), DRESS(0.8)])  # a bow
+		"suit", "musician", "waiter", "cook", "sweep", "porter":
+			var legs := Color(0.12, 0.12, 0.15) if look != "cook" else Color(0.85, 0.84, 0.8)
+			if look == "porter":
+				legs = Color(0.35, 0.28, 0.2)
+			parts.append([_cyl(0.15, 0.15, 0.44, 8), Vector3(0, 0.22, 0), legs])
+			parts.append([_caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS()])
+			if look in ["suit", "musician", "waiter"]:
+				parts.append([_box(Vector3(0.14, 0.26, 0.05)), Vector3(0, 0.78, -0.18), WHITE])
+				parts.append([_box(Vector3(0.12, 0.05, 0.04)), Vector3(0, 0.92, -0.2), BLACK])
+			_head(parts, 1.13)
+			if look == "suit":
+				parts.append([_cyl(0.2, 0.2, 0.03, 10), Vector3(0, 1.33, 0), BLACK])
+				parts.append([_cyl(0.13, 0.13, 0.26, 10), Vector3(0, 1.47, 0), BLACK])
+				parts.append([_box(Vector3(0.27, 0.04, 0.27)), Vector3(0, 1.38, 0), DRESS(0.7)])  # hat band
+			if look == "cook":
+				parts.append([_cyl(0.15, 0.15, 0.26, 10), Vector3(0, 1.42, 0), WHITE])
+				parts.append([_sph(0.2), Vector3(0, 1.58, 0), WHITE])
+				parts.append([_box(Vector3(0.3, 0.45, 0.04)), Vector3(0, 0.55, -0.2), Color(0.9, 0.6, 0.55)])
+			if look == "waiter":
+				parts.append([_cyl(0.26, 0.26, 0.03, 12), Vector3(0.24, 1.0, -0.12), Color(0.85, 0.86, 0.88)])
+				parts.append([_cyl(0.04, 0.03, 0.14, 6), Vector3(0.18, 1.09, -0.1), Color(0.6, 0.95, 0.7)])
+				parts.append([_cyl(0.04, 0.03, 0.14, 6), Vector3(0.3, 1.09, -0.18), Color(0.95, 0.75, 0.5)])
+			if look == "musician":
+				parts.append([_box(Vector3(0.14, 0.32, 0.06)), Vector3(0.12, 0.98, -0.18), Color(0.55, 0.3, 0.14)])  # fiddle
+				parts.append([_cyl(0.015, 0.015, 0.5, 4), Vector3(-0.05, 1.05, -0.22), Color(0.3, 0.2, 0.12), Vector3.ONE, Basis(Vector3(0, 0, 1), 1.0)])  # bow
+			if look == "sweep":
+				parts.append([_cyl(0.13, 0.13, 0.3, 8), Vector3(0, 1.48, 0), BLACK])
+				parts.append([_cyl(0.025, 0.025, 1.6, 6), Vector3(0.25, 0.9, 0), Color(0.4, 0.3, 0.2)])
+				parts.append([_sph(0.16), Vector3(0.25, 1.75, 0), BLACK])
+			if look == "porter":
+				parts.append([_sph(0.26), Vector3(0.18, 1.12, 0.1), Color(0.78, 0.7, 0.5)])  # a sack on the shoulder
+		"soldier":
+			parts.append([_cyl(0.15, 0.15, 0.44, 8), Vector3(0, 0.22, 0), Color(0.15, 0.15, 0.17)])
+			parts.append([_caps(0.2, 0.6), Vector3(0, 0.72, 0), DRESS()])
+			parts.append([_box(Vector3(0.3, 0.3, 0.08)), Vector3(0, 0.8, -0.18), GOLD])
+			_head(parts, 1.13)
+			parts.append([_sph(0.22, true), Vector3(0, 1.22, 0), GOLD])  # helmet
+			parts.append([_cyl(0.025, 0.025, 1.9, 6), Vector3(0.28, 0.95, 0), Color(0.45, 0.32, 0.2)])  # spear
+			parts.append([_cone(0.0, 0.06, 0.2, 6), Vector3(0.28, 1.98, 0), Color(0.8, 0.82, 0.85)])
+		"statue":
+			parts.append([_cyl(0.2, 0.42, 1.0, 10), Vector3(0, 0.5, 0), DRESS()])
+			parts.append([_caps(0.2, 0.6), Vector3(0, 1.1, 0), DRESS()])
+			parts.append([_sph(0.22), Vector3(0, 1.52, 0), DRESS()])
+			parts.append([_prism(Vector3(0.13, 0.18, 0.05)), Vector3(-0.12, 1.74, 0), DRESS()])
+			parts.append([_prism(Vector3(0.13, 0.18, 0.05)), Vector3(0.12, 1.74, 0), DRESS()])
+			parts.append([_cyl(0.03, 0.03, 1.2, 6), Vector3(0.3, 1.2, -0.1), DRESS(0.85)])
+		"bird":
+			parts.append([_sph(0.12), Vector3(0, 0.12, 0), DRESS(), Vector3(1.0, 0.85, 1.5)])
+			parts.append([_sph(0.07), Vector3(0, 0.22, -0.15), DRESS(0.85)])
+			parts.append([_cone(0.0, 0.025, 0.06, 5), Vector3(0, 0.21, -0.23), Color(0.9, 0.6, 0.3), Vector3.ONE, Basis(Vector3.RIGHT, -PI * 0.5)])
+			parts.append([_box(Vector3(0.24, 0.02, 0.14)), Vector3(0.18, 0.15, 0.0), DRESS(0.9)])
+			parts.append([_box(Vector3(0.24, 0.02, 0.14)), Vector3(-0.18, 0.15, 0.0), DRESS(0.9)])
+			parts.append([_box(Vector3(0.1, 0.02, 0.14)), Vector3(0, 0.13, 0.2), DRESS(0.8)])
+		"cart":
+			parts.append([_box(Vector3(1.4, 0.6, 1.0)), Vector3(0, 0.6, 0), DRESS()])
+			parts.append([_box(Vector3(1.2, 0.25, 0.8)), Vector3(0, 0.95, 0), Color(0.5, 1.0, 0.65)])
+			for x in [-0.5, 0.5]:
+				for z in [-0.55, 0.55]:
+					parts.append([_cyl(0.22, 0.22, 0.08, 10), Vector3(x, 0.24, z), Color(0.2, 0.2, 0.22), Vector3.ONE, Basis(Vector3.RIGHT, PI * 0.5)])
+	var m := _bake_parts(parts)
+	_meshes[look] = m
+	return m
+
+
+func _head(parts: Array, y: float) -> void:
+	parts.append([_sph(0.21), Vector3(0, y, 0), FUR()])
+	parts.append([_sph(0.09), Vector3(0, y - 0.05, -0.17), FUR(1.3)])
+	parts.append([_sph(0.025), Vector3(0, y - 0.01, -0.26), Color(0.3, 0.2, 0.2)])  # nose
+	parts.append([_sph(0.03), Vector3(-0.08, y + 0.04, -0.18), Color(0.15, 0.35, 0.55)])  # blue Tonkinese eyes
+	parts.append([_sph(0.03), Vector3(0.08, y + 0.04, -0.18), Color(0.15, 0.35, 0.55)])
+	parts.append([_prism(Vector3(0.13, 0.18, 0.05)), Vector3(-0.12, y + 0.2, 0), FUR(0.6)])
+	parts.append([_prism(Vector3(0.13, 0.18, 0.05)), Vector3(0.12, y + 0.2, 0), FUR(0.6)])
+	parts.append([_caps(0.04, 0.5), Vector3(0, 0.45, 0.26), FUR(0.7), Vector3.ONE, Basis(Vector3.RIGHT, -0.7)])  # tail
+
+
+func _bake_parts(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for part in parts:
+		var pm: PrimitiveMesh = part[0]
+		var scl: Vector3 = part[3] if part.size() > 3 else Vector3.ONE
+		var rot: Basis = part[4] if part.size() > 4 else Basis()
+		var xf := Transform3D((rot * Basis.from_scale(scl)), part[1])
+		var vc := Color.WHITE
+		var uv := Vector2.ZERO
+		var uv2 := Vector2.ZERO
+		if part[2] is Color:
+			var c: Color = part[2]
+			uv = Vector2(c.r, c.g)
+			uv2 = Vector2(c.b, 1)
+		else:
+			var spec: Vector2 = part[2]
+			if spec.x > 1.5:
+				uv = Vector2(spec.y, 0)
+				uv2 = Vector2(0, 2)
+			else:
+				var k := clampf(spec.y, 0.0, 1.0)
+				vc = Color(k, k, k)
+		var arr := pm.get_mesh_arrays()
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var nb := xf.basis.inverse().transposed()
+		for i in idx:
+			st.set_color(vc)
+			st.set_uv(uv)
+			st.set_uv2(uv2)
+			st.set_normal((nb * ns[i]).normalized())
+			st.add_vertex(xf * vs[i])
+	return st.commit()
+
+
+func _sph(r: float, half := false) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 8
+	s.rings = 4
+	s.is_hemisphere = half
+	return s
+
+
+func _caps(r: float, h: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = maxf(h, r * 2.0)
+	c.radial_segments = 8
+	c.rings = 2
+	return c
+
+
+func _cyl(rt: float, rb: float, h: float, sides: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = rt
+	c.bottom_radius = rb
+	c.height = h
+	c.radial_segments = sides
+	c.rings = 1
+	return c
+
+
+func _cone(rt: float, rb: float, h: float, sides: int) -> CylinderMesh:
+	return _cyl(rt, rb, h, sides)
+
+
+func _box(s: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = s
+	return b
+
+
+func _prism(s: Vector3) -> PrismMesh:
+	var p := PrismMesh.new()
+	p.size = s
+	return p
+
+
+# ---------- static bits (food, flowers, lamps, canvases): one MultiMesh per kind ----------
+
+func bit(f: String, kind: String, p: Vector3, col: Color, scl := Vector3.ONE, yaw := 0.0, glow := 0.0, _emit := Color.BLACK, roll := 0.0) -> void:
+	# glow comes in a few strengths, so a handful of materials cover everything
+	glow = 0.0 if glow <= 0.0 else (0.5 if glow < 0.9 else (1.2 if glow < 2.0 else 3.0))
+	var key := "%s|%s|%.1f" % [f, kind, glow]
+	if not bit_groups.has(key):
+		bit_groups[key] = {"f": f, "mesh": _bit_mesh(kind), "xf": [], "col": [], "glow": glow}
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), roll) * Basis.from_scale(scl)
+	bit_groups[key]["xf"].append(Transform3D(b, p))
+	bit_groups[key]["col"].append(col)
+
+
+var _bits_mats := {}
+
+func _bits_mat(glow: float) -> ShaderMaterial:
+	if not _bits_mats.has(glow):
+		var m := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = BITS_SHADER
+		m.shader = sh
+		m.set_shader_parameter("glow", glow)
+		_bits_mats[glow] = m
+	return _bits_mats[glow]
+
+
+func _bit_mesh(kind: String) -> Mesh:
+	match kind:
+		"ball":
+			return _sph(0.5)
+		"cyl":
+			return _cyl(0.5, 0.5, 1.0, 12)
+		"cone":
+			return _cone(0.0, 0.5, 1.0, 8)
+		"ring":
+			var t := TorusMesh.new()
+			t.inner_radius = 0.42
+			t.outer_radius = 0.5
+			t.rings = 16
+			t.ring_segments = 6
+			return t
+	return _box(Vector3.ONE)
+
+
+func lamp(f: String, p: Vector3, col := Color(1.0, 0.78, 0.45)) -> void:
+	bit(f, "ball", p, col, Vector3.ONE * 0.45, 0.0, 3.0, col)
+
+
+## A tiered cake on a table top.
+func cake(f: String, p: Vector3) -> void:
+	var c: Color = [Color(1.0, 0.82, 0.88), Color(0.98, 0.95, 0.85), Color(0.75, 0.55, 0.4), Color(0.8, 0.95, 0.85)][rng.randi() % 4]
+	bit(f, "cyl", p + Vector3(0, 0.12, 0), c, Vector3(0.6, 0.24, 0.6))
+	bit(f, "cyl", p + Vector3(0, 0.34, 0), c, Vector3(0.42, 0.2, 0.42))
+	bit(f, "ball", p + Vector3(0, 0.5, 0), Color(0.9, 0.2, 0.3), Vector3.ONE * 0.1)
+
+
+## A table top covered in food.
+func feast(f: String, a: Vector3, b: Vector3, top: float) -> void:
+	var n := int(a.distance_to(b) / 0.7)
+	for i in n:
+		var p := a.lerp(b, (i + 0.5) / float(n)) + Vector3(rng.randf_range(-0.3, 0.3), top, rng.randf_range(-0.3, 0.3))
+		match rng.randi() % 6:
+			0:
+				cake(f, p)
+			1:
+				bit(f, "ball", p + Vector3(0, 0.14, 0), Color(0.82, 0.6, 0.3), Vector3(0.4, 0.26, 0.6))  # a loaf
+			2:
+				bit(f, "cyl", p + Vector3(0, 0.05, 0), Color(0.9, 0.9, 0.92), Vector3(0.5, 0.04, 0.5))
+				for k in 3:
+					bit(f, "ball", p + Vector3(rng.randf_range(-0.12, 0.12), 0.14, rng.randf_range(-0.12, 0.12)), [Color(0.9, 0.2, 0.2), Color(0.95, 0.75, 0.2), Color(0.4, 0.75, 0.3)][k], Vector3.ONE * 0.13)
+			3:
+				bit(f, "cyl", p + Vector3(0, 0.12, 0), GOLD, Vector3(0.5, 0.24, 0.5))  # a punch bowl
+				bit(f, "cyl", p + Vector3(0, 0.25, 0), Color(0.85, 0.3, 0.45), Vector3(0.42, 0.02, 0.42), 0.0, 0.6, Color(0.85, 0.3, 0.45))
+			4:
+				for k in 3:
+					bit(f, "cyl", p + Vector3(k * 0.15 - 0.15, 0.1, 0), [Color(0.6, 0.95, 0.7), Color(0.95, 0.85, 0.5), Color(0.9, 0.4, 0.5)][k], Vector3(0.07, 0.2, 0.07))
+			_:
+				bit(f, "ball", p + Vector3(0, 0.12, 0), Color(0.85, 0.55, 0.3), Vector3(0.55, 0.22, 0.4))  # a roast
+
+
+func flowers(f: String, c: Vector3, n: int, spread: float) -> void:
+	for i in n:
+		var p := c + Vector3(rng.randf_range(-spread, spread), 0, rng.randf_range(-spread, spread))
+		var col: Color = [Color(0.95, 0.35, 0.5), Color(1.0, 0.85, 0.3), Color(0.7, 0.5, 0.95), Color(1.0, 0.98, 0.95), Color(0.95, 0.5, 0.25)][rng.randi() % 5]
+		bit(f, "ball", p + Vector3(0, 0.35, 0), col, Vector3.ONE * rng.randf_range(0.18, 0.3))
+		bit(f, "cyl", p + Vector3(0, 0.15, 0), Color(0.25, 0.5, 0.25), Vector3(0.04, 0.3, 0.04))
+
+
+## A coloured painting in a gold frame on a wall. n is the wall's inward normal.
+func painting(f: String, c: Vector3, n: Vector3, w: float, h: float) -> void:
+	var yaw := atan2(n.x, n.z)
+	var col: Color = [Color(0.3, 0.45, 0.7), Color(0.75, 0.4, 0.3), Color(0.35, 0.6, 0.4), Color(0.8, 0.7, 0.4), Color(0.55, 0.35, 0.6), Color(0.25, 0.3, 0.35)][rng.randi() % 6]
+	bit(f, "box", c, GOLD, Vector3(w + 0.4, h + 0.4, 0.12), yaw)
+	bit(f, "box", c + n * 0.08, col, Vector3(w, h, 0.04), yaw, 0.35, Color(0.6, 0.55, 0.5))
+	# a little sun or moon in the picture
+	bit(f, "ball", c + n * 0.11 + Vector3(0, h * 0.2, 0) + Vector3(n.z, 0, -n.x) * w * 0.25, Color(1.0, 0.92, 0.6), Vector3(h * 0.22, h * 0.22, 0.04), yaw)
+
+
+func smoke_at(p: Vector3) -> void:
+	smoke.append(p)
+
+
+func chimney(f: String, p: Vector3) -> void:
+	ch._bx(f, Vector3(2.2, 4.0, 2.2), p + Vector3(0, 2.0, 0), ch._mat(Color(0.5, 0.36, 0.3)))
+	ch._bx(f, Vector3(2.6, 0.4, 2.6), p + Vector3(0, 4.1, 0), ch._mat(Color(0.35, 0.3, 0.28)), false)
+	bit(f, "box", p + Vector3(0, 4.32, 0), Color(1.0, 0.55, 0.2), Vector3(1.6, 0.05, 1.6), 0.0, 2.0, Color(1.0, 0.5, 0.2))
+	smoke_at(p + Vector3(0, 4.6, 0))
+
+
+func prop(f: String, path: String, world: Vector3, yaw := 0.0, scl := 1.0, solid := false) -> void:
+	ch._prop(f, path, world - ch.ORIGIN[f], yaw, scl, solid)
+
+
+func flock(f: String, c: Vector3, n: int, r: float) -> void:
+	var pal := rng.randi() % 2
+	var spd := rng.randf_range(0.25, 0.4)
+	var base := rng.randf()
+	for i in n:
+		folk(f, "bird", c + Vector3(rng.randf_range(-2, 2), rng.randf_range(-2, 2), rng.randf_range(-2, 2)), 0.0, FLY, r + rng.randf_range(-2.0, 2.0), spd, fmod(base + i * 0.012, 1.0), pal, 1.6)
+
+
+func perched(f: String, a: Vector3, b: Vector3, n: int) -> void:
+	for i in n:
+		var p := a.lerp(b, rng.randf())
+		folk(f, "bird", p, rng.randf() * TAU, CHAT, 0.0, rng.randf_range(1.5, 3.0), -1.0, -1, 1.5)
+
+
+# ---------- the ground: lawns, the stable yard, vegetable plots ----------
+
+func _lawns() -> void:
+	var lawn := Perf.surface("grass", Color(0.3, 0.5, 0.28), 0.95)
+	var dirt := Perf.surface("dirt", Color(0.5, 0.4, 0.28), 0.95)
+	var soil := Perf.surface("dirt", Color(0.36, 0.26, 0.18), 0.95)
+	var gravel := Perf.surface("sand", Color(0.7, 0.66, 0.56), 0.95)
+	var patches := [
+		["hall", lawn, -278, -97, 92, 258],  # the orchard
+		["hall", dirt, 97, 278, 92, 258],  # the stable yard
+		["hall", soil, 82, 278, -98, -12],  # the kitchen garden
+		["hall", lawn, 202, 278, -10, 92],  # the drying green
+		["hall", lawn, -278, -202, -98, 28],  # round the bridge house
+		["hall", gravel, -200, 80, -21.5, -10.5],  # the strip under the wall-run
+		["bailey", lawn, -165, -40, 266, 396],  # the market green
+		["bailey", lawn, 40, 165, 266, 396],  # the training green
+	]
+	for pt in patches:
+		ch._bx(pt[0], Vector3(pt[3] - pt[2], 0.04, pt[5] - pt[4]), Vector3((pt[2] + pt[3]) * 0.5, 0.09, (pt[4] + pt[5]) * 0.5), pt[1], false)
+	# gravel paths through the orchard and round the courtyard beds
+	for z in [130.0, 175.0, 220.0]:
+		ch._bx("hall", Vector3(180, 0.05, 3), Vector3(-187, 0.12, z), gravel, false)
+	ch._bx("hall", Vector3(3, 0.05, 166), Vector3(-180, 0.12, 175), gravel, false)
+	var bed := Perf.surface("grass", Color(0.24, 0.42, 0.24), 0.95)
+	for x in [-65.0, -25.0, 25.0, 65.0]:
+		for z in [130.0, 175.0, 220.0]:
+			ch._bx("hall", Vector3(22, 0.04, 18), Vector3(x, 0.1, z), bed, false)
+
+
+# ---------- the Hourglass Hall: the ball ----------
+
+func _hall() -> void:
+	var f := "hall"
+	tag = "ball"
+	var marble := Perf.surface("plaster", Color(0.92, 0.88, 0.8), 0.6)
+	var pillars: Array = []
+	for x in [-46.0, 46.0]:
+		for z in [-4.0, 10.0, 24.0, 56.0, 70.0, 84.0]:
+			ch._cy(f, 1.3, 30.0, Vector3(x, 15, z), marble, 12)
+			ch._cy(f, 1.9, 1.2, Vector3(x, 0.6, z), ch._mat(GOLD, 0.35, 0.7), 12, false)
+			ch._cy(f, 1.9, 1.2, Vector3(x, 29.2, z), ch._mat(GOLD, 0.35, 0.7), 12, false)
+			pillars.append(Vector3(x, 2.5, z))
+	# balconies down both long walls, with guests leaning on the rails
+	for s in [-1.0, 1.0]:
+		ch._bx(f, Vector3(10, 0.6, 116), Vector3(s * 53, 9.3, 40), marble)
+		ch._bx(f, Vector3(0.2, 1.1, 116), Vector3(s * 48.1, 10.15, 40), ch._mat(GOLD, 0.35, 0.7), false)
+		for z in range(-16, 98, 3):
+			bit(f, "cyl", Vector3(s * 48.1, 10.05, z), Color(0.95, 0.92, 0.85), Vector3(0.12, 0.9, 0.12))
+		for z in range(-12, 96, 8):
+			lamp(f, Vector3(s * 48.3, 11.0, z))
+	# drapes on every wall above the balconies, a great royal banner behind the throne
+	var drape_cols := [Color(0.15, 0.45, 0.3), Color(0.85, 0.68, 0.25), Color(0.45, 0.25, 0.55)]
+	var k := 0
+	for z in range(-10, 96, 12):
+		for s in [-1.0, 1.0]:
+			bit(f, "box", Vector3(s * 57.85, 19, z), drape_cols[k % 3], Vector3(0.2, 15, 4))
+			bit(f, "box", Vector3(s * 57.75, 26.6, z), GOLD, Vector3(0.25, 0.5, 4.3))
+		k += 1
+	for x in range(-50, 51, 12):
+		if absi(x) < 8:
+			continue
+		bit(f, "box", Vector3(x, 17, -17.85), drape_cols[k % 3], Vector3(4, 18, 0.2))
+		bit(f, "box", Vector3(x, 17, 97.85), drape_cols[(k + 1) % 3], Vector3(4, 18, 0.2))
+		k += 1
+	bit(f, "box", Vector3(0, 16, -17.8), Color(0.12, 0.42, 0.28), Vector3(12, 22, 0.2))
+	bit(f, "ball", Vector3(0, 19, -17.6), GOLD, Vector3(5, 5, 0.2), 0.0, 1.0, GOLD)  # the hourglass sun
+	# the golden ring round the vault, rugs under the tables
+	bit(f, "ring", Vector3(0, 0.12, 40), GOLD, Vector3(16, 0.4, 16), 0.0, 0.6, GOLD)
+	# the band
+	ch._bx(f, Vector3(12, 0.8, 8), Vector3(36, 0.4, 2), ch._mat(Color(0.45, 0.32, 0.2), 0.6))
+	for i in 9:
+		var p := Vector3(33.5 + (i / 3) * 2.6, 0.8, -0.8 + (i % 3) * 2.2)
+		folk(f, "musician", p, PI * 0.5, HOP, 0.0, 2.2, -1.0, i % 3)
+		bit(f, "box", p + Vector3(-0.6, 0.6, 0), Color(0.2, 0.15, 0.1), Vector3(0.3, 0.04, 0.4))
+	folk(f, "suit", Vector3(30.6, 0.8, 1.4), -PI * 0.5, HOP, 0.0, 3.0, -1.0, 1, 1.1)  # the conductor, facing the band
+	# buffets either side, piled with food
+	var cloth := Plush.fabric(Color(0.97, 0.96, 0.93))
+	var tables := [[Vector3(-38, 0, 14), Vector3(-38, 0, 34)], [Vector3(-38, 0, 48), Vector3(-38, 0, 68)],
+		[Vector3(38, 0, 18), Vector3(38, 0, 34)], [Vector3(38, 0, 48), Vector3(38, 0, 64)]]
+	var avoid: Array = pillars.duplicate()
+	for t in tables:
+		var a: Vector3 = t[0]
+		var b: Vector3 = t[1]
+		ch._bx(f, Vector3(2.4, 1.0, b.z - a.z), (a + b) * 0.5 + Vector3(0, 0.5, 0), cloth)
+		feast(f, a + Vector3(0, 0, 0.6), b - Vector3(0, 0, 0.6), 1.0)
+		for z in range(int(a.z) + 1, int(b.z), 3):
+			folk(f, "waiter" if rng.randf() < 0.3 else ["gown", "suit"][rng.randi() % 2], Vector3(a.x + (2.0 if a.x < 0 else -2.0), 0, z), PI * 0.5 if a.x < 0 else -PI * 0.5, CHAT)
+		avoid.append(Vector3((a.x + b.x) * 0.5, 4.0, (a.z + b.z) * 0.5))
+		for z2 in [a.z, (a.z + b.z) * 0.5, b.z]:
+			avoid.append(Vector3(a.x, 2.0, z2))
+	avoid.append(Vector3(36, 5.0, 2))  # the band
+	avoid.append(Vector3(0, 6.0, 40))  # the vault
+	# the banquet tables: food and a ring of guests round each
+	for x in [-30.0, -20.0, 20.0, 30.0]:
+		for z in [20.0, 45.0, 70.0]:
+			feast(f, Vector3(x - 2.6, 0, z), Vector3(x + 2.6, 0, z), 1.0)
+			for i in 4:
+				for s in [-1.0, 1.0]:
+					var p := Vector3(x - 2.1 + i * 1.4, 0, z + s * 1.7)
+					folk(f, ["gown", "suit"][rng.randi() % 2], p, 0.0 if s > 0 else PI, CHAT)
+			avoid.append(Vector3(x, 3.0, z))
+	# the dance floor: couples waltzing all down the carpet
+	var couples := 0
+	var tries := 0
+	while couples < 70 and tries < 400:
+		tries += 1
+		var c := Vector3(rng.randf_range(-15, 15), 0, rng.randf_range(4, 92))
+		if c.distance_to(Vector3(0, 0, 40)) < 9.0:
+			continue
+		var ok := true
+		for a in avoid:
+			if Vector2(c.x - a.x, c.z - a.z).length() < 1.6 + a.y * 0.5:
+				ok = false
+				break
+		if not ok:
+			continue
+		avoid.append(Vector3(c.x, 0.5, c.z))
+		var ph := rng.randf()
+		var sp := rng.randf_range(1.1, 1.6)
+		folk(f, "gown", c, 0.0, WALTZ, 0.45, sp, ph)
+		folk(f, "suit", c, 0.0, WALTZ, 0.45, sp, fmod(ph + 0.5, 1.0))
+		couples += 1
+	# people talking everywhere else, people walking between them, waiters with trays
+	for i in 48:
+		var c := _free_spot(-55, 55, -8, 96, avoid, 2.6)
+		if absf(c.x) < 15.0 and c.z > 4.0 and c.z < 92.0:
+			continue  # not on the dance floor
+		cluster(f, ["gown", "suit", "suit", "gown", "gown"], c, rng.randi_range(4, 7), rng.randf_range(1.1, 1.6))
+		avoid.append(Vector3(c.x, 1.2, c.z))
+	_walk_in(f, ["gown", "suit"], -44, -18, -10, 96, 18, 6, 18, 0.0, 0.9, 0.0)
+	_walk_in(f, ["gown", "suit"], 18, 44, -10, 96, 18, 6, 18, 0.0, 0.9, 0.0)
+	_walk_in(f, ["waiter"], -44, 44, -8, 96, 26, 8, 22, 0.0, 1.3)
+	# on the balconies
+	for s in [-1.0, 1.0]:
+		var z := -14.0
+		while z < 96.0:
+			z += rng.randf_range(3.0, 7.0)
+			var n := rng.randi_range(2, 4)
+			for i in n:
+				folk(f, ["gown", "suit"][rng.randi() % 2], Vector3(s * rng.randf_range(49.2, 50.5), 9.6, z + i * 0.8), -PI * 0.5 if s < 0 else PI * 0.5, CHAT)
+		_walk_in(f, ["gown", "suit", "waiter"], s * 52 - 2, s * 52 + 2, -14, 94, 6, 10, 26, 9.6, 0.9, PI * 0.5)
+	# courtiers bowing before the king, and his guard of honour
+	for i in 10:
+		folk(f, ["gown", "suit"][i % 2], Vector3(-9 + i * 2, 0, -3.5 + rng.randf_range(-0.5, 0.5)), 0.0, CHAT, 0.0, 0.6)
+	for x in [-14.0, -10.0, 10.0, 14.0]:
+		folk(f, "soldier", Vector3(x, 1.0, -12), PI, STILL, 0.0, 1.0, -1.0, 0, 1.15)
+	# a fountain of punch and towers of cake at the vault's foot
+	for a in 8:
+		var p := Vector3(0, 0, 40) + Vector3(cos(a * TAU / 8), 0, sin(a * TAU / 8)) * 8.0
+		flowers(f, p, 4, 0.5)
+	tag = ""
+
+
+# ---------- the kitchens ----------
+
+func _kitchen() -> void:
+	var f := "hall"
+	var counter: Material = ch._mat(Color(0.55, 0.5, 0.45), 0.6, 0.2)
+	# more prep tables and everything on them
+	for t in [[Vector3(76, 0, 15), Vector3(94, 0, 15)], [Vector3(76, 0, 65), Vector3(94, 0, 65)], [Vector3(164, 0, 60), Vector3(180, 0, 60)]]:
+		var a: Vector3 = t[0]
+		var b: Vector3 = t[1]
+		ch._bx(f, Vector3(b.x - a.x, 1.0, 2), (a + b) * 0.5 + Vector3(0, 0.5, 0), counter)
+		feast(f, a, b, 1.0)
+	for z in [20.0, 40.0, 60.0]:
+		feast(f, Vector3(101, 0, z), Vector3(149, 0, z), 1.0)
+		# a rack of hanging pots over each counter
+		ch._bx(f, Vector3(48, 0.12, 0.12), Vector3(125, 3.6, z), ch._mat(Color(0.25, 0.22, 0.2), 0.5, 0.6), false)
+		for x in range(103, 148, 3):
+			bit(f, "cyl", Vector3(x, 3.1, z), Color(0.55, 0.38, 0.25) if x % 2 else Color(0.4, 0.42, 0.45), Vector3(0.5, 0.45, 0.5))
+	# the great hearth at the east end, with a spit and a cauldron
+	ch._bx(f, Vector3(3, 7, 16), Vector3(196.5, 3.5, 40), ch._mat(Color(0.45, 0.3, 0.25)))
+	bit(f, "box", Vector3(194.9, 1.6, 40), Color(1.0, 0.5, 0.15), Vector3(0.3, 2.8, 11), 0.0, 3.0, Color(1.0, 0.45, 0.12))
+	ch._bx(f, Vector3(0.15, 0.15, 12), Vector3(193.5, 2.0, 40), ch._mat(Color(0.3, 0.3, 0.32), 0.5, 0.7), false)
+	bit(f, "ball", Vector3(193.5, 2.0, 40), Color(0.8, 0.5, 0.25), Vector3(1.0, 0.9, 2.2))  # a whole roast on the spit
+	ch._cy(f, 1.1, 1.4, Vector3(191.5, 0.7, 47), ch._mat(Color(0.2, 0.2, 0.22), 0.5, 0.6), 12)
+	bit(f, "cyl", Vector3(191.5, 1.42, 47), Color(0.5, 0.9, 0.5), Vector3(1.9, 0.04, 1.9), 0.0, 1.2, Color(0.4, 0.9, 0.5))
+	# shelves, sacks and barrels round the walls
+	for x in range(66, 140, 8):
+		prop(f, "dungeon/shelves.gltf", Vector3(x, 0, 87), PI, 2.0, true)
+	for c in [Vector3(66, 0, -4), Vector3(66, 0, 86), Vector3(160, 0, -5), Vector3(130, 0, -5)]:
+		prop(f, "dungeon/box_stacked.gltf", c, rng.randf() * TAU, 2.0, true)
+		prop(f, "dungeon/keg.gltf", c + Vector3(3, 0, 0), 0.0, 2.0, true)
+	for i in 14:
+		bit(f, "ball", Vector3(rng.randf_range(155, 185), 0.4, rng.randf_range(-6, 2)), Color(0.8, 0.72, 0.52), Vector3(0.9, 0.8, 0.7))  # flour sacks
+	# washing up: tubs and towers of plates
+	for x in [72.0, 80.0, 88.0]:
+		ch._cy(f, 1.0, 0.9, Vector3(x, 0.45, 76), ch._mat(Color(0.55, 0.4, 0.28)), 12)
+		bit(f, "cyl", Vector3(x, 0.92, 76), Color(0.6, 0.8, 0.95), Vector3(1.8, 0.04, 1.8), 0.0, 0.4, Color(0.5, 0.7, 0.9))
+		for s in 3:
+			bit(f, "cyl", Vector3(x + 1.6, 0.3 + s * 0.04, 78 + s * 0.6), WHITE, Vector3(0.5, 0.6, 0.5))
+	for x in range(70, 196, 10):
+		for z in [10.0, 30.0, 50.0, 70.0]:
+			lamp(f, Vector3(x, 8.0, z))
+	# the cooks, the maids, the waiters running food to the hall
+	_walk_in(f, ["cook"], 98, 152, 26, 34, 10, 14, 40, 0.0, 1.2, 0.0)
+	_walk_in(f, ["cook"], 98, 152, 46, 54, 10, 14, 40, 0.0, 1.2, 0.0)
+	_walk_in(f, ["cook"], 98, 152, 66, 74, 8, 14, 40, 0.0, 1.2, 0.0)
+	for x in [80.0, 100.0, 140.0, 170.0]:
+		cluster(f, ["cook"], Vector3(x, 0, 80.5), 3, 1.3)
+	for z in [20.0, 40.0, 60.0]:
+		for i in 5:
+			folk(f, "cook", Vector3(104 + i * 10 + rng.randf_range(-2, 2), 0, z + 1.6), 0.0, CHAT, 0.0, 2.0)
+			folk(f, "cook", Vector3(104 + i * 10 + rng.randf_range(-2, 2), 0, z - 1.6), PI, CHAT, 0.0, 2.0)
+	_walk_in(f, ["waiter"], 62, 100, 28, 52, 14, 20, 36, 0.0, 1.5, 0.0)
+	_walk_in(f, ["gown"], 155, 190, 20, 80, 6, 10, 30, 0.0, 1.0)
+	cluster(f, ["cook", "waiter"], Vector3(176, 0, 70), 4, 1.4)
+	_walk_in(f, ["porter"], 66, 160, -4, 6, 6, 20, 50, 0.0, 1.0, 0.0)
+
+
+# ---------- the royal study and treasury ----------
+
+func _study() -> void:
+	var f := "hall"
+	for x in [-178.0, -164.0, -150.0]:
+		for z in [3.0, 10.0, 17.0, 24.0, 56.0, 63.0, 70.0, 77.0]:
+			prop(f, "office/bookcaseClosedWide.glb", Vector3(x, 0, z), PI * 0.5, 2.0, true)
+	for nook in [Vector3(-125, 0, 12), Vector3(-125, 0, 70), Vector3(-90, 0, 14)]:
+		prop(f, "furniture/rug_rectangle_A.gltf", nook, 0.0, 4.0)
+		prop(f, "furniture/armchair.gltf", nook + Vector3(-3, 0, 0), PI * 0.5, 2.0, true)
+		prop(f, "furniture/armchair.gltf", nook + Vector3(3, 0, 0), -PI * 0.5, 2.0, true)
+		prop(f, "furniture/couch.gltf", nook + Vector3(0, 0, -3.5), 0.0, 2.0, true)
+		prop(f, "furniture/lamp_standing.gltf", nook + Vector3(4.5, 0, -3), 0.0, 2.0)
+		prop(f, "furniture/book_set.gltf", nook + Vector3(0, 0.0, 0), 0.0, 2.0)
+		cluster(f, ["suit", "gown", "suit"], nook + Vector3(0, 0, 2.5), 4, 1.4)
+	for p in [Vector3(-140, 0, 28), Vector3(-140, 0, 52), Vector3(-100, 0, 28), Vector3(-100, 0, 52)]:
+		ch._bx(f, Vector3(1.6, 1.2, 1.6), p + Vector3(0, 0.6, 0), ch._mat(Color(0.85, 0.83, 0.78)))
+		folk(f, "statue", p + Vector3(0, 1.2, 0), PI if p.z < 40 else 0.0, STILL, 0.0, 1.0, -1.0, 0, 1.3)
+		cluster(f, ["gown", "suit"], p + Vector3(3.5, 0, 0), 3, 1.1)
+	# the globe
+	ch._cy(f, 0.25, 1.4, Vector3(-110, 0.7, 58), ch._mat(GOLD, 0.3, 0.8), 8)
+	bit(f, "ball", Vector3(-110, 2.5, 58), Color(0.25, 0.5, 0.75), Vector3.ONE * 2.2)
+	bit(f, "ring", Vector3(-110, 2.5, 58), GOLD, Vector3(2.6, 2.6, 2.6), 0.0)
+	# paintings on the long walls
+	for x in range(-192, -64, 10):
+		painting(f, Vector3(x, 6, -7.9), Vector3(0, 0, 1), 5.0, 3.4)
+		painting(f, Vector3(x, 6, 87.9), Vector3(0, 0, -1), 5.0, 3.4)
+	# the treasury corner: gold everywhere
+	for i in 10:
+		prop(f, "dungeon/chest_gold.gltf", Vector3(rng.randf_range(-84, -66), 0, rng.randf_range(58, 76)), rng.randf() * TAU, 1.8)
+		prop(f, "dungeon/coin_stack_large.gltf", Vector3(rng.randf_range(-84, -66), 0, rng.randf_range(56, 80)), rng.randf() * TAU, 2.2)
+	for i in 40:
+		bit(f, "cyl", Vector3(rng.randf_range(-86, -64), 0.05, rng.randf_range(54, 84)), GOLD, Vector3(0.3, 0.06, 0.3), 0.0, 0.8, GOLD)
+	for c in [Vector3(-196, 0, -6), Vector3(-66, 0, -6), Vector3(-66, 0, 86), Vector3(-196, 0, 86), Vector3(-120, 0, 40), Vector3(-80, 0, 40)]:
+		prop(f, "office/pottedPlant.glb", c, 0.0, 2.2)
+	for x in range(-190, -64, 12):
+		for z in [10.0, 40.0, 70.0]:
+			lamp(f, Vector3(x, 7.5, z))
+	# scholars, clerks, guests on a tour of the treasures
+	_walk_in(f, ["suit"], -174, -168, 0, 28, 4, 8, 20, 0.0, 0.8, PI * 0.5)
+	_walk_in(f, ["suit"], -160, -154, 52, 80, 4, 8, 20, 0.0, 0.8, PI * 0.5)
+	_walk_in(f, ["gown", "suit"], -140, -66, 30, 50, 14, 10, 40, 0.0, 0.9, 0.0)
+	for i in 8:
+		cluster(f, ["gown", "suit"], _free_spot(-140, -70, 0, 84, [Vector3(-125, 4, 12), Vector3(-125, 4, 70), Vector3(-90, 4, 14), Vector3(-75, 10, 68), Vector3(-110, 3, 58)], 2.0), rng.randi_range(3, 5), 1.2)
+	cluster(f, ["suit"], Vector3(-182, 0, 37), 3, 1.6)  # clerks round the ledger desk
+
+
+# ---------- the north gallery: portraits, statues, strollers (seen through its glass roof) ----------
+
+func _gallery() -> void:
+	var f := "roofs"
+	ch._bx(f, Vector3(274, 0.05, 62), Vector3(-60, 0.03, -55), Perf.surface("tiles", Color(0.86, 0.82, 0.76), 0.6), false)
+	ch._bx(f, Vector3(270, 0.06, 6), Vector3(-60, 0.07, -55), Perf.surface("carpet", Color(0.55, 0.12, 0.16), 0.95), false)
+	for x in range(-194, 76, 9):
+		painting(f, Vector3(x, 6.5, -85.9), Vector3(0, 0, 1), 5.0, 3.6)
+		painting(f, Vector3(x, 6.5, -24.1), Vector3(0, 0, -1), 5.0, 3.6)
+		if x % 2 == 0:
+			painting(f, Vector3(x + 4, 13.0, -85.9), Vector3(0, 0, 1), 3.0, 2.4)
+			painting(f, Vector3(x + 4, 13.0, -24.1), Vector3(0, 0, -1), 3.0, 2.4)
+	var plinth: Material = ch._mat(Color(0.85, 0.83, 0.78))
+	var spots: Array = []
+	for x in range(-186, 70, 24):
+		for z in [-44.0, -66.0]:
+			ch._bx(f, Vector3(2.4, 1.5, 2.4), Vector3(x, 0.75, z), plinth)
+			folk(f, "statue", Vector3(x, 1.5, z), 0.0 if z > -55 else PI, STILL, 0.0, 1.0, -1.0, 0, 2.2)
+			spots.append(Vector3(x, 3.0, z))
+			if rng.randf() < 0.6:
+				cluster(f, ["gown", "suit"], Vector3(x, 0, z + (4.0 if z > -55 else -4.0)), rng.randi_range(2, 4), 1.1)
+		prop(f, "office/pottedPlant.glb", Vector3(x + 12, 0, -28), 0.0, 2.2)
+		prop(f, "office/pottedPlant.glb", Vector3(x + 12, 0, -82), 0.0, 2.2)
+		ch._bx(f, Vector3(3, 0.5, 0.8), Vector3(x + 12, 0.25, -50), ch._mat(Color(0.4, 0.28, 0.18)), false)  # benches
+		ch._bx(f, Vector3(3, 0.5, 0.8), Vector3(x + 12, 0.25, -60), ch._mat(Color(0.4, 0.28, 0.18)), false)
+	for x in range(-180, 76, 30):
+		for a in 10:
+			lamp(f, Vector3(x, 15, -55) + Vector3(cos(a * TAU / 10), 0, sin(a * TAU / 10)) * 2.2)
+		bit(f, "ring", Vector3(x, 15, -55), GOLD, Vector3(4.6, 3.0, 4.6))
+	_walk_in(f, ["gown", "suit"], -195, 75, -60, -50, 30, 20, 50, 0.0, 0.8, 0.0)
+	for i in 30:
+		var x := rng.randf_range(-192, 72)
+		var z: float = [-81.0, -29.0][rng.randi() % 2]
+		cluster(f, ["gown", "suit"], Vector3(x, 0, z), rng.randi_range(2, 3), 0.9)
+
+
+## The glass roof over the gallery (walkable): a glass slab and an iron frame.
+func glass_roof(f: String, x0: float, x1: float, z0: float, z1: float, y: float) -> void:
+	ch._bx(f, Vector3(x1 - x0, 0.3, z1 - z0), Vector3((x0 + x1) * 0.5, y - 0.15, (z0 + z1) * 0.5), glass())
+	var iron: Material = ch._mat(Color(0.22, 0.24, 0.26), 0.5, 0.6)
+	var x := x0
+	while x <= x1 + 0.1:
+		ch._bx(f, Vector3(0.3, 0.12, z1 - z0), Vector3(x, y + 0.02, (z0 + z1) * 0.5), iron, false)
+		x += 8.0
+	ch._bx(f, Vector3(x1 - x0, 0.12, 0.3), Vector3((x0 + x1) * 0.5, y + 0.02, (z0 + z1) * 0.5), iron, false)
+	# a stone rim round the edge
+	for s in [z0 + 1.0, z1 - 1.0]:
+		ch._bx(f, Vector3(x1 - x0, 0.3, 2.0), Vector3((x0 + x1) * 0.5, y - 0.15, s), ch._mat(Color(0.32, 0.3, 0.34)), false)
+	for s in [x0 + 1.0, x1 - 1.0]:
+		ch._bx(f, Vector3(2.0, 0.3, z1 - z0), Vector3(s, y - 0.15, (z0 + z1) * 0.5), ch._mat(Color(0.32, 0.3, 0.34)), false)
+
+
+# ---------- the courtyard gardens ----------
+
+func _courtyard() -> void:
+	var f := "hall"
+	var hedge: Material = ch._mat(Color(0.16, 0.36, 0.2))
+	for x in [-65.0, -25.0, 25.0, 65.0]:
+		for z in [130.0, 175.0, 220.0]:
+			for s in [-1.0, 1.0]:
+				ch._bx(f, Vector3(22, 0.9, 1.0), Vector3(x, 0.45, z + s * 9.0), hedge)
+				ch._bx(f, Vector3(1.0, 0.9, 6.0), Vector3(x + s * 11.0, 0.45, z - 6.0), hedge)
+				ch._bx(f, Vector3(1.0, 0.9, 6.0), Vector3(x + s * 11.0, 0.45, z + 6.0), hedge)
+			bit(f, "ball", Vector3(x, 1.4, z), Color(0.18, 0.42, 0.24), Vector3(2.6, 2.8, 2.6))  # topiary
+			bit(f, "cyl", Vector3(x, 0.3, z), Color(0.5, 0.35, 0.22), Vector3(0.4, 0.6, 0.4))
+			flowers(f, Vector3(x - 6, 0, z), 14, 3.5)
+			flowers(f, Vector3(x + 6, 0, z), 14, 3.5)
+	# the great fountain on the avenue
+	ch._cy(f, 7.0, 1.0, Vector3(0, 0.5, 180), Perf.surface("rock", Color(0.65, 0.65, 0.66), 0.8), 24)
+	bit(f, "cyl", Vector3(0, 1.0, 180), Color(0.3, 0.65, 0.85), Vector3(13, 0.1, 13), 0.0, 0.8, Color(0.25, 0.55, 0.75))
+	ch._cy(f, 0.8, 4.0, Vector3(0, 3.0, 180), Perf.surface("rock", Color(0.7, 0.7, 0.7), 0.8), 10)
+	folk(f, "statue", Vector3(0, 5.0, 180), 0.0, STILL, 0.0, 1.0, 0.0, 0, 2.4)
+	for a in 12:
+		bit(f, "ball", Vector3(0, 1.2, 180) + Vector3(cos(a * TAU / 12), 0, sin(a * TAU / 12)) * 6.4, Color(0.8, 0.92, 1.0), Vector3(0.35, 0.8, 0.35), 0.0, 1.0, Color(0.6, 0.8, 1.0))
+	# giant statues guarding the inner gate
+	for x in [-16.0, 16.0]:
+		ch._bx(f, Vector3(4, 3, 4), Vector3(x, 1.5, 248), ch._mat(Color(0.6, 0.6, 0.62)))
+		folk(f, "statue", Vector3(x, 3, 248), 0.0, STILL, 0.0, 1.0, 0.0, 0, 5.5)
+	# lamps down the avenue with strings of lights across
+	for z in range(112, 250, 12):
+		for x in [-9.0, 9.0]:
+			ch._cy(f, 0.15, 4.0, Vector3(x, 2, z), ch._mat(Color(0.15, 0.14, 0.13)), 6, false)
+			lamp(f, Vector3(x, 4.3, z))
+		for i in 7:
+			lamp(f, Vector3(-7.5 + i * 2.5, 5.2 - 0.6 * sin(PI * i / 6.0), z), [Color(1.0, 0.5, 0.5), Color(1.0, 0.85, 0.4), Color(0.5, 0.9, 0.6), Color(0.6, 0.7, 1.0)][i % 4])
+	# lanterns between the colonnade's columns
+	for z in range(116, 250, 12):
+		for x in [-95.0, 95.0]:
+			lamp(f, Vector3(x, 10.5, z))
+	# guests in the gardens: strolling couples, groups by the beds and the fountain, performers
+	_walk_in(f, ["gown", "suit"], -6, 6, 104, 250, 16, 20, 60, 0.0, 0.9, PI * 0.5)
+	_walk_in(f, ["gown", "suit"], -90, -10, 104, 250, 28, 10, 30, 0.0, 0.85)
+	_walk_in(f, ["gown", "suit"], 10, 90, 104, 250, 28, 10, 30, 0.0, 0.85)
+	for a in 8:
+		var p := Vector3(0, 0, 180) + Vector3(cos(a * TAU / 8), 0, sin(a * TAU / 8)) * 9.0
+		cluster(f, ["gown", "suit"], p, 3, 1.0)
+	for x in [-45.0, -5.0, 45.0]:
+		for z in [152.0, 198.0]:
+			cluster(f, ["gown", "suit", "gown"], Vector3(x + 2.0, 0, z), rng.randi_range(3, 6), 1.3)
+	for p in [Vector3(-30, 0, 115), Vector3(30, 0, 115), Vector3(-50, 0, 240), Vector3(50, 0, 240)]:
+		for i in 3:
+			folk(f, "musician", p + Vector3(i * 1.3, 0, 0), 0.0, HOP, 0.0, 2.0, -1.0, i % 3)
+		cluster(f, ["gown", "suit"], p + Vector3(1.3, 0, -3.5), 6, 2.0)
+	for i in 50:
+		folk(f, "bird", Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(108, 250)), rng.randf() * TAU, CHAT, 0.0, rng.randf_range(2.0, 3.5), -1.0, -1, 1.5)
+	flock(f, Vector3(0, 30, 180), 24, 18.0)
+	flock(f, Vector3(-60, 26, 140), 16, 10.0)
+	flock(f, Vector3(60, 34, 220), 18, 14.0)
+
+
+# ---------- the grounds between the walls and the palace ----------
+
+func _grounds() -> void:
+	var f := "hall"
+	# west: the orchard and rose garden
+	prop(f, "nature/CommonTree_1.gltf", Vector3(-230, 0, 120), 0.0, 1.6)
+	for i in 34:
+		var p := Vector3(rng.randf_range(-265, -110), 0, rng.randf_range(100, 250))
+		if absf(p.x + 180) < 8.0:
+			continue
+		prop(f, ["nature/CommonTree_1.gltf", "nature/CommonTree_2.gltf", "nature/CommonTree_3.gltf"][i % 3], p, rng.randf() * TAU, rng.randf_range(1.2, 1.8))
+	ch._scatter(f, "nature/Bush_Common_Flowers.gltf", Vector2(-185, 175) - Vector2(ch.ORIGIN[f].x, ch.ORIGIN[f].z), Vector2(150, 150), 80, 1.0, 1.6, Callable(), 31)
+	for z in range(110, 250, 20):
+		cluster(f, ["gown", "suit"], Vector3(rng.randf_range(-250, -120), 0, z), rng.randi_range(2, 4), 1.1)
+	_walk_in(f, ["gown", "suit"], -260, -110, 100, 250, 24, 10, 40, 0.0, 0.8)
+	# a gazebo with a string quartet
+	ch._cy(f, 6.0, 0.5, Vector3(-180, 0.25, 175), ch._mat(Color(0.92, 0.9, 0.85)), 12)
+	for a in 8:
+		ch._cy(f, 0.25, 4.0, Vector3(-180, 2.5, 175) + Vector3(cos(a * TAU / 8), 0, sin(a * TAU / 8)) * 5.4, ch._mat(Color(0.95, 0.93, 0.88)), 6)
+	ch._cyl(f, 0.0, 6.8, 3.0, Vector3(-180, 6.0, 175) - ch.ORIGIN[f], Perf.surface("rooftiles", Color(0.2, 0.42, 0.3), 0.8), 8, false)
+	for i in 4:
+		folk(f, "musician", Vector3(-181.5 + i, 0.5, 175), 0.0, HOP, 0.0, 1.5, -1.0, i % 3)
+	cluster(f, ["gown", "suit"], Vector3(-180, 0.5, 178), 6, 2.6)
+	# east: the stables and the carriage park
+	var wood: Material = ch._mat(Color(0.45, 0.32, 0.2))
+	for z in range(110, 250, 16):
+		for x in [130.0, 160.0, 190.0, 220.0, 250.0]:
+			if rng.randf() < 0.25:
+				continue
+			_carriage(f, Vector3(x, 0, z), PI * 0.5 * (1 if rng.randf() < 0.5 else -1))
+	for i in 16:
+		cluster(f, ["suit", "porter", "porter"], _free_spot(110, 265, 105, 250, [], 0.0), rng.randi_range(2, 4), 1.2)
+	_walk_in(f, ["porter"], 105, 265, 100, 250, 24, 14, 40, 0.0, 1.0)
+	for i in 30:
+		bit(f, "box", Vector3(rng.randf_range(110, 270), 0.5, rng.randf_range(100, 255)), Color(0.85, 0.75, 0.4), Vector3(1.4, 1.0, 1.0), rng.randf() * TAU)  # hay bales
+	for z in [120.0, 180.0, 240.0]:
+		ch._bx(f, Vector3(4, 0.8, 1.2), Vector3(108, 0.4, z), wood)
+	# north-east: the kitchen garden, laundry lines and the gardeners
+	for x in range(95, 270, 6):
+		for z in range(-90, -20, 5):
+			bit(f, "ball", Vector3(x + rng.randf_range(-0.5, 0.5), 0.3, z), [Color(0.3, 0.6, 0.3), Color(0.45, 0.7, 0.3), Color(0.9, 0.5, 0.2), Color(0.8, 0.2, 0.25)][posmod(x / 6 + z, 4)], Vector3(1.2, 0.6, 1.2))
+	_walk_in(f, ["porter", "cook"], 95, 270, -95, -18, 20, 10, 30, 0.0, 0.8)
+	for x in range(210, 270, 14):
+		for z in [10.0, 40.0, 70.0]:
+			_laundry(f, Vector3(x, 0, z), 10.0, 3.0)
+	_walk_in(f, ["gown"], 205, 270, 0, 85, 10, 10, 30, 0.0, 0.8)
+	# north-west, round the bridge house: a well, wood stacks, the soldiers' cook fire
+	ch._cy(f, 1.5, 1.2, Vector3(-240, 0.6, 0), ch._mat(Color(0.5, 0.48, 0.45)), 12)
+	for i in 6:
+		prop(f, "dungeon/crates_stacked.gltf", Vector3(-265 + i * 9, 0, -60), 0.0, 2.0, true)
+	cluster(f, ["porter", "cook"], Vector3(-240, 0, -30), 6, 2.2)
+	bit(f, "cone", Vector3(-240, 0.6, -30), Color(1.0, 0.5, 0.15), Vector3(1.0, 1.2, 1.0), 0.0, 3.0, Color(1.0, 0.5, 0.15))
+	_walk_in(f, ["porter"], -270, -205, -95, 25, 12, 10, 30, 0.0, 0.9)
+	# the strip between the wings and the gallery: lanterns and topiary
+	for x in range(-196, 78, 8):
+		lamp(f, Vector3(x, 3.5, -16))
+		if absf(x + 140) > 5.0 and absf(x + 119) > 3.0 and absf(x + 160) > 3.0:
+			bit(f, "ball", Vector3(x + 4, 0.9, -16), Color(0.16, 0.4, 0.22), Vector3(1.6, 1.8, 1.6))
+
+
+func _carriage(f: String, p: Vector3, yaw: float) -> void:
+	var cols := [Color(0.15, 0.35, 0.25), Color(0.5, 0.12, 0.15), Color(0.12, 0.15, 0.3), Color(0.9, 0.85, 0.75)]
+	var c: Color = cols[rng.randi() % cols.size()]
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var side := Vector3(cos(yaw), 0, -sin(yaw))
+	bit(f, "box", p + Vector3(0, 1.6, 0), c, Vector3(2.0, 1.6, 3.2), yaw)
+	bit(f, "box", p + Vector3(0, 2.5, 0), GOLD, Vector3(2.2, 0.2, 3.4), yaw)
+	bit(f, "box", p + Vector3(0, 1.8, 0) + side * 1.02, Color(1.0, 0.85, 0.5), Vector3(0.05, 0.7, 0.9), yaw, 1.2, Color(1.0, 0.8, 0.45))
+	for s in [-1.0, 1.0]:
+		for e in [-1.0, 1.0]:
+			bit(f, "cyl", p + side * s * 1.1 + fwd * e * 1.1 + Vector3(0, 0.6, 0), Color(0.3, 0.2, 0.12), Vector3(1.2, 0.15, 1.2), yaw, 0.0, Color.BLACK, PI * 0.5)
+	folk(f, "suit", p + fwd * 2.2 + Vector3(0, 1.6, 0), yaw, CHAT, 0.0, 0.8, -1.0, 0)
+
+
+func _laundry(f: String, p: Vector3, length: float, h: float) -> void:
+	for s in [-0.5, 0.5]:
+		ch._cy(f, 0.08, h, p + Vector3(s * length, h * 0.5, 0), ch._mat(Color(0.4, 0.3, 0.2)), 6, false)
+	ch._bx(f, Vector3(length, 0.03, 0.03), p + Vector3(0, h - 0.1, 0), ch._mat(Color(0.85, 0.85, 0.8)), false)
+	var n := int(length / 1.4)
+	for i in n:
+		var col: Color = [Color(0.95, 0.95, 0.92), Color(0.9, 0.5, 0.6), Color(0.5, 0.7, 0.95), Color(0.95, 0.85, 0.4), Color(0.6, 0.85, 0.6)][rng.randi() % 5]
+		bit(f, "box", p + Vector3(-length * 0.5 + 0.7 + i * 1.4, h - 0.75, 0), col, Vector3(1.0, 1.2, 0.05))
+
+
+# ---------- the bailey: carriages arriving, a market, soldiers on drill ----------
+
+func _bailey() -> void:
+	var f := "bailey"
+	# carriages queued down the west of the road, guests getting out and walking in
+	for z in range(280, 392, 14):
+		_carriage(f, Vector3(-28, 0, z), PI)
+		cluster(f, ["gown", "suit"], Vector3(-22, 0, z + 3), rng.randi_range(2, 4), 1.0)
+	_walk_in(f, ["gown", "suit"], -20, -12, 262, 395, 26, 20, 70, 0.0, 1.0, PI * 0.5)
+	# the market for the ball: stalls with vendors and customers
+	var awn := [Color(0.85, 0.3, 0.3), Color(0.3, 0.55, 0.8), Color(0.95, 0.8, 0.35), Color(0.35, 0.65, 0.4)]
+	for x in [-150.0, -90.0]:
+		for z in range(285, 390, 18):
+			var c: Color = awn[posmod(int(z) / 18 + int(x), 4)]
+			ch._bx(f, Vector3(5, 1.0, 2.0), Vector3(x, 0.5, z), ch._mat(Color(0.5, 0.36, 0.22)))
+			ch._bx(f, Vector3(5.6, 0.15, 3.2), Vector3(x, 3.0, z + 0.4), Plush.fabric(c), false)
+			for s in [-2.4, 2.4]:
+				ch._cy(f, 0.08, 3.0, Vector3(x + s, 1.5, z + 0.9), ch._mat(Color(0.4, 0.3, 0.2)), 6, false)
+			feast(f, Vector3(x - 2.0, 0, z), Vector3(x + 2.0, 0, z), 1.0)
+			folk(f, ["porter", "cook"][rng.randi() % 2], Vector3(x, 0, z - 1.6), 0.0, CHAT, 0.0, 1.6)
+			cluster(f, ["gown", "suit", "porter"], Vector3(x, 0, z + 3.6), rng.randi_range(2, 5), 1.2)
+			lamp(f, Vector3(x, 2.6, z + 1.4))
+	_walk_in(f, ["gown", "suit", "porter"], -165, -75, 270, 395, 30, 10, 40, 0.0, 0.9)
+	# soldiers on drill, marching in step on the parade ground
+	for sq in 4:
+		var base := Vector3(-30 + (sq % 2) * 40, 0, 272 + (sq / 2) * 10)
+		var ph := rng.randf()
+		for r in 3:
+			for c in 6:
+				folk(f, "soldier", base + Vector3(c * 1.4 - 3.5, 0, r * 1.6), 0.0, MARCH, 24.0, 1.4, ph, 0, 1.0)
+	folk(f, "soldier", Vector3(-10, 0, 268), 0.0, HOP, 0.0, 1.2, -1.0, 1, 1.1)  # the drill sergeant
+	# the training yard: dummies, targets and sparring pairs
+	for i in 8:
+		var p := Vector3(90 + (i % 4) * 14, 0, 290 + (i / 4) * 14)
+		ch._cy(f, 0.12, 2.0, p + Vector3(0, 1.0, 0), ch._mat(Color(0.45, 0.32, 0.2)), 6, false)
+		bit(f, "ball", p + Vector3(0, 1.6, 0), Color(0.85, 0.78, 0.6), Vector3(0.8, 1.0, 0.6))
+		folk(f, "soldier", p + Vector3(0, 0, 1.6), 0.0, HOP, 0.0, 2.5, -1.0, i % 2)
+	for i in 6:
+		var p := Vector3(150, 0, 300 + i * 12)
+		ch._cy(f, 1.2, 0.2, p + Vector3(0, 1.6, 0), ch._mat(Color(0.95, 0.92, 0.85)), 16, false)
+		bit(f, "cyl", p + Vector3(0, 1.6, -0.12), Color(0.85, 0.2, 0.2), Vector3(1.4, 0.05, 1.4), 0.0)
+	for i in 8:
+		var p := Vector3(rng.randf_range(80, 140), 0, rng.randf_range(330, 390))
+		folk(f, "soldier", p, 0.0, HOP, 0.0, 3.0, 0.0, 0)
+		folk(f, "soldier", p + Vector3(0, 0, -1.6), PI, HOP, 0.0, 3.0, 0.5, 1)
+	# porters at the powder dock
+	_walk_in(f, ["porter"], 48, 90, 326, 345, 10, 10, 24, 0.0, 1.1, 0.0)
+	for i in 10:
+		prop(f, "dungeon/barrel_large.gltf", Vector3(66 + (i % 5) * 2.2, 0, 326 + (i / 5) * 2.2), 0.0, 2.0)
+	# the fountain: musicians and a crowd
+	for a in 10:
+		var p := Vector3(0, 0, 330) + Vector3(cos(a * TAU / 10), 0, sin(a * TAU / 10)) * 13.5
+		if p.x > 4.0 and p.z > 326.0:
+			continue  # the convoy's stop
+		cluster(f, ["gown", "suit", "porter"], p, 3, 1.0)
+	for i in 60:
+		folk(f, "bird", Vector3(rng.randf_range(-200, 200), 0, rng.randf_range(265, 395)), rng.randf() * TAU, CHAT, 0.0, rng.randf_range(2.0, 3.5), -1.0, -1, 1.5)
+	flock(f, Vector3(0, 30, 330), 24, 16.0)
+	flock(f, Vector3(-150, 28, 300), 18, 12.0)
+	flock(f, Vector3(150, 32, 360), 18, 12.0)
+	# barracks chimneys
+	for z in [370.0, 330.0, 290.0]:
+		for x in [-245.0, -175.0, 175.0, 245.0]:
+			chimney(f, Vector3(x, 12, z + 8))
+	# flags on every tower
+	for p in [Vector2(-288, 400), Vector2(288, 400), Vector2(-288, 300), Vector2(288, 300), Vector2(-288, 200), Vector2(288, 200),
+			Vector2(-288, 100), Vector2(288, 100), Vector2(-288, 0), Vector2(288, 0), Vector2(-16, 406), Vector2(16, 406)]:
+		ch._cy(f, 0.12, 6.0, Vector3(p.x, 37, p.y), ch._mat(Color(0.3, 0.25, 0.2)), 6, false)
+		bit(f, "box", Vector3(p.x + 1.6, 39, p.y), Color(0.15, 0.5, 0.32), Vector3(3.2, 2.0, 0.08))
+
+
+# ---------- the Powder Road: guests arriving with the convoy ----------
+
+func _road() -> void:
+	var f := "bailey"
+	for z in range(418, 540, 13):
+		_carriage(f, Vector3(-7, 0, z), 0.0)
+	_walk_in(f, ["gown", "suit", "porter"], 6, 10, 410, 540, 18, 20, 60, 0.0, 1.0, PI * 0.5)
+	for z in range(412, 540, 20):
+		for x in [-12.0, 12.0]:
+			ch._cy(f, 0.12, 3.5, Vector3(x, 1.75, z), ch._mat(Color(0.15, 0.14, 0.13)), 6, false)
+			lamp(f, Vector3(x, 3.8, z))
+
+
+# ---------- the roofs ----------
+
+func _roofs() -> void:
+	var f := "roofs"
+	# kitchen roof: chimneys, laundry, chimney sweeps
+	for x in [72.0, 102.0, 132.0, 162.0, 192.0]:
+		chimney(f, Vector3(x, 20, -5))
+	for x in [78.0, 118.0, 158.0, 194.0]:
+		chimney(f, Vector3(x, 20, 85))
+	for x in range(80, 190, 14):
+		_laundry(f, Vector3(x, 20, 74), 10.0, 2.6)
+	_walk_in(f, ["sweep"], 70, 196, 0, 20, 4, 20, 50, 20.0, 0.8, 0.0)
+	# study roof: chimneys on the south edge, away from the roof team's line
+	for x in [-188.0, -158.0, -128.0, -98.0, -70.0]:
+		chimney(f, Vector3(x, 20, 85))
+	chimney(f, Vector3(-70, 20, -5))
+	# the bridge house
+	chimney(f, Vector3(-240, 18, 47.5))
+	chimney(f, Vector3(-215, 18, 32.5))
+	# the gallery roof garden: planters, benches, lanterns
+	var planter: Material = ch._mat(Color(0.5, 0.36, 0.28))
+	for x in range(-194, 76, 10):
+		if absf(x) < 16:
+			continue
+		ch._bx(f, Vector3(6, 0.7, 2), Vector3(x, 20.35, -84.5), planter)
+		flowers(f, Vector3(x, 20.7, -84.5), 8, 2.4)
+		if (x > -40 and (x < -12 or x > 32)) or x < -175:
+			ch._bx(f, Vector3(6, 0.7, 2), Vector3(x, 20.35, -25.5), planter)
+			flowers(f, Vector3(x, 20.7, -25.5), 8, 2.4)
+	for x in [-180.0, -60.0, 40.0]:
+		chimney(f, Vector3(x, 20, -80))
+	for x in range(-196, 80, 12):
+		lamp(f, Vector3(x, 21.4, -87.2))
+		lamp(f, Vector3(x, 21.4, -22.8))
+	# lanterns round the wing roofs
+	for x in range(62, 200, 12):
+		lamp(f, Vector3(x, 21.2, -9.6))
+		lamp(f, Vector3(x, 21.2, 89.6))
+		lamp(f, Vector3(-x, 21.2, -9.6))
+		lamp(f, Vector3(-x, 21.2, 89.6))
+	# weathervanes and flags on the corners
+	for p in [Vector3(-198, 20, -8), Vector3(-62, 20, 88), Vector3(62, 20, -8), Vector3(198, 20, 88), Vector3(-198, 20, -86), Vector3(78, 20, -86)]:
+		ch._cy(f, 0.1, 5.0, p + Vector3(0, 2.5, 0), ch._mat(Color(0.3, 0.25, 0.2)), 6, false)
+		bit(f, "box", p + Vector3(1.4, 4.4, 0), Color(0.15, 0.5, 0.32), Vector3(2.8, 1.6, 0.06))
+		bit(f, "cone", p + Vector3(0, 5.3, 0), GOLD, Vector3(0.4, 0.6, 0.4))
+	# the wall-walk: braziers on the inside edge, cannons through the crenels, pigeons on the merlons
+	for z in range(-80, 396, 24):
+		for s in [-1.0, 1.0]:
+			ch._cy(f, 0.1, 1.2, Vector3(s * 278.6, 18.6, z), ch._mat(Color(0.25, 0.22, 0.2)), 6, false)
+			bit(f, "cyl", Vector3(s * 278.6, 19.3, z), Color(0.3, 0.28, 0.26), Vector3(0.8, 0.3, 0.8))
+			bit(f, "cone", Vector3(s * 278.6, 19.65, z), Color(1.0, 0.55, 0.2), Vector3(0.5, 0.6, 0.5), 0.0, 3.0, Color(1.0, 0.5, 0.15))
+	for z in range(-85, 400, 20):
+		for s in [-1.0, 1.0]:
+			bit(f, "cyl", Vector3(s * 281.2, 18.55, z), Color(0.2, 0.2, 0.22), Vector3(0.5, 2.0, 0.5), 0.0, 0.0, Color.BLACK, PI * 0.5)
+	for s in [-1.0, 1.0]:
+		perched(f, Vector3(s * 281.4, 19.4, -90), Vector3(s * 281.4, 19.4, 395), 60)
+	# pigeons on the roof edges and wheeling above
+	perched(f, Vector3(-198, 20, -9.4), Vector3(-62, 20, -9.4), 20)
+	perched(f, Vector3(62, 20, 89.4), Vector3(198, 20, 89.4), 20)
+	perched(f, Vector3(-198, 20, -87.4), Vector3(78, 20, -87.4), 30)
+	flock(f, Vector3(-120, 34, 40), 20, 14.0)
+	flock(f, Vector3(130, 36, 40), 20, 16.0)
+	flock(f, Vector3(-60, 34, -55), 22, 18.0)
+	flock(f, Vector3(0, 50, 40), 18, 26.0)
+	flock(f, Vector3(-260, 30, 160), 14, 10.0)
+
+
+# ---------- the cellars: powder carts, porters, torches ----------
+
+func _cellars() -> void:
+	var f := "cellars"
+	var y := -16.0
+	for z in range(-14, 100, 12):
+		for x in [-58.6, 58.6]:
+			if x > 0 and z > -16 and z < 0:
+				continue  # wall B
+			bit(f, "box", Vector3(x, y + 4.0, z), Color(0.3, 0.22, 0.14), Vector3(0.3, 0.8, 0.3))
+			bit(f, "cone", Vector3(x, y + 4.6, z), Color(1.0, 0.6, 0.2), Vector3(0.35, 0.5, 0.35), 0.0, 3.5, Color(1.0, 0.55, 0.2))
+	for x in range(-54, 58, 12):
+		for z in [-19.4, 99.4]:
+			bit(f, "box", Vector3(x, y + 4.0, z), Color(0.3, 0.22, 0.14), Vector3(0.3, 0.8, 0.3))
+			bit(f, "cone", Vector3(x, y + 4.6, z), Color(1.0, 0.6, 0.2), Vector3(0.35, 0.5, 0.35), 0.0, 3.5, Color(1.0, 0.55, 0.2))
+	# rails down the aisles and powder carts rolling along them
+	for x in [-22.0, 22.0]:
+		for s in [-0.5, 0.5]:
+			ch._bx(f, Vector3(0.12, 0.1, 110), Vector3(x + s, y + 0.05, 40), ch._mat(Color(0.35, 0.33, 0.32), 0.4, 0.7), false)
+		for i in 3:
+			folk(f, "cart", Vector3(x, y, 40), PI * 0.5, STROLL, 90.0, 2.2, i / 3.0, 0, 1.2)
+	# crates and kegs between the shelves, green powder spilt on the floor
+	for c in [Vector3(-20, y, -6), Vector3(20, y, 2), Vector3(-20, y, 86), Vector3(20, y, 92), Vector3(-54, y, 94), Vector3(-6, y, 94)]:
+		prop(f, ["dungeon/crates_stacked.gltf", "dungeon/keg.gltf", "dungeon/barrel_small_stack.gltf"][rng.randi() % 3], c, rng.randf() * TAU, 2.0, true)
+	for i in 50:
+		var p := Vector3(rng.randf_range(-56, 56), y + 0.03, rng.randf_range(-16, 96))
+		bit(f, "cyl", p, Color(0.45, 0.95, 0.6), Vector3(rng.randf_range(0.5, 1.6), 0.02, rng.randf_range(0.5, 1.6)), 0.0, 1.0, Color(0.4, 0.9, 0.55))
+	# powder barrels stacked in every free corner, sack piles, workbenches
+	var lanes := [[-27.0, -17.0], [17.0, 27.0], [-9.0, -3.0], [3.0, 9.0], [-56.0, -52.0], [52.0, 56.0]]
+	for i in 110:
+		var ln: Array = lanes[i % lanes.size()]
+		var p := Vector3(rng.randf_range(ln[0], ln[1]), y, rng.randf_range(-16, 96))
+		if absf(absf(p.x) - 22.0) < 1.6 or (absf(p.x) < 10.0 and p.z > 30.0 and p.z < 50.0) or p.distance_to(Vector3(54, y, 80)) < 6.0:
+			continue  # rails, wall A, the cellar team's start
+		for k in rng.randi_range(1, 4):
+			var q := p + Vector3(rng.randf_range(-0.9, 0.9), 0, rng.randf_range(-0.9, 0.9))
+			bit(f, "cyl", q + Vector3(0, 0.55, 0), Color(0.5, 0.33, 0.2), Vector3(0.9, 1.1, 0.9))
+			bit(f, "cyl", q + Vector3(0, 1.11, 0), Color(0.45, 0.95, 0.6), Vector3(0.7, 0.03, 0.7), 0.0, 1.0)
+	for i in 30:
+		var p := Vector3(rng.randf_range(-56, 56), y, rng.randf_range(-16, 96))
+		if absf(absf(p.x) - 22.0) < 2.0 or (absf(p.x) < 3.0 and p.z > 30.0 and p.z < 50.0):
+			continue
+		for k in 5:
+			bit(f, "ball", p + Vector3(rng.randf_range(-0.8, 0.8), 0.35 + (k / 3) * 0.5, rng.randf_range(-0.8, 0.8)), Color(0.78, 0.7, 0.5), Vector3(0.9, 0.6, 0.7))
+	# porters hauling powder sacks up and down the aisles
+	_walk_in(f, ["porter"], -36.5, -34.5, -14, 96, 6, 30, 90, y, 1.1, PI * 0.5)
+	_walk_in(f, ["porter"], 34.5, 36.5, -14, 96, 6, 30, 90, y, 1.1, PI * 0.5)
+	_walk_in(f, ["porter"], -8, -2, -14, 96, 4, 20, 40, y, 1.0, PI * 0.5)
+	cluster(f, ["porter"], Vector3(-40, y, 92), 4, 1.3)
+	cluster(f, ["porter"], Vector3(40, y, -12), 3, 1.3)
+
+
+const BITS_SHADER := """
+shader_type spatial;
+render_mode cull_back, specular_disabled;
+uniform float glow = 0.0;
+varying vec3 tint;
+void vertex() {
+	tint = pow(COLOR.rgb, vec3(2.2));
+}
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 0.75;
+	EMISSION = tint * glow;
+}
+"""

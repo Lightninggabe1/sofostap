@@ -33,7 +33,7 @@ const GREEN := Color(0.45, 0.95, 0.6)  # Tonkinese powder
 const GOLD := Color(1.0, 0.8, 0.32)
 const ROOF_START := Vector3(-266, 0, 305)
 const BALL_START := Vector3(155, 0, 97)
-const CELLAR_START := Vector3(50, -16, 88)
+const CELLAR_START := Vector3(54, -16, 80)  # clear of the powder shelves (x 46.5..49.5)
 const START_YAW := {"roof": PI * 0.5, "ball": 0.0, "cellar": PI * 0.5}
 const PILLARS := {"pillar_e1": Vector3(30, -16, 12), "pillar_e2": Vector3(30, -16, 70), "pillar_w1": Vector3(-30, -16, 12), "pillar_w2": Vector3(-30, -16, 70)}
 
@@ -44,7 +44,8 @@ var wagon: Node3D
 var king: Node3D
 var hourglass: Node3D
 var dome: Node3D
-var crowd: MultiMeshInstance3D
+const LifeScript := preload("res://scripts/palace_life.gd")
+var life  # PalaceLife: the crowds, furniture, gardens, pigeons and smoke
 var cellar_lights: Array = []
 var walls := {}  # breakable walls: "wall_a", "wall_b"
 var pieces := {}  # collapse-run pieces: id -> {node, drop, at, down}
@@ -53,6 +54,7 @@ var zones: Array = []  # guards that spawn as you get near: {c, r, make, list, o
 var zone_t := 0.0
 var specks: Array = []  # guiding powder
 var marks := 0  # mark and pounce
+var pouncing := false
 var warm: Prewarm = null
 var standoff := {}
 var standoff_won := false
@@ -84,6 +86,7 @@ func _init() -> void:
 # ---------- setup ----------
 
 func build() -> void:
+	life = LifeScript.new(self)
 	_build_env()
 	_make_areas()
 	_build_land()
@@ -95,11 +98,12 @@ func build() -> void:
 	_build_north()
 	_build_cellars()
 	_build_roof_route()
+	life.build()
 	_build_wagon()
 	_make_zones()
 	_make_spots()
 	for f in floors:
-		Perf.merge_static(floors[f], 128.0)
+		Perf.merge_static(floors[f], 256.0)  # big cells: fewer draw calls on a phone
 	_make_fade()
 	_make_specks()
 	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright"]
@@ -174,7 +178,6 @@ func _process(delta: float) -> void:
 			_rekindle_tick(delta)
 			_follow_tick(delta)
 			_specks_tick(delta)
-			_move_spot("pounce", p.global_position + Vector3(0, 0, 0.01))
 		"standoff":
 			_standoff_tick(delta)
 		"assault":
@@ -529,8 +532,7 @@ func _make_spots() -> void:
 	_spot("dragon", "roofs", _w("roofs", Vector3(0, 40, -99)), "DRAGON!", "Jump onto Dragon", "", 0.5, func(): return stage == "run", _do_dragon)
 	# last: spots that follow toys (anything at the same place wins over them)
 	_spot("beacon", "cellars", Vector3.ZERO, "RAINBOW BEACON", "Little Bright: bring the stars back", "littlebright", 1.0, _beacon_ready, _do_beacon, Color(1.0, 0.7, 0.95))
-	_follow_spots = ["beacon", "pounce", "standoff"]
-	_spot("pounce", "roofs", Vector3.ZERO, "POUNCE", "Pounce on every marked guard in a chain", "", 0.3, _pounce_ready, _do_pounce, Color(1.0, 0.4, 0.35))
+	_follow_spots = ["beacon", "standoff"]
 
 
 ## Spots belong to an area, but on this map everything's one place: let any team use any spot
@@ -703,27 +705,42 @@ func _pounce_targets() -> Array:
 	var out: Array = []
 	if p == null:
 		return out
+	var space := get_world_3d().direct_space_state
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.is_alive() and e.unaware and (e.global_position - p.global_position).length() < 16.0 and absf(e.global_position.y - p.global_position.y) < 4.0:
-			out.append(e)
+		if not (e.is_alive() and e.unaware and e.is_visible_in_tree()):
+			continue
+		if (e.global_position - p.global_position).length() > 16.0 or absf(e.global_position.y - p.global_position.y) > 1.5:
+			continue
+		# only guards you can see and reach: never through a wall, a roof or a floor
+		var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3(0, 0.8, 0), e.global_position + Vector3(0, 0.8, 0), 1)
+		if not space.intersect_ray(q).is_empty():
+			continue
+		var q2 := PhysicsRayQueryParameters3D.create(e.global_position + Vector3(0, 0.6, 0), e.global_position + Vector3(0, -1.2, 0), 1)
+		if space.intersect_ray(q2).is_empty():
+			continue  # nothing to land on next to him
+		out.append(e)
 	out.sort_custom(func(a, b): return (a.global_position - p.global_position).length() < (b.global_position - p.global_position).length())
 	return out.slice(0, marks)
 
 
-func _pounce_ready() -> bool:
+## The HUD's POUNCE button (F on a keyboard) shows only while this is true.
+func pounce_ready() -> bool:
 	return stage == "infiltrate" and marks > 0 and not _pounce_targets().is_empty()
 
 
-func _do_pounce() -> void:
+func do_pounce() -> void:
 	var p = main.player
 	var ts := _pounce_targets()
+	if ts.is_empty() or pouncing:
+		return
+	pouncing = true
 	marks -= ts.size()
-	_rearm("pounce")
 	for e in ts:
 		if not is_instance_valid(e) or not e.is_alive():
 			continue
 		var from: Vector3 = p.global_position
-		var to: Vector3 = e.global_position + (from - e.global_position).normalized() * 0.9
+		var to: Vector3 = e.global_position + Vector3(from.x - e.global_position.x, 0, from.z - e.global_position.z).normalized() * 0.9
+		to.y = e.global_position.y + 0.1
 		MFX.bolt(from + Vector3(0, 0.8, 0), to + Vector3(0, 0.8, 0), Color(1.0, 0.5, 0.45))
 		p.global_position = to
 		e.unaware = false  # so the blow doesn't count as being seen
@@ -731,6 +748,7 @@ func _do_pounce() -> void:
 		FX.number(e.global_position + Vector3(0, 1.6, 0), "POUNCE!", Color(1.0, 0.5, 0.45), true)
 		await get_tree().create_timer(0.3).timeout
 	marks = maxi(marks, 0)
+	pouncing = false
 
 
 # ---------- squadmates keep up over the roofs ----------
@@ -822,7 +840,8 @@ func _start_assault() -> void:
 	for z in zones:
 		z["cleared"] = true
 	_rekindle_all()
-	crowd.hide()
+	for mi in life.hall_folk:
+		mi.hide()  # the guests have fled
 	var k := 0
 	for t in everyone:
 		t.reparent(floors["hall"])
@@ -1218,7 +1237,7 @@ func _wall_seg(f: String, along_x: bool, fixed: float, a: float, b: float, ya: f
 ## A building: four walls with door gaps and a flat walkable roof at y0 + h. Doors are
 ## {side: "s"|"n"|"e"|"w", at: centre along the wall, w: width, h: height}. Glowing windows
 ## run round the outside.
-func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, wall: Material, doors := [], y0 := 0.0, roofed := true, windows := true) -> void:
+func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, wall: Material, doors := [], y0 := 0.0, roofed := true, windows := true, glass := false) -> void:
 	var T := 2.0
 	for side in ["s", "n", "e", "w"]:
 		var along_x: bool = side in ["s", "n"]
@@ -1248,8 +1267,11 @@ func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, 
 					var off: float = fixed + (out if side in ["s", "e"] else -out)
 					var c3 := Vector3(a, y, off) if along_x else Vector3(off, y, a)
 					_bx(f, size, c3, _glow(Color(1.0, 0.78, 0.4), 1.6) if (i + row) % 3 else _mat(Color(0.12, 0.13, 0.16)), false)
-	if roofed and not cutaway:
+	if roofed and not cutaway and glass:
+		life.glass_roof(f, x0, x1, z0, z1, y0 + h)  # a skylight: see the life below as you run over it
+	elif roofed and not cutaway:
 		_bx(f, Vector3(x1 - x0, 0.8, z1 - z0), Vector3((x0 + x1) * 0.5, y0 + h - 0.4, (z0 + z1) * 0.5), _mat(Color(0.32, 0.3, 0.34)))
+	if roofed and not cutaway:
 		# a cornice so the roof edge reads from far away
 		_bx(f, Vector3(x1 - x0 + 1.2, 0.6, z1 - z0 + 1.2), Vector3((x0 + x1) * 0.5, y0 + h - 1.1, (z0 + z1) * 0.5), _mat(Color(0.75, 0.62, 0.35), 0.5, 0.4), false)
 
@@ -1319,7 +1341,7 @@ func _build_land() -> void:
 	stairs[f] = Vector3(0, 0, 390)
 	stairs["hall"] = Vector3(0, 0, 96)
 	stairs["roofs"] = Vector3(-280, 18, 120)
-	stairs["cellars"] = Vector3(50, -16, 88)
+	stairs["cellars"] = CELLAR_START
 
 
 ## An invisible wall.
@@ -1396,7 +1418,6 @@ func _build_bailey() -> void:
 		for x in [-10.0, 10.0]:
 			_cy(f, 0.15, 4.0, Vector3(x, 2, z), _mat(Color(0.15, 0.14, 0.13)), 6, false)
 			_bx(f, Vector3(0.6, 0.7, 0.6), Vector3(x, 4.3, z), _glow(Color(1.0, 0.75, 0.4), 2.5), false)
-	_crowd(f, Vector3(0, 0, -30), Vector2(80, 30), 30, Color(0.3, 0.42, 0.32), 0.0, 11)  # soldiers drilling on the parade ground
 
 
 func _hourglass_model(f: String, base: Vector3, s: float) -> Node3D:
@@ -1607,8 +1628,6 @@ func _build_hall() -> void:
 	king.add_child(crown)
 	crown.position.y = 1.32
 	_named(king, "KING GRUMBOLD IV", GOLD)
-	# the guests at the ball (a background crowd: they don't fight, and they flee at the alarm)
-	crowd = _crowd(f, Vector3(0, 0, 10), Vector2(90, 70), 140, Color(0.55, 0.45, 0.62), 0.0, 21)
 	var hl := _light(f, Vector3(-30, 10, 40) - ORIGIN[f], Color(1.0, 0.8, 0.55), 2.5, 45.0)
 	hl.shadow_enabled = false
 	var hl2 := _light(f, Vector3(30, 10, 40) - ORIGIN[f], Color(1.0, 0.8, 0.55), 2.5, 45.0)
@@ -1628,8 +1647,8 @@ func _run_piece(id: String, at: Vector3, drop: float) -> void:
 func _build_wings() -> void:
 	var f := "hall"
 	var wall := Perf.surface("plaster", Color(0.8, 0.74, 0.62), 0.88)
-	_building(f, 60, 200, -10, 90, 20, wall, [{"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": 155.0, "w": 6.0, "h": 5.0}])
-	_building(f, -200, -60, -10, 90, 20, wall, [{"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": -130.0, "w": 6.0, "h": 5.0}])
+	_building(f, 60, 200, -10, 90, 20, wall, [{"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": 155.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
+	_building(f, -200, -60, -10, 90, 20, wall, [{"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": -130.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
 	# kitchen: long counters, stoves, the wardrobe and the fuse box
 	var counter := _mat(Color(0.55, 0.5, 0.45), 0.6, 0.2)
 	for z in [20.0, 40.0, 60.0]:
@@ -1661,7 +1680,7 @@ func _build_wings() -> void:
 func _build_north() -> void:
 	var f := "roofs"
 	var wall := Perf.surface("plaster", Color(0.76, 0.7, 0.6), 0.88)
-	_building(f, -200, 80, -88, -22, 20, wall, [])
+	_building(f, -200, 80, -88, -22, 20, wall, [], 0.0, true, true, true)
 	var stone := Perf.surface("bricks", Color(0.48, 0.45, 0.43), 0.9)
 	_bx(f, Vector3(20, 40, 22), Vector3(0, 20, -99), stone)
 	# the belfry: four posts, a bell and a pointed roof
@@ -1715,7 +1734,7 @@ func _build_cellars() -> void:
 		var l := _light(f, Vector3(x, -6, 40) - ORIGIN[f], GREEN, 2.0, 50.0)
 		l.shadow_enabled = false
 		cellar_lights.append(l)
-	stairs[f] = Vector3(50, -16, 88)
+	stairs[f] = CELLAR_START
 
 
 ## The roof team's route, from the bailey to the hall roof: crates up the inside of the west
@@ -1982,6 +2001,8 @@ func _cutaway_shots(folder: String) -> void:
 		pieces[id]["node"].visible = false
 	main.hud.visible = false
 	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	for mi in life.all_mmis:
+		mi.visibility_range_end = 0.0  # show every crowd from up here
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.far = 3000.0

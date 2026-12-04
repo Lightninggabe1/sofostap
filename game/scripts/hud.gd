@@ -16,6 +16,7 @@ var banner := ""
 var banner_sub := ""
 var banner_t := 0.0
 var finisher_ready := false
+var takedown_ready := false  # an unaware guard in reach: the attack button does a silent takedown
 var touches := {}  # touch index -> role
 var touch_last := {}  # touch index -> last position (our own deltas; the browser's are unreliable)
 var buttons := {}  # role -> {c, r, label}
@@ -115,6 +116,7 @@ func _layout() -> void:
 		"block": {"c": ring.call(246, 310), "r": 40 * bs, "label": "BLOCK"},
 		"finisher": {"c": ring.call(150, 128), "r": 30 * bs, "label": "FINISH"},
 		"jump": {"c": ring.call(272, 318), "r": 42 * bs, "label": "JUMP"},  # only where a level has parkour
+		"pounce": {"c": ring.call(292, 230), "r": 38 * bs, "label": "POUNCE"},  # only when a chain of marked guards is ready
 	}
 	stick_home = Vector2(m + 140 * bs, sz.y - m - 130 * bs)
 	if not stick_active:
@@ -379,6 +381,14 @@ func _touch_down(i: int, p: Vector2) -> void:
 	for role in buttons:
 		if role == "jump" and not (player and player.parkour):
 			continue
+		if role == "pounce" and not _pounce_ready():
+			continue
+		if role == "pounce":
+			if p.distance_to(buttons[role]["c"]) <= buttons[role]["r"] * 1.2:
+				touches[i] = role
+				mission.do_pounce()
+				return
+			continue
 		if role == "finisher" and not finisher_ready:
 			if _use_ready() and p.distance_to(buttons[role]["c"]) <= buttons[role]["r"] * 1.2:
 				touches[i] = "use"
@@ -465,7 +475,8 @@ func _process(delta: float) -> void:
 	life_t += delta
 	flash_t = maxf(flash_t - delta, 0.0)
 	combo_pop = maxf(combo_pop - delta * 4.0, 0.0)
-	finisher_ready = player != null and player.finisher_target != null
+	finisher_ready = player != null and player.finisher_target != null and player.finisher_target.is_staggered()
+	takedown_ready = player != null and player.finisher_target != null and not player.finisher_target.is_staggered()
 	queue_redraw()
 
 
@@ -596,6 +607,8 @@ func _draw() -> void:
 			if role == "menu" or role == "command":
 				continue
 			if role == "jump" and not (player and player.parkour):
+				continue
+			if role == "pounce" and not _pounce_ready():
 				continue
 			_draw_button(role, buttons[role])
 	if menu_open:
@@ -752,9 +765,9 @@ func _ability_icon(role: String) -> String:
 const ROLE_COL := {
 	"light": Color(1.0, 0.45, 0.55), "heavy": Color(1.0, 0.58, 0.25), "dodge": Color(0.25, 0.78, 0.7),
 	"block": Color(0.42, 0.56, 1.0), "ultimate": Color(1.0, 0.72, 0.2), "finisher": Color(1.0, 0.75, 0.2),
-	"jump": Color(0.55, 0.85, 0.45),
+	"jump": Color(0.55, 0.85, 0.45), "pounce": Color(1.0, 0.4, 0.35),
 }
-const ROLE_ICON := {"light": "light", "heavy": "heavy", "dodge": "dodge", "block": "block", "ultimate": "ult", "finisher": "finish", "jump": "a_leap"}
+const ROLE_ICON := {"light": "light", "heavy": "heavy", "dodge": "dodge", "block": "block", "ultimate": "ult", "finisher": "finish", "jump": "a_leap", "pounce": "a_dash"}
 
 
 ## A puffy filled circle: soft shadow below, the colour, a lighter cap on top. No outline.
@@ -809,6 +822,14 @@ func _draw_button(role: String, b: Dictionary) -> void:
 			_plush_circle(c0, r0, Color(0.35, 0.72, 1.0, 0.95))
 			_cooldown_pie(c0, r0, 1.0 - k if k > 0.0 else 0.0)
 			Icons.draw(self, "hold", c0, r0 * 0.6, Color.WHITE)
+		return
+	if role == "light" and takedown_ready:
+		# the attack button turns into the silent takedown while a guard's in reach
+		var pulse3 := 1.0 + 0.06 * sin(Time.get_ticks_msec() / 120.0)
+		_plush_circle(c0, r0 * pulse3, Color(0.55, 0.85, 1.0, 0.95))
+		Icons.draw(self, "finish", c0 - Vector2(0, r0 * 0.12), r0 * 0.45, Color(0.05, 0.12, 0.25))
+		var fs3 := int(12 * bs)
+		_text(c0 + Vector2(-r0, r0 * 0.62), "TAKEDOWN", fs3, Color(0.05, 0.12, 0.25), HORIZONTAL_ALIGNMENT_CENTER, r0 * 2.0)
 		return
 	if ROLE_COL.has(role):
 		_plush_circle(c0, r0, Color(ROLE_COL[role], 0.92 if held0 else 0.8))
@@ -1060,6 +1081,10 @@ func _use_ready() -> bool:
 	return mission != null and mission.prompt_usable
 
 
+func _pounce_ready() -> bool:
+	return mission != null and mission.has_method("pounce_ready") and mission.pounce_ready()
+
+
 func _draw_mission(sz: Vector2, m: float) -> void:
 	# team tabs, top centre: tap to jump to another team
 	team_rows.clear()
@@ -1134,8 +1159,8 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 		if k > 0.0:
 			_bar(Rect2(r4.position + Vector2(20 * u, r4.size.y + 6 * u), Vector2(w4 - 40 * u, 7 * u)), k, Color(0.5, 0.85, 1.0))
 	# a takedown is available
-	elif player and player.finisher_target and not player.finisher_target.is_staggered() and not show_touch:
-		var t5 := "Press E · silent TAKEDOWN"
+	elif takedown_ready and not show_touch:
+		var t5 := "Press J (attack) · silent TAKEDOWN"
 		var fs5 := int(17 * u)
 		var w5 := font.get_string_size(t5, HORIZONTAL_ALIGNMENT_LEFT, -1, fs5).x + 44 * u
 		var r5 := Rect2(Vector2(sz.x * 0.5 - w5 * 0.5, sz.y * 0.64), Vector2(w5, 38 * u))

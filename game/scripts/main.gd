@@ -703,7 +703,7 @@ func _setup_input() -> void:
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE],
 		"block": [KEY_L, KEY_SHIFT], "finisher": [KEY_E],
 		"switch": [KEY_TAB, KEY_Q],
-		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "command": [KEY_C], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3], "team": [KEY_G],
+		"ability_1": [KEY_U], "ability_2": [KEY_I], "ultimate": [KEY_O], "menu": [KEY_M, KEY_ESCAPE], "command": [KEY_C], "toy_1": [KEY_1], "toy_2": [KEY_2], "toy_3": [KEY_3], "team": [KEY_G], "pounce": [KEY_F],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -722,8 +722,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_menu()
 	if event.is_action_pressed("command") and battle and battle.mode == "hero":
 		battle.back_to_command()
-	if event.is_action_pressed("switch"):
+	if event.is_action_pressed("switch") and not (player and player.parkour and event is InputEventKey and (event.keycode == KEY_Q or event.physical_keycode == KEY_Q)):
 		switch_next()
+	if event.is_action_pressed("pounce") and mission and mission.has_method("pounce_ready") and mission.pounce_ready():
+		mission.do_pounce()
 	if event.is_action_pressed("team") and mission:
 		mission.next_team()
 	for i in 3:
@@ -1647,7 +1649,7 @@ func _mission_test(folder: String) -> void:
 	await wait.call(0.3)
 	print("MT takedown target ok=", player.finisher_target == target)
 	shot.call("06_takedown_ready")
-	player.press("finisher")
+	player.press("light")  # takedowns are on the attack button
 	await wait.call(1.2)
 	print("MT takedown alive_after=", target.is_alive(), " loud=", m.loud["admin"])
 	# the admin jobs

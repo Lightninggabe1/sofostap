@@ -591,6 +591,10 @@ func _state_free(delta: float, dir: Vector3) -> void:
 			face_yaw = _yaw_to(t.global_position)
 	match queued:
 		"light":
+			# sneaking up on an unaware guard: the attack button does the silent takedown
+			if controlled and finisher_target and not finisher_target.is_staggered():
+				_start_finisher()
+				return
 			combo_step = 0
 			# attacking while running turns the opener into a longer dash strike
 			var running := Vector2(velocity.x, velocity.z).length() > speed * 0.7
@@ -600,7 +604,7 @@ func _state_free(delta: float, dir: Vector3) -> void:
 		"dodge":
 			_start_dodge(dir)
 		"finisher":
-			if finisher_target:
+			if finisher_target and finisher_target.is_staggered():  # takedowns are on the attack button
 				_start_finisher()
 		"ability_1":
 			_try_ability(0)
@@ -1504,6 +1508,9 @@ func _parkour(delta: float, dir: Vector3) -> bool:
 		velocity = Vector3.ZERO
 		if mantle_t <= 0.0:
 			global_position = mantle_b
+			# keep running: come off the vault at full speed instead of from a standstill
+			var on := Vector3(mantle_b.x - mantle_a.x, 0, mantle_b.z - mantle_a.z).normalized()
+			velocity = on * speed
 		return true
 	if state != S.FREE:
 		wallrun_t = 0.0
@@ -1597,7 +1604,7 @@ func _try_mantle(dir: Vector3) -> bool:
 		return false  # no room to stand up there
 	mantle_a = global_position
 	mantle_b = p + Vector3(0, 0.05, 0) + fwd * 0.1
-	mantle_len = 0.18 + h * 0.08
+	mantle_len = 0.14 + h * 0.06
 	mantle_t = mantle_len
 	wallrun_t = 0.0
 	jumps_left = _jumps()
