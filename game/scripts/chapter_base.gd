@@ -38,6 +38,12 @@ var brawl := false  # big fights: squadmates spread out and each take their own 
 var one_map := false  # every area is part of one connected map: all of it shows and runs at once
 var ambience := ""  # one_map: the background sound for the whole map
 var assault_jobs: Array = []  # jobs that must all be done before _start_assault()
+# Chapter 5 onwards (all off unless a chapter turns them on):
+var reflex := false  # spotted: time slows for 1.5 s so you can drop the guard before he warns anyone
+var reflex_cd := 0.0
+var rekindles := -1  # Rekindle pool (-1 = off): knocked-out toys nobody reaches become stars
+var stars: Array = []  # toys waiting as stars for Little Bright's beacon
+var live_chunks := 0  # broken-wall pieces tumbling right now (capped for phones)
 
 
 # ---------- hooks a chapter overrides ----------
@@ -309,6 +315,197 @@ func on_spotted(e) -> void:
 		return
 	warnings.append({"enemy": e, "t": GRACE})
 	main.hud.show_banner("SPOTTED!", "Take him down before he rings for help", 2.0)
+	if reflex and reflex_cd <= 0.0:
+		_reflex()
+
+
+## Reflex moment (after Metal Gear Solid V): the world slows for 1.5 real seconds and the screen
+## edges flush red, so a spotted guard can still be dropped before he warns anyone.
+func _reflex() -> void:
+	reflex_cd = 12.0
+	Engine.time_scale = 0.3
+	main.hud.flash(Color(1.0, 0.2, 0.15))
+	main.hud.show_banner("REFLEX!", "Drop him NOW", 1.2)
+	await get_tree().create_timer(1.5, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+
+func _reflex_tick(delta: float) -> void:
+	reflex_cd = maxf(reflex_cd - delta, 0.0)
+
+
+# ---------- Rekindle (after Helldivers 2's Reinforce) ----------
+
+## A toy left knocked out for 12 s with nobody reviving it becomes a little star that floats to
+## Little Bright. Her beacon (a hold spot that follows her) brings every star back down in a
+## rainbow, using one Rekindle each. With the pool empty the stars still come back, but only at
+## the next checkpoint (nobody is ever lost).
+func _rekindle_tick(delta: float) -> void:
+	if rekindles < 0:
+		return
+	var lb = _toy("littlebright")
+	for t in everyone:
+		if t.is_down() and not t.spark and t.down_t > 12.0 and t != lb:
+			t.spark = true
+			t.model.visible = false
+			t.tag.text = "★ STAR"
+			t.tag.modulate = Color(1.0, 0.95, 0.6)
+			var star := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.18
+			sm.height = 0.36
+			star.mesh = sm
+			star.material_override = _glow(Color(1.0, 0.92, 0.55), 4.0)
+			star.set_meta("keep", true)
+			t.add_child(star)
+			star.position.y = 1.0
+			star.name = "Star"
+			stars.append(t)
+			radio("LITTLE BRIGHT", "%s's gone starry! I'll bring them back with the beacon." % t.display_name().capitalize(), 3.0)
+	for t in stars:
+		if not is_instance_valid(t):
+			continue
+		var s: Node3D = t.get_node_or_null("Star")
+		if s and lb:
+			# the star drifts to Little Bright and circles over her head
+			var k := 1.0 - exp(-1.5 * delta)
+			var aim: Vector3 = lb.global_position + Vector3(cos(Time.get_ticks_msec() * 0.002 + stars.find(t)) * 0.8, 2.2, sin(Time.get_ticks_msec() * 0.002 + stars.find(t)) * 0.8)
+			s.global_position = s.global_position.lerp(aim, k)
+	if lb:
+		_move_spot("beacon", lb.global_position)
+
+
+## Little Bright's Rainbow Beacon: every star comes down beside her.
+func _do_beacon() -> void:
+	var lb = _toy("littlebright")
+	var n := 0
+	for t in stars:
+		if not is_instance_valid(t):
+			continue
+		if rekindles <= 0:
+			break
+		rekindles -= 1
+		n += 1
+		var s: Node3D = t.get_node_or_null("Star")
+		if s:
+			s.queue_free()
+		t.global_position = lb.global_position + Vector3(cos(n * 1.3) * 1.4, 0.2, sin(n * 1.3) * 1.4)
+		t.revive(0.7)
+		MFX.bolt(t.global_position + Vector3(0, 12, 0), t.global_position + Vector3(0, 0.5, 0), Color(1.0, 0.6, 0.9))
+	stars = stars.filter(func(t): return is_instance_valid(t) and t.spark)
+	FX.big_moment(Color(1.0, 0.75, 0.95))
+	radio("LITTLE BRIGHT", "Rainbow beacon! Welcome back, everyone. (%d Rekindles left)" % rekindles, 3.5, true)
+	_rearm("beacon")
+
+
+func _beacon_ready() -> bool:
+	return not stars.is_empty() and rekindles > 0
+
+
+## Checkpoints: every star comes back for free.
+func _rekindle_all() -> void:
+	for t in stars:
+		if is_instance_valid(t):
+			var s: Node3D = t.get_node_or_null("Star")
+			if s:
+				s.queue_free()
+			t.revive(0.6)
+	stars.clear()
+
+
+func _rearm(id: String) -> void:
+	for s in spots:
+		if s["id"] == id:
+			s["finished"] = false
+			(s["label"] as Label3D).visible = true
+
+
+# ---------- breakable walls (after Red Faction Guerrilla) ----------
+
+## A wall built from cols x rows blocks that bursts apart when smashed. No real structural
+## simulation (far too costly on a phone): the pieces just fly, settle and fade.
+## Returns {node, body, pieces, size, broken}.
+func _breakable(f: String, local: Vector3, size: Vector3, mat: Material, yaw := 0.0, cols := 4, rows := 3) -> Dictionary:
+	var n := Node3D.new()
+	n.set_meta("keep", true)
+	floors[f].add_child(n)
+	n.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + local)
+	var pieces: Array = []
+	var cw := size.x / cols
+	var rh := size.y / rows
+	var crack := _mat(Color(0.25, 0.2, 0.18))
+	for r in rows:
+		for c in cols:
+			var mi := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = Vector3(cw - 0.03, rh - 0.03, size.z)
+			mi.mesh = b
+			mi.material_override = mat
+			n.add_child(mi)
+			mi.position = Vector3(-size.x * 0.5 + cw * (c + 0.5) + (rh * 0.1 if r % 2 == 1 else 0.0), rh * (r + 0.5), 0)
+			pieces.append(mi)
+	# painted cracks so you can see it's weak
+	for k in 3:
+		var cr := MeshInstance3D.new()
+		var cb := BoxMesh.new()
+		cb.size = Vector3(0.05, size.y * 0.5, size.z + 0.02)
+		cr.mesh = cb
+		cr.material_override = crack
+		n.add_child(cr)
+		cr.position = Vector3(-0.6 + k * 0.6, size.y * (0.35 + k * 0.1), 0)
+		cr.rotation.z = 0.4 - k * 0.35
+		pieces.append(cr)
+	var sb := StaticBody3D.new()
+	n.add_child(sb)
+	sb.position = Vector3(0, size.y * 0.5, 0)
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	sb.add_child(col)
+	sb.add_to_group("noclimb")
+	return {"node": n, "body": sb, "pieces": pieces, "size": size, "broken": false}
+
+
+func _smash(w: Dictionary, from: Vector3) -> void:
+	if w["broken"]:
+		return
+	w["broken"] = true
+	(w["body"] as Node).queue_free()
+	var n: Node3D = w["node"]
+	FX.shake(0.6)
+	SFX.at("el_dust", n.global_position, 2.0)
+	FX.burst(n.global_position + Vector3(0, 1.2, 0), "dust", true)
+	for mi in w["pieces"]:
+		var m: MeshInstance3D = mi
+		if live_chunks >= 40 or not (m.mesh is BoxMesh) or (m.mesh as BoxMesh).size.x < 0.1:
+			m.queue_free()
+			continue
+		live_chunks += 1
+		var rb := RigidBody3D.new()
+		rb.collision_layer = 0
+		rb.collision_mask = 1
+		rb.mass = 2.0
+		n.get_parent().add_child(rb)
+		rb.global_transform = m.global_transform
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = (m.mesh as BoxMesh).size
+		cs.shape = bs
+		rb.add_child(cs)
+		m.get_parent().remove_child(m)
+		rb.add_child(m)
+		m.transform = Transform3D()
+		var away: Vector3 = rb.global_position - from
+		away.y = 0.0
+		rb.apply_central_impulse(away.normalized() * randf_range(5.0, 9.0) + Vector3(0, randf_range(2.0, 5.0), 0))
+		rb.apply_torque_impulse(Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2)))
+		var tw := rb.create_tween()
+		tw.tween_interval(2.6)
+		tw.tween_property(m, "scale", Vector3.ONE * 0.01, 0.5)
+		tw.tween_callback(func():
+			live_chunks -= 1
+			rb.queue_free())
 
 func scientist_alarm(e) -> void:
 	_area_alarm(e.floor_id)

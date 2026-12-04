@@ -114,6 +114,7 @@ func _layout() -> void:
 		"ultimate": {"c": ring.call(200, 316), "r": 48 * bs, "label": "ULT"},
 		"block": {"c": ring.call(246, 310), "r": 40 * bs, "label": "BLOCK"},
 		"finisher": {"c": ring.call(150, 128), "r": 30 * bs, "label": "FINISH"},
+		"jump": {"c": ring.call(272, 318), "r": 42 * bs, "label": "JUMP"},  # only where a level has parkour
 	}
 	stick_home = Vector2(m + 140 * bs, sz.y - m - 130 * bs)
 	if not stick_active:
@@ -376,6 +377,8 @@ func _touch_down(i: int, p: Vector2) -> void:
 			touches[i] = "squad"
 			return
 	for role in buttons:
+		if role == "jump" and not (player and player.parkour):
+			continue
 		if role == "finisher" and not finisher_ready:
 			if _use_ready() and p.distance_to(buttons[role]["c"]) <= buttons[role]["r"] * 1.2:
 				touches[i] = "use"
@@ -583,7 +586,7 @@ func _draw() -> void:
 		_draw_ability_strip(sz, m)
 		if life_t < 14.0:
 			var a := clampf((14.0 - life_t) / 2.0, 0.0, 1.0)
-			var hint := "WASD move · J light · K heavy (hold) · Space dodge · L block/parry · U I abilities · O ult · E finisher · Tab switch · M menu · right-drag look"
+			var hint := "WASD move · J light · K heavy (hold) · Space dodge · Q jump (Ch 5) · L block/parry · U I abilities · O ult · E finisher · Tab switch · M menu · right-drag look"
 			var hr := Rect2(Vector2(m, sz.y - m - 30 * u), Vector2(sz.x - 2.0 * m, 30 * u))
 			_panel(hr, Color(PANEL, PANEL.a * a), Color(EDGE, EDGE.a * a))
 			_label(hr, hint, int(13 * u), Color(SUB, a))
@@ -591,6 +594,8 @@ func _draw() -> void:
 		_draw_stick()
 		for role in buttons:
 			if role == "menu" or role == "command":
+				continue
+			if role == "jump" and not (player and player.parkour):
 				continue
 			_draw_button(role, buttons[role])
 	if menu_open:
@@ -747,8 +752,9 @@ func _ability_icon(role: String) -> String:
 const ROLE_COL := {
 	"light": Color(1.0, 0.45, 0.55), "heavy": Color(1.0, 0.58, 0.25), "dodge": Color(0.25, 0.78, 0.7),
 	"block": Color(0.42, 0.56, 1.0), "ultimate": Color(1.0, 0.72, 0.2), "finisher": Color(1.0, 0.75, 0.2),
+	"jump": Color(0.55, 0.85, 0.45),
 }
-const ROLE_ICON := {"light": "light", "heavy": "heavy", "dodge": "dodge", "block": "block", "ultimate": "ult", "finisher": "finish"}
+const ROLE_ICON := {"light": "light", "heavy": "heavy", "dodge": "dodge", "block": "block", "ultimate": "ult", "finisher": "finish", "jump": "a_leap"}
 
 
 ## A puffy filled circle: soft shadow below, the colour, a lighter cap on top. No outline.
@@ -899,7 +905,7 @@ func _draw_menu(sz: Vector2) -> void:
 	var sections := [
 		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
 		["SWAP YOUR TOY", []],
-		["TRAVEL", [["Ch 1 · Minnashore", "travel:mission"], ["Ch 2 · Quincer", "travel:chapter2"], ["Ch 3 · Balaria", "travel:chapter3"], ["Ch 4 · Glenwood", "travel:chapter4"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]],
+		["TRAVEL", [["Ch 1 · Minnashore", "travel:mission"], ["Ch 2 · Quincer", "travel:chapter2"], ["Ch 3 · Balaria", "travel:chapter3"], ["Ch 4 · Glenwood", "travel:chapter4"], ["Ch 5 · Powder Ball", "travel:chapter5"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]],
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
 		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Button size: %s" % button_size, "bsize"]]],
 	]

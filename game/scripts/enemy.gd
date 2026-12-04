@@ -55,6 +55,7 @@ var hit_flash := 0.0
 var ice_block: MeshInstance3D
 var max_hp := 40.0
 var hp := 40.0
+var finish_bite := 0.12  # how much of a boss a finisher takes while a phase floor holds him
 var hp_floor := 0.0  # bosses: can't drop below this until the chapter lowers it (phases)
 var stagger := 0.0
 var stagger_max := 45.0
@@ -653,7 +654,7 @@ func begin_finisher() -> void:
 func finish(from_dir: Vector3) -> void:
 	if hp_floor > 0.0:
 		# a boss in a phase: the finisher takes a big bite instead of ending the fight
-		hp = maxf(hp - max_hp * 0.12, hp_floor)
+		hp = maxf(hp - max_hp * finish_bite, hp_floor)
 		stagger = 0.0
 		state = S.RECOVER
 		state_t = 0.0

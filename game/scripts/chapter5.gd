@@ -1,0 +1,1970 @@
+extends "res://scripts/chapter_base.gd"
+## Chapter 5: the Powder Ball. SOFOSTAP sneaks into the Tonkinese palace and blows up the king.
+## The papers stolen from the Minnashore bank (Chapter 1) were powder delivery routes, so the
+## squad rides in hidden in a powder convoy on the night of King Grumbold IV's Powder Ball.
+##
+## The palace is HUGE: one connected map about 560 m wide and 650 m deep on a sea cliff. The
+## outer bailey and the Powder Road to the south, a grand courtyard, the great Hourglass Hall
+## (120 x 120 m, under a glowing glass dome) with the kitchen wing to the east and the study
+## wing to the west, the north gallery, and the bell tower on the cliff edge. The powder
+## cellars lie under the hall. Guards spawn in only as you get near each zone, so a phone
+## can carry it.
+##   ROOF   (Edith, Hedwig, Ellen, Flopsy)  parkour: up the curtain wall, along the wall-walk,
+##           over the west wing, a wall-run over the courtyard, the north gallery. Hedwig marks
+##           the guards, the bell rope is cut, the dome skylight opened.
+##   BALL   (Sheepy, Snowy, Haneda, Rocket, Paddington)  disguises (Hitman): Sheepy and
+##           Paddington are powder merchants, Haneda takes over the kitchen, Snowy becomes a
+##           footman. Rocket kills the cellar lamps and steals the king's ledger from the study.
+##   CELLAR (Rudolph, William, Chockles, Little Bright)  charges on the four great pillars,
+##           plaster walls smashed open (Red Faction), Little Bright's Rekindle (Helldivers 2).
+## Then the Powder Ball brawl under the dome, a standoff (Ghost of Tsushima), chandeliers,
+## Champion Goldhorn and his posture (Sekiro), the detonation and the collapse run across the
+## roofs to the bell tower, where Dragon catches everyone.
+## Nothing fails for good: knocked-out toys come back, and a fall is caught.
+
+const TEAMS := [
+	{"id": "roof", "name": "ROOF", "floor": "roofs", "toys": ["edith", "hedwig", "ellen", "flopsy"], "col": Color(0.55, 0.9, 0.65), "yaw": PI * 0.5},
+	{"id": "ball", "name": "BALL", "floor": "hall", "toys": ["sheepy", "snowy", "haneda", "rocket", "paddington"], "col": Color(1.0, 0.82, 0.35), "yaw": 0.0},
+	{"id": "cellar", "name": "CELLAR", "floor": "cellars", "toys": ["rudolph", "william", "chockles", "littlebright"], "col": Color(1.0, 0.5, 0.3), "yaw": PI * 0.5},
+]
+const ORIGIN := {"bailey": Vector3(0, 0, 320), "hall": Vector3(0, 0, 40), "roofs": Vector3(-200, 0, 0), "cellars": Vector3(0, -16, 40)}
+const FLOOR_NAMES := {"bailey": "THE OUTER BAILEY", "hall": "THE HOURGLASS HALL", "roofs": "THE ROOFTOPS", "cellars": "THE POWDER CELLARS"}
+const GREEN := Color(0.45, 0.95, 0.6)  # Tonkinese powder
+const GOLD := Color(1.0, 0.8, 0.32)
+const ROOF_START := Vector3(-266, 0, 305)
+const BALL_START := Vector3(155, 0, 97)
+const CELLAR_START := Vector3(50, -16, 88)
+const START_YAW := {"roof": PI * 0.5, "ball": 0.0, "cellar": PI * 0.5}
+const PILLARS := {"pillar_e1": Vector3(30, -16, 12), "pillar_e2": Vector3(30, -16, 70), "pillar_w1": Vector3(-30, -16, 12), "pillar_w2": Vector3(-30, -16, 70)}
+
+var sun: DirectionalLight3D
+var water_mats: Array = []
+var wagon: Node3D
+var king: Node3D
+var hourglass: Node3D
+var dome: Node3D
+var crowd: MultiMeshInstance3D
+var cellar_lights: Array = []
+var walls := {}  # breakable walls: "wall_a", "wall_b"
+var pieces := {}  # collapse-run pieces: id -> {node, drop, at, down}
+var chandeliers := {}  # spot id -> Node3D
+var zones: Array = []  # guards that spawn as you get near: {c, r, make, list, on, cleared}
+var zone_t := 0.0
+var specks: Array = []  # guiding powder
+var marks := 0  # mark and pounce
+var warm: Prewarm = null
+var standoff := {}
+var standoff_won := false
+var wave := 0
+var gold = null
+var gold_down := false
+var gold_open := false
+var gold_phase := 0
+var assault_t := 0.0
+var run_t := 0.0
+var fall_catch := 0
+var fight_test := false
+var follow_cd := 0.0
+var wave_cd := 3.0
+var _follow_spots: Array = []
+
+
+func _init() -> void:
+	origin = ORIGIN
+	floor_names = FLOOR_NAMES
+	one_map = true
+	ambience = "amb_field"
+	assault_jobs = ["roofs_done", "ball_done", "cellars_done"]
+	cur_floor = "bailey"
+	reflex = true
+	rekindles = 8
+
+
+# ---------- setup ----------
+
+func build() -> void:
+	_build_env()
+	_make_areas()
+	_build_land()
+	_build_walls()
+	_build_bailey()
+	_build_courtyard()
+	_build_hall()
+	_build_wings()
+	_build_north()
+	_build_cellars()
+	_build_roof_route()
+	_build_wagon()
+	_make_zones()
+	_make_spots()
+	for f in floors:
+		Perf.merge_static(floors[f], 128.0)
+	_make_fade()
+	_make_specks()
+	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright"]
+	for i in order.size():
+		var t = main._add_toy(order[i], wagon.global_position + Vector3(0, 1.2, 0))
+		t.reparent(floors["bailey"])
+		t.parkour = true
+		everyone.append(t)
+	main.toys = everyone.slice(0, 5)
+	for d in TEAMS:
+		var ts: Array = []
+		for id in d["toys"]:
+			ts.append(_toy(id))
+		teams.append({"def": d, "toys": ts, "floor": d["floor"], "idx": 0})
+	_show_floor("bailey")
+
+
+## Only the road is warmed before the chapter starts; the palace warms during the convoy ride.
+func warm_up(cam: Camera3D) -> void:
+	var wc := Camera3D.new()
+	wc.far = 300.0
+	add_child(wc)
+	wc.make_current()
+	for yaw in [0.0, PI]:
+		wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(0, 3, 560))
+		await get_tree().process_frame
+	main.load_step("The Powder Road")
+	if cam:
+		cam.make_current()
+	wc.queue_free()
+
+
+func start() -> void:
+	main.hud.mission = self
+	main.camera_rig.cam.far = 900.0
+	main.camera_rig.yaw = 0.0
+	stage = "convoy"
+	main.hud.show_banner("CHAPTER 5", "The Powder Ball · the Tonkinese palace", 3.5)
+	_objective("Ride the powder convoy up to the palace")
+	# everyone in the wagon, Sheepy up on the driver's seat
+	for t in everyone:
+		t.process_mode = Node.PROCESS_MODE_DISABLED
+		t.visible = t.kit_id == "sheepy"
+	# the rest of the palace warms up while you ride (hidden loading)
+	var views: Array = []
+	for v in [[Vector3(0, 8, 300), Vector3(0, 4, 200)], [Vector3(0, 6, 90), Vector3(0, 20, 40)], [Vector3(0, 30, -10), Vector3(0, 36, 40)],
+			[Vector3(-276, 20, 280), Vector3(-276, 18, 100)], [Vector3(-140, 22, 30), Vector3(-120, 20, -40)], [Vector3(130, 3, 60), Vector3(80, 3, 20)],
+			[Vector3(-150, 3, 40), Vector3(-190, 3, 40)], [Vector3(40, -12, 80), Vector3(-20, -12, 20)], [Vector3(0, 25, -60), Vector3(0, 40, -100)]]:
+		views.append(v)
+	warm = Prewarm.start(self, views)
+	await _convoy()
+
+
+func _process(delta: float) -> void:
+	_radio_tick(delta)
+	_reflex_tick(delta)
+	for m in water_mats:
+		(m as StandardMaterial3D).uv1_offset += Vector3(delta * 0.006, delta * 0.01, 0)
+	var p = main.player
+	if p == null:
+		return
+	match stage:
+		"convoy":
+			for t in everyone:
+				t.global_position = wagon.global_position + Vector3(0, 1.3, 0) + (Vector3(0, 0.4, -1.4) if t.kit_id == "sheepy" else Vector3.ZERO)
+		"infiltrate":
+			brawl = loud.get(cur_floor, false)
+			_zones_tick(delta)
+			_warnings_tick(delta)
+			_loud_tick()
+			_disguise_tick()
+			_rekindle_tick(delta)
+			_follow_tick(delta)
+			_specks_tick(delta)
+			_move_spot("pounce", p.global_position + Vector3(0, 0, 0.01))
+		"standoff":
+			_standoff_tick(delta)
+		"assault":
+			brawl = true
+			assault_t += delta
+			_rekindle_tick(delta)
+			_assault_tick(delta)
+		"run":
+			run_t += delta
+			_rekindle_tick(delta)
+			_follow_tick(delta)
+			_specks_tick(delta)
+			_run_tick(delta)
+	_prompt_tick(delta)
+
+
+func in_lobby(_t) -> bool:
+	return stage == "convoy"
+
+
+func intensity() -> float:
+	match stage:
+		"assault", "standoff", "run":
+			return 1.0
+		"infiltrate":
+			if loud.get(cur_floor, false):
+				return 1.0
+			return _worry(cur_floor)
+	return 0.15
+
+
+func team_status(i: int) -> String:
+	match stage:
+		"standoff":
+			return "Standoff! Hold, then let go when he moves"
+		"assault":
+			if gold != null and not gold_down:
+				return "Break Champion Goldhorn's posture! (%d%%)" % int(_posture() * 100.0)
+			return "The Powder Ball brawl! Wave %d" % maxi(wave, 1)
+		"run":
+			return "RUN! Over the roofs to the bell tower"
+		"done":
+			return "Done ✓"
+	match teams[i]["def"]["id"]:
+		"roof":
+			if not jobs.get("perch"):
+				return "Up the wall and along the wall-walk. Hedwig: scout from the west wing weathervane"
+			if not jobs.get("bell"):
+				return "Wall-run over the courtyard, then cut the bell rope by the tower"
+			if not jobs.get("skylight"):
+				return "Climb onto the hall roof and open the dome skylight"
+			return "Roof team in place ✓"
+		"ball":
+			if not jobs.get("chef"):
+				return "Haneda: put on the chef's whites in the kitchen"
+			if not jobs.get("footman"):
+				return "Snowy: shapeshift into a footman in the servants' hall"
+			if not jobs.get("lamps"):
+				return "Rocket: kill the cellar lamps at the kitchen fuse box"
+			if not jobs.get("toast"):
+				return "Sheepy: toast the king at the dais (keep him in the hall)"
+			if not jobs.get("distract"):
+				return "Snowy: send the study guard away (west door of the hall)"
+			if not jobs.get("ledger"):
+				return "Rocket: steal the king's ledger from the study, far west"
+			return "Ball team in place ✓"
+		"cellar":
+			var n := 0
+			for id in PILLARS:
+				if jobs.get(id):
+					n += 1
+			if not jobs.get("pillar_e1") or not jobs.get("pillar_e2"):
+				return "Rudolph: charges on the east pillars (%d/4)" % n
+			if not jobs.get("wall_a"):
+				return "William or Chockles: smash the plaster wall to the west half"
+			if n < 4:
+				return "Rudolph: charges on the west pillars (%d/4)" % n
+			if not jobs.get("wall_b"):
+				return "Smash through to the kitchen stairs (the way out)"
+			return "Cellar team in place ✓"
+	return ""
+
+
+func _locked_reason(id: String) -> String:
+	match id:
+		"bell":
+			return "Locked: Hedwig needs to scout the roofs first"
+		"skylight":
+			return "Locked: cut the bell rope first, or they'll ring it"
+		"toast":
+			return "Locked: Haneda has to be running the kitchen first"
+		"distract":
+			return "Locked: Snowy needs his footman disguise"
+		"ledger":
+			return "Locked: the study guard is still at the door"
+		"wall_a":
+			if not jobs.get("lamps"):
+				return "Locked: wait for Rocket to kill the lamps, or they'll hear it"
+			return "Only William or Chockles can smash this"
+		"wall_b":
+			if _pillars() < 4:
+				return "Locked: charge all four pillars first"
+			return "Only William or Chockles can smash this"
+		"pillar_w1", "pillar_w2":
+			return "Locked: smash through to the west half first"
+		"beacon":
+			return "No stars to bring back" if stars.is_empty() else "No Rekindles left: they'll come back at the next checkpoint"
+		"pounce":
+			return "Silent takedowns earn marks"
+	if id.begins_with("wall_"):
+		return "Only William or Chockles can smash this"
+	return "Not yet"
+
+
+func _reinforcement(f: String, i: int) -> void:
+	var at: Vector3 = stairs.get(f, ORIGIN[f]) + Vector3((i % 3) * 1.4 - 1.4, 0, (i / 3) * 1.4)
+	_soldier(f, 0, at, "ranged" if i % 4 == 3 else "melee", GREEN)
+
+
+## The bell rope is cut: nobody can ring for help in the cellars.
+func _area_alarm(f: String) -> void:
+	if f == "cellars" and jobs.get("bell"):
+		if not loud[f]:
+			loud[f] = true
+			for e in _area_enemies(f):
+				e.alert()
+			main.hud.show_banner("THEY'VE SEEN YOU", "The bell rope's cut: no help is coming", 2.5)
+		return
+	super._area_alarm(f)
+
+
+func _on_enemy_died(e) -> void:
+	main.kills += 1
+	if stage == "infiltrate" and team_i >= 0 and teams[team_i]["def"]["id"] in ["roof", "ball"] and not loud.get(cur_floor, false):
+		if marks < 3:
+			marks += 1
+			if main.player:
+				FX.number(main.player.global_position + Vector3(0, 1.9, 0), "MARK +1 (%d)" % marks, Color(1.0, 0.4, 0.35), true)
+
+
+# ---------- the convoy (hidden loading) ----------
+
+func _convoy() -> void:
+	main.switch_to(0)
+	main.camera_rig.global_position = wagon.global_position + Vector3(0, 2, 0)
+	await get_tree().create_timer(2.0).timeout
+	radio("DRAGON", "Edith's papers were right. Powder convoy, nine o'clock, the night of the king's ball.", 4.5)
+	radio("SHEEPY", "Sheepy and Son, Powder Merchants. Everyone else, stay in the barrels and don't sneeze.", 4.5)
+	var tw := create_tween()
+	tw.tween_property(wagon, "position", Vector3(0, 0, 420), 11.0).set_trans(Tween.TRANS_SINE)
+	await tw.finished
+	radio("GATE INSPECTOR", "Halt. Powder for the ball? You're late. And you're a sheep.", 4.0, true)
+	radio("SHEEPY", "Late because it's the GOOD powder, sir. Extra gold specks. The king asked for it personally.", 4.5)
+	radio("GATE INSPECTOR", "...Extra gold. Hm. In you go.", 3.0)
+	await get_tree().create_timer(9.0).timeout
+	var tw2 := create_tween()
+	tw2.tween_property(wagon, "position", Vector3(40, 0, 335), 9.0).set_trans(Tween.TRANS_SINE)
+	radio("PADDINGTON", "Look at the size of it. You could fit Glenwood in that courtyard. Twice.", 4.0)
+	radio("DRAGON", "The dome is the Hourglass Hall. The king's in there. The cellars are under it.", 4.5)
+	await tw2.finished
+	# wait for the palace to finish warming up, if a phone is slow
+	if warm and not warm.done:
+		radio("SHEEPY", "Unloading. Slowly. Very... slowly...", 3.0)
+		await warm.finished
+	radio("DRAGON", "Three teams. Roof, Ball, Cellar. When all three are in place, we make some noise.", 4.5, true)
+	await get_tree().create_timer(4.0).timeout
+	await _fade(true)
+	for t in everyone:
+		t.process_mode = Node.PROCESS_MODE_INHERIT
+		t.visible = true
+	_to_posts()
+	stage = "infiltrate"
+	wagon.hide()
+	switch_team(0)
+	main.camera_rig.yaw = START_YAW["roof"]
+	await _fade(false)
+	main.hud.show_hint("NEW: JUMP button (Q). Run at a ledge to climb it · jump beside a tapestry to wall-run · drums bounce", 16.0)
+	radio("EDITH", "Roof team. Up the crates and onto the wall. Quietly.", 3.5)
+
+
+func _to_posts() -> void:
+	for tm in teams:
+		var f: String = tm["floor"]
+		var id: String = tm["def"]["id"]
+		var base: Vector3 = {"roof": ROOF_START, "ball": BALL_START, "cellar": CELLAR_START}[id]
+		var k := 0
+		for t in tm["toys"]:
+			t.reparent(floors[f])
+			t.global_position = base + Vector3((k - 1.5) * 1.3, 0.2, 0)
+			t.velocity = Vector3.ZERO
+			t.face_yaw = START_YAW[id]
+			t.ai_post = null
+			k += 1
+
+
+## Switching to a team the first time: look toward its job.
+func switch_team(i: int) -> void:
+	super.switch_team(i)
+	if i >= 0 and not teams[i].get("looked", false):
+		teams[i]["looked"] = true
+		main.camera_rig.yaw = START_YAW[teams[i]["def"]["id"]]
+
+
+# ---------- zones: guards spawn as you get near ----------
+
+func _zone(c: Vector3, r: float, make: Callable) -> void:
+	zones.append({"c": c, "r": r, "make": make, "list": [], "on": false, "cleared": false})
+
+
+func _zones_tick(delta: float) -> void:
+	zone_t -= delta
+	if zone_t > 0.0:
+		return
+	zone_t = 0.5
+	var p: Vector3 = main.player.global_position
+	for z in zones:
+		if z["cleared"]:
+			continue
+		var d: float = (p - z["c"]).length()
+		if not z["on"] and d < z["r"]:
+			z["on"] = true
+			z["list"] = z["make"].call()
+		elif z["on"] and d > z["r"] + 50.0:
+			var alive: Array = (z["list"] as Array).filter(func(e): return is_instance_valid(e) and e.is_alive())
+			if alive.is_empty():
+				z["cleared"] = true
+				continue
+			var calm := true
+			for e in alive:
+				if not e.unaware:
+					calm = false
+			if calm:
+				for e in alive:
+					e.queue_free()
+				z["on"] = false
+				z["list"] = []
+
+
+## A guard at a world position, patrolling between world points (x, z pairs).
+func _g(f: String, at: Vector3, rank: int, yaw: float, route := [], kind := "melee"):
+	var e = _guard(f, at - ORIGIN[f], rank, yaw, [], kind)
+	var pts: Array = []
+	for r in route:
+		pts.append(Vector3(r.x, at.y, r.y))
+	e.patrol = pts
+	if marked and f == "roofs":
+		e.set_marked(true)
+	if f == "cellars" and jobs.get("lamps"):
+		e.view_range *= 0.55
+	return e
+
+
+func _make_zones() -> void:
+	# the bailey, below the roof team's climb
+	_zone(Vector3(-240, 0, 300), 90.0, func(): return [
+		_g("bailey", Vector3(-250, 0, 320), 0, 0.0, [Vector2(-250, 320), Vector2(-250, 280)]),
+		_g("bailey", Vector3(-230, 0, 290), 1, PI * 0.5, [Vector2(-230, 290), Vector2(-200, 290)]),
+		_g("bailey", Vector3(-262, 0, 270), 0, PI),
+	])
+	# sentries along the west wall-walk
+	for zc in [220.0, 150.0, 80.0]:
+		var z0: float = zc
+		_zone(Vector3(-280, 18, z0), 70.0, func(): return [
+			_g("roofs", Vector3(-280, 18, z0 + 15), 0, PI, [Vector2(-280, z0 + 20), Vector2(-280, z0 - 20)]),
+			_g("roofs", Vector3(-280, 18, z0 - 18), 1 if z0 < 100 else 0, 0.0),
+		])
+	# the west wing roof
+	_zone(Vector3(-130, 20, 40), 80.0, func(): return [
+		_g("roofs", Vector3(-170, 20, 60), 0, PI * 0.5, [Vector2(-180, 60), Vector2(-90, 60)]),
+		_g("roofs", Vector3(-100, 20, 20), 1, -PI * 0.5),
+		_g("roofs", Vector3(-150, 20, 5), 0, 0.0, [Vector2(-160, 5), Vector2(-135, 5)]),
+	])
+	# the north gallery roof
+	_zone(Vector3(-60, 20, -55), 90.0, func(): return [
+		_g("roofs", Vector3(-90, 20, -40), 0, PI * 0.5, [Vector2(-100, -40), Vector2(-30, -40)]),
+		_g("roofs", Vector3(-40, 20, -70), 1, 0.0, [Vector2(-40, -70), Vector2(20, -70)]),
+		_g("roofs", Vector3(15, 20, -80), 2, PI),
+	])
+	# the kitchens and servants' hall
+	_zone(Vector3(130, 0, 40), 80.0, func(): return [
+		_g("hall", Vector3(110, 0, 70), 0, PI * 0.5, [Vector2(80, 70), Vector2(150, 70)]),
+		_g("hall", Vector3(170, 0, 30), 1, -PI * 0.5),
+		_g("hall", Vector3(140, 0, 5), 0, 0.0, [Vector2(100, 5), Vector2(185, 5)]),
+		_g("hall", Vector3(90, 0, 40), 0, PI),
+	])
+	# the Hourglass Hall itself
+	_zone(Vector3(0, 0, 40), 90.0, func(): return [
+		_g("hall", Vector3(-12, 1.0, -9), 2, 0.0),
+		_g("hall", Vector3(12, 1.0, -9), 2, 0.0),
+		_g("hall", Vector3(-40, 0, 40), 0, PI * 0.5, [Vector2(-45, 10), Vector2(-45, 80)]),
+		_g("hall", Vector3(40, 0, 40), 0, -PI * 0.5, [Vector2(45, 80), Vector2(45, 10)]),
+		_g("hall", Vector3(0, 0, 90), 1, 0.0),
+		_g("hall", Vector3(-20, 0, 60), 0, 0.0, [Vector2(-20, 60), Vector2(20, 60)]),
+	])
+	# the study wing
+	_zone(Vector3(-140, 0, 40), 80.0, func():
+		var l := [
+			_g("hall", Vector3(-110, 0, 70), 0, PI * 0.5, [Vector2(-160, 70), Vector2(-80, 70)]),
+			_g("hall", Vector3(-170, 0, 20), 1, 0.0, [Vector2(-170, 20), Vector2(-170, 65)]),
+		]
+		if not jobs.get("distract"):
+			var sg = _g("hall", Vector3(-150, 0, 40), 2, -PI * 0.5)
+			sg.set_meta("study_guard", true)
+			l.append(sg)
+		return l)
+	# the cellars: east half, then west half
+	_zone(Vector3(30, -16, 40), 70.0, func(): return [
+		_g("cellars", Vector3(20, -16, 40), 0, 0.0, [Vector2(20, 0), Vector2(20, 85)]),
+		_g("cellars", Vector3(45, -16, 30), 1, PI * 0.5, [Vector2(52, 30), Vector2(8, 30)]),
+		_g("cellars", Vector3(40, -16, 60), 0, PI),
+	])
+	_zone(Vector3(-30, -16, 40), 45.0, func(): return [
+		_g("cellars", Vector3(-20, -16, 20), 0, 0.0, [Vector2(-20, 0), Vector2(-20, 85)]),
+		_g("cellars", Vector3(-45, -16, 50), 1, PI * 0.5, [Vector2(-52, 50), Vector2(-8, 50)]),
+		_g("cellars", Vector3(-35, -16, 80), 2, 0.0),
+	])
+
+
+# ---------- jobs ----------
+
+func _w(f: String, world: Vector3) -> Vector3:
+	return world - ORIGIN[f]
+
+
+func _make_spots() -> void:
+	var yes := func() -> bool: return true
+	# roof team
+	_spot("perch", "roofs", _w("roofs", Vector3(-150, 20, 2)), "SCOUT", "Hedwig: scout the roofs from the weathervane", "hedwig", 1.5, yes, _do_perch)
+	_spot("bell", "roofs", _w("roofs", Vector3(0, 20, -85)), "CUT BELL ROPE", "Cut the alarm bell's rope", "", 1.2, func(): return jobs.get("perch", false), _do_bell)
+	_spot("skylight", "roofs", _w("roofs", Vector3(0, 30, -8)), "OPEN SKYLIGHT", "Unlatch the dome skylight (the way out later)", "", 1.5, func(): return jobs.get("bell", false), _do_skylight)
+	# ball team
+	_spot("chef", "hall", _w("hall", Vector3(120, 0, 40)), "CHEF'S WHITES", "Haneda: take over the kitchen", "haneda", 1.2, yes, _do_chef)
+	_spot("footman", "hall", _w("hall", Vector3(185, 0, 12)), "SHAPESHIFT", "Snowy: become a footman", "snowy", 1.2, yes, _do_footman)
+	_spot("lamps", "hall", _w("hall", Vector3(195, 0, 75)), "KILL LAMPS", "Rocket: cut the cellar lamps at the fuse box", "rocket", 1.5, yes, _do_lamps)
+	_spot("toast", "hall", _w("hall", Vector3(6, 1.0, -6)), "TOAST THE KING", "Sheepy: raise a glass to the king", "sheepy", 1.5, func(): return jobs.get("chef", false), _do_toast)
+	_spot("distract", "hall", _w("hall", Vector3(-55, 0, 46)), "SEND HIM AWAY", "Snowy: 'the king wants his guard at once!'", "snowy", 1.2, func(): return jobs.get("footman", false), _do_distract)
+	_spot("ledger", "hall", _w("hall", Vector3(-186, 0, 40)), "STEAL LEDGER", "Rocket: crack the desk and take the ledger", "rocket", 2.0, func(): return jobs.get("distract", false), _do_ledger)
+	# cellar team
+	for id in PILLARS:
+		var pid: String = id
+		var rd := yes if pid.begins_with("pillar_e") else func(): return jobs.get("wall_a", false)
+		_spot(pid, "cellars", _w("cellars", PILLARS[pid] + Vector3(0, 0, 3.8)), "SET CHARGE", "Rudolph: pack a charge on the pillar", "rudolph", 1.5, rd, func(): _do_pillar(pid))
+	_spot("wall_a", "cellars", _w("cellars", Vector3(3.5, -16, 40)), "SMASH", "Smash through the plaster wall", "", 0.8,
+		func(): return jobs.get("lamps", false) and main.player.kit_id in ["william", "chockles"], func(): _do_wall("wall_a"))
+	_spot("wall_b", "cellars", _w("cellars", Vector3(56, -16, -8)), "SMASH", "Smash through to the kitchen stairs", "", 0.8,
+		func(): return _pillars() == 4 and main.player.kit_id in ["william", "chockles"], func(): _do_wall("wall_b"))
+	# chandeliers (the brawl)
+	for d in [["ch_w", Vector3(-57, 0, 30)], ["ch_e", Vector3(57, 0, 30)], ["ch_s", Vector3(20, 0, 97)]]:
+		var cid: String = d[0]
+		_spot(cid, "hall", _w("hall", d[1]), "DROP CHANDELIER", "Let the chandelier rope go", "", 0.7, func(): return stage == "assault", func(): _do_chandelier(cid))
+	# the escape
+	_spot("dragon", "roofs", _w("roofs", Vector3(0, 40, -99)), "DRAGON!", "Jump onto Dragon", "", 0.5, func(): return stage == "run", _do_dragon)
+	# last: spots that follow toys (anything at the same place wins over them)
+	_spot("beacon", "cellars", Vector3.ZERO, "RAINBOW BEACON", "Little Bright: bring the stars back", "littlebright", 1.0, _beacon_ready, _do_beacon, Color(1.0, 0.7, 0.95))
+	_follow_spots = ["beacon", "pounce", "standoff"]
+	_spot("pounce", "roofs", Vector3.ZERO, "POUNCE", "Pounce on every marked guard in a chain", "", 0.3, _pounce_ready, _do_pounce, Color(1.0, 0.4, 0.35))
+
+
+## Spots belong to an area, but on this map everything's one place: let any team use any spot
+## near it (the prompt only looks at spots in cur_floor, so put each spot in every area's list).
+func _prompt_tick(delta: float) -> void:
+	for s in spots:
+		s["floor"] = cur_floor
+		# spots that follow a toy only count while they can be used
+		if s["id"] in _follow_spots and not s["ready"].call():
+			s["floor"] = "-"
+			(s["label"] as Label3D).visible = false
+	super._prompt_tick(delta)
+	# on a map this big, only show markers that are fairly close
+	var at: Vector3 = main.player.global_position
+	for s in spots:
+		if not s["finished"] and (s["pos"] - at).length() > 60.0:
+			(s["label"] as Label3D).visible = false
+
+
+func _pillars() -> int:
+	var n := 0
+	for id in PILLARS:
+		if jobs.get(id):
+			n += 1
+	return n
+
+
+func _do_perch() -> void:
+	jobs["perch"] = true
+	marked = true
+	for e in _area_enemies("roofs"):
+		e.set_marked(true)
+	radio("HEDWIG", "Every guard on these roofs is marked. You'll see them through walls. Bell rope's by the tower, past the courtyard.", 5.0, true)
+	radio("ELLEN", "There's a tapestry wall over the courtyard gap. Run along it.", 3.5)
+	_refresh_objective()
+
+
+func _do_bell() -> void:
+	jobs["bell"] = true
+	FX.burst(_spot_pos("bell") + Vector3(0, 2, 0), "dust", true)
+	radio("EDITH", "Bell rope's cut. If anyone shouts tonight, nobody comes running.", 3.5, true)
+	radio("RUDOLPH", "Cellar here. That's good news, ho ho.", 2.5)
+	_refresh_objective()
+
+
+func _do_skylight() -> void:
+	jobs["skylight"] = true
+	jobs["roofs_done"] = true
+	radio("ELLEN", "Skylight's open. That's our way out when this goes up. Roof team in place.", 4.0, true)
+	_refresh_objective()
+	_check_assault()
+
+
+func _do_chef() -> void:
+	jobs["chef"] = true
+	radio("HANEDA", "Out of the way. The real chef has arrived. Tonight's dessert is... sushi.", 4.0, true)
+	radio("HEAD COOK", "Who are... oh. Oh, that's beautiful. Carry on.", 3.0)
+	_refresh_objective()
+
+
+func _do_footman() -> void:
+	jobs["footman"] = true
+	FX.puff(_toy("snowy").global_position + Vector3(0, 0.8, 0), Color(0.9, 0.95, 1.0), 30)
+	radio("SNOWY", "...Footman.", 2.0, true)
+	_refresh_objective()
+
+
+func _do_lamps() -> void:
+	jobs["lamps"] = true
+	for l in cellar_lights:
+		(l as OmniLight3D).light_energy *= 0.3
+	for e in _area_enemies("cellars"):
+		e.view_range *= 0.55
+	radio("ROCKET", "Cellar lamps are out. Guards down there can barely see their own feet.", 3.5, true)
+	radio("WILLIAM", "Thank you, Rocket. Now we can make some noise.", 3.0)
+	_refresh_objective()
+
+
+func _do_toast() -> void:
+	jobs["toast"] = true
+	radio("SHEEPY", "To King Grumbold! May his powder never run out!", 3.5, true)
+	radio("KING GRUMBOLD", "Ha! Now THAT'S a merchant. Sit, sit. Nobody leaves until the sushi's gone.", 4.5)
+	_refresh_objective()
+
+
+func _do_distract() -> void:
+	jobs["distract"] = true
+	for e in _area_enemies("hall"):
+		if e.has_meta("study_guard"):
+			var tw := create_tween()
+			tw.tween_property(e, "global_position", Vector3(-20, 0.1, 40), 6.0)
+			tw.tween_callback(e.queue_free)
+	radio("SNOWY", "The king wants his study guard. At once.", 3.0, true)
+	radio("STUDY GUARD", "M-me? At once! Yes!", 2.5)
+	_refresh_objective()
+
+
+func _do_ledger() -> void:
+	jobs["ledger"] = true
+	jobs["ball_done"] = true
+	radio("ROCKET", "Got the ledger. Huh. Every bank in the kingdom... and a tenth of the powder is missing from all of them.", 5.0, true)
+	radio("PADDINGTON", "Missing? Who'd steal from the Tonkinese?", 3.0)
+	radio("DRAGON", "Worry about that later. Ball team in place.", 3.0)
+	_refresh_objective()
+	_check_assault()
+
+
+func _do_pillar(id: String) -> void:
+	jobs[id] = true
+	var at: Vector3 = PILLARS[id]
+	var charge := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.8, 0.6, 0.5)
+	charge.mesh = bm
+	charge.material_override = _glow(Color(1.0, 0.35, 0.2), 2.0)
+	floors["cellars"].add_child(charge)
+	charge.global_position = at + Vector3(0, 1.2, 3.0)
+	radio("RUDOLPH", ["One charge. Packed with love.", "Two! Hoo hoo.", "Three. The big fella's next.", "Four! That's every pillar. Now we just need a way out."][_pillars() - 1], 3.0, true)
+	_refresh_objective()
+
+
+func _do_wall(id: String) -> void:
+	jobs[id] = true
+	_smash(walls[id], main.player.global_position)
+	if id == "wall_a":
+		radio("CHOCKLES", "Knock knock! Hee hee.", 2.5, true)
+	else:
+		jobs["cellars_done"] = true
+		radio("WILLIAM", "That's the kitchen stairs. The ball team has a way down, and we have a way up. Cellar team in place.", 5.0, true)
+		_rekindle_all()
+		_check_assault()
+	_refresh_objective()
+
+
+func _spot_pos(id: String) -> Vector3:
+	for s in spots:
+		if s["id"] == id:
+			return s["pos"]
+	return Vector3.ZERO
+
+
+# ---------- disguises (after Hitman) ----------
+
+func _inside_palace(p: Vector3) -> bool:
+	return p.y > -3.0 and p.y < 6.0 and p.x > -200.0 and p.x < 200.0 and p.z > -20.0 and p.z < 100.0
+
+
+func _in_kitchen(p: Vector3) -> bool:
+	return p.y > -3.0 and p.y < 6.0 and p.x > 60.0 and p.x < 200.0 and p.z > -10.0 and p.z < 90.0
+
+
+func _disguise_tick() -> void:
+	for t in teams[1]["toys"]:
+		var p: Vector3 = t.global_position
+		var ok := false
+		match t.kit_id:
+			"sheepy", "paddington":
+				ok = _inside_palace(p) and p.x > -60.0
+			"snowy":
+				ok = jobs.get("footman", false) and _inside_palace(p)
+			"haneda":
+				ok = jobs.get("chef", false) and (_in_kitchen(p) or (_inside_palace(p) and p.x > -60.0))
+		t.disguise_ok = ok
+
+
+# ---------- mark and pounce (after Splinter Cell: Conviction) ----------
+
+func _pounce_targets() -> Array:
+	var p = main.player
+	var out: Array = []
+	if p == null:
+		return out
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.is_alive() and e.unaware and (e.global_position - p.global_position).length() < 16.0 and absf(e.global_position.y - p.global_position.y) < 4.0:
+			out.append(e)
+	out.sort_custom(func(a, b): return (a.global_position - p.global_position).length() < (b.global_position - p.global_position).length())
+	return out.slice(0, marks)
+
+
+func _pounce_ready() -> bool:
+	return stage == "infiltrate" and marks > 0 and not _pounce_targets().is_empty()
+
+
+func _do_pounce() -> void:
+	var p = main.player
+	var ts := _pounce_targets()
+	marks -= ts.size()
+	_rearm("pounce")
+	for e in ts:
+		if not is_instance_valid(e) or not e.is_alive():
+			continue
+		var from: Vector3 = p.global_position
+		var to: Vector3 = e.global_position + (from - e.global_position).normalized() * 0.9
+		MFX.bolt(from + Vector3(0, 0.8, 0), to + Vector3(0, 0.8, 0), Color(1.0, 0.5, 0.45))
+		p.global_position = to
+		e.unaware = false  # so the blow doesn't count as being seen
+		e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+		FX.number(e.global_position + Vector3(0, 1.6, 0), "POUNCE!", Color(1.0, 0.5, 0.45), true)
+		await get_tree().create_timer(0.3).timeout
+	marks = maxi(marks, 0)
+
+
+# ---------- squadmates keep up over the roofs ----------
+
+func _follow_tick(delta: float) -> void:
+	follow_cd -= delta
+	if follow_cd > 0.0:
+		return
+	follow_cd = 0.5
+	var p = main.player
+	if p == null or brawl:
+		return
+	var k := 0
+	for t in main.toys:
+		if t == p or t.is_down():
+			continue
+		k += 1
+		var d: Vector3 = t.global_position - p.global_position
+		if d.length() > 14.0 or absf(d.y) > 3.0:
+			var back := Vector3(sin(p.face_yaw), 0, cos(p.face_yaw))
+			var side := Vector3(back.z, 0, -back.x)
+			t.global_position = p.global_position + back * 1.6 + side * (k - 2) * 1.0 + Vector3(0, 0.3, 0)
+			t.velocity = Vector3.ZERO
+			FX.puff(t.global_position + Vector3(0, 0.6, 0), Color(0.85, 0.85, 0.95), 6)
+
+
+# ---------- guiding powder (after Ghost of Tsushima's Guiding Wind) ----------
+
+func _make_specks() -> void:
+	var mat := _glow(Color(0.7, 1.0, 0.6), 3.0)
+	for i in 10:
+		var m := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.05
+		sm.height = 0.1
+		sm.radial_segments = 4
+		sm.rings = 2
+		m.mesh = sm
+		m.material_override = mat
+		m.set_meta("keep", true)
+		m.top_level = true
+		add_child(m)
+		specks.append(m)
+
+
+func _goal() -> Variant:
+	if stage == "run":
+		return _spot_pos("dragon")
+	if team_i < 0:
+		return null
+	var order: Array = {"roof": ["perch", "bell", "skylight"], "ball": ["chef", "footman", "lamps", "toast", "distract", "ledger"],
+		"cellar": ["pillar_e1", "pillar_e2", "wall_a", "pillar_w1", "pillar_w2", "wall_b"]}[teams[team_i]["def"]["id"]]
+	for id in order:
+		if not jobs.get(id, false):
+			return _spot_pos(id)
+	return null
+
+
+func _specks_tick(_delta: float) -> void:
+	var g = _goal()
+	var p = main.player
+	var t := Time.get_ticks_msec() * 0.001
+	for i in specks.size():
+		var m: MeshInstance3D = specks[i]
+		m.visible = g != null
+		if g == null:
+			continue
+		var to: Vector3 = (g as Vector3) - p.global_position
+		var dist := to.length()
+		var dir := to / maxf(dist, 0.01)
+		var k := fmod(t * 0.45 + i / float(specks.size()), 1.0)
+		var reach := minf(dist, 7.0)
+		m.global_position = p.global_position + Vector3(0, 1.1 + sin(t * 3.0 + i) * 0.15, 0) + dir * (0.8 + k * reach) + Vector3(sin(t * 2.0 + i * 1.7), 0, cos(t * 2.3 + i)) * 0.25
+		m.scale = Vector3.ONE * (1.0 - k) * 1.6
+
+
+# ---------- the Powder Ball ----------
+
+func _start_assault() -> void:
+	stage = "standoff"
+	await get_tree().create_timer(1.0).timeout
+	radio("DRAGON", "All three teams in place. Now we make some noise.", 3.0, true)
+	await get_tree().create_timer(1.5).timeout
+	radio("KING GRUMBOLD", "My LEDGER! Someone has been in my study! GUARDS! Seal the hall!", 4.0, true)
+	await _fade(true)
+	for f in floors:
+		for e in _area_enemies(f):
+			e.queue_free()
+	for z in zones:
+		z["cleared"] = true
+	_rekindle_all()
+	crowd.hide()
+	var k := 0
+	for t in everyone:
+		t.reparent(floors["hall"])
+		if t.is_down():
+			t.revive(0.8)
+		t.global_position = Vector3((k % 7) * 1.8 - 5.4, 0.2, 62.0 + (k / 7) * 1.8)
+		t.velocity = Vector3.ZERO
+		t.face_yaw = 0.0
+		t.ai_post = null
+		k += 1
+	team_i = -1
+	_show_floor("hall")
+	main.toys = everyone
+	if main.player:
+		main.player.controlled = false
+		main.player.move_input = Vector2.ZERO
+	main.player = null
+	main.switch_to(0)  # Sheepy
+	main.camera_rig.yaw = 0.0
+	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	# the king's guard captain steps out for a standoff
+	var cap = _named(_soldier("hall", 2, Vector3(0, 0, 54), "melee", GREEN), "GUARD CAPTAIN")
+	cap.face_yaw = 0.0
+	for i in 4:
+		_soldier("hall", 0, Vector3(-6 + i * 4, 0, 48), "melee", GREEN)
+	standoff = {"cap": cap, "t": randf_range(2.0, 3.5), "now": false, "held": false, "done": false}
+	_spot("standoff", "hall", Vector3.ZERO, "STANDOFF", "Hold... let go when he moves!", "sheepy", 999.0, func(): return stage == "standoff", func(): pass, Color(1.0, 0.9, 0.5))
+	_objective(team_status(0))
+	await _fade(false)
+	main.hud.show_banner("STANDOFF", "Hold HOLD... and let go the moment he moves", 3.0)
+	radio("SHEEPY", "Just you and me, captain. Everyone else, stay back.", 3.0)
+
+
+## Standoff: hold the button, let go when the captain moves. Win and three guards fall in a row.
+func _standoff_tick(delta: float) -> void:
+	if standoff.get("done", true):
+		return
+	_move_spot("standoff", main.player.global_position)
+	var held: bool = main.hud.use_held or Input.is_action_pressed("finisher")
+	if held:
+		standoff["held"] = true
+	if not standoff["held"]:
+		return
+	standoff["t"] -= delta
+	if standoff["t"] <= 0.0 and not standoff["now"]:
+		standoff["now"] = true
+		standoff["window"] = 0.6
+		main.hud.flash(Color(1.0, 0.9, 0.4))
+		main.hud.show_banner("NOW!", "", 0.6)
+	if standoff["now"]:
+		standoff["window"] -= delta
+	if not held:
+		_end_standoff(standoff["now"] and standoff["window"] > 0.0)
+	elif standoff["now"] and standoff["window"] <= 0.0:
+		_end_standoff(false)
+
+
+func _end_standoff(won: bool) -> void:
+	standoff["done"] = true
+	standoff_won = won
+	for s in spots:
+		if s["id"] == "standoff":
+			s["finished"] = true
+			(s["label"] as Label3D).visible = false
+	var p = main.player
+	if won:
+		main.hud.show_banner("STANDOFF WON", "", 1.5)
+		var foes := _area_enemies("hall")
+		foes.sort_custom(func(a, b): return (a.global_position - p.global_position).length() < (b.global_position - p.global_position).length())
+		for e in foes.slice(0, 3):
+			MFX.bolt(p.global_position + Vector3(0, 0.9, 0), e.global_position + Vector3(0, 0.9, 0), Color(1.0, 0.95, 0.6))
+			p.global_position = e.global_position + Vector3(0.8, 0, 0)
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+			FX.hitstop(0.12)
+			await get_tree().create_timer(0.25).timeout
+		radio("SHEEPY", "...Too slow, captain.", 2.5, true)
+	else:
+		main.hud.show_banner("TOO EARLY!", "Fight!", 1.5)
+		radio("GUARD CAPTAIN", "Ha! Flinched! At them!", 2.5, true)
+	stage = "assault"
+	wave = 1
+	_wave(1)
+	radio("DRAGON", "Hold the hall! The ropes on the walls drop the chandeliers. Red ring means MOVE.", 4.5)
+
+
+func _wave(w: int) -> void:
+	main.hud.show_banner("WAVE %d" % w, "The king's guard", 2.0)
+	var doors := [Vector3(0, 0, 96), Vector3(-56, 0, 40), Vector3(56, 0, 40)]
+	var n := 10 + w * 3
+	for i in n:
+		var d: Vector3 = doors[i % 3]
+		var kind := "melee"
+		if i % 5 == 4:
+			kind = "ranged"
+		elif i % 7 == 3:
+			kind = "shield"
+		_soldier("hall", 1 if i % 6 == 5 else 0, d + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), kind, GREEN)
+	if w == 2:
+		_named(_soldier("hall", 2, Vector3(0, 0, 94), "melee", GREEN), "LORD CHAMBERLAIN")
+		radio("LORD CHAMBERLAIN", "This is a BALL! There is a dress code! Remove these animals!", 4.0, true)
+
+
+func _assault_tick(_delta: float) -> void:
+	_gold_tick()
+	if gold_down:
+		if _area_enemies("hall").is_empty() and stage == "assault":
+			_detonate()
+		return
+	wave_cd -= _delta
+	if _area_enemies("hall").size() <= 2 and wave_cd <= 0.0:
+		wave_cd = 3.0
+		if wave < 3:
+			wave += 1
+			if wave == 3:
+				_goldhorn()
+			else:
+				_wave(wave)
+		elif gold != null and _area_enemies("hall").size() <= 1:
+			for i in 5:
+				_soldier("hall", 0, Vector3(randf_range(-30, 30), 0, 96), "melee", GREEN)
+
+
+func _do_chandelier(id: String) -> void:
+	var c: Node3D = chandeliers[id]
+	var at := Vector3(c.global_position.x, 0.05, c.global_position.z)
+	var tw := create_tween()
+	tw.tween_property(c, "global_position:y", 0.8, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tw.finished
+	FX.shake(0.8)
+	FX.burst(at + Vector3(0, 0.5, 0), "fire", true)
+	FX.burst(at + Vector3(1, 0.8, -1), "dust", true)
+	SFX.at("el_dust", at, 2.0)
+	for e in _area_enemies("hall"):
+		var d: Vector3 = e.global_position - at
+		d.y = 0.0
+		if d.length() < 7.0:
+			e.take_hit(90.0 if e != gold else 30.0, 60.0, d.normalized() * 8.0 + Vector3(0, 5, 0), true)
+	radio(["CHOCKLES", "RUDOLPH", "ELLEN"][randi() % 3], ["Timber!", "Ho ho! Mind your heads!", "That was a very expensive chandelier."][randi() % 3], 2.5)
+
+
+# ---------- Champion Goldhorn: posture (after Sekiro) ----------
+
+func _goldhorn() -> void:
+	gold = _named(_soldier("hall", 3, Vector3(0, 0, 30), "melee", GREEN), "CHAMPION GOLDHORN", Color(1.0, 0.85, 0.45))
+	gold.max_hp *= 4.0
+	gold.hp = gold.max_hp
+	gold.stagger_max = 360.0  # his posture: parries fill it fast, ordinary hits slowly
+	gold.hp_floor = gold.hp  # nothing gets through until his posture breaks
+	gold.finish_bite = 1.0  # a finisher on a broken posture takes a whole phase: four breaks win
+	gold.died.connect(func(_e): _gold_beaten())
+	for i in 6:
+		_soldier("hall", 1, Vector3(-10 + i * 4, 0, 26), "shield" if i % 3 == 0 else "melee", GREEN)
+	main.hud.show_banner("CHAMPION GOLDHORN", "Break his posture: PARRY and hit heavy", 3.0)
+	radio("GOLDHORN", "Champion Varn Goldhorn, the king's own sword. Forty years, never once knocked down.", 4.5, true)
+	radio("ELLEN", "Hitting him does nothing while he's standing tall. Parry him, hit him heavy, break his posture, THEN finish him. Four times.", 5.0)
+
+
+func _posture() -> float:
+	if gold == null or not is_instance_valid(gold):
+		return 0.0
+	return clampf(gold.stagger / gold.stagger_max, 0.0, 1.0)
+
+
+func _gold_tick() -> void:
+	if gold == null or gold_down or not is_instance_valid(gold):
+		return
+	if gold.is_staggered():
+		if not gold_open:
+			gold_open = true
+			gold.hp_floor = gold.max_hp * (3 - mini(gold_phase, 3)) / 4.0
+			main.hud.show_banner("POSTURE BROKEN!", "Finish him NOW", 1.6)
+			if fight_test:
+				print("FIGHT posture broken phase=%d at %.0fs" % [gold_phase, assault_t])
+	elif gold_open:
+		gold_open = false
+		if gold.hp <= gold.hp_floor + 0.5:
+			gold_phase += 1
+			radio("GOLDHORN", ["A scratch!", "You... are better than you look.", "I will NOT fall in front of my king!"][mini(gold_phase - 1, 2)], 3.0, true)
+		gold.hp_floor = gold.hp if gold_phase < 4 else 0.0
+	_objective(team_status(0))
+
+
+func _gold_beaten() -> void:
+	gold_down = true
+	radio("GOLDHORN", "Forty years... Your Majesty... run...", 3.5, true)
+	main.hud.show_banner("GOLDHORN FALLS", "Clear the hall", 2.5)
+	_refresh_objective()
+
+
+# ---------- the detonation and the collapse run ----------
+
+func _detonate() -> void:
+	stage = "fall"
+	radio("KING GRUMBOLD", "Into the vault! Nobody touches me in the vault!", 3.5, true)
+	var tw := create_tween()
+	tw.tween_property(king, "global_position", hourglass.global_position + Vector3(0, 0.3, 0), 3.0)
+	tw.tween_property(hourglass, "position:y", hourglass.position.y - 6.0, 2.5)
+	await tw.finished
+	radio("RUDOLPH", "He's gone down into the vault... which is right on top of my charges. Ho ho... oh dear. EVERYONE OUT, UP THROUGH THE SKYLIGHT!", 6.0, true)
+	await get_tree().create_timer(4.0).timeout
+	await _fade(true)
+	var k := 0
+	for t in everyone:
+		t.reparent(floors["roofs"])
+		if t.is_down():
+			t.revive(0.8)
+		t.global_position = Vector3((k % 7) * 1.6 - 4.8, 30.4, 93.0 + (k / 7) * 1.4)
+		t.velocity = Vector3.ZERO
+		t.face_yaw = 0.0
+		k += 1
+	main.camera_rig.yaw = 0.0
+	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	_show_floor("roofs")
+	stage = "run"
+	run_t = 0.0
+	brawl = false
+	_objective(team_status(0))
+	await _fade(false)
+	FX.shake(1.0)
+	FX.big_moment(Color(1.0, 0.6, 0.3))
+	main.hud.show_banner("RUN!", "Over the roofs to the bell tower. Dragon's waiting.", 3.5)
+	radio("DRAGON", "I'm at the bell tower! Round the dome, down onto the gallery, up the tower. GO!", 4.5, true)
+	_objective(team_status(0))
+
+
+func _run_tick(_delta: float) -> void:
+	var timeline := [[2.0, "blast_1"], [5.0, "dome"], [20.0, "roof_s"], [40.0, "roof_ew"], [55.0, "roof_n"]]
+	for step in timeline:
+		if run_t >= step[0] and not jobs.get("run_" + step[1], false):
+			jobs["run_" + step[1]] = true
+			_collapse(step[1])
+	# fell into the hall or off the roofs: Dragon swoops and drops you on the gallery
+	var p = main.player
+	if p.global_position.y < 12.0 and p.global_position.z > -21.0:
+		fall_catch += 1
+		radio("DRAGON", "Got you! Don't make me do that again.", 2.5, true)
+		for t in main.toys:
+			t.global_position = Vector3(-30 + randf_range(-2, 2), 20.4, -30 + randf_range(-2, 2))
+			t.velocity = Vector3.ZERO
+		main.camera_rig.global_position = p.global_position + Vector3(0, 1, 0)
+
+
+func _collapse(id: String) -> void:
+	if id == "blast_1":
+		for k in 6:
+			FX.burst(Vector3(randf_range(-50, 50), 4, randf_range(0, 90)), "fire", true)
+		FX.shake(0.9)
+		SFX.at("el_fire", Vector3(0, 30, 50), 4.0)
+		return
+	if not pieces.has(id):
+		return
+	var pc: Dictionary = pieces[id]
+	if pc["down"]:
+		return
+	pc["down"] = true
+	var n: Node3D = pc["node"]
+	var at: Vector3 = n.global_position
+	FX.shake(1.0)
+	SFX.at("el_dust", at, 4.0, 0.05, true)
+	for k in 6:
+		FX.burst(at + Vector3(randf_range(-20, 20), randf_range(0, 10), randf_range(-20, 20)), "dust" if k % 2 else "fire", k == 0)
+	for b in n.find_children("*", "StaticBody3D", true, false):
+		b.queue_free()
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(n, "position:y", n.position.y - pc["drop"], 3.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(n, "rotation:z", randf_range(-0.12, 0.12), 3.0)
+	if id == "dome":
+		radio("ELLEN", "The dome's going! Don't look back, just run!", 3.0, true)
+
+
+func _do_dragon() -> void:
+	stage = "done"
+	await _fade(true)
+	for t in everyone:
+		t.global_position = Vector3(randf_range(-4, 4), 40.4, -99 + randf_range(-3, 3))
+		t.velocity = Vector3.ZERO
+		t.face_yaw = PI
+	for id in pieces:
+		_collapse(id)
+	main.camera_rig.yaw = PI  # look back south over the palace
+	await _fade(false)
+	FX.big_moment(Color(1.0, 0.7, 0.3))
+	FX.shake(1.2)
+	for k in 10:
+		FX.burst(Vector3(randf_range(-60, 60), randf_range(5, 30), randf_range(-10, 100)), "fire", true)
+	SFX.play("victory")
+	radio("DRAGON", "Hold on to my scales, everyone. Look back. Just once.", 4.0, true)
+	await get_tree().create_timer(4.5).timeout
+	# the king's crown, blown clear, rolls to a stop on the tower top
+	var crown := Node3D.new()
+	crown.set_meta("keep", true)
+	floors["roofs"].add_child(crown)
+	var band := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.35
+	cm.bottom_radius = 0.3
+	cm.height = 0.3
+	band.mesh = cm
+	band.material_override = _mat(GOLD, 0.25, 0.9)
+	crown.add_child(band)
+	for i in 5:
+		var pt := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.14, 0.22, 0.05)
+		pt.mesh = pm
+		pt.material_override = band.material_override
+		crown.add_child(pt)
+		pt.position = Vector3(cos(i * TAU / 5) * 0.32, 0.25, sin(i * TAU / 5) * 0.32)
+		pt.rotation.y = -i * TAU / 5 + PI * 0.5
+	crown.global_position = Vector3(6, 41.0, -92)
+	crown.rotation.z = PI * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(crown, "global_position", Vector3(1.5, 40.6, -96), 2.5).set_ease(Tween.EASE_OUT)
+	tw.tween_property(crown, "rotation:x", -TAU * 2.0, 2.5).set_ease(Tween.EASE_OUT)
+	radio("PADDINGTON", "...Is that his crown?", 2.5)
+	radio("WILLIAM", "King Grumbold is gone. The Tonkinese will be fighting over that crown for years.", 4.5)
+	radio("EDITH", "And somebody has been taking a tenth of every bank's powder. That ledger was very interesting.", 4.5)
+	radio("DRAGON", "Home, SOFOSTAP. Everyone's here. Everyone.", 3.5)
+	FX.unlock("chapter5")
+	main.hud.show_banner("THE POWDER BALL", "Chapter 5 complete", 7.0)
+	_objective("Chapter 5 complete")
+
+
+# ---------- building the palace ----------
+
+func _build_env() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var ps := ProceduralSkyMaterial.new()
+	ps.sky_top_color = Color(0.04, 0.07, 0.16)
+	ps.sky_horizon_color = Color(0.16, 0.22, 0.3)
+	ps.ground_horizon_color = Color(0.1, 0.14, 0.16)
+	ps.ground_bottom_color = Color(0.03, 0.05, 0.06)
+	ps.sun_angle_max = 8.0
+	sky.sky_material = ps
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.5, 0.58, 0.75)
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.12, 0.17, 0.24)
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 0.3
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	# a big moon over the sea, behind the palace
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color(0.7, 0.8, 1.0)
+	sun.light_energy = 0.6
+	sun.shadow_enabled = not main.lite
+	sun.directional_shadow_max_distance = 50.0
+	add_child(sun)
+	sun.look_at_from_position(Vector3(-60, 120, -200), Vector3.ZERO)
+	var moon := MeshInstance3D.new()
+	var mm := SphereMesh.new()
+	mm.radius = 30.0
+	mm.height = 60.0
+	moon.mesh = mm
+	moon.material_override = _glow(Color(0.95, 0.95, 0.85), 2.5)
+	moon.set_meta("keep", true)
+	add_child(moon)
+	moon.global_position = Vector3(-200, 260, -700)
+
+
+## World-position box in area f.
+func _bx(f: String, size: Vector3, center: Vector3, mat: Material, solid := true) -> Node3D:
+	return _box(f, size, center - ORIGIN[f], mat, solid)
+
+
+func _cy(f: String, r: float, h: float, center: Vector3, mat: Material, sides := 16, solid := true) -> Node3D:
+	return _cyl(f, r, r, h, center - ORIGIN[f], mat, sides, solid)
+
+
+func _wall_seg(f: String, along_x: bool, fixed: float, a: float, b: float, ya: float, yb: float, mat: Material, t := 2.0) -> void:
+	if b - a < 0.05 or yb - ya < 0.05:
+		return
+	if along_x:
+		_bx(f, Vector3(b - a, yb - ya, t), Vector3((a + b) * 0.5, (ya + yb) * 0.5, fixed), mat)
+	else:
+		_bx(f, Vector3(t, yb - ya, b - a), Vector3(fixed, (ya + yb) * 0.5, (a + b) * 0.5), mat)
+
+
+## A building: four walls with door gaps and a flat walkable roof at y0 + h. Doors are
+## {side: "s"|"n"|"e"|"w", at: centre along the wall, w: width, h: height}. Glowing windows
+## run round the outside.
+func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, wall: Material, doors := [], y0 := 0.0, roofed := true, windows := true) -> void:
+	var T := 2.0
+	for side in ["s", "n", "e", "w"]:
+		var along_x: bool = side in ["s", "n"]
+		var a0: float = x0 if along_x else z0
+		var a1: float = x1 if along_x else z1
+		var fixed: float = {"s": z1 - T * 0.5, "n": z0 + T * 0.5, "e": x1 - T * 0.5, "w": x0 + T * 0.5}[side]
+		var cuts: Array = []
+		for d in doors:
+			if d["side"] == side:
+				cuts.append([d["at"] - d["w"] * 0.5, d["at"] + d["w"] * 0.5, d.get("h", 6.0)])
+		cuts.sort_custom(func(a, b): return a[0] < b[0])
+		cuts.append([a1, a1, h])
+		var cur := a0
+		for c in cuts:
+			_wall_seg(f, along_x, fixed, cur, c[0], y0, y0 + h, wall)
+			if c[1] > c[0] and c[2] < h:
+				_wall_seg(f, along_x, fixed, c[0], c[1], y0 + c[2], y0 + h, wall)
+			cur = maxf(cur, c[1])
+		if windows and y0 >= 0.0:
+			var out := 1.05
+			var n := int((a1 - a0) / 9.0)
+			for i in n:
+				var a := a0 + 4.5 + i * 9.0
+				for row in range(1, int(h / 7.0)):
+					var y := y0 + row * 7.0
+					var size := Vector3(1.4, 2.6, 0.2) if along_x else Vector3(0.2, 2.6, 1.4)
+					var off: float = fixed + (out if side in ["s", "e"] else -out)
+					var c3 := Vector3(a, y, off) if along_x else Vector3(off, y, a)
+					_bx(f, size, c3, _glow(Color(1.0, 0.78, 0.4), 1.6) if (i + row) % 3 else _mat(Color(0.12, 0.13, 0.16)), false)
+	if roofed:
+		_bx(f, Vector3(x1 - x0, 0.8, z1 - z0), Vector3((x0 + x1) * 0.5, y0 + h - 0.4, (z0 + z1) * 0.5), _mat(Color(0.32, 0.3, 0.34)))
+		# a cornice so the roof edge reads from far away
+		_bx(f, Vector3(x1 - x0 + 1.2, 0.6, z1 - z0 + 1.2), Vector3((x0 + x1) * 0.5, y0 + h - 1.1, (z0 + z1) * 0.5), _mat(Color(0.75, 0.62, 0.35), 0.5, 0.4), false)
+
+
+## A climbing staircase of crates against a wall (vault from each to the next). face: a point on
+## the wall's face at ground level, out: away from the wall, along: the way the steps climb,
+## from y0 to the top y1 (the last vault is onto the wall top itself).
+func _steps(f: String, face: Vector3, out: Vector3, along: Vector3, y0: float, y1: float, ground := 0.0) -> void:
+	var rise := y1 - y0
+	var n := int(ceil(rise / 2.0)) - 1
+	var crate := Perf.surface("planks", Color(0.55, 0.4, 0.25), 0.85)
+	for i in n:
+		var top: float = y0 + rise * (i + 1) / float(n + 1)
+		var c: Vector3 = face + out * 0.8 + along * 1.7 * i
+		_bx(f, Vector3(1.6, top - ground, 1.6), Vector3(c.x, (top + ground) * 0.5, c.z), crate)
+
+
+## A tapestry wall you can wall-run along.
+func _runwall(f: String, center: Vector3, size: Vector3, col: Color) -> void:
+	var sb := _bx(f, size, center, _mat(Color(0.35, 0.3, 0.28)))
+	sb.add_to_group("runwall")
+	# the tapestries: bright cloth on both faces so you can tell where to run
+	var thin_x := size.x < size.z
+	for s in [-1.0, 1.0]:
+		var off := Vector3(s * (size.x * 0.5 + 0.06), 0, 0) if thin_x else Vector3(0, 0, s * (size.z * 0.5 + 0.06))
+		var cs := Vector3(0.05, size.y * 0.8, size.z * 0.9) if thin_x else Vector3(size.x * 0.9, size.y * 0.8, 0.05)
+		_bx(f, cs, center + off, Plush.fabric(col), false)
+		var trim := Vector3(0.08, 0.5, size.z * 0.92) if thin_x else Vector3(size.x * 0.92, 0.5, 0.08)
+		_bx(f, trim, center + off + Vector3(0, size.y * 0.4, 0), _mat(GOLD, 0.4, 0.6), false)
+
+
+## A drum you bounce off.
+func _bouncer(f: String, at: Vector3) -> void:
+	var sb := _cy(f, 1.3, 1.0, at + Vector3(0, 0.5, 0), Plush.fabric(Color(0.85, 0.2, 0.25)), 12)
+	sb.add_to_group("bouncer")
+	_cy(f, 1.32, 0.12, at + Vector3(0, 1.0, 0), _mat(Color(0.95, 0.9, 0.8)), 12, false)
+
+
+func _build_land() -> void:
+	var f := "bailey"
+	# the crag: grass and paving from the cliff to the road
+	_bx(f, Vector3(640, 1, 700), Vector3(0, -0.5, 215), Perf.surface("grass", Color(0.2, 0.3, 0.2), 0.95))
+	_bx(f, Vector3(560, 0.04, 520), Vector3(0, 0.02, 150), Perf.surface("cobble", Color(0.42, 0.4, 0.38), 0.95), false)
+	# the Powder Road, down the crag to the south
+	var road := Perf.surface("dirt", Color(0.4, 0.34, 0.26), 0.95)
+	_bx(f, Vector3(12, 0.06, 170), Vector3(0, 0.05, 480), road, false)
+	# the sea to the north, below the cliff
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.04, 0.12, 0.2)
+	water.roughness = 0.1
+	water.metallic = 0.3
+	water.albedo_texture = Perf.surface("rock", Color.WHITE).albedo_texture
+	water.uv1_scale = Vector3(60, 60, 1)
+	water_mats.append(water)
+	_bx(f, Vector3(1600, 0.4, 800), Vector3(0, -40, -560), water, false)
+	_bx(f, Vector3(640, 40, 6), Vector3(0, -20, -137), Perf.surface("rock", Color(0.3, 0.3, 0.3), 0.95), false)
+	# edges of the map
+	_block(f, Vector3(2, 120, 720), Vector3(-321, 60, 215))
+	_block(f, Vector3(2, 120, 720), Vector3(321, 60, 215))
+	_block(f, Vector3(640, 120, 2), Vector3(0, 60, -135))
+	_block(f, Vector3(640, 120, 2), Vector3(0, 60, 566))
+	# fields and trees down the crag either side of the road
+	var not_road := func(p: Vector2) -> bool: return absf(p.x) < 8.0
+	_scatter(f, "nature/Pine_1.gltf", Vector2(-150, 160), Vector2(250, 150), 26, 1.4, 2.2, not_road, 3)
+	_scatter(f, "nature/Pine_2.gltf", Vector2(150, 160), Vector2(250, 150), 26, 1.4, 2.2, not_road, 4)
+	_scatter(f, "nature/Rock_Medium_1.gltf", Vector2(0, 180), Vector2(500, 100), 20, 1.5, 3.0, not_road, 5)
+	stairs[f] = Vector3(0, 0, 390)
+	stairs["hall"] = Vector3(0, 0, 96)
+	stairs["roofs"] = Vector3(-280, 18, 120)
+	stairs["cellars"] = Vector3(50, -16, 88)
+
+
+## An invisible wall.
+func _block(f: String, size: Vector3, center: Vector3) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	floors[f].add_child(sb)
+	sb.global_position = center
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	sb.add_child(col)
+	return sb
+
+
+## The curtain walls: an outer ring round the whole palace (18 m, with a wall-walk on top),
+## a gatehouse on the Powder Road, an inner wall splitting the bailey from the courtyard,
+## and round towers outside the walls.
+func _build_walls() -> void:
+	var f := "bailey"
+	var stone := Perf.surface("bricks", Color(0.5, 0.47, 0.45), 0.92)
+	# west and east walls, cliff to the road
+	_bx(f, Vector3(4, 18, 500), Vector3(-280, 9, 150), stone)
+	_bx(f, Vector3(4, 18, 500), Vector3(280, 9, 150), stone)
+	# the south wall with the outer gate
+	_bx(f, Vector3(270, 18, 4), Vector3(-145, 9, 400), stone)
+	_bx(f, Vector3(270, 18, 4), Vector3(145, 9, 400), stone)
+	_bx(f, Vector3(20, 6, 4), Vector3(0, 15, 400), stone)
+	# the inner wall with the grand gate (the same height, so the wall-walk crosses it)
+	_bx(f, Vector3(266, 18, 4), Vector3(-145, 9, 260), stone)
+	_bx(f, Vector3(266, 18, 4), Vector3(145, 9, 260), stone)
+	_bx(f, Vector3(24, 6, 4), Vector3(0, 15, 260), stone)
+	# battlements along the wall-walks (low, outer side only, so they never block the walk)
+	var merlon := _mat(Color(0.46, 0.43, 0.41))
+	for z in range(-90, 400, 10):
+		_bx(f, Vector3(1.2, 1.4, 2.4), Vector3(-281.4, 18.7, z), merlon, false)
+		_bx(f, Vector3(1.2, 1.4, 2.4), Vector3(281.4, 18.7, z), merlon, false)
+	# round towers outside the walls
+	var tower := Perf.surface("bricks", Color(0.46, 0.43, 0.42), 0.92)
+	var roof := Perf.surface("rooftiles", Color(0.2, 0.42, 0.3), 0.8)
+	for p in [Vector2(-288, 400), Vector2(288, 400), Vector2(-288, 300), Vector2(288, 300), Vector2(-288, 200), Vector2(288, 200),
+			Vector2(-288, 100), Vector2(288, 100), Vector2(-288, 0), Vector2(288, 0), Vector2(-288, -95), Vector2(288, -95), Vector2(-16, 406), Vector2(16, 406)]:
+		_cy(f, 6.0, 26.0, Vector3(p.x, 13, p.y), tower, 14)
+		_cyl(f, 0.0, 7.5, 9.0, Vector3(p.x, 30.5, p.y) - ORIGIN[f], roof, 14, false)
+	# the gate's portcullis (raised) and banners
+	for x in [-30.0, 30.0]:
+		_bx(f, Vector3(4, 12, 0.3), Vector3(x * 0.25, 10, 402.2), Plush.fabric(Color(0.15, 0.4, 0.25)), false)
+	var l := _light(f, Vector3(0, 8, 396) - ORIGIN[f], Color(1.0, 0.7, 0.4), 3.0, 30.0)
+	l.shadow_enabled = false
+
+
+func _build_bailey() -> void:
+	var f := "bailey"
+	var plaster := Perf.surface("plaster", Color(0.72, 0.66, 0.56), 0.9)
+	# barracks blocks down both sides
+	for z in [370.0, 330.0, 290.0]:
+		_building(f, -250, -170, z - 12, z + 12, 12, plaster, [{"side": "e", "at": z, "w": 4, "h": 4}])
+		_building(f, 170, 250, z - 12, z + 12, 12, plaster, [{"side": "w", "at": z, "w": 4, "h": 4}])
+	# the powder dock where the convoy unloads, and stacked powder barrels
+	for i in 6:
+		_prop(f, "dungeon/barrel_large.gltf", Vector3(52 + (i % 3) * 2.0, 0, 330 + (i / 3) * 2.0) - ORIGIN[f], 0.0, 2.0)
+	_prop(f, "dungeon/crates_stacked.gltf", Vector3(60, 0, 336) - ORIGIN[f], 0.0, 2.0)
+	# the hourglass fountain
+	_cy(f, 11.0, 1.0, Vector3(0, 0.5, 330), Perf.surface("rock", Color(0.6, 0.6, 0.62), 0.8), 24)
+	_cy(f, 10.0, 0.2, Vector3(0, 1.0, 330), _glow(Color(0.2, 0.6, 0.45), 1.2), 24, false)
+	_hourglass_model(f, Vector3(0, 1.0, 330), 2.2)
+	var fl := _light(f, Vector3(0, 6, 330) - ORIGIN[f], GREEN, 3.0, 26.0)
+	fl.shadow_enabled = false
+	# hedges and lantern posts
+	for z in range(280, 395, 14):
+		for x in [-120.0, -60.0, 60.0, 120.0]:
+			_bx(f, Vector3(18, 1.6, 2.2), Vector3(x, 0.8, z), _mat(Color(0.14, 0.3, 0.18)), true)
+	for z in range(270, 400, 20):
+		for x in [-10.0, 10.0]:
+			_cy(f, 0.15, 4.0, Vector3(x, 2, z), _mat(Color(0.15, 0.14, 0.13)), 6, false)
+			_bx(f, Vector3(0.6, 0.7, 0.6), Vector3(x, 4.3, z), _glow(Color(1.0, 0.75, 0.4), 2.5), false)
+	_crowd(f, Vector3(0, 0, -30), Vector2(80, 30), 30, Color(0.3, 0.42, 0.32), 0.0, 11)  # soldiers drilling on the parade ground
+
+
+func _hourglass_model(f: String, base: Vector3, s: float) -> Node3D:
+	var n := Node3D.new()
+	n.set_meta("keep", true)
+	floors[f].add_child(n)
+	n.global_position = base
+	var gold_m := _mat(GOLD, 0.3, 0.8)
+	var glass := _glow(Color(0.5, 1.0, 0.65), 1.8)
+	for y in [0.15, 2.35]:
+		var plate := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.4
+		cm.bottom_radius = 1.4
+		cm.height = 0.3
+		plate.mesh = cm
+		plate.material_override = gold_m
+		n.add_child(plate)
+		plate.position.y = y
+	for k in 2:
+		var cone := MeshInstance3D.new()
+		var cm2 := CylinderMesh.new()
+		cm2.top_radius = 1.1 if k == 1 else 0.08
+		cm2.bottom_radius = 0.08 if k == 1 else 1.1
+		cm2.height = 0.95
+		cone.mesh = cm2
+		cone.material_override = glass
+		n.add_child(cone)
+		cone.position.y = 0.3 + 0.48 + k * 0.95
+	n.scale = Vector3.ONE * s
+	return n
+
+
+func _build_courtyard() -> void:
+	var f := "hall"
+	var paving := Perf.surface("tiles", Color(0.55, 0.52, 0.48), 0.85)
+	_bx(f, Vector3(200, 0.05, 140), Vector3(0, 0.05, 180), paving, false)
+	# colonnades either side of the courtyard
+	var col := Perf.surface("plaster", Color(0.85, 0.8, 0.7), 0.85)
+	for z in range(110, 255, 12):
+		for x in [-95.0, 95.0]:
+			_cy(f, 1.0, 12.0, Vector3(x, 6, z), col, 10)
+	for x in [-95.0, 95.0]:
+		_bx(f, Vector3(6, 1.2, 150), Vector3(x, 12.6, 180), col, false)
+	# statues of old kings on plinths
+	for p in [Vector2(-40, 200), Vector2(40, 200), Vector2(-40, 150), Vector2(40, 150)]:
+		_bx(f, Vector3(4, 3, 4), Vector3(p.x, 1.5, p.y), _mat(Color(0.5, 0.5, 0.52)))
+		var st := Plush.make_trooper(2)
+		st.set_meta("keep", true)
+		floors[f].add_child(st)
+		st.global_position = Vector3(p.x, 3, p.y)
+		st.scale = Vector3.ONE * 3.0
+		st.rotation.y = PI
+		_bake(st)
+		for mi in st.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_override = _mat(Color(0.62, 0.6, 0.58), 0.7, 0.2)
+	# the powder lift down to the cellars (the cellar team's way in)
+	_bx(f, Vector3(8, 0.4, 8), Vector3(90, 0.2, 130), _mat(Color(0.3, 0.32, 0.3), 0.4, 0.7), false)
+	_sign(f, "POWDER LIFT", Vector3(90, 5, 126) - ORIGIN[f], 0.0, GREEN, 96)
+
+
+## The Hourglass Hall: 120 x 120 m, 30 m to the roof, a drum and a glowing glass dome 40 m
+## across in the middle of the roof, the king's dais at the north end and a giant hourglass
+## (the vault) in the centre.
+func _build_hall() -> void:
+	var f := "hall"
+	var wall := Perf.surface("plaster", Color(0.86, 0.8, 0.68), 0.85)
+	var doors := [{"side": "s", "at": 0.0, "w": 16.0, "h": 16.0}, {"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}]
+	_building(f, -60, 60, -20, 100, 30, wall, doors, 0.0, false)
+	# the roof: four strips round the dome and corner fills
+	# the roof: four strips round the dome and corner fills, each a piece that falls in the
+	# collapse run
+	var roof := _mat(Color(0.3, 0.28, 0.3))
+	_run_piece("roof_s", Vector3(0, 0, 90), 25.0)
+	_run_piece("roof_ew", Vector3(0, 0, 40), 25.0)
+	_run_piece("roof_n", Vector3(0, 0, -10), 25.0)
+	_bx(f, Vector3(120, 0.8, 20), Vector3(0, 29.6, -10), roof).reparent(pieces["roof_n"]["node"])
+	_bx(f, Vector3(120, 0.8, 20), Vector3(0, 29.6, 90), roof).reparent(pieces["roof_s"]["node"])
+	for x in [-50.0, 50.0]:
+		_bx(f, Vector3(20, 0.8, 80), Vector3(x, 29.6, 40), roof).reparent(pieces["roof_ew"]["node"])
+	for c in [Vector2(-34, 6), Vector2(34, 6), Vector2(-34, 74), Vector2(34, 74)]:
+		_bx(f, Vector3(12, 0.8, 12), Vector3(c.x, 29.6, c.y), roof).reparent(pieces["roof_ew"]["node"])
+	# the drum and dome
+	dome = Node3D.new()
+	dome.set_meta("keep", true)
+	floors[f].add_child(dome)
+	dome.global_position = Vector3(0, 30, 40)
+	pieces["dome"] = {"node": dome, "drop": 30.0, "down": false}
+	var drum := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 40.0
+	dm.bottom_radius = 40.0
+	dm.height = 6.0
+	dm.radial_segments = 40
+	dm.cap_top = false
+	dm.cap_bottom = false
+	drum.mesh = dm
+	var dmat := Perf.surface("plaster", Color(0.9, 0.84, 0.7), 0.8).duplicate() as StandardMaterial3D
+	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	drum.material_override = dmat
+	dome.add_child(drum)
+	drum.position.y = 3.0
+	var shell := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 40.0
+	sm.height = 40.0
+	sm.is_hemisphere = true
+	sm.radial_segments = 40
+	sm.rings = 12
+	shell.mesh = sm
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.95, 0.78, 0.35, 0.55)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.emission_enabled = true
+	glass.emission = Color(1.0, 0.72, 0.3)
+	glass.emission_energy_multiplier = 1.2
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.roughness = 0.2
+	shell.material_override = glass
+	dome.add_child(shell)
+	shell.position.y = 6.0
+	# ribs
+	for i in 12:
+		var rib := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 39.6
+		tm.outer_radius = 40.4
+		tm.rings = 24
+		tm.ring_segments = 4
+		rib.mesh = tm
+		rib.material_override = _mat(GOLD, 0.3, 0.8)
+		dome.add_child(rib)
+		rib.position.y = 6.0
+		rib.rotation = Vector3(PI * 0.5, i * PI / 12.0, 0)
+	var lantern := MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 3.0
+	lm.height = 6.0
+	lantern.mesh = lm
+	lantern.material_override = _glow(GREEN, 4.0)
+	dome.add_child(lantern)
+	lantern.position.y = 46.0
+	var drum_col := StaticBody3D.new()
+	dome.add_child(drum_col)
+	var dc := CollisionShape3D.new()
+	var dsh := CylinderShape3D.new()
+	dsh.radius = 40.0
+	dsh.height = 8.0
+	dc.shape = dsh
+	drum_col.add_child(dc)
+	drum_col.position.y = 4.0
+	drum_col.add_to_group("noclimb")
+	var dl := _light(f, Vector3(0, 26, 40) - ORIGIN[f], Color(1.0, 0.8, 0.45), 3.5, 90.0)
+	dl.shadow_enabled = false
+	# inside: a marble floor, the dais, the hourglass vault, tables, chandeliers
+	_bx(f, Vector3(116, 0.06, 116), Vector3(0, 0.06, 40), Perf.surface("tiles", Color(0.85, 0.82, 0.76), 0.6), false)
+	_bx(f, Vector3(40, 0.08, 100), Vector3(0, 0.1, 45), Perf.surface("carpet", Color(0.12, 0.35, 0.22), 0.95), false)
+	_bx(f, Vector3(30, 1.0, 10), Vector3(0, 0.5, -12), _mat(Color(0.45, 0.35, 0.2), 0.5, 0.3))
+	_bx(f, Vector3(4, 4, 2), Vector3(0, 3, -15.5), _mat(GOLD, 0.3, 0.8))  # the throne's back
+	hourglass = _hourglass_model(f, Vector3(0, 0, 40), 4.0)
+	for x in [-30.0, -20.0, 20.0, 30.0]:
+		for z in [20.0, 45.0, 70.0]:
+			_bx(f, Vector3(6, 1.0, 2.2), Vector3(x, 0.5, z), Plush.fabric(Color(0.95, 0.93, 0.88)), true)
+	for d in [["ch_w", Vector3(-30, 18, 30)], ["ch_e", Vector3(30, 18, 30)], ["ch_s", Vector3(0, 18, 85)]]:
+		var c := Node3D.new()
+		c.set_meta("keep", true)
+		floors[f].add_child(c)
+		c.global_position = d[1]
+		var ring := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 2.6
+		rm.outer_radius = 3.2
+		ring.mesh = rm
+		ring.material_override = _mat(GOLD, 0.3, 0.8)
+		c.add_child(ring)
+		for i in 8:
+			var bulb := MeshInstance3D.new()
+			var bm := SphereMesh.new()
+			bm.radius = 0.3
+			bm.height = 0.6
+			bulb.mesh = bm
+			bulb.material_override = _glow(Color(1.0, 0.85, 0.55), 3.0)
+			c.add_child(bulb)
+			bulb.position = Vector3(cos(i * TAU / 8) * 2.9, 0.4, sin(i * TAU / 8) * 2.9)
+		var chain := MeshInstance3D.new()
+		var chm := CylinderMesh.new()
+		chm.top_radius = 0.06
+		chm.bottom_radius = 0.06
+		chm.height = 11.0
+		chain.mesh = chm
+		chain.material_override = _mat(Color(0.3, 0.28, 0.25), 0.5, 0.6)
+		c.add_child(chain)
+		chain.position.y = 5.5
+		chandeliers[d[0]] = c
+	# the king on his throne
+	king = Plush.make_trooper(3)
+	king.set_meta("keep", true)
+	floors[f].add_child(king)
+	king.global_position = Vector3(0, 1.0, -13)
+	king.scale = Vector3.ONE * 2.2
+	var crown := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.2
+	cm.bottom_radius = 0.17
+	cm.height = 0.16
+	crown.mesh = cm
+	crown.material_override = _glow(GOLD, 1.5)
+	king.add_child(crown)
+	crown.position.y = 1.32
+	_named(king, "KING GRUMBOLD IV", GOLD)
+	# the guests at the ball (a background crowd: they don't fight, and they flee at the alarm)
+	crowd = _crowd(f, Vector3(0, 0, 10), Vector2(90, 70), 140, Color(0.55, 0.45, 0.62), 0.0, 21)
+	var hl := _light(f, Vector3(-30, 10, 40) - ORIGIN[f], Color(1.0, 0.8, 0.55), 2.5, 45.0)
+	hl.shadow_enabled = false
+	var hl2 := _light(f, Vector3(30, 10, 40) - ORIGIN[f], Color(1.0, 0.8, 0.55), 2.5, 45.0)
+	hl2.shadow_enabled = false
+
+
+## A holder for a collapse-run piece: the roof strips are moved under it after building.
+func _run_piece(id: String, at: Vector3, drop: float) -> void:
+	var n := Node3D.new()
+	n.set_meta("keep", true)
+	floors["hall"].add_child(n)
+	n.global_position = at
+	pieces[id] = {"node": n, "drop": drop, "down": false}
+
+
+## The kitchen wing (east) and the study wing (west), 140 m long each.
+func _build_wings() -> void:
+	var f := "hall"
+	var wall := Perf.surface("plaster", Color(0.8, 0.74, 0.62), 0.88)
+	_building(f, 60, 200, -10, 90, 20, wall, [{"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": 155.0, "w": 6.0, "h": 5.0}])
+	_building(f, -200, -60, -10, 90, 20, wall, [{"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": -130.0, "w": 6.0, "h": 5.0}])
+	# kitchen: long counters, stoves, the wardrobe and the fuse box
+	var counter := _mat(Color(0.55, 0.5, 0.45), 0.6, 0.2)
+	for z in [20.0, 40.0, 60.0]:
+		_bx(f, Vector3(50, 1.0, 2), Vector3(125, 0.5, z), counter)
+	for x in [80.0, 100.0, 140.0, 170.0]:
+		_bx(f, Vector3(4, 1.4, 3), Vector3(x, 0.7, 84), _mat(Color(0.2, 0.2, 0.22), 0.4, 0.6))
+		_bx(f, Vector3(3.4, 0.1, 2.4), Vector3(x, 1.45, 84), _glow(Color(1.0, 0.45, 0.15), 2.5), false)
+	_bx(f, Vector3(3, 4, 1.4), Vector3(188, 2, 12), _mat(Color(0.35, 0.22, 0.12)))  # wardrobe
+	_bx(f, Vector3(2, 2, 0.5), Vector3(197, 2, 75), _mat(Color(0.3, 0.32, 0.3), 0.4, 0.7))  # fuse box
+	_sign(f, "KITCHENS", Vector3(155, 7, 91.2) - ORIGIN[f], 0.0, Color(1.0, 0.9, 0.7), 96)
+	var kl := _light(f, Vector3(130, 8, 50) - ORIGIN[f], Color(1.0, 0.7, 0.4), 2.5, 50.0)
+	kl.shadow_enabled = false
+	for i in 8:
+		_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(70 + i * 15, 0, 3) - ORIGIN[f], 0.0, 1.6)
+	# study and treasury: bookcases, the desk with the ledger, chests of gold
+	for z in range(0, 90, 10):
+		_prop(f, "office/bookcaseClosedWide.glb", Vector3(-197, 0, z) - ORIGIN[f], PI * 0.5, 2.0, true)
+	_bx(f, Vector3(4, 1.2, 2.2), Vector3(-186, 0.6, 37), _mat(Color(0.35, 0.2, 0.1), 0.5))
+	_bx(f, Vector3(0.6, 0.1, 0.8), Vector3(-186, 1.25, 37), _glow(GREEN, 1.5), false)  # the ledger
+	for i in 6:
+		_prop(f, "dungeon/chest_gold.gltf", Vector3(-110 + i * 8, 0, 80) - ORIGIN[f], 0.0, 2.0)
+	_prop(f, "dungeon/coin_stack_large.gltf", Vector3(-100, 0, 70) - ORIGIN[f], 0.0, 2.5)
+	_sign(f, "ROYAL STUDY", Vector3(-130, 7, 91.2) - ORIGIN[f], 0.0, Color(1.0, 0.9, 0.7), 96)
+	var sl := _light(f, Vector3(-170, 8, 40) - ORIGIN[f], Color(1.0, 0.75, 0.45), 2.5, 45.0)
+	sl.shadow_enabled = false
+
+
+## The north gallery (70 m deep, 280 m long) joining the wings, and the bell tower on the cliff.
+func _build_north() -> void:
+	var f := "roofs"
+	var wall := Perf.surface("plaster", Color(0.76, 0.7, 0.6), 0.88)
+	_building(f, -200, 80, -88, -22, 20, wall, [])
+	var stone := Perf.surface("bricks", Color(0.48, 0.45, 0.43), 0.9)
+	_bx(f, Vector3(20, 40, 22), Vector3(0, 20, -99), stone)
+	# the belfry: four posts, a bell and a pointed roof
+	for p in [Vector2(-9, -108), Vector2(9, -108), Vector2(-9, -90), Vector2(9, -90)]:
+		_bx(f, Vector3(1.4, 10, 1.4), Vector3(p.x, 45, p.y), stone, false)
+	_cyl(f, 0.0, 15.0, 14.0, Vector3(0, 57, -99) - ORIGIN[f], Perf.surface("rooftiles", Color(0.2, 0.42, 0.3), 0.8), 4, false)
+	_cyl(f, 1.5, 4.0, 5.0, Vector3(0, 46, -99) - ORIGIN[f], _mat(GOLD, 0.3, 0.8), 16, false)
+	# the bell rope hangs down to the gallery roof
+	_rod(f, Vector3(0, 44, -99) - ORIGIN[f], Vector3(0, 21, -87) - ORIGIN[f], 0.08, _mat(Color(0.6, 0.5, 0.3)))
+	# steps up the tower's east face for the escape
+	_steps(f, Vector3(10, 0, -89.5), Vector3(1, 0, 0), Vector3(0, 0, -1), 20.0, 40.0, 0.0)
+	var tl := _light(f, Vector3(0, 42, -99) - ORIGIN[f], Color(1.0, 0.75, 0.45), 2.5, 30.0)
+	tl.shadow_enabled = false
+
+
+## The powder cellars under the hall: a 120 x 120 m vault, four great pillars holding the hall
+## up, rows of powder hourglasses, a plaster wall splitting east from west, and a plaster patch
+## in the east wall over the old kitchen stairs.
+func _build_cellars() -> void:
+	var f := "cellars"
+	var stone := Perf.surface("bricks", Color(0.36, 0.34, 0.33), 0.92)
+	_bx(f, Vector3(124, 1, 124), Vector3(0, -16.5, 40), Perf.surface("cobble", Color(0.32, 0.3, 0.28), 0.95))
+	_bx(f, Vector3(2, 16, 124), Vector3(-61, -8.5, 40), stone)
+	_bx(f, Vector3(124, 16, 2), Vector3(0, -8.5, -21), stone)
+	_bx(f, Vector3(124, 16, 2), Vector3(0, -8.5, 101), stone)
+	# east wall with the plaster patch (wall B) at z -14..-2
+	_bx(f, Vector3(2, 16, 89), Vector3(61, -8.5, 56.5), stone)
+	_bx(f, Vector3(2, 16, 7), Vector3(61, -8.5, -17.5), stone)
+	_bx(f, Vector3(2, 8, 12), Vector3(61, -4.5, -8), stone)
+	# the middle wall, with the plaster section (wall A) at z 34..46
+	_bx(f, Vector3(2, 15, 54), Vector3(0, -8.5, 7), stone)
+	_bx(f, Vector3(2, 15, 54), Vector3(0, -8.5, 73), stone)
+	_bx(f, Vector3(2, 7, 12), Vector3(0, -5, 40), stone)
+	var plaster := Perf.surface("plaster", Color(0.78, 0.72, 0.6), 0.9)
+	walls["wall_a"] = _breakable(f, Vector3(0, -16, 40) - ORIGIN[f], Vector3(12, 8, 1.6), plaster, PI * 0.5, 4, 3)
+	walls["wall_b"] = _breakable(f, Vector3(61, -16, -8) - ORIGIN[f], Vector3(12, 8, 1.6), plaster, PI * 0.5, 4, 3)
+	_bx(f, Vector3(10, 16, 14), Vector3(68, -8.5, -8), stone, false)  # the stair passage behind
+	_sign(f, "TO THE KITCHENS", Vector3(64, -10, -8) - ORIGIN[f], -PI * 0.5, Color(1.0, 0.85, 0.5), 80)
+	# the pillars
+	for id in PILLARS:
+		var at: Vector3 = PILLARS[id]
+		_cy(f, 3.0, 15.0, at + Vector3(0, 7.5, 0), stone, 16)
+		_cy(f, 3.6, 1.2, at + Vector3(0, 0.6, 0), stone, 16, false)
+		_cy(f, 3.6, 1.2, at + Vector3(0, 14.4, 0), stone, 16, false)
+	# rows of powder hourglasses on shelves
+	for x in [-48.0, -40.0, -12.0, 12.0, 40.0, 48.0]:
+		for z in range(-10, 95, 14):
+			_bx(f, Vector3(3, 3, 6), Vector3(x, -14.5, z), _mat(Color(0.3, 0.22, 0.14)))
+			_bx(f, Vector3(2, 1.2, 5), Vector3(x, -12.4, z), _glow(GREEN, 1.4), false)
+	for x in [-30.0, 30.0]:
+		var l := _light(f, Vector3(x, -6, 40) - ORIGIN[f], GREEN, 2.0, 50.0)
+		l.shadow_enabled = false
+		cellar_lights.append(l)
+	stairs[f] = Vector3(50, -16, 88)
+
+
+## The roof team's route, from the bailey to the hall roof: crates up the inside of the west
+## wall, the wall-walk north, a covered bridge to the west wing, the wing roof, a tapestry
+## wall over the courtyard gap, the gallery roof, then buttress steps up the hall's north face.
+func _build_roof_route() -> void:
+	var f := "roofs"
+	_steps(f, Vector3(-278, 0, 302), Vector3(1, 0, 0), Vector3(0, 0, -1), 0.0, 18.0)
+	_building(f, -278, -200, 30, 50, 18, Perf.surface("plaster", Color(0.7, 0.64, 0.55), 0.9), [])
+	# the wall-run gap between the west wing and the gallery
+	_runwall(f, Vector3(-119, 22, -16), Vector3(1.0, 16, 10), Color(0.12, 0.45, 0.3))
+	_runwall(f, Vector3(-160, 22, -16), Vector3(1.0, 16, 10), Color(0.12, 0.45, 0.3))
+	# crates back up from the courtyard if you fall
+	_steps(f, Vector3(-140, 0, -10), Vector3(0, 0, -1), Vector3(1, 0, 0), 0.0, 20.0)
+	_steps(f, Vector3(-140, 0, -22), Vector3(0, 0, 1), Vector3(-1, 0, 0), 0.0, 20.0)
+	# a drum on the wing roof, for fun (and a quick way onto the bridge roof)
+	_bouncer(f, Vector3(-90, 20, 50))
+	_bouncer(f, Vector3(-40, 20, -50))
+	# buttresses up the hall's north face from the gallery roof
+	_steps(f, Vector3(14, 0, -20), Vector3(0, 0, -1), Vector3(1, 0, 0), 20.0, 30.0, 0.0)
+	# banners hanging off the wall-walk
+	for z in range(50, 300, 40):
+		_bx(f, Vector3(0.1, 8, 3), Vector3(-277.9, 12, z), Plush.fabric(Color(0.12, 0.45, 0.3)), false)
+
+
+func _build_wagon() -> void:
+	wagon = Node3D.new()
+	wagon.set_meta("keep", true)
+	floors["bailey"].add_child(wagon)
+	wagon.position = Vector3(0, 0, 545)
+	var wood := _mat(Color(0.45, 0.3, 0.18))
+	var bed := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(3.0, 1.0, 5.0)
+	bed.mesh = bm
+	bed.material_override = wood
+	wagon.add_child(bed)
+	bed.position.y = 1.2
+	for i in 6:
+		var b := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.5
+		cm.bottom_radius = 0.5
+		cm.height = 1.1
+		b.mesh = cm
+		b.material_override = _mat(Color(0.4, 0.28, 0.16))
+		wagon.add_child(b)
+		b.position = Vector3(-0.7 + (i % 2) * 1.4, 2.25, -1.4 + (i / 2) * 1.4)
+	for p in [Vector3(-1.6, 0.6, -1.6), Vector3(1.6, 0.6, -1.6), Vector3(-1.6, 0.6, 1.6), Vector3(1.6, 0.6, 1.6)]:
+		var w := MeshInstance3D.new()
+		var wm := CylinderMesh.new()
+		wm.top_radius = 0.6
+		wm.bottom_radius = 0.6
+		wm.height = 0.2
+		w.mesh = wm
+		w.material_override = wood
+		wagon.add_child(w)
+		w.position = p
+		w.rotation.z = PI * 0.5
+	var lamp := MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 0.2
+	lm.height = 0.4
+	lamp.mesh = lm
+	lamp.material_override = _glow(Color(1.0, 0.75, 0.4), 4.0)
+	wagon.add_child(lamp)
+	lamp.position = Vector3(1.4, 2.6, -2.4)
+
+
+# ---------- tests ----------
+
+func run_test(folder: String) -> void:
+	fight_test = OS.get_environment("SOFO_FIGHT") == "1"
+	var tag := "C5"
+	await _t_wait(2.0)
+	_t_shot(folder, tag, "01_convoy")
+	while stage == "convoy":
+		await _t_wait(0.5)
+	print("C5 stage=", stage, " team=", team_i, " player=", main.player.kit_id, " parkour=", main.player.parkour)
+	_t_shot(folder, tag, "02_roof_start")
+	# roof team: the bot really climbs the route
+	var t0 := Time.get_ticks_msec()
+	var route := [Vector3(-276.5, 0, 303.5), Vector3(-277.2, 2, 302), Vector3(-277.2, 4, 300.3), Vector3(-277.2, 6, 298.6), Vector3(-277.2, 8, 296.9),
+		Vector3(-277.2, 10, 295.2), Vector3(-277.2, 12, 293.5), Vector3(-277.2, 14, 291.8), Vector3(-277.2, 16, 290.1), Vector3(-279.6, 18, 290.1), Vector3(-280, 18, 286),
+		Vector3(-280, 18, 200), Vector3(-280, 18, 41), Vector3(-205, 18, 41), Vector3(-196, 20, 40), Vector3(-150, 20, 4)]
+	var stuck := await _bot_route(route)
+	print("C5 ROUTE wall+wing took %.0fs stuck=%d y=%.1f" % [(Time.get_ticks_msec() - t0) / 1000.0, stuck, main.player.global_position.y])
+	_t_kill_all("roofs")
+	_t_kill_all("bailey")
+	await _test_job("hedwig", "perch")
+	# the wall-run over the courtyard
+	var t1 := Time.get_ticks_msec()
+	stuck += await _bot_route([Vector3(-120.2, 20, 0), Vector3(-120.2, 20, -8), Vector3(-120.2, 20, -26), Vector3(-60, 20, -40), Vector3(0, 20, -82)])
+	print("C5 ROUTE wall-run+gallery took %.0fs stuck=%d y=%.1f z=%.1f" % [(Time.get_ticks_msec() - t1) / 1000.0, stuck, main.player.global_position.y, main.player.global_position.z])
+	_t_shot(folder, tag, "03_gallery")
+	_t_kill_all("roofs")
+	await _test_use("bell")
+	stuck += await _bot_route([Vector3(14, 20, -23.5), Vector3(14, 22, -20.8), Vector3(15.7, 24, -20.8), Vector3(17.4, 26, -20.8), Vector3(19.1, 28, -20.8), Vector3(19.1, 30, -17), Vector3(2, 30, -9)])
+	print("C5 ROUTE total stuck=%d on hall roof y=%.1f" % [stuck, main.player.global_position.y])
+	_t_kill_all("roofs")
+	await _test_use("skylight")
+	print("C5 roof=", team_status(0), " marks=", marks)
+	# ball team
+	switch_team(1)
+	await _t_wait(1.5)
+	_t_shot(folder, tag, "04_kitchen")
+	await _test_job("haneda", "chef")
+	await _test_job("snowy", "footman")
+	print("C5 disguised snowy=", _toy("snowy").disguised, " sheepy_ok=", _toy("sheepy").disguise_ok)
+	await _test_job("rocket", "lamps")
+	await _test_job("sheepy", "toast")
+	_t_shot(folder, tag, "05_hall")
+	await _test_job("snowy", "distract")
+	await _t_wait(1.0)
+	await _test_job("rocket", "ledger")
+	_t_kill_all("hall")
+	print("C5 ball=", team_status(1))
+	# cellar team
+	switch_team(2)
+	await _t_wait(1.5)
+	_t_shot(folder, tag, "06_cellars")
+	_t_kill_all("cellars")
+	await _test_job("rudolph", "pillar_e1")
+	await _test_job("rudolph", "pillar_e2")
+	await _test_job("rudolph", "wall_a")
+	print("C5 wall locked to heavies ok=", not jobs.get("wall_a", false))
+	await _test_job("william", "wall_a")
+	await _t_wait(1.0)
+	print("C5 wall_a broken=", walls["wall_a"]["broken"], " chunks=", live_chunks)
+	_t_shot(folder, tag, "07_smashed")
+	_t_kill_all("cellars")
+	await _test_job("rudolph", "pillar_w1")
+	await _test_job("rudolph", "pillar_w2")
+	# Rekindle check: knock Chockles out and wait for the star
+	var ch = _toy("chockles")
+	ch.receive_hit(9999.0, main.player, true)
+	ch.global_position = Vector3(-40, -15.8, 90)  # far from anyone who'd revive him
+	await _t_wait(13.0)
+	print("C5 rekindle star=", ch.spark, " stars=", stars.size())
+	await _test_job("littlebright", "beacon")
+	print("C5 rekindle back=", not ch.is_down(), " left=", rekindles)
+	await _test_job("chockles", "wall_b")
+	await _t_wait(3.0)
+	print("C5 stage=", stage, " cellars=", team_status(2))
+	# the standoff and the brawl
+	while stage != "standoff":
+		await _t_wait(0.5)
+	await _t_wait(2.0)
+	_t_shot(folder, tag, "08_standoff")
+	main.hud.use_held = true
+	while not standoff.get("now", false):
+		await _t_wait(0.05)
+	await _t_wait(0.15)
+	main.hud.use_held = false
+	await _t_wait(2.0)
+	print("C5 standoff won=", standoff_won, " stage=", stage)
+	if fight_test:
+		await _fight_finale()
+	else:
+		for k in 60:
+			await _t_wait(0.7)
+			if k == 6:
+				_t_shot(folder, tag, "09_brawl")
+				await _test_use("ch_w")
+			if gold != null and is_instance_valid(gold) and not gold_down:
+				gold.parried()
+				await _t_wait(0.15)
+				gold.take_hit(gold.max_hp * 0.3, 0.0, Vector3.ZERO, true, {"quiet": true})
+				var w := 0.0
+				while is_instance_valid(gold) and gold.is_alive() and gold.is_staggered() and w < 8.0:
+					await _t_wait(0.2)
+					w += 0.2
+				print("C5 gold phase=", gold_phase, " hp=", gold.hp if is_instance_valid(gold) else 0.0)
+			else:
+				for e in _area_enemies("hall"):
+					if e != gold:
+						e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+			if stage == "fall":
+				break
+	print("C5 gold down=", gold_down, " phase=", gold_phase, " stage=", stage)
+	while stage != "run":
+		await _t_wait(0.5)
+	_t_shot(folder, tag, "10_run")
+	var t2 := Time.get_ticks_msec()
+	var run_stuck := await _bot_route([Vector3(-50, 30, 90), Vector3(-50, 30, -10), Vector3(-50, 20, -30), Vector3(10.8, 20, -87.3),
+		Vector3(10.8, 22, -89.5), Vector3(10.8, 24, -91.2), Vector3(10.8, 26, -92.9), Vector3(10.8, 28, -94.6), Vector3(10.8, 30, -96.3),
+		Vector3(10.8, 32, -98), Vector3(10.8, 34, -99.7), Vector3(10.8, 36, -101.4), Vector3(10.8, 38, -103.1), Vector3(6, 40, -103), Vector3(1, 40, -99)])
+	print("C5 ROUTE collapse run took %.0fs stuck=%d catches=%d y=%.1f" % [(Time.get_ticks_msec() - t2) / 1000.0, run_stuck, fall_catch, main.player.global_position.y])
+	await _test_use("dragon")
+	await _t_wait(14.0)
+	_t_shot(folder, tag, "11_end")
+	print("C5 done stage=", stage, " unlocked=", FX.unlocked("chapter5"), " kills=", main.kills)
+	get_tree().quit()
+
+
+## Tests: drive the toy you're playing through world waypoints like a player would: steer
+## toward each point, run, and press JUMP when it stops making progress. A point the bot
+## can't reach in 20 s is skipped by teleporting (counted as stuck).
+func _bot_route(points: Array) -> int:
+	var p = main.player
+	var stuck := 0
+	for wp in points:
+		var target: Vector3 = wp
+		var t := 0.0
+		var still := 0.0
+		var last: Vector3 = p.global_position
+		var limit: float = 12.0 + (target - last).length() / 4.0  # long legs get longer
+		while true:
+			await get_tree().physics_frame
+			var d := get_physics_process_delta_time()
+			t += d
+			var to: Vector3 = target - p.global_position
+			var flat := Vector3(to.x, 0, to.z)
+			if flat.length() < 0.9 and absf(to.y) < 1.4:
+				break
+			if t > limit:
+				stuck += 1
+				print("C5 STUCK going to ", target, " at ", p.global_position)
+				p.global_position = target + Vector3(0, 0.3, 0)
+				p.velocity = Vector3.ZERO
+				break
+			main.camera_rig.yaw = atan2(-flat.x, -flat.z)
+			p.move_input = Vector2(0, -1)
+			# a player would fight past a guard standing in the way
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if e.is_alive() and (e.global_position - p.global_position).length() < 2.5:
+					e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+			var moved: float = (p.global_position - last).length()
+			last = p.global_position
+			still = still + d if moved < d * 1.0 else 0.0
+			if still > 0.5:
+				p.press("jump")
+				still = 0.0
+	p.move_input = Vector2.ZERO
+	return stuck
+
+
+func _fight_finale() -> void:
+	var t0 := assault_t
+	var t := 0.0
+	while not gold_down and t < 400.0:
+		await get_tree().process_frame
+		var d := get_process_delta_time()
+		t += d
+		_bot_fight(d, gold)
+		if gold != null and is_instance_valid(gold) and fmod(t, 10.0) < d:
+			print("FIGHT t=%.0f wave=%d gold_hp=%.0f/%.0f posture=%.0f%% foes=%d downs=%d" % [assault_t - t0, wave, gold.hp, gold.max_hp, _posture() * 100.0, _area_enemies("hall").size(), everyone.filter(func(x): return x.is_down()).size()])
+	print("FIGHT finale took %.0fs gold_down=%s" % [assault_t - t0, gold_down])
+	for k in 10:
+		_t_kill_all("hall")
+		await _t_wait(1.0)
+		if stage != "assault":
+			break

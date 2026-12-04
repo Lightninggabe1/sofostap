@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 5 Powder Ball</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700;6..12,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a kids' spy-heist game plan, playful but readable
+   IDEA a royal heist blueprint drawn at night: the palace map is the plan
+   PICTURE top-down illustrated map of the Tonkinese palace, three team routes, the escape run
+   COLOUR night green ground, powder gold, powder green, fuse orange accent (fixed night palette)
+   TYPE Marcellus (palace lettering) + Nunito Sans (soft, round)
+   LAYOUT title across the top, map full width beneath, then bands: order, mechanics, lessons, questions */
+:root{color-scheme:dark;--bg:#0c1813;--bg2:#12231c;--panel:#162b22;--ink:#f1ead6;--dim:#b9b39e;--gold:#e6bd52;--green:#7fd8a4;--fuse:#ff7a45;--sky:#8fb7ff;--line:#2a4538}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Marcellus,Georgia,serif;font-weight:400;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);color:var(--gold)}
+h2{font-size:clamp(26px,3vw,34px);color:var(--gold);margin-bottom:18px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:17px;color:var(--ink);margin-top:14px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:end}
+.status{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:15px}
+.status b{color:var(--fuse)}
+.mapbox{margin-top:24px;overflow-x:auto;border-radius:16px;border:1px solid var(--line);background:#0a1f2a}
+.mapbox svg{display:block;width:100%;min-width:760px;height:auto}
+svg text{font-family:"Nunito Sans",sans-serif;paint-order:stroke;stroke:#0b1712;stroke-width:4px;stroke-linejoin:round}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px;margin-top:18px}
+.team{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.team .sw{display:inline-block;width:26px;height:4px;border-radius:2px;vertical-align:middle;margin-right:8px}
+.team p{font-size:15px;color:var(--dim);margin:6px 0 0}
+.who{font-weight:700}
+.new{color:var(--fuse);font-weight:800}
+ol.flow{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:s}
+ol.flow li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start;background:var(--bg2);border-radius:12px;padding:14px 16px}
+ol.flow li::before{counter-increment:s;content:counter(s);width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:#1a1405;font:800 18px "Nunito Sans",sans-serif}
+ol.flow p{margin:0;color:var(--dim)}
+.alt{background:var(--bg2)}
+.tier{font-family:Marcellus,serif;font-size:22px;color:var(--green);margin:26px 0 12px}
+.mechs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:14px}
+.mech{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.mech .from{font-size:14px;color:var(--gold);font-weight:700;margin-bottom:8px}
+.mech p{font-size:15px;margin:0 0 8px}
+.mech .how{color:var(--dim);font-size:14px;border-top:1px solid var(--line);padding-top:8px;margin:0}
+.mech.big{border-color:var(--gold)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--gold);font-weight:700}
+td:first-child{color:var(--dim);width:2.5em}
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:14px}
+.q{background:var(--panel);border-radius:12px;padding:16px;border:1px solid var(--line)}
+.q .def{color:var(--green);font-size:15px;margin:6px 0 0}
+.src{font-size:14px;color:var(--dim)}
+.src a{color:var(--sky)}
+a{color:var(--sky)}
+@media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0;width:auto}.stack td::before{content:attr(data-l);display:block;color:var(--gold);font-size:13px;font-weight:700}.stack td:first-child::before{content:none}}
+@media(prefers-reduced-motion:no-preference){.glow{animation:pulse 3.5s ease-in-out infinite}@keyframes pulse{50%{opacity:.55}}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<section class="band"><div class="wrap">
+<div class="top">
+<div><h1>Chapter 5: The Powder Ball</h1>
+<p class="lede">SOFOSTAP rides into the Tonkinese palace hidden in a powder convoy (the routes came from the documents stolen in Chapter 1), works three teams at once during the king's ball, then brings the whole palace down and escapes across the collapsing roofs.</p></div>
+<div class="status"><b>Plan, not built yet.</b> Four quick answers needed (at the bottom). Nothing is built until you say go.</div>
+</div>
+
+<div class="mapbox" role="img" aria-label="Top-down map of the Tonkinese palace on a sea crag, with three team routes and the escape run">
+<svg viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a2236"/><stop offset="1" stop-color="#0d3046"/></linearGradient>
+<linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f4a3c"/><stop offset="1" stop-color="#1c3027"/></linearGradient>
+<radialGradient id="dome" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#fff2b0"/><stop offset=".45" stop-color="#e6bd52"/><stop offset="1" stop-color="#4f8f5e"/></radialGradient>
+<radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e6bd52" stop-opacity=".55"/><stop offset="1" stop-color="#e6bd52" stop-opacity="0"/></radialGradient>
+<marker id="ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff7a45"/></marker>
+<g id="tree"><circle r="9" fill="#24513a"/><circle r="5" cx="-2" cy="-2" fill="#2f6a4a"/></g>
+<g id="hedge"><rect x="-22" y="-5" width="44" height="10" rx="5" fill="#2a5a40"/></g>
+</defs>
+<rect width="1000" height="640" fill="url(#sea)"/>
+<g stroke="#2b5f7c" stroke-width="2" fill="none" opacity=".6"><path d="M40 40q30-10 60 0t60 0"/><path d="M780 60q30-10 60 0t60 0"/><path d="M120 120q30-10 60 0t60 0"/><path d="M820 150q30-10 60 0t60 0"/></g>
+<!-- crag -->
+<path d="M90 640C70 520 60 400 120 300S170 150 300 130 420 60 500 66 690 90 760 140 900 230 910 360 930 560 900 640Z" fill="url(#rock)"/>
+<path d="M120 300C170 200 230 150 300 130S420 60 500 66" stroke="#5c8a73" stroke-width="3" fill="none" opacity=".6"/>
+<!-- gardens -->
+<ellipse cx="500" cy="420" rx="330" ry="190" fill="#1f3d2e"/>
+<g><use href="#hedge" x="330" y="470"/><use href="#hedge" x="670" y="470"/><use href="#hedge" x="370" y="510"/><use href="#hedge" x="630" y="510"/><use href="#hedge" x="250" y="420"/><use href="#hedge" x="750" y="420"/></g>
+<g><use href="#tree" x="220" y="470"/><use href="#tree" x="780" y="470"/><use href="#tree" x="300" y="545"/><use href="#tree" x="700" y="545"/><use href="#tree" x="190" y="380"/><use href="#tree" x="810" y="380"/><use href="#tree" x="160" y="520"/><use href="#tree" x="840" y="520"/></g>
+<!-- powder road -->
+<path d="M60 630C160 610 120 560 230 575S380 600 440 560 490 545 500 530" stroke="#8a7a52" stroke-width="16" fill="none" stroke-linecap="round"/>
+<path d="M60 630C160 610 120 560 230 575S380 600 440 560 490 545 500 530" stroke="#b49f63" stroke-width="2" stroke-dasharray="8 10" fill="none"/>
+<!-- gate -->
+<rect x="470" y="515" width="60" height="22" rx="3" fill="#6d5a3a"/><rect x="488" y="520" width="24" height="17" rx="10" fill="#2b2113"/>
+<!-- fountain -->
+<circle cx="500" cy="462" r="20" fill="#2c5b6e"/><circle cx="500" cy="462" r="7" fill="#7fd8a4" class="glow"/>
+<!-- wings -->
+<rect x="180" y="215" width="130" height="190" rx="10" fill="#4b4434"/><rect x="190" y="225" width="110" height="170" rx="6" fill="#5e5540"/>
+<rect x="690" y="215" width="130" height="190" rx="10" fill="#4b4434"/><rect x="700" y="225" width="110" height="170" rx="6" fill="#5e5540"/>
+<!-- main hall -->
+<rect x="300" y="180" width="400" height="245" rx="14" fill="#5a523d"/><rect x="312" y="192" width="376" height="221" rx="10" fill="#6c6249"/>
+<!-- cellars (below) -->
+<circle cx="500" cy="300" r="130" fill="none" stroke="#ff7a45" stroke-width="2" stroke-dasharray="6 7" opacity=".85"/>
+<!-- dome -->
+<circle cx="500" cy="300" r="118" fill="url(#halo)" class="glow"/>
+<circle cx="500" cy="300" r="82" fill="url(#dome)"/>
+<g stroke="#8a6b22" stroke-width="2" opacity=".55" fill="none"><path d="M500 218v164M418 300h164M442 242l116 116M558 242L442 358"/></g>
+<circle cx="500" cy="300" r="14" fill="#fff6cf"/>
+<!-- pillars -->
+<g fill="#ff7a45"><circle cx="408" cy="208" r="8"/><circle cx="592" cy="208" r="8"/><circle cx="408" cy="392" r="8"/><circle cx="592" cy="392" r="8"/></g>
+<!-- spires -->
+<g fill="#7d7258"><circle cx="300" cy="180" r="14"/><circle cx="700" cy="180" r="14"/><circle cx="300" cy="425" r="14"/><circle cx="700" cy="425" r="14"/></g>
+<!-- bell tower -->
+<rect x="478" y="70" width="44" height="44" rx="6" fill="#7d7258"/><rect x="488" y="80" width="24" height="24" rx="12" fill="#e6bd52"/>
+<path d="M500 114V180" stroke="#7d7258" stroke-width="10"/>
+<!-- dragon -->
+<g transform="translate(640 46)"><path d="M0 10C20-8 40-8 60 6 40 2 30 14 20 22 14 12 8 10 0 10Z" fill="#c9413a"/><path d="M22 10L4-14 34 4Z" fill="#e0574e"/><circle cx="56" cy="5" r="3" fill="#ffd86b"/></g>
+<!-- routes -->
+<path d="M486 455C400 450 330 430 300 405S250 320 260 260 300 190 360 186 420 218 470 240" stroke="#7fd8a4" stroke-width="4" fill="none" stroke-dasharray="2 9" stroke-linecap="round"/>
+<path d="M470 240C482 222 490 200 500 180" stroke="#7fd8a4" stroke-width="4" fill="none" stroke-dasharray="2 9" stroke-linecap="round"/>
+<path d="M514 452C600 445 690 420 755 380S770 280 720 250 640 240 600 270 520 300 470 330 380 340 330 330 260 300 245 280" stroke="#e6bd52" stroke-width="4" fill="none" stroke-dasharray="12 8" stroke-linecap="round"/>
+<path d="M512 476C580 490 640 470 640 440S610 400 592 392 520 330 408 392 400 260 408 208 560 180 592 208" stroke="#ff7a45" stroke-width="3" fill="none" stroke-dasharray="4 6" opacity=".9"/>
+<path d="M545 240C560 200 540 150 506 120" stroke="#ff7a45" stroke-width="6" fill="none" marker-end="url(#ar)"/>
+<!-- step markers -->
+<g font-weight="800" font-size="16" text-anchor="middle">
+<g transform="translate(150 600)"><circle r="14" fill="#e6bd52" stroke="none"/><text y="6" fill="#1a1405" stroke="none">1</text></g>
+<g transform="translate(458 470)"><circle r="14" fill="#e6bd52"/><text y="6" fill="#1a1405" stroke="none">2</text></g>
+<g transform="translate(560 340)"><circle r="14" fill="#e6bd52"/><text y="6" fill="#1a1405" stroke="none">3</text></g>
+<g transform="translate(440 262)"><circle r="14" fill="#e6bd52"/><text y="6" fill="#1a1405" stroke="none">4</text></g>
+<g transform="translate(580 168)"><circle r="14" fill="#e6bd52"/><text y="6" fill="#1a1405" stroke="none">5</text></g>
+<g transform="translate(720 28)"><circle r="14" fill="#e6bd52"/><text y="6" fill="#1a1405" stroke="none">6</text></g>
+</g>
+<!-- labels -->
+<g font-size="15" fill="#f1ead6" font-weight="700">
+<text x="70" y="585">Powder Road (convoy)</text>
+<text x="545" y="545">Delivery Gate</text>
+<text x="380" y="497" text-anchor="end">Hourglass fountain</text>
+<text x="500" y="150" text-anchor="middle" font-family="Marcellus,serif" font-size="13" font-weight="400" fill="#e6bd52">bell rope</text>
+<text x="420" y="62" text-anchor="end">Bell tower · Dragon pickup</text>
+<text x="245" y="440" text-anchor="middle">West wing</text><text x="245" y="458" text-anchor="middle" font-weight="400" font-size="13">study + ledger</text>
+<text x="755" y="200" text-anchor="middle">East wing</text><text x="755" y="218" text-anchor="middle" font-weight="400" font-size="13">kitchens</text>
+<text x="500" y="440" text-anchor="middle" font-family="Marcellus,serif" font-size="18" font-weight="400" fill="#e6bd52">Hourglass Hall</text>
+<text x="640" y="300" font-weight="400" font-size="13" fill="#ffb08a">cellars below:</text><text x="640" y="316" font-weight="400" font-size="13" fill="#ffb08a">4 pillars</text>
+<text x="590" y="110" fill="#ffb08a">collapse run</text>
+<text x="905" y="110" text-anchor="end" font-weight="400" font-size="13" fill="#9cc3dd">sea</text>
+</g>
+</svg>
+</div>
+
+<div class="teams">
+<div class="team"><h3><span class="sw" style="background:var(--green)"></span>Roof team</h3><div class="who">Edith, Hedwig, Ellen, <span class="new">Flopsy (new)</span></div><p>Parkour over the roofs. Hedwig marks guards, Edith chains pounces. Cut the bell rope, open the dome skylight.</p></div>
+<div class="team"><h3><span class="sw" style="background:var(--gold)"></span>Ball team</h3><div class="who">Sheepy, Snowy, Haneda, Rocket, Paddington</div><p>Haneda poses as a chef, Snowy shapeshifts into a footman. Rocket steals the king's ledger from the study.</p></div>
+<div class="team"><h3><span class="sw" style="background:var(--fuse)"></span>Cellar team</h3><div class="who">Rudolph, William, Chockles, Little Bright</div><p>Smash through the plaster walls, charge the four pillars. Little Bright's Rekindle keeps everyone up.</p></div>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>How the chapter plays</h2>
+<ol class="flow">
+<li><div><h3>The convoy (hidden loading)</h3><p>You ride in a powder wagon up the Powder Road while the palace loads out of sight on the horizon. Sheepy, dressed as a powder merchant, talks the gate inspector round.</p></div></li>
+<li><div><h3>Three teams, one map</h3><p>They split at the fountain, and each team's work helps the others. A cut bell rope means no reinforcements reach the cellars, Rocket switching off the cellar lamps hides the cellar team, and a wall the cellar team smashes becomes the ball team's way out.</p></div></li>
+<li><div><h3>It goes loud: the Powder Ball brawl</h3><p>The king finds his ledger gone. All 13 toys fight under the dome in the biggest brawl yet. It opens with Sheepy's standoff, and you can drop chandeliers on the guards.</p></div></li>
+<li><div><h3>Boss: Champion Varn Goldhorn</h3><p>Fill his posture bar with parries and heavy hits, then finish him. Meanwhile the king locks himself in his hourglass vault, right above the charges.</p></div></li>
+<li><div><h3>Detonation and the collapse run</h3><p>The palace falls in stages behind you as everyone sprints across the roofs with the new parkour moves.</p></div></li>
+<li><div><h3>Dragon's catch and the epilogue</h3><p>Dragon catches the squad off the bell tower. The golden dome sinks into smoke, and the Tonkinese states start to quarrel (this sets up Chapter 6).</p></div></li>
+</ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Mechanics borrowed from the best games</h2>
+<p>It Takes Two's rule: every chapter gets <b>one signature new thing</b> that the story is about. Chapter 5 is about getting into a palace and bringing it down, so its signature moves are <b>parkour</b> and a <b>breakable palace</b>. The smaller borrowed ideas support them. Each one is switched on for this level only, so Chapters 1–4 stay exactly as they are.</p>
+<div class="tier">Signature moves</div>
+<div class="mechs" id="sig"></div>
+<div class="tier">Supporting mechanics</div>
+<div class="mechs" id="sup"></div>
+<p style="margin-top:16px;color:var(--dim)">Saved for later: a grappling hook (too much for one chapter), bullet time and a weather system for Thor.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>Lessons from Chapters 1–4, and the rule each one sets</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>#</th><th>What happened</th><th>Rule for Chapter 5</th></tr></thead><tbody id="les"></tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Four answers before I build</h2>
+<div class="qs" id="qs"></div>
+<h2 style="margin-top:34px">Build order</h2>
+<ol class="flow" id="bo"></ol>
+<p class="src" style="margin-top:28px">Research: <a href="https://www.videogamer.com/news/og-helldivers-2-allowed-players-revive-downed-teammates-ruined-stress-of-the-game">Helldivers 2 downed state</a> · <a href="https://helldivers.wiki.gg/wiki/Reinforcement">Reinforce</a> · <a href="https://wiki.warframe.com/w/Maneuvers">Warframe maneuvers</a> · <a href="https://www.gamedeveloper.com/design/designer-interview-getting-i-titanfall-i-s-controls-just-right">Titanfall controls</a> · <a href="https://www.pcgamer.com/how-the-creators-of-hitman-use-social-science-to-design-perfect-murder-playgrounds">Hitman social spaces</a> · <a href="https://splintercell.fandom.com/wiki/Mark_and_Execute">Mark and Execute</a> · <a href="https://www.gamerguides.com/batman-arkham-knight/gameplay-basics/basics/predator-sequences">Arkham predator</a> · <a href="https://www.pcgamer.com/metal-gear-solids-failure-spectrum">MGS V failure spectrum</a> · <a href="https://www.gamesradar.com/sekiro-shadows-die-twice-proves-your-mother-was-right-about-good-posture">Sekiro posture</a> · <a href="https://gamedeveloper.com/design/using-vorticles-to-simulate-wind-in-i-ghost-of-tsushima-i-">Ghost of Tsushima wind</a> · <a href="https://www.inverse.com/gaming/red-faction-guerilla-anniversary">Red Faction destruction</a> · <a href="https://www.unrealengine.com/developer-interviews/it-takes-two-lovingly-marries-story-and-gameplay-together">It Takes Two</a></p>
+</div></section>
+
+<script>{
+const sig=[
+["Soft-toy parkour","Warframe's bullet jump, Titanfall 2's wall-run","One new JUMP button. You vault over ledges automatically when you run at them, wall-run along tapestries, and bounce off awnings and drums (soft toys bounce!). Rabbits and Edith double-jump, and a dodge while sprinting becomes a slide. The first roof makes you wall-run over a courtyard, so you learn it where falling only means climbing back up.","New toy states VAULT, WALLRUN and BOUNCE using chest and head ray checks; the level marks runwall, bouncer and ledge surfaces. Squadmates follow along authored parkour links, so they never get stuck. A new bot test times the roof route."],
+["Breakable palace","Red Faction Guerrilla, Crysis","Cracked plaster walls burst when William, Chockles or a bomb hits them, which opens shortcuts. Chandeliers drop onto guards, and the four pillars bring the whole palace down at the end.","New breakable.gd: an intact wall plus pre-cut chunks. A hit turns the chunks into physics pieces that tumble, settle and fade after 3 s, with at most 40 alive at once. No real structural simulation, which is too heavy for phones: the collapse is staged like Chapter 4's."]];
+const sup=[
+["Rekindle (Little Bright)","Helldivers 2's Reinforce","A knocked-out toy can still be revived in 2 s. If nobody gets there within 12 s, they become a little star that floats to Little Bright, and her Rainbow Beacon brings every star back down in a rainbow. The team shares 8 Rekindles. If they run out, the toy wakes at the next checkpoint: tense, but nobody is ever lost.","A spark state after the KO timer, a shared pool in chapter_base, a Little Bright ability and a HUD counter."],
+["Reflex moment","Metal Gear Solid V","When a guard spots you, time slows for 1.5 s and the screen edges turn red. Knock him out in time and no alarm is raised.","Slowed time for 1.5 s from on_spotted, with a cooldown."],
+["Mark and pounce","Splinter Cell: Conviction, Arkham's fear takedowns","A silent takedown earns a mark. Tap up to 3 guards, then POUNCE knocks them all out in a chain. Hedwig's marks show through walls.","Mark tokens, a tap-to-mark HUD, and the chain reuses the finisher code."],
+["Disguise zones","Hitman","Each room has its own rules: chefs belong in the kitchen, footmen and guests at the ball, and nobody in the cellars. Snowy shapeshifts at wardrobes.","Extends Snowy's existing disguise to zones with allowed outfits."],
+["Guiding powder","Ghost of Tsushima's Guiding Wind","Green and gold powder specks drift towards your goal instead of arrows on the screen.","One cheap particle stream pointed at the objective."],
+["Standoff","Ghost of Tsushima","Opens the ballroom brawl: hold, then let go the moment the guard moves. Win it and three guards fall in a row.","A timing prompt, then the chain finisher."],
+["Posture boss","Sekiro","Goldhorn has a posture bar. Parries fill it fast, and it refills if you back off. Break it for a finisher, so he can't be melted like Rivett.","A posture value on enemy.gd plus the existing hp_floor."],
+["Hidden loading","AAA games (already in Chapter 1)","The convoy ride, the cellar lift and the roof hatch hide the loading of each stage.","prewarm.gd, reused."]];
+const card=(m,big)=>`<div class="mech${big?' big':''}"><h3>${m[0]}</h3><div class="from">From ${m[1]}</div><p>${m[2]}</p><p class="how">How we build it: ${m[3]}</p></div>`;
+document.getElementById('sig').innerHTML=sig.map(m=>card(m,1)).join('');
+document.getElementById('sup').innerHTML=sup.map(m=>card(m,0)).join('');
+const les=[
+["Chapters 1–3 were built small, then rebuilt. Chapter 4, planned big from the start, didn't need it.","One connected set piece from day one, with brawl mode and big battles."],
+["Hidden loading came to Chapter 1 only after it shipped (5 s down to 3 s).","Build it in from the start: convoy ride, cellar lift, roof hatch."],
+["Chapter 4 came out at about 624 meshes against a 600 budget; the 13 toys are half of that.","600 meshes and 12 lamps. Wall chunks are capped at 40 and pooled, and ball guests are a cheap background crowd."],
+["Rivett's HP had to be multiplied by 6 because finishers melted him.","The boss is beaten with posture, checked by a real fight test (60–120 s)."],
+["Tests only checked the story flow.","Three tests: flow, fight, and a new parkour route test (40–90 s, never stuck)."],
+["toy.gd is shared by every chapter.","New moves are off unless the level turns them on, and the Chapter 1–4 tests run before every push."],
+["The stuck-joystick bug showed how fragile touch controls are.","Only one new button (JUMP); everything else is automatic or a tap."],
+["Story questions went unanswered and were fixed afterwards.","Ask the four questions below first."],
+["Looks were fixed after shipping.","One screenshot per area before pushing (I'll warn before opening a window)."],
+["(From It Takes Two) New ideas need a safe place to learn them.","Teach every new move somewhere safe before it matters."]];
+document.getElementById('les').innerHTML=les.map((r,i)=>`<tr><td>${i+1}</td><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const qs=[
+["How does the king go?","Default: the explosion is seen from the roofs and his crown rolls out of the smoke. Kid-friendly, nothing up close."],
+["A Darkrai hint at the end?","Default: no, keep saving it as in Chapter 4."],
+["New toys?","Default: Flopsy joins the roof team (huge jumps, built for parkour). Doudou could join too."],
+["Which mechanics?","Default: all of them. Parkour and the breakable palace are the big ones; the rest are small."]];
+document.getElementById('qs').innerHTML=qs.map(q=>`<div class="q"><h3>${q[0]}</h3><p class="def">${q[1]}</p></div>`).join('');
+const bo=[
+["Shared parts first","JUMP and parkour in toy.gd (off by default), breakable.gd, and Rekindle and Reflex in chapter_base. The Chapter 1–4 tests must still pass."],
+["Map, palace and dome","Plus the convoy ride with hidden loading. Screenshots of each area."],
+["Three team routes","Disguise zones, mark and pounce, the parkour route test."],
+["The ball brawl and Goldhorn","Standoff, chandeliers, the posture boss. Fight test."],
+["The fall","Detonation, the collapse run, Dragon's pickup, the epilogue, a codex entry and the menu tile."],
+["Ship","Probe the scene cost, web export, push."]];
+document.getElementById('bo').innerHTML=bo.map(b=>`<li><div><h3>${b[0]}</h3><p>${b[1]}</p></div></li>`).join('');
+}</script>
+</body></html>

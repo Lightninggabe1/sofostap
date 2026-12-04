@@ -183,6 +183,7 @@ const KITS := {
 	},
 	# ---- Chapter 1 infiltrators ----
 	"edith": {
+		"double_jump": true,
 		"name": "EDITH", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "simple",
 		"spec": {"col": Color(0.42, 0.42, 0.48), "belly": Color(0.92, 0.9, 0.88), "body": Vector3(0.2, 0.24, 0.19), "head_r": 0.15, "ears": "pointy"},
 		"light": L_FAST, "heavy": H_MELEE,
@@ -274,6 +275,16 @@ const KITS := {
 		],
 		"ult": {"name": "MOOSE QUAKE", "dur": 1.3, "anim": "slam", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.0, "dmg": 45.0, "stagger": 100.0, "launch": 9.0, "color": Color(0.85, 0.7, 0.5)}]},
 	},
+	# ---- Chapter 5: the Powder Ball ----
+	"flopsy": {
+		"name": "FLOPSY", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "rabbit", "fur": Color(0.86, 0.8, 0.72), "double_jump": true,
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "SKY KICK", "cd": 4.5, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.0, "dmg": 22.0, "stagger": 40.0, "launch": 5.0, "color": PINK}]},
+			{"name": "EAR SPIN", "cd": 6.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.3, "dmg": 8.0, "stagger": 14.0, "ticks": 3, "interval": 0.14, "color": PINK}]},
+		],
+		"ult": {"name": "MOON HOP", "dur": 1.4, "anim": "leap", "fx": [{"t": "aoe", "at": 0.2, "radius": 3.0, "dmg": 14.0, "stagger": 30.0, "launch": 7.0, "color": PINK}, {"t": "aoe", "at": 1.2, "radius": 3.6, "dmg": 30.0, "stagger": 70.0, "launch": 8.0, "color": Color(1, 0.9, 0.5)}]},
+	},
 
 }
 
@@ -343,6 +354,19 @@ var disguise_ok := false  # set by the mission while he's on the lab floor
 var disguise_break := 0.0  # attacking blows the disguise for a few seconds
 var coat: Node3D
 var takedown := false
+# Chapter 5 parkour (off unless a level turns it on): JUMP, vaulting, wall-runs on tapestries
+# (group "runwall"), bounces off awnings and drums (group "bouncer")
+var parkour := false
+var jumps_left := 0
+var air_t := 0.0
+var mantle_t := 0.0
+var mantle_len := 0.3
+var mantle_a := Vector3.ZERO
+var mantle_b := Vector3.ZERO
+var wallrun_t := 0.0
+var wall_n := Vector3.ZERO
+var down_t := 0.0  # how long this toy has been knocked out (Rekindle)
+var spark := false  # Rekindle: a little star waiting for Little Bright's beacon
 
 var model: Node3D
 var pivot: Node3D
@@ -389,7 +413,7 @@ func _ready() -> void:
 		"scan":
 			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []))
 		_:
-			model = Plush.make_rabbit(Color(0.74, 0.62, 0.48))
+			model = Plush.make_rabbit(kit.get("fur", Color(0.74, 0.62, 0.48)))
 	model.scale = Vector3.ONE * kit["scale"]
 	add_child(model)
 	pivot = model.get_meta("pivot")
@@ -453,6 +477,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			press(a)
 	if event.is_action_pressed("block"):
 		block_time = 0.0
+	if parkour and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+		press("jump")
 
 
 func is_blocking() -> bool:
@@ -531,11 +557,14 @@ func _physics_process(delta: float) -> void:
 		S.ABILITY:
 			_state_ability(delta)
 
-	if is_on_floor():
-		velocity.y = -0.5
-	else:
-		velocity.y -= GRAVITY * delta
-	move_and_slide()
+	var own_y := parkour and _parkour(delta, dir)
+	if not own_y:
+		if is_on_floor():
+			velocity.y = -0.5
+		else:
+			velocity.y -= GRAVITY * delta
+	if mantle_t <= 0.0:
+		move_and_slide()
 	finisher_target = _find_finisher_target()
 	_update_disguise(delta)
 	_animate(delta)
@@ -1409,6 +1438,9 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 
 
 func _state_down(delta: float) -> void:
+	down_t += delta
+	if spark:
+		return  # a star now: only Little Bright's beacon brings them back
 	# a teammate standing next to a downed toy revives them
 	var helper := false
 	for t in _toys():
@@ -1438,9 +1470,138 @@ func revive(fraction := 1.0) -> void:
 	state_t = 0.0
 	invuln = 1.5
 	revive_progress = 0.0
+	down_t = 0.0
+	spark = false
+	model.visible = true
 	tag.visible = false
 	FX.puff(global_position + Vector3(0, 0.6, 0), Color(0.6, 1.0, 0.75), 20)
 
+
+
+# ---------- parkour (Chapter 5) ----------
+
+const JUMP_V := 8.2
+
+
+func _jumps() -> int:
+	return 2 if kit.get("double_jump", false) else 1
+
+
+## World-only ray (layer 1): walls, floors, roofs. Characters are ignored.
+func _ray(a: Vector3, b: Vector3) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## Jumps, vaults, wall-runs and bounces. Returns true when it set the vertical speed itself
+## this frame (gravity is skipped).
+func _parkour(delta: float, dir: Vector3) -> bool:
+	if mantle_t > 0.0:
+		mantle_t -= delta
+		var k := 1.0 - clampf(mantle_t / mantle_len, 0.0, 1.0)
+		global_position = mantle_a.lerp(mantle_b, k) + Vector3(0, sin(k * PI) * 0.35, 0)
+		velocity = Vector3.ZERO
+		if mantle_t <= 0.0:
+			global_position = mantle_b
+		return true
+	if state != S.FREE:
+		wallrun_t = 0.0
+		return false
+	if is_on_floor():
+		air_t = 0.0
+		wallrun_t = 0.0
+		jumps_left = _jumps()
+		var under := _ray(global_position + Vector3(0, 0.3, 0), global_position + Vector3(0, -0.4, 0))
+		if not under.is_empty() and (under["collider"] as Node).is_in_group("bouncer"):
+			velocity.y = 13.5
+			FX.puff(global_position + Vector3(0, 0.2, 0), Color(1.0, 0.9, 0.6), 10)
+			if controlled:
+				SFX.play("ui_tap", -4.0)
+			return true
+	else:
+		air_t += delta
+	var moving := dir.length() > 0.3
+	# vault up anything waist- to head-high you run into
+	if moving and mantle_t <= 0.0 and _try_mantle(dir):
+		return true
+	if wallrun_t > 0.0:
+		wallrun_t -= delta
+		var w := _ray(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) - wall_n * 0.9)
+		if w.is_empty() or not moving or wallrun_t <= 0.0:
+			wallrun_t = 0.0
+		else:
+			var along := dir - wall_n * dir.dot(wall_n)
+			if along.length() < 0.1:
+				along = Vector3.UP.cross(wall_n)
+			along = along.normalized()
+			velocity.x = along.x * speed * 1.45 - wall_n.x * 0.6
+			velocity.z = along.z * speed * 1.45 - wall_n.z * 0.6
+			velocity.y = lerpf(velocity.y, 0.4, 1.0 - exp(-6.0 * delta))
+			face_yaw = _yaw_of(along) if not controlled else face_yaw
+			if queued == "jump":
+				queued = ""
+				velocity = wall_n * 6.0 + along * speed * 1.2 + Vector3(0, JUMP_V, 0)
+				wallrun_t = 0.0
+				jumps_left = maxi(_jumps() - 1, 1)
+				FX.puff(global_position + Vector3(0, 0.6, 0), Color(0.9, 0.95, 1.0), 8)
+			return true
+	elif not is_on_floor() and air_t > 0.1 and moving:
+		var side := dir.cross(Vector3.UP).normalized()
+		for d in [side, -side, dir.normalized()]:
+			var w := _ray(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) + d * 0.8)
+			if not w.is_empty() and (w["collider"] as Node).is_in_group("runwall"):
+				wall_n = Vector3(w["normal"].x, 0, w["normal"].z).normalized()
+				wallrun_t = 1.7
+				velocity.y = maxf(velocity.y, 2.5)
+				if controlled:
+					FX.number(global_position + Vector3(0, 1.6, 0), "WALL-RUN", Color(0.7, 0.95, 1.0))
+				return true
+	if queued == "jump":
+		queued = ""
+		if is_on_floor() or air_t < 0.15:
+			velocity.y = JUMP_V
+			jumps_left = _jumps() - 1
+			air_t = 0.2
+			FX.puff(global_position + Vector3(0, 0.1, 0), Color(0.9, 0.88, 0.8), 6)
+			return true
+		if jumps_left > 0:
+			jumps_left -= 1
+			velocity.y = JUMP_V * 0.92
+			FX.puff(global_position + Vector3(0, 0.3, 0), Color(1.0, 0.8, 0.9), 8)
+			return true
+	return false
+
+
+## Running into a ledge between 0.3 m and 2.5 m high with room on top: climb onto it.
+func _try_mantle(dir: Vector3) -> bool:
+	var fwd := Vector3(dir.x, 0, dir.z).normalized()
+	var chest := global_position + Vector3(0, 0.45, 0)
+	var hit := _ray(chest, chest + fwd * 0.7)
+	if hit.is_empty():
+		hit = _ray(global_position + Vector3(0, 0.2, 0), global_position + Vector3(0, 0.2, 0) + fwd * 0.7)
+		if hit.is_empty():
+			return false
+	var c: Node = hit["collider"]
+	if c.is_in_group("noclimb") or absf((hit["normal"] as Vector3).y) > 0.5:
+		return false
+	var over: Vector3 = hit["position"] + fwd * 0.45
+	var top := _ray(Vector3(over.x, global_position.y + 2.8, over.z), Vector3(over.x, global_position.y + 0.15, over.z))
+	if top.is_empty():
+		return false
+	var h: float = top["position"].y - global_position.y
+	if h < 0.3 or h > 2.5:
+		return false
+	var p: Vector3 = top["position"]
+	if not _ray(p + Vector3(0, 0.1, 0), p + Vector3(0, 1.2, 0)).is_empty():
+		return false  # no room to stand up there
+	mantle_a = global_position
+	mantle_b = p + Vector3(0, 0.05, 0) + fwd * 0.1
+	mantle_len = 0.18 + h * 0.08
+	mantle_t = mantle_len
+	wallrun_t = 0.0
+	jumps_left = _jumps()
+	return true
 
 # ---------- finisher ----------
 
