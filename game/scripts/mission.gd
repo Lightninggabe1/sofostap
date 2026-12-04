@@ -83,6 +83,8 @@ var strafe_t := 7.0
 var flags := {}
 var brawl := false  # big fights: squadmates spread out and each take their own opponent
 var car: Node3D  # the glass lift
+var under_warm: Prewarm = null  # hidden loading of the bank, started at the tunnel boards
+var under_warmed := false
 var riding := false
 var barrier: StaticBody3D
 var vans: Array = []  # Node3D, drive into the square in wave two
@@ -157,6 +159,9 @@ func warm_up(cam: Camera3D) -> void:
 	for v in views:
 		var f: String = v[0]
 		var under: bool = f in UNDER
+		if under:
+			main.load_step(FLOOR_NAMES[f].capitalize())  # the bank loads in hiding, at the tunnel
+			continue
 		var group := "under" if under else "city"
 		if group != shown:
 			shown = group
@@ -276,6 +281,30 @@ func _show_floor(f: String) -> void:
 	env.ambient_light_color = Color(0.42, 0.46, 0.75) if outdoors else Color(0.66, 0.6, 0.54)
 	env.ambient_light_energy = 0.6 if outdoors else 0.62
 	SFX.ambience("amb_field")
+
+
+## Hidden loading: while the player holds the button to pull the tunnel boards off (and
+## through the fade), an off-screen camera looks round the tunnel, the lift hall, down the
+## atrium and at every floor, so none of it stutters the first time it's seen.
+func _warm_under() -> void:
+	if under_warm != null or under_warmed:
+		return
+	for k in UNDER:
+		floors[k].visible = true  # 300 m away and past the fog: nothing shows from the street
+	var views: Array = [
+		[ORIGIN["tunnel"] + Vector3(0, 2.5, -30), ORIGIN["tunnel"] + Vector3(0, 1.5, -6)],
+		[ORIGIN["tunnel"] + Vector3(0, 2.5, -8), ORIGIN["tunnel"] + Vector3(0, 1.5, 15)],
+		[ORIGIN["tunnel"] + Vector3(-10, 4, 18), ORIGIN["lab"] + Vector3(0, 0, 26)],
+		[ORIGIN["training"] + Vector3(-9, 1.6, 30), ORIGIN["tunnel"] + Vector3(4, 6, 18)],
+	]
+	for f in BANK_FLOORS:
+		views.append([ORIGIN[f] + Vector3(0, 2.5, 10), ORIGIN[f] + Vector3(0, 1.0, -10)])
+		views.append([ORIGIN[f] + SHAFT + Vector3(0, 1.6, 0), ORIGIN[f] + Vector3(0, 1.0, 14)])
+	under_warm = Prewarm.start(self, views)
+	under_warm.finished.connect(func():
+		under_warmed = true
+		under_warm = null
+		_show_floor(cur_floor))
 
 
 func switch_team(i: int) -> void:
@@ -433,6 +462,8 @@ func _prompt_tick(delta: float) -> void:
 			prompt_usable = p.finisher_target == null
 	var held: bool = main.hud.use_held or Input.is_action_pressed("finisher")
 	if prompt_usable and held and not p.is_down():
+		if prompt["id"] == "boards":
+			_warm_under()
 		hold += delta
 		p.velocity.x = 0.0
 		p.velocity.z = 0.0
@@ -475,7 +506,10 @@ func _locked_reason(id: String) -> String:
 
 func _enter_tunnel() -> void:
 	stage = "tunnel"
+	_warm_under()
 	await _fade(true)
+	while not under_warmed:
+		await get_tree().process_frame  # still loading the bank: stay dark a moment longer
 	for e in _floor_enemies("city"):
 		e.queue_free()  # the street goes quiet behind them (the square fills up again later)
 	loud["city"] = false
@@ -523,24 +557,64 @@ func _reach_hall() -> void:
 
 func _reach_elevator() -> void:
 	stage = "descend"
+	riding = true
 	radio("ELLEN", "Admin team, meeting team, lab team: you know your jobs. The rest of us hold this hall.", 5.0, true)
 	radio("ROCKET", "And on the way out, everyone comes back up this lift. Don't miss it.", 3.5)
 	await _move_car(ORIGIN["tunnel"].y)
-	await get_tree().create_timer(2.5).timeout
-	await _fade(true)
-	# drop each team on its floor's balcony, just outside the doors
+	# the three teams going down step into the glass lift; the exit team waves them off
+	var riders: Array = []
+	for tm in teams:
+		if tm["floor"] != "tunnel":
+			riders.append_array(tm["toys"])
+	var k := 0
+	for t in riders:
+		if t.is_down():
+			t.revive(0.6)
+		t.velocity = Vector3.ZERO
+		t.reparent(car)
+		var inner := k >= 6
+		var a: float = TAU * (k - 6 if inner else k) / (3.0 if inner else 6.0) + (0.5 if inner else 0.0)
+		t.position = Vector3(cos(a), 0, sin(a)) * (0.4 if inner else 1.05) + Vector3(0, 0.15, 0)
+		t.face_yaw = 0.0
+		t.process_mode = Node.PROCESS_MODE_DISABLED
+		k += 1
+	# ride along with the last team out, the lab team, and watch the atrium go by
+	var stay = main.player
+	stay.move_input = Vector2.ZERO
+	stay.process_mode = Node.PROCESS_MODE_DISABLED
+	var lab_team: Dictionary = teams[2]
+	main.camera_rig.target = lab_team["toys"][0]
+	main.camera_rig.yaw = 0.0
+	main.hud.show_banner("GOING DOWN", "Admin · Meeting rooms · Laboratory", 2.5)
+	_objective("Ride down: each team gets off at its floor")
+	await get_tree().create_timer(0.8).timeout
 	for tm in teams:
 		var f: String = tm["floor"]
-		var k := 0
+		if f == "tunnel":
+			continue
+		await _move_car(ORIGIN[f].y)
+		while not under_warmed:
+			await get_tree().process_frame  # a slow phone: hold the lift until the bank is ready
+		_show_floor(f)
+		# this team steps out onto the bridge to their floor
+		var j := 0
 		for t in tm["toys"]:
 			t.reparent(floors[f])
-			var at := Vector3((k - 1) * 1.2, 0.1, 15.2) if f != "tunnel" else Vector3((k - 1.5) * 1.3, 0.1, 15.5)
-			t.global_position = ORIGIN[f] + at
+			t.global_position = ORIGIN[f] + Vector3((j - 1) * 0.8, 0.1, 20.4 - (j % 2) * 0.5)
 			t.velocity = Vector3.ZERO
-			t.face_yaw = 0.0 if f != "tunnel" else PI
-			k += 1
-	car.global_position = ORIGIN["lab"] + SHAFT + Vector3(0, 0.05, 0)
+			t.face_yaw = 0.0
+			t.process_mode = Node.PROCESS_MODE_INHERIT
+			FX.puff(t.global_position + Vector3(0, 0.3, 0), Color(0.85, 1.0, 0.9), 5)
+			j += 1
+		SFX.at("el_dust", car.global_position, -12.0)
+		if f != "lab":
+			radio(tm["toys"][0].display_name(), "%s team, off at %s." % [tm["def"]["name"].capitalize(), FLOOR_NAMES[f].capitalize()], 2.0)
+			await get_tree().create_timer(0.7).timeout
+	stay.process_mode = Node.PROCESS_MODE_INHERIT
+	riding = false
 	stage = "infiltrate"
+	await get_tree().create_timer(0.8).timeout
+	await _fade(true)
 	main.camera_rig.yaw = 0.0
 	switch_team(0)
 	await _fade(false)
@@ -1607,7 +1681,7 @@ func _build_shaft() -> void:
 	car.name = "LiftCar"
 	car.set_meta("keep", true)
 	floors[f].add_child(car)
-	car.global_position = ORIGIN["lab"] + SHAFT + Vector3(0, 0.05, 0)
+	car.global_position = ORIGIN["admin"] + SHAFT + Vector3(0, 0.05, 0)  # parked one floor down, so a call is quick
 	var add := func(mesh: Mesh, mat: Material, y: float) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
@@ -2269,7 +2343,16 @@ func run_test(folder: String) -> void:
 	await _t_use("call")
 	await wait.call(3.0)
 	shot.call("07_lift_arrives")
-	await wait.call(4.0)
+	var ride_t := 0.0
+	while stage != "infiltrate" or team_i != 0:
+		await wait.call(0.25)
+		ride_t += 0.25
+		if is_equal_approx(ride_t, 4.0) or is_equal_approx(ride_t, 8.0):
+			shot.call("07b_going_down_%d" % int(ride_t))
+		if ride_t > 40.0:
+			break
+	print("C1 ride down took %.1fs warmed=%s" % [ride_t + 3.0, under_warmed])
+	await wait.call(1.0)
 	print("C1 stage=", stage, " team=", team_i, " floor=", cur_floor)
 	main.camera_rig.yaw = PI
 	main.player.global_position = ORIGIN["admin"] + Vector3(-6, 0.1, 15.5)
