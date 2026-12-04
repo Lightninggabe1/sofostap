@@ -257,6 +257,7 @@ var revive_progress := 0.0
 var ai_cd := 0.0
 var ai_dir := Vector3.ZERO
 var ai_target = null  # the enemy this squadmate is working on
+var duel_target = null  # fair fights: the one enemy this squadmate keeps busy
 var ai_ability_cd := 2.0
 var ai_slot := Vector3.ZERO
 var ai_slot_t := 0.0
@@ -559,6 +560,18 @@ func _ai(delta: float) -> void:
 			ai_target = near
 			_ai_fight(near, leader)
 		return
+	# fair fights: until the player has beaten their share, each squadmate keeps one enemy busy
+	if not controlled and main.has_method("duel_held") and main.duel_held():
+		var mine = _duel_pick(leader)
+		if mine:
+			ai_target = mine
+			mine.duel_by = self
+			_ai_fight(mine, leader)
+			return
+		_ai_follow(delta, leader)
+		_ai_sneak(delta)
+		return
+	duel_target = null
 	# in a big fight (the mission says so) everyone takes on their own opponent
 	if _brawl():
 		var mine = _ai_pick_own_target()
@@ -581,6 +594,47 @@ func _ai(delta: float) -> void:
 	# 3. otherwise keep our own spot beside the toy the player is controlling
 	_ai_follow(delta, leader)
 	_ai_sneak(delta)
+
+
+## Fair fights: stick with our own opponent; otherwise take the nearest one nobody has,
+## never the one the player is on, and always leave the player enough to beat.
+func _duel_pick(leader):
+	if duel_target != null and is_instance_valid(duel_target) and duel_target.is_alive() and main.in_fight(duel_target):
+		return duel_target
+	duel_target = null
+	var need: int = main.fight_quota - main.fight_kills
+	var free: Array = []
+	for e in _enemies():
+		if not e.is_alive() or e.unaware or e.kind == "scientist" or not e.is_visible_in_tree() or not main.in_fight(e):
+			continue
+		var taken := false
+		for t in _toys():
+			if t != self and t.get("duel_target") == e:
+				taken = true
+				break
+		if not taken:
+			free.append(e)
+	if free.size() <= need:
+		return null  # these are the player's
+	var theirs = null
+	if leader != null and leader != self:
+		var near_d := 3.0
+		for e in free:
+			var dl: float = (e.global_position - leader.global_position).length()
+			if dl < near_d:
+				near_d = dl
+				theirs = e
+	var best = null
+	var best_d := 30.0
+	for e in free:
+		if e == theirs:
+			continue
+		var d: float = (e.global_position - global_position).length()
+		if d < best_d:
+			best_d = d
+			best = e
+	duel_target = best
+	return best
 
 
 ## Squadmates stand in a loose fan beside and a little behind the player, each in
@@ -746,7 +800,7 @@ func _ai_fight(target, leader) -> void:
 	elif d > reach * 0.85:
 		ai_dir = to2 / d
 	elif ai_cd <= 0.0 and state == S.FREE:
-		if finisher_target:
+		if finisher_target and not main.duel_held():
 			press("finisher")
 		elif target.is_winding_up() and randf() < 0.4:
 			press("dodge")

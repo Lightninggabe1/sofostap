@@ -374,6 +374,7 @@ func _warm_up() -> void:
 func _process(delta: float) -> void:
 	if env("SOFO_HITCH") != "":
 		_hitch_log()
+	_fight_tick(delta)
 	_update_intensity()
 	if alive > 0:
 		stat("fight_secs", delta)
@@ -382,6 +383,93 @@ func _process(delta: float) -> void:
 	if sea:
 		var m: StandardMaterial3D = sea.material_override
 		m.uv1_offset += Vector3(delta * 0.01, delta * 0.02, 0)
+
+
+# ---------- fair fights ----------
+# Squadmates (and friendly knights) each keep one enemy busy, shadow-boxing without
+# hurting it, until the player has beaten their share of the fight themselves:
+# 3 in a small fight, 5 in a big one (fewer if there aren't enough to go round).
+
+var fight := {}  # enemy instance id -> true: everyone who has joined the current fight
+var fight_kills := 0
+var fight_quota := 0
+var fight_quiet := 0.0
+var fight_stall := 0.0
+
+
+func duel_held() -> bool:
+	return fight_quota > 0 and fight_kills < fight_quota
+
+
+## Is this enemy part of a fight where squadmates are only holding their opponents?
+func held_for(e) -> bool:
+	return duel_held() and fight.has(e.get_instance_id())
+
+
+func in_fight(e) -> bool:
+	return fight.has(e.get_instance_id())
+
+
+## The player beat one of the fight's enemies.
+func fight_kill(e) -> void:
+	if not duel_held() or not in_fight(e):
+		return
+	fight_kills += 1
+	if env("SOFO_FIGHTLOG") != "":
+		print("FIGHT player kill %d/%d held_hits=%d" % [fight_kills, fight_quota, stats.get("held_hits", 0)])
+	if fight_kills >= fight_quota and player:
+		FX.number(player.global_position + Vector3(0, 2.2, 0), "SQUAD, GO!", Color(1.0, 0.85, 0.35), true)
+
+
+func _fight_tick(delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var engaged := 0
+	var free := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not e.is_alive() or e.unaware or e.kind == "scientist" or not e.is_visible_in_tree():
+			continue
+		if (e.global_position - player.global_position).length() > 26.0:
+			continue
+		engaged += 1
+		var id: int = e.get_instance_id()
+		if not fight.has(id):
+			if fight.is_empty():
+				fight_kills = 0
+			fight[id] = true
+		var by = e.get("duel_by")
+		if by == null or not is_instance_valid(by) or by.is_down() or by.get("duel_target") != e:
+			free += 1
+	if engaged == 0:
+		if not fight.is_empty():
+			fight_quiet += delta
+			if fight_quiet > 4.0:
+				if env("SOFO_FIGHTLOG") != "":
+					print("FIGHT over size=%d kills=%d/%d held_hits=%d" % [fight.size(), fight_kills, fight_quota, stats.get("held_hits", 0)])
+				fight.clear()
+				fight_quota = 0
+				fight_kills = 0
+		return
+	fight_quiet = 0.0
+	var was := fight_quota
+	fight_quota = maxi(fight_quota, _fight_quota())
+	if fight_quota != was and env("SOFO_FIGHTLOG") != "":
+		print("FIGHT size=%d quota=%d kills=%d" % [fight.size(), fight_quota, fight_kills])
+	# never leave the player with nobody to fight: if every enemy is being held, let the squad loose
+	if duel_held() and free == 0:
+		fight_stall += delta
+		if fight_stall > 2.5:
+			fight_kills = fight_quota
+			if env("SOFO_FIGHTLOG") != "":
+				print("FIGHT released: nobody left for the player")
+	else:
+		fight_stall = 0.0
+
+
+func _fight_quota() -> int:
+	# squadmates with nobody spare to hold just stay with the player
+	var big: bool = fight.size() >= 8 or (mission != null and mission.get("brawl") == true)
+	return clampi(fight.size(), 1, 5 if big else 3)
 
 
 # ---------- squad ----------

@@ -101,6 +101,8 @@ var guard_t := 0.0
 var guard_cd := 0.0
 var guard_hits := 0
 var recent_hits := 0
+var duel_by = null  # the squadmate keeping this one busy (fair fights, see main.gd)
+var last_src = null
 
 var model: Node3D
 var pivot: Node3D
@@ -248,6 +250,9 @@ func _physics_process(delta: float) -> void:
 	if retarget_t <= 0.0 or player == null or player.is_down():
 		retarget_t = 1.0
 		player = main.nearest_toy(global_position)
+		# a squadmate shadow-boxing this one keeps it busy
+		if duel_by != null and is_instance_valid(duel_by) and not duel_by.is_down() and duel_by.get("duel_target") == self:
+			player = duel_by
 	if player == null:
 		return
 	if frozen_t > 0.0:
@@ -454,6 +459,8 @@ func _try_hit_player() -> void:
 	var dmg := damage * float(mv.get("dmg", 1.0))
 	if rank == 0 and main.leader_near(global_position):
 		dmg *= 1.25  # grunts fight harder with a leader close by
+	if player != main.controlled_toy() and main.has_method("duel_held") and main.duel_held():
+		dmg *= 0.4  # shadow-boxing a squadmate: they trade light blows
 	var result: String = player.receive_hit(dmg, self, unblockable)
 	if result == "hit" or result == "ko":
 		main.stat("toy_hits")
@@ -476,6 +483,18 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 		if src != null and is_instance_valid(src) and src.get("controlled") == false:
 			return  # a squadmate's stray hit: only the player's own attacks wake a guard
 		spotted()  # hitting someone who hadn't seen you still gives you away
+	var by = extra.get("source")
+	if by != null and is_instance_valid(by) and by.get("controlled") == false and main.has_method("held_for") and main.held_for(self):
+		# a squadmate only keeping this one busy: the blow lands, but does no harm yet
+		if not extra.get("quiet", false):
+			FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 4)
+			if frozen_t <= 0.0:
+				skin.emission = Color(1, 1, 1)
+				skin.emission_energy_multiplier = 0.8
+				hit_flash = 0.06
+		knock = knock_v * 0.25
+		main.stat("held_hits")
+		return
 	# shield-bearers stop light hits from the front: go round them, or hit heavy
 	if kind == "shield" and not heavy and not airborne and frozen_t <= 0.0 and state != S.STAGGERED \
 			and knock_v.length() > 0.01 and knock_v.normalized().dot(_forward()) < -0.3:
@@ -522,6 +541,7 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 	hp -= dmg
 	bar.visible = true
 	var src = extra.get("source")
+	last_src = src
 	if src != null and is_instance_valid(src) and dmg > 0.0:
 		src.add_ult(dmg * 0.5)
 	if not extra.get("quiet", false):
@@ -568,6 +588,8 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 			state = S.HIT
 			state_t = 0.0
 	if hp <= 0.0:
+		if src != null and is_instance_valid(src) and src.get("controlled") == true and main.has_method("fight_kill"):
+			main.fight_kill(self)
 		_die(knock_v)
 		return
 	if rank == 2 and not called_help and hp < max_hp * 0.5:
@@ -628,6 +650,8 @@ func begin_finisher() -> void:
 
 
 func finish(from_dir: Vector3) -> void:
+	if main.has_method("fight_kill"):
+		main.fight_kill(self)  # squadmates don't take finishers while the player's still on their share
 	FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 30, 0.1)
 	_die(from_dir * 9.0)
 
