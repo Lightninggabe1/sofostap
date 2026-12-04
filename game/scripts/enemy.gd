@@ -55,6 +55,7 @@ var hit_flash := 0.0
 var ice_block: MeshInstance3D
 var max_hp := 40.0
 var hp := 40.0
+var hp_floor := 0.0  # bosses: can't drop below this until the chapter lowers it (phases)
 var stagger := 0.0
 var stagger_max := 45.0
 var state := S.CHASE
@@ -538,7 +539,7 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 		stg *= 1.6
 	if frozen_t > 0.0:
 		dmg *= 1.25
-	hp -= dmg
+	hp = maxf(hp - dmg, hp_floor)
 	bar.visible = true
 	var src = extra.get("source")
 	last_src = src
@@ -650,6 +651,14 @@ func begin_finisher() -> void:
 
 
 func finish(from_dir: Vector3) -> void:
+	if hp_floor > 0.0:
+		# a boss in a phase: the finisher takes a big bite instead of ending the fight
+		hp = maxf(hp - max_hp * 0.12, hp_floor)
+		stagger = 0.0
+		state = S.RECOVER
+		state_t = 0.0
+		FX.number(global_position + Vector3(0, 2.0 * size, 0), "NOT YET!", Color(1.0, 0.6, 0.4), true)
+		return
 	if main.has_method("fight_kill"):
 		main.fight_kill(self)  # squadmates don't take finishers while the player's still on their share
 	FX.puff(global_position + Vector3(0, 0.7 * size, 0), Color(0.98, 0.96, 0.9), 30, 0.1)

@@ -580,6 +580,40 @@ static func make_simple(spec: Dictionary) -> Node3D:
 				horn.position = Vector3(0, hr * 0.95, -hr * 0.55)
 				horn.rotation.x = -0.5
 				head.add_child(horn)
+			"cape":
+				var cape := blob(body, fabric(Color(0.75, 0.12, 0.12)), Vector3(0, bs.y * 1.2, bs.z * 0.75), Vector3(bs.x * 0.95, bs.y * 1.05, 0.035), 12)
+				cape.rotation.x = 0.12
+			"helmet":
+				var steel := fabric(Color(0.75, 0.77, 0.82), 0.35)
+				blob(head, steel, Vector3(0, hr * 0.35, 0.01), Vector3(hr * 1.04, hr * 0.7, hr * 1.0), 14)
+				for side in [-1.0, 1.0]:  # little wings
+					var w := blob(head, fabric(Color(0.95, 0.95, 0.97)), Vector3(side * hr * 1.0, hr * 0.6, 0.02), Vector3(0.02, hr * 0.45, hr * 0.3), 8)
+					w.rotation.z = side * -0.5
+			"hammer":
+				var arm_r := Node3D.new()
+				arm_r.position = Vector3(bs.x + 0.06, bs.y * 0.9, -0.05)
+				body.add_child(arm_r)
+				capsule(arm_r, fabric(Color(0.45, 0.3, 0.18)), Vector3(0, 0.0, 0), 0.018, 0.3)
+				blob(arm_r, fabric(Color(0.6, 0.62, 0.68), 0.35), Vector3(0, -0.16, 0), Vector3(0.09, 0.06, 0.06), 8)
+			"medic":
+				var band := MeshInstance3D.new()
+				var bt := TorusMesh.new()
+				bt.inner_radius = bs.x * 0.88
+				bt.outer_radius = bs.x * 1.02
+				band.mesh = bt
+				band.material_override = fabric(Color(0.97, 0.97, 0.97))
+				band.position = Vector3(0, bs.y * 1.1, 0)
+				body.add_child(band)
+				var red := fabric(Color(0.9, 0.15, 0.15))
+				blob(body, red, Vector3(0, bs.y * 1.1, -bs.z * 0.98), Vector3(0.045, 0.014, 0.01), 6)
+				blob(body, red, Vector3(0, bs.y * 1.1, -bs.z * 0.98), Vector3(0.014, 0.045, 0.01), 6)
+			"moose_antlers":
+				var horn_col := fabric(Color(0.82, 0.72, 0.55))
+				for side in [-1.0, 1.0]:
+					var stem := capsule(head, horn_col, Vector3(side * hr * 0.75, hr * 1.0, 0), 0.025, hr * 0.8)
+					stem.rotation.z = side * -0.9
+					var palm := blob(head, horn_col, Vector3(side * hr * 1.45, hr * 1.35, 0), Vector3(hr * 0.6, hr * 0.12, hr * 0.45), 10)
+					palm.rotation.z = side * 0.35
 			"mane":
 				var colours := [Color(1, 0.4, 0.5), Color(1, 0.75, 0.3), Color(0.5, 0.9, 0.5), Color(0.45, 0.7, 1), Color(0.75, 0.5, 1)]
 				for i in colours.size():

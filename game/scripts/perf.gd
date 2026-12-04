@@ -68,7 +68,7 @@ static func glow(col: Color, energy := 3.0) -> StandardMaterial3D:
 ## StaticBody3D that does (the collision body stays). Skips anything with a script, more than
 ## one surface, no material_override, or meta "keep" on itself or its body.
 ## Returns how many meshes were folded in.
-static func merge_static(root: Node3D) -> int:
+static func merge_static(root: Node3D, cell := CELL) -> int:
 	var inv := root.global_transform.affine_inverse()
 	var groups := {}  # [material, cell] -> SurfaceTool
 	var gone: Array = []
@@ -89,8 +89,8 @@ static func merge_static(root: Node3D) -> int:
 		if m.material_override is BaseMaterial3D and (m.material_override as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue  # see-through things keep their own sorting
 		var xf: Transform3D = inv * m.global_transform
-		var cell := Vector2i(floori(xf.origin.x / CELL), floori(xf.origin.z / CELL))
-		var key := [m.material_override, cell]
+		var at := Vector2i(floori(xf.origin.x / cell), floori(xf.origin.z / cell))
+		var key := [m.material_override, at]
 		var st: SurfaceTool = groups.get(key)
 		if st == null:
 			st = SurfaceTool.new()

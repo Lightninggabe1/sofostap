@@ -35,12 +35,24 @@ var fade: ColorRect
 var env: Environment
 var marked := false
 var brawl := false  # big fights: squadmates spread out and each take their own opponent
+var one_map := false  # every area is part of one connected map: all of it shows and runs at once
+var ambience := ""  # one_map: the background sound for the whole map
+var assault_jobs: Array = []  # jobs that must all be done before _start_assault()
 
 
 # ---------- hooks a chapter overrides ----------
 
+## Which area you're in. On one connected map everything stays visible and running; this
+## only says where you are.
 func _show_floor(f: String) -> void:
 	cur_floor = f
+	if not one_map:
+		return
+	for k in floors:
+		floors[k].visible = true
+		floors[k].process_mode = Node.PROCESS_MODE_INHERIT
+	if ambience != "":
+		SFX.ambience(ambience)
 
 
 ## A hiding place guards can't see into.
@@ -54,6 +66,16 @@ func team_status(_i: int) -> String:
 
 func _locked_reason(_id: String) -> String:
 	return "Not yet"
+
+
+## The final fight, once every job in assault_jobs is done.
+func _start_assault() -> void:
+	pass
+
+
+## Reinforcements in area f (number i of a group): a plain grunt from the area's stairs.
+func _reinforcement(f: String, _i: int) -> void:
+	_trainee(f, 0)
 
 
 ## Dress a soldier in this chapter's colours.
@@ -112,7 +134,7 @@ func _toy(id: String):
 
 ## Who the guards in an area can see: only the toy you're playing, unless it's hiding.
 func watch_targets(f: String) -> Array:
-	if f != cur_floor or main.player == null or in_lobby(main.player):
+	if (f != cur_floor and not one_map) or main.player == null or in_lobby(main.player):
 		return []
 	return [main.player]
 
@@ -134,6 +156,9 @@ func switch_team(i: int) -> void:
 	main.player = null
 	main.switch_to(tm["idx"])
 	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	if tm["def"].has("yaw") and not tm.get("seen", false):
+		main.camera_rig.yaw = tm["def"]["yaw"]  # the first time: look toward the team's job
+	tm["seen"] = true
 	main.hud.show_banner(tm["def"]["name"], floor_names[tm["floor"]], 1.8)
 	SFX.play("ui_select")
 	_objective(team_status(i))
@@ -195,7 +220,7 @@ func _prompt_tick(delta: float) -> void:
 			continue
 		prompt = s
 		if s["who"] != "" and p.kit_id != s["who"]:
-			prompt_text = "Only %s can do this" % s["who"].to_upper()
+			prompt_text = "Only %s can do this" % main.ToyScript.KITS[s["who"]]["name"]
 		elif not ready:
 			prompt_text = _locked_reason(s["id"])
 		else:
@@ -214,6 +239,65 @@ func _prompt_tick(delta: float) -> void:
 			prompt["done"].call()
 	else:
 		hold = 0.0
+
+## Interactables that move (keys, ladders): put the spot somewhere else.
+func _move_spot(id: String, pos: Vector3) -> void:
+	for s in spots:
+		if s["id"] == id:
+			s["pos"] = pos
+			(s["label"] as Label3D).global_position = pos + Vector3(0, 1.6, 0)
+
+
+## Start the final fight if every job it waits for is done.
+func _check_assault() -> void:
+	if stage != "infiltrate":
+		return
+	for j in assault_jobs:
+		if not jobs.get(j, false):
+			return
+	_start_assault()
+
+
+## A name tag over a soldier's head (officers, bosses, named allies). Returns the soldier.
+func _named(e, title: String, col := Color(0.85, 0.9, 1.0)):
+	var tag := Label3D.new()
+	tag.text = title
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.font_size = 40
+	tag.outline_size = 10
+	tag.modulate = col
+	tag.pixel_size = 0.005
+	tag.position.y = 2.35
+	e.add_child(tag)
+	return e
+
+
+## Call for help: count soldiers turn up in the area nearest pos.
+func reinforce(pos: Vector3, count: int) -> void:
+	var f := _nearest_area(pos)
+	for i in count:
+		_reinforcement(f, i)
+
+
+func _nearest_area(pos: Vector3) -> String:
+	var f := cur_floor
+	var best := INF
+	for k in floors:
+		var d: float = (pos - origin[k]).length()
+		if d < best:
+			best = d
+			f = k
+	return f
+
+
+## Music level while sneaking: rises with the most suspicious guard in the area.
+func _worry(f: String) -> float:
+	var worry := 0.0
+	for e in _area_enemies(f):
+		worry = maxf(worry, e.suspicion)
+	return 0.15 + worry * 0.5
+
 
 func hold_ratio() -> float:
 	if prompt == null or not prompt_usable:
@@ -411,14 +495,34 @@ func _fade(out: bool) -> void:
 	tw.tween_property(fade, "color:a", 1.0 if out else 0.0, 0.45)
 	await tw.finished
 
+# ---------- test helpers ----------
+
+func _t_wait(secs: float) -> void:
+	await get_tree().create_timer(secs).timeout
+
+
+func _t_shot(folder: String, tag: String, name: String) -> void:
+	main._save_shot("%s/%s.png" % [folder, name])
+	print(tag, " shot ", name, " area=", cur_floor, " stage=", stage, " obj=", main.hud.objective)
+
+
+## Flow tests only: knock out everyone in an area at once.
+func _t_kill_all(f: String) -> void:
+	for e in _area_enemies(f):
+		e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+
+
 func _test_job(toy_id: String, spot_id: String) -> void:
 	var t = _toy(toy_id)
+	if t and t.is_down():
+		t.revive(1.0)
 	var idx: int = main.toys.find(t)
 	if idx >= 0:
 		main.switch_to(idx)
 	await _test_use(spot_id)
 
-func _test_use(id: String) -> void:
+## Tests: walk up to a spot and hold USE. follow keeps the toy on a spot that moves.
+func _test_use(id: String, follow := false) -> void:
 	for s in spots:
 		if s["id"] == id:
 			main.player.global_position = s["pos"] + Vector3(0.6, 0.1, 0.0)
@@ -431,12 +535,18 @@ func _test_use(id: String) -> void:
 		t += 0.1
 		var done := false
 		for s in spots:
-			if s["id"] == id and s["finished"]:
-				done = true
+			if s["id"] == id:
+				done = s["finished"]
+				if follow and not done:
+					main.player.global_position = s["pos"] + Vector3(0.6, 0.1, 0.0)
 		if done:
 			break
 	main.hud.use_held = false
-	print("C2 used ", id, " after %.1fs prompt='%s'" % [t, prompt_text])
+	var gap := -1.0
+	for s in spots:
+		if s["id"] == id:
+			gap = (main.player.global_position - s["pos"]).length()
+	print("used ", id, " after %.1fs prompt='%s' as=%s gap=%.1f" % [t, prompt_text, main.player.kit_id, gap])
 
 ## A storybook cottage: stone plinth, timber-framed plaster walls, a pitched roof with an
 ## overhang and a chimney, a door, framed windows with flower boxes. Faces -Z before yaw.
@@ -549,3 +659,158 @@ func _prop(f: String, path: String, local: Vector3, yaw := 0.0, scl := 1.0, soli
 		col.shape = sh
 		sb.add_child(col)
 	return holder if keep else null
+
+
+# ---------- shared building blocks for big set pieces (Chapter 4 onwards) ----------
+
+## A ready-made model under parent, which can move, fall or swap later as a whole.
+## flat puts its meshes straight under parent instead (one material each), so
+## Perf.merge_static(parent) can bake a whole moving piece into a few draw calls.
+func _kit(parent: Node3D, path: String, pos: Vector3, yaw := 0.0, scl := 1.0, flat := false) -> Node3D:
+	var ps: PackedScene = _prop_scenes.get(path)
+	if ps == null:
+		ps = load("res://assets/" + path)
+		_prop_scenes[path] = ps
+	var inst: Node3D = ps.instantiate()
+	parent.add_child(inst)
+	inst.position = pos
+	inst.rotation.y = yaw
+	inst.scale = Vector3.ONE * scl
+	if not flat:
+		return inst
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi
+		var out := MeshInstance3D.new()
+		out.mesh = m.mesh
+		if m.mesh.get_surface_count() == 1:
+			out.material_override = m.get_active_material(0)
+		parent.add_child(out)
+		out.global_transform = m.global_transform
+	parent.remove_child(inst)
+	inst.free()
+	return parent
+
+
+## Bake a model that never animates (a display plush, a prop) into a few meshes: every
+## one-material mesh inside it moves up to it and gets merged.
+func _bake(root: Node3D, cell := 64.0) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi
+		if m.get_parent() == root:
+			continue
+		if m.material_override == null and m.mesh and m.mesh.get_surface_count() == 1:
+			m.material_override = m.get_active_material(0)
+		var xf := m.global_transform
+		m.get_parent().remove_child(m)
+		root.add_child(m)
+		m.global_transform = xf
+	Perf.merge_static(root, cell)
+
+
+## A soldier who turns up ready to fight (not sneaking) at a world position.
+func _soldier(f: String, rank: int, at: Vector3, kind := "melee", puff := Color(0.85, 0.88, 0.95)):
+	var e = EnemyScript.new()
+	e.setup(rank, main, kind)
+	floors[f].add_child(e)
+	_dress(e)
+	e.floor_id = f
+	e.mission = self
+	e.global_position = at + Vector3(0, 0.1, 0)
+	e.died.connect(_on_enemy_died)
+	FX.puff(e.global_position + Vector3(0, 0.5, 0), puff, 10, 0.05)
+	if marked:
+		e.set_marked(true)
+	return e
+
+
+## A friendly fighter (kit marked "ally") who fights beside the squad.
+func _ally(kit_id: String, f: String, pos: Vector3):
+	var t = main.ToyScript.new()
+	t.setup(kit_id, main)
+	t.ally = true
+	floors[f].add_child(t)
+	t.global_position = pos
+	t.camera_rig = main.camera_rig
+	main.camera_rig.arm.add_excluded_object(t.get_rid())
+	t.ai_post = pos
+	main.allies.append(t)
+	return t
+
+
+## A background army: count little soldier shapes in one draw call. They look like a crowd
+## from a distance but don't fight, so a battle can look huge and still run on a phone.
+## Returns the node so it can be moved, shown or hidden.
+func _crowd(f: String, center: Vector3, size: Vector2, count: int, col: Color, yaw := 0.0, seed := 7) -> MultiMeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := CapsuleMesh.new()
+	body.radius = 0.24
+	body.height = 0.85
+	body.radial_segments = 6
+	body.rings = 2
+	st.append_from(body, 0, Transform3D(Basis(), Vector3(0, 0.45, 0)))
+	var head := SphereMesh.new()
+	head.radius = 0.2
+	head.height = 0.38
+	head.radial_segments = 6
+	head.rings = 3
+	st.append_from(head, 0, Transform3D(Basis(), Vector3(0, 1.02, 0)))
+	var ears := PrismMesh.new()
+	ears.size = Vector3(0.36, 0.22, 0.06)
+	st.append_from(ears, 0, Transform3D(Basis(), Vector3(0, 1.25, 0)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = st.commit()
+	mm.instance_count = count
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for i in count:
+		var p := Vector3(rng.randf_range(-0.5, 0.5) * size.x, 0, rng.randf_range(-0.5, 0.5) * size.y)
+		var b := Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)).scaled(Vector3.ONE * rng.randf_range(0.9, 1.15))
+		mm.set_instance_transform(i, Transform3D(b, p))
+		mm.set_instance_color(i, col.darkened(rng.randf_range(0.0, 0.25)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var mat := StandardMaterial3D.new()  # its own: _mat() materials are shared
+	mat.roughness = 0.9
+	mat.vertex_color_use_as_albedo = true
+	mi.material_override = mat
+	mi.set_meta("keep", true)
+	floors[f].add_child(mi)
+	mi.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + center)
+	return mi
+
+
+## Fight tests: drive the toy you're playing like a (simple) player: walk to the nearest
+## soldier, attack, use abilities, finish staggered soldiers. Call every frame or so.
+func _bot_fight(delta: float, focus = null) -> void:
+	var p = main.player
+	if p == null or p.is_down():
+		return
+	var target = focus if focus != null and is_instance_valid(focus) and focus.is_alive() else null
+	if target == null:
+		var best := INF
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if not e.is_alive() or not e.is_visible_in_tree():
+				continue
+			var d: float = (e.global_position - p.global_position).length()
+			if d < best:
+				best = d
+				target = e
+	if target == null:
+		p.move_input = Vector2.ZERO
+		return
+	var to: Vector3 = target.global_position - p.global_position
+	to.y = 0.0
+	main.camera_rig.yaw = atan2(-to.x, -to.z)  # the toy you play faces where the camera looks
+	if to.length() > 1.4:
+		p.move_input = Vector2(0, -1)
+	else:
+		p.move_input = Vector2.ZERO
+		if p.finisher_target != null:
+			p.press("finisher")
+		elif randf() < delta * 1.2:
+			p.press(["ability_1", "ability_2", "ultimate"].pick_random())
+		else:
+			p.press("light")

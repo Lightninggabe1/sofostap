@@ -97,6 +97,9 @@ var pursuit_wave := 0
 func _init() -> void:
 	origin = ORIGIN
 	floor_names = FLOOR_NAMES
+	one_map = true
+	ambience = "amb_field"
+	assault_jobs = ["gate", "camp_out", "tent_out"]
 	cur_floor = "castle"
 
 
@@ -174,14 +177,6 @@ func _process(delta: float) -> void:
 			_pursuit_tick(delta)
 	_prompt_tick(delta)
 
-## Guards anywhere in the valley can spot the toy you're playing (if they're close enough
-## and looking), unless it's in a hiding place.
-func watch_targets(_f: String) -> Array:
-	if main.player == null or in_lobby(main.player):
-		return []
-	return [main.player]
-
-
 ## The hiding places: the old ditch in front of the siege camp, and just outside the gap in
 ## the fence round Rivett's camp. Nobody can see into them.
 func in_lobby(t) -> bool:
@@ -199,19 +194,8 @@ func intensity() -> float:
 	if loud.get(cur_floor, false):
 		return 1.0
 	if stage == "infiltrate":
-		var worry := 0.0
-		for e in _area_enemies(cur_floor):
-			worry = maxf(worry, e.suspicion)
-		return 0.15 + worry * 0.5
+		return _worry(cur_floor)
 	return 0.12
-
-## One valley: every part of it stays visible and running; this just says where you are.
-func _show_floor(f: String) -> void:
-	cur_floor = f
-	for k in floors:
-		floors[k].visible = true
-		floors[k].process_mode = Node.PROCESS_MODE_INHERIT
-	SFX.ambience("amb_field")
 
 func team_status(i: int) -> String:
 	if stage == "assault":
@@ -753,32 +737,11 @@ func _knight_ally(pos: Vector3) -> void:
 	knights.append(t)
 
 
-func _named(e, title: String):
-	var tag := Label3D.new()
-	tag.text = title
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.font_size = 40
-	tag.outline_size = 10
-	tag.modulate = Color(0.85, 0.9, 1.0)
-	tag.pixel_size = 0.005
-	tag.position.y = 2.3
-	e.add_child(tag)
-	return e
-
-
 ## Interactables that come and go (ladders, the ram, the key): make one usable again.
 func _rearm(id: String) -> void:
 	for s in spots:
 		if s["id"] == id:
 			s["finished"] = false
-
-
-func _move_spot(id: String, pos: Vector3) -> void:
-	for s in spots:
-		if s["id"] == id:
-			s["pos"] = pos
-			(s["label"] as Label3D).global_position = pos + Vector3(0, 1.6, 0)
 
 
 # ---------- sabotage ----------
@@ -1060,15 +1023,6 @@ func _escape_tick() -> void:
 		radio("EDITH", "We're out, with the timetable. Rivett is going to be very, very late.", 4.0, true)
 		_refresh_objective()
 		_check_assault()
-
-
-func _check_assault() -> void:
-	if stage != "infiltrate":
-		return
-	for j in ["gate", "camp_out", "tent_out"]:
-		if not jobs.get(j, false):
-			return
-	_start_assault()
 
 
 func _start_assault() -> void:

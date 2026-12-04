@@ -71,6 +71,9 @@ var sailors: Array = []
 func _init() -> void:
 	origin = ORIGIN
 	floor_names = FLOOR_NAMES
+	one_map = true
+	ambience = "amb_shore"
+	assault_jobs = ["rocks_out", "raids", "fire", "cannon_a", "cannon_b", "cannon_c", "flag"]
 	cur_floor = "ship"
 
 
@@ -142,12 +145,6 @@ func _process(delta: float) -> void:
 	_prompt_tick(delta)
 
 
-func watch_targets(_f: String) -> Array:
-	if main.player == null or in_lobby(main.player):
-		return []
-	return [main.player]
-
-
 ## The scouts start in a rowboat tucked behind the rocks: nobody looks there.
 func in_lobby(t) -> bool:
 	var l: Vector3 = t.global_position - ORIGIN["rocks"]
@@ -160,20 +157,8 @@ func intensity() -> float:
 	if loud.get(cur_floor, false):
 		return 1.0
 	if stage == "infiltrate":
-		var worry := 0.0
-		for e in _area_enemies(cur_floor):
-			worry = maxf(worry, e.suspicion)
-		return 0.15 + worry * 0.5
+		return _worry(cur_floor)
 	return 0.12
-
-
-## Everything in the bay is always there: you can watch the other teams from wherever you are.
-func _show_floor(f: String) -> void:
-	cur_floor = f
-	for k in floors:
-		floors[k].visible = true
-		floors[k].process_mode = Node.PROCESS_MODE_INHERIT
-	SFX.ambience("amb_shore")
 
 
 func team_status(i: int) -> String:
@@ -484,15 +469,6 @@ func _do_flag() -> void:
 	_check_assault()
 
 
-func _check_assault() -> void:
-	if stage != "infiltrate":
-		return
-	for j in ["rocks_out", "raids", "fire", "cannon_a", "cannon_b", "cannon_c", "flag"]:
-		if not jobs.get(j, false):
-			return
-	_start_assault()
-
-
 func _start_assault() -> void:
 	stage = "assault"
 	await get_tree().create_timer(2.0).timeout
@@ -694,20 +670,6 @@ func _sailor_ally(pos: Vector3) -> void:
 	sailors.append(t)
 
 
-func _named(e, title: String, col := Color(0.85, 0.9, 1.0)):
-	var tag := Label3D.new()
-	tag.text = title
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.font_size = 40
-	tag.outline_size = 10
-	tag.modulate = col
-	tag.pixel_size = 0.005
-	tag.position.y = 2.4
-	e.add_child(tag)
-	return e
-
-
 func _fort_tick(delta: float) -> void:
 	if _cannons_down() >= 3 or not _area_enemies("fort").is_empty():
 		return
@@ -762,29 +724,13 @@ func _cannon_tick(delta: float) -> void:
 			e.take_hit(18.0, 18.0, (e.global_position - at).normalized() * 5.0, true)
 
 
-func reinforce(pos: Vector3, count: int) -> void:
-	var f := cur_floor
-	var best := INF
-	for k in floors:
-		var d: float = (pos - ORIGIN[k]).length()
-		if d < best:
-			best = d
-			f = k
-	for i in count:
-		if f == "ship":
-			_boarder(0, i)
-		elif f == "fort":
-			_defender(0, i)
-		else:
-			_trainee(f, 0)
-
-
-## Interactables that move (the keys): put the spot somewhere else.
-func _move_spot(id: String, pos: Vector3) -> void:
-	for s in spots:
-		if s["id"] == id:
-			s["pos"] = pos
-			(s["label"] as Label3D).global_position = pos + Vector3(0, 1.6, 0)
+func _reinforcement(f: String, i: int) -> void:
+	if f == "ship":
+		_boarder(0, i)
+	elif f == "fort":
+		_defender(0, i)
+	else:
+		_trainee(f, 0)
 
 
 # ---------- building blocks ----------

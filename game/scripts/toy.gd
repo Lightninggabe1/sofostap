@@ -171,6 +171,16 @@ const KITS := {
 		],
 		"ult": {"name": "FOR BALARIA", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.4, "dur": 6.0, "color": Color(0.5, 0.85, 1.0)}]},
 	},
+	"guard": {
+		"name": "HOME GUARD", "el": "karate", "hp": 105.0, "speed": 4.6, "scale": 1.2, "model": "simple", "ally": true,
+		"spec": {"col": Color(0.95, 0.8, 0.35), "belly": Color(0.25, 0.3, 0.6), "body": Vector3(0.23, 0.25, 0.21), "head_r": 0.16, "ears": "pointy"},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "PIKE THRUST", "cd": 6.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 4.5, "dmg": 14.0, "stagger": 30.0, "launch": 4.0}]},
+			{"name": "RALLY", "cd": 9.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "dmg_mult": 1.3, "dur": 5.0, "color": Color(0.45, 0.55, 1.0)}]},
+		],
+		"ult": {"name": "FOR GLENWOOD", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "dmg_mult": 1.4, "dur": 6.0, "color": Color(0.45, 0.55, 1.0)}]},
+	},
 	# ---- Chapter 1 infiltrators ----
 	"edith": {
 		"name": "EDITH", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "simple",
@@ -223,7 +233,48 @@ const KITS := {
 			{"name": "SLICE", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 6.0, "dmg": 16.0, "stagger": 24.0}]},
 		],
 		"ult": {"name": "OMAKASE", "dur": 1.5, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 12, "interval": 0.11, "dmg": 14.0, "stagger": 16.0, "speed": 26.0, "color": Color(0.85, 0.9, 1.0), "size": 0.05}]},
+	},	# ---- Chapter 4: home in Glenwood ----
+	"thor": {
+		"name": "THOR", "el": "magic", "hp": 135.0, "speed": 4.7, "scale": 1.45, "model": "simple",
+		"spec": {"col": Color(0.86, 0.72, 0.5), "head": Color(0.9, 0.78, 0.6), "belly": Color(0.3, 0.35, 0.5), "body": Vector3(0.25, 0.27, 0.23), "head_r": 0.16, "extras": ["cape", "helmet", "hammer"]},
+		"light": L_HEAVY, "heavy": H_SLAM,
+		"abilities": [
+			{"name": "HAMMER THROW", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.18, "dmg": 26.0, "stagger": 40.0, "speed": 18.0, "radius": 1.8, "launch": 4.0, "color": Color(0.7, 0.85, 1.0), "size": 0.15}]},
+			{"name": "THUNDERCLAP", "cd": 8.0, "dur": 0.6, "anim": "slam", "fx": [{"t": "aoe", "at": 0.3, "radius": 3.6, "dmg": 18.0, "stagger": 45.0, "freeze": 1.0, "color": Color(0.7, 0.85, 1.0)}]},
+		],
+		"ult": {"name": "STORM CALL", "dur": 1.8, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 6.5, "dmg": 16.0, "stagger": 30.0, "ticks": 6, "interval": 0.25, "color": Color(0.7, 0.85, 1.0)}]},
 	},
+	"littlebright": {
+		"name": "LITTLE BRIGHT", "el": "magic", "hp": 95.0, "speed": 5.0, "scale": 1.3, "model": "simple",
+		"spec": {"col": Color(1.0, 0.97, 0.9), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "extras": ["horn", "mane"]},
+		"light": L_FAST, "heavy": {"type": "shot", "dmg": 14.0, "stagger": 18.0, "start": 0.2, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 12.0, "arm": 2, "knock": 2.0},
+		"abilities": [
+			{"name": "MEND", "cd": 8.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "heal": 35.0, "allies": 7.0, "color": Color(0.5, 1.0, 0.6)}]},
+			{"name": "SPARKLE", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [{"t": "proj", "at": 0.15, "count": 3, "spread": 0.2, "dmg": 12.0, "stagger": 14.0, "speed": 20.0, "color": Color(1.0, 0.95, 0.6), "size": 0.08}]},
+		],
+		"ult": {"name": "BRIGHT DAWN", "dur": 0.8, "anim": "raise", "fx": [{"t": "buff", "at": 0.4, "heal": 70.0, "dr": 0.4, "dur": 6.0, "allies": 9.0, "revive": true, "color": Color(1.0, 0.95, 0.6)}]},
+	},
+	"sophie": {
+		"name": "SOPHIE", "el": "dust", "hp": 100.0, "speed": 5.6, "scale": 1.2, "model": "simple",
+		"spec": {"col": Color(0.9, 0.6, 0.3), "belly": Color(0.98, 0.95, 0.9), "body": Vector3(0.23, 0.22, 0.24), "head_r": 0.15, "ears": "pointy", "extras": ["medic"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "ZOOMIES", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.5, "dmg": 14.0, "stagger": 28.0, "launch": 4.0}]},
+			{"name": "BANDAGE", "cd": 9.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "heal": 25.0, "allies": 4.0, "color": Color(0.95, 0.35, 0.35)}]},
+		],
+		"ult": {"name": "FIRST AID", "dur": 0.7, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "heal": 45.0, "speed": 1.3, "dur": 6.0, "allies": 8.0, "revive": true, "color": Color(0.95, 0.35, 0.35)}]},
+	},
+	"chockles": {
+		"name": "CHOCKLES", "el": "dust", "hp": 190.0, "speed": 3.9, "scale": 1.8, "model": "simple",
+		"spec": {"col": Color(0.42, 0.28, 0.17), "head": Color(0.48, 0.32, 0.2), "belly": Color(0.7, 0.55, 0.38), "body": Vector3(0.29, 0.28, 0.26), "head_r": 0.17, "ears": "floppy", "extras": ["moose_antlers"]},
+		"light": L_HEAVY, "heavy": H_SLAM,
+		"abilities": [
+			{"name": "ANTLER CHARGE", "cd": 6.0, "dur": 0.8, "anim": "lunge", "fx": [{"t": "dash", "at": 0.1, "dist": 9.0, "dmg": 24.0, "stagger": 50.0, "launch": 8.0}]},
+			{"name": "BIG FISTS", "cd": 5.0, "dur": 0.6, "anim": "slam", "fx": [{"t": "aoe", "at": 0.3, "radius": 2.6, "dmg": 26.0, "stagger": 50.0, "launch": 6.0, "color": Color(0.85, 0.7, 0.5)}]},
+		],
+		"ult": {"name": "MOOSE QUAKE", "dur": 1.3, "anim": "slam", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.0, "dmg": 45.0, "stagger": 100.0, "launch": 9.0, "color": Color(0.85, 0.7, 0.5)}]},
+	},
+
 }
 
 var kit_id := "ellen"
@@ -1176,7 +1227,10 @@ func _run_effect(fx: Dictionary) -> void:
 		"buff":
 			var radius: float = fx.get("allies", 0.0)
 			for t in _toys():
-				if t == self or (radius > 0.0 and not t.is_down() and (t.global_position - global_position).length() < radius):
+				var near: bool = radius > 0.0 and (t.global_position - global_position).length() < radius
+				if near and t.is_down() and fx.get("revive", false):
+					t.revive(0.6)  # healers' ultimates get knocked-out friends back up
+				if t == self or (near and not t.is_down()):
 					t.apply_buff(fx)
 			add_ult(fx.get("ult", 0.0))
 	if fx["t"] != "buff" and fx["t"] != "leap":

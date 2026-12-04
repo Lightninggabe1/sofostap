@@ -1020,6 +1020,29 @@ func aoe_tick(t, ab: Dictionary, fx: Dictionary) -> bool:
 			clouds(p + Vector3(0, 0.1, 0), CREAM, 10, 0.35, Vector2(2.5, 5.0), 1.0, 0.1)
 			FX.shake(0.9)
 			return true
+		"thor:THUNDERCLAP":
+			ring(p, r, CYAN, 0.5)
+			ring(p, r * 0.6, Color(1, 1, 1), 0.35)
+			for e in near.slice(0, 4):
+				bolt(_chest(e) + Vector3(0, 6.0, 0), _chest(e), CYAN)
+			light(p, CYAN, 6.0, 8.0)
+			FX.shake(0.5)
+			return true
+		"thor:STORM CALL":
+			# lightning out of the sky onto a few soldiers each crack
+			var hit := near.duplicate()
+			hit.shuffle()
+			for e in hit.slice(0, 3):
+				var c := _chest(e)
+				bolt(c + Vector3(randf_range(-1, 1), 9.0, randf_range(-1, 1)), c, [CYAN, Color(1, 1, 1)].pick_random())
+				sparks(c, CYAN, 10)
+			if hit.is_empty():
+				var a := randf() * TAU
+				var spot := p + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, r)
+				bolt(spot + Vector3(0, 9.0, 0), spot, CYAN)
+			light(p + Vector3(0, 4, 0), CYAN, 5.0, 12.0)
+			FX.shake(0.35)
+			return true
 		"paddington:HARD STARE":
 			for e in near:
 				label(_chest(e) + Vector3(0, 0.9, 0), "!", GOLD, 90, 0.4, 0.8)
