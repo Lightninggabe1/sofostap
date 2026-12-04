@@ -23,6 +23,7 @@ var tip: Node3D  # where the spring arm says the camera should be; the camera ea
 var combat := 0.0  # 0..1, eased
 var combat_check := 0.0
 var combat_want := 0.0
+var speed_fx := 0.0  # parkour flow, eased: widens the view as the toy speeds up
 
 
 func _ready() -> void:
@@ -82,7 +83,9 @@ func _process(delta: float) -> void:
 				combat_want = 1.0
 				break
 	combat = lerpf(combat, combat_want, 1.0 - exp(-(2.5 if combat_want > combat else 0.8) * delta))
-	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat)
+	var fl: float = target.get("flow") if target and target.get("flow") != null else 0.0
+	speed_fx = lerpf(speed_fx, fl, 1.0 - exp(-3.0 * delta))
+	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx
 	if target:
 		var goal := target.global_position + Vector3(0, 1.0, 0)
 		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
@@ -94,7 +97,7 @@ func _process(delta: float) -> void:
 	cam.global_transform = Transform3D(want.basis, cam.global_position.lerp(want.origin, k)) if cam.global_position.distance_to(want.origin) < 6.0 else want
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
-	cam.fov = 64.0 + 4.0 * combat - fov_kick
+	cam.fov = 64.0 + 4.0 * combat + 12.0 * speed_fx - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
 	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s
@@ -104,7 +107,15 @@ func _process(delta: float) -> void:
 
 ## Steering sideways slowly turns the camera that way, so the toy stays seen from behind.
 func _follow(delta: float) -> void:
-	return  # turned off: it fought the player's own look-around on phones (felt like random jumps)
+	# only while free-running on a phone (it fought the player's own look-around in fights)
+	if speed_fx < 0.4 or not target.get("parkour") or target.get("zip_u") == null:
+		return
+	if since_look < 1.2 or not ("velocity" in target):
+		return
+	if target.zip_u >= 0.0:
+		var zv: Vector3 = target.zip_b - target.zip_a
+		yaw = lerp_angle(yaw, atan2(-zv.x, -zv.z), 1.0 - exp(-2.0 * delta))
+		return
 	if since_look < FOLLOW_PAUSE or not ("velocity" in target):
 		return
 	if FX.hud == null or not FX.hud.show_touch:

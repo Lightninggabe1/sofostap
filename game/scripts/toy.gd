@@ -357,6 +357,11 @@ var takedown := false
 # Chapter 5 parkour (off unless a level turns it on): JUMP, vaulting, wall-runs on tapestries
 # (group "runwall"), bounces off awnings and drums (group "bouncer")
 var parkour := false
+var flow := 0.0  # parkour: builds up while you keep running, and makes you faster (0..1)
+var zip_a := Vector3.ZERO  # riding a zip line from zip_a to zip_b
+var zip_b := Vector3.ZERO
+var zip_u := -1.0  # how far along (0..1), -1 when not on one
+var zip_cd := 0.0
 var jumps_left := 0
 var air_t := 0.0
 var mantle_t := 0.0
@@ -577,7 +582,7 @@ func _damp(delta: float, rate: float) -> void:
 
 
 func _state_free(delta: float, dir: Vector3) -> void:
-	var spd: float = speed * buff_speed * (0.4 if is_blocking() else 1.0)
+	var spd: float = speed * buff_speed * (0.4 if is_blocking() else 1.0) * (1.0 + 0.75 * flow)
 	var k := 1.0 - exp(-12.0 * delta)
 	velocity.x = lerpf(velocity.x, dir.x * spd, k)
 	velocity.z = lerpf(velocity.z, dir.z * spd, k)
@@ -1501,6 +1506,14 @@ func _ray(a: Vector3, b: Vector3) -> Dictionary:
 ## Jumps, vaults, wall-runs and bounces. Returns true when it set the vertical speed itself
 ## this frame (gravity is skipped).
 func _parkour(delta: float, dir: Vector3) -> bool:
+	zip_cd -= delta
+	if zip_u >= 0.0:
+		return _zip_ride(delta)
+	# flow: keep running and you get faster; stop, get hit or fight and it drains
+	var running := state == S.FREE and dir.length() > 0.6 and Vector2(velocity.x, velocity.z).length() > speed * 0.6
+	flow = clampf(flow + (delta * 0.8 if running or wallrun_t > 0.0 else -delta * (3.0 if state != S.FREE else 1.5)), 0.0, 1.0)
+	if state == S.FREE and zip_cd <= 0.0 and _zip_grab(dir):
+		return true
 	if mantle_t > 0.0:
 		mantle_t -= delta
 		var k := 1.0 - clampf(mantle_t / mantle_len, 0.0, 1.0)
@@ -1510,7 +1523,7 @@ func _parkour(delta: float, dir: Vector3) -> bool:
 			global_position = mantle_b
 			# keep running: come off the vault at full speed instead of from a standstill
 			var on := Vector3(mantle_b.x - mantle_a.x, 0, mantle_b.z - mantle_a.z).normalized()
-			velocity = on * speed
+			velocity = on * speed * (1.0 + 0.75 * flow)
 		return true
 	if state != S.FREE:
 		wallrun_t = 0.0
@@ -1532,6 +1545,9 @@ func _parkour(delta: float, dir: Vector3) -> bool:
 	# vault up anything waist- to head-high you run into
 	if moving and mantle_t <= 0.0 and _try_mantle(dir):
 		return true
+	# running at a roof's edge with somewhere to land: jump it for you (no button needed)
+	if controlled and moving and is_on_floor() and flow > 0.3 and queued == "" and _edge_ahead(dir):
+		queued = "jump"
 	if wallrun_t > 0.0:
 		wallrun_t -= delta
 		var w := _ray(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) - wall_n * 0.9)
@@ -1604,11 +1620,66 @@ func _try_mantle(dir: Vector3) -> bool:
 		return false  # no room to stand up there
 	mantle_a = global_position
 	mantle_b = p + Vector3(0, 0.05, 0) + fwd * 0.1
-	mantle_len = 0.14 + h * 0.06
+	mantle_len = 0.1 + h * 0.06
 	mantle_t = mantle_len
 	wallrun_t = 0.0
 	jumps_left = _jumps()
 	return true
+
+## A roof edge ahead with a landing within a jump: true if it's worth jumping.
+func _edge_ahead(dir: Vector3) -> bool:
+	var fwd := Vector3(dir.x, 0, dir.z).normalized()
+	var p := global_position
+	if not _ray(p + fwd * 0.8 + Vector3(0, 0.4, 0), p + fwd * 0.8 + Vector3(0, -1.6, 0)).is_empty():
+		return false  # the ground goes on
+	for d in [3.0, 4.5, 6.0, 7.5]:
+		var h := _ray(p + fwd * d + Vector3(0, 2.5, 0), p + fwd * d + Vector3(0, -4.0, 0))
+		if not h.is_empty() and (h["normal"] as Vector3).y > 0.7:
+			return true
+	return false
+
+
+## Zip lines (group "zip", metas "a" and "b"): run into the start and you're on.
+func _zip_grab(dir: Vector3) -> bool:
+	for z in get_tree().get_nodes_in_group("zip"):
+		var a: Vector3 = z.get_meta("a")
+		var b: Vector3 = z.get_meta("b")
+		var d := Vector2(global_position.x - a.x, global_position.z - a.z).length()
+		var dy := global_position.y - (a.y - 1.6)
+		if d < 1.8 and dy > -4.6 and dy < 1.8 and (not controlled or dir.dot(Vector3(b.x - a.x, 0, b.z - a.z).normalized()) > 0.2):
+			zip_a = a
+			zip_b = b
+			zip_u = 0.0
+			wallrun_t = 0.0
+			mantle_t = 0.0
+			flow = 1.0
+			if controlled:
+				FX.number(global_position + Vector3(0, 1.8, 0), "ZIP!", Color(0.7, 0.95, 1.0))
+				SFX.play("ui_tap", -4.0)
+			return true
+	return false
+
+
+func _zip_ride(delta: float) -> bool:
+	var length := zip_a.distance_to(zip_b)
+	zip_u = minf(zip_u + delta * 20.0 / maxf(length, 1.0), 1.0)
+	var on := zip_a.lerp(zip_b, zip_u) - Vector3(0, sin(zip_u * PI) * minf(length * 0.006, 0.6), 0)
+	var along := (zip_b - zip_a).normalized()
+	var want := on - Vector3(0, 1.6, 0)
+	if global_position.distance_to(want) > 3.0 and zip_u > 0.1:
+		zip_u = 1.0  # snagged on something: let go
+	velocity = (want - global_position) / maxf(delta, 0.001)
+	face_yaw = _yaw_of(Vector3(along.x, 0, along.z)) if not controlled else face_yaw
+	var off := zip_u >= 1.0 or queued == "jump"
+	if off:
+		queued = ""
+		zip_u = -1.0
+		zip_cd = 1.2
+		velocity = Vector3(along.x, 0, along.z).normalized() * speed * 1.6 + Vector3(0, 4.0, 0)
+		air_t = 0.2
+		jumps_left = _jumps()
+	return true
+
 
 # ---------- finisher ----------
 

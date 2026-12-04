@@ -7,6 +7,7 @@ var main
 var squad_rows := []  # Rect2 per toy, for tapping to switch
 var shown_hp := {}
 var show_touch := false
+var laid_parkour := false
 var hp_ratio := 1.0
 var hp_shown := 1.0
 var combo := 0
@@ -118,6 +119,13 @@ func _layout() -> void:
 		"jump": {"c": ring.call(272, 318), "r": 42 * bs, "label": "JUMP"},  # only where a level has parkour
 		"pounce": {"c": ring.call(292, 230), "r": 38 * bs, "label": "POUNCE"},  # only when a chain of marked guards is ready
 	}
+	# free-running levels: JUMP takes DODGE's spot right by the thumb, and grows
+	laid_parkour = player != null and player.parkour
+	if laid_parkour:
+		buttons["jump"]["c"] = ring.call(270, 186)
+		buttons["jump"]["r"] = 54 * bs
+		buttons["dodge"]["c"] = ring.call(272, 318)
+		buttons["dodge"]["r"] = 40 * bs
 	stick_home = Vector2(m + 140 * bs, sz.y - m - 130 * bs)
 	if not stick_active:
 		stick_center = stick_home
@@ -465,6 +473,8 @@ func _touch_up(i: int) -> void:
 # ---------- drawing ----------
 
 func _process(delta: float) -> void:
+	if (player != null and player.parkour) != laid_parkour:
+		_layout()
 	if main:
 		for t in main.toys:
 			var target: float = t.hp / t.max_hp

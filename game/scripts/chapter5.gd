@@ -98,12 +98,25 @@ func build() -> void:
 	_build_north()
 	_build_cellars()
 	_build_roof_route()
-	life.build()
+	if OS.get_environment("SOFO_NOLIFE") == "":
+		life.build()
 	_build_wagon()
 	_make_zones()
 	_make_spots()
 	for f in floors:
-		Perf.merge_static(floors[f], 256.0)  # big cells: fewer draw calls on a phone
+		Perf.merge_static(floors[f], 256.0, true)  # big cells, plain colours baked together: fewer draw calls on a phone
+		# moonlit buildings' shadows were drawn again for every shadow split: only toys and
+		# soldiers cast shadows now (the ground still gets them)
+		for n in floors[f].find_children("*", "GeometryInstance3D", true, false):
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# the moving set pieces: each one bakes into a couple of meshes that still move as one
+	var movers: Array = [hourglass, dome]
+	movers.append_array(chandeliers.values())
+	for id in pieces:
+		if not movers.has(pieces[id]["node"]):
+			movers.append(pieces[id]["node"])
+	for n in movers:
+		Perf.merge_static(n, 1024.0, true)
 	_make_fade()
 	_make_specks()
 	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright"]
@@ -159,6 +172,10 @@ func start() -> void:
 
 func _process(delta: float) -> void:
 	_radio_tick(delta)
+	var cam := get_viewport().get_camera_3d()
+	if cam and not cutaway:
+		floors["cellars"].visible = cam.global_position.y < -1.0  # under the hall: unseen from anywhere else
+	_shadows_tick(delta)
 	_reflex_tick(delta)
 	for m in water_mats:
 		(m as StandardMaterial3D).uv1_offset += Vector3(delta * 0.006, delta * 0.01, 0)
@@ -1202,7 +1219,8 @@ func _build_env() -> void:
 	sun.light_color = Color(0.7, 0.8, 1.0)
 	sun.light_energy = 0.6
 	sun.shadow_enabled = not main.lite
-	sun.directional_shadow_max_distance = 50.0
+	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS  # 4 splits drew every shadow caster 4 times
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-60, 120, -200), Vector3.ZERO)
 	var moon := MeshInstance3D.new()
@@ -1287,6 +1305,83 @@ func _steps(f: String, face: Vector3, out: Vector3, along: Vector3, y0: float, y
 		var top: float = y0 + rise * (i + 1) / float(n + 1)
 		var c: Vector3 = face + out * 0.8 + along * 1.7 * i
 		_bx(f, Vector3(1.6, top - ground, 1.6), Vector3(c.x, (top + ground) * 0.5, c.z), crate)
+
+
+## A smooth stair you just run up (no climbing): an invisible 33-degree slope under wooden
+## steps. Starts at `start` (its y is the bottom), runs along `along`, rises `rise`. The steps
+## are filled down to `ground`. Returns the top end.
+func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0, width := 2.4) -> Vector3:
+	var run := absf(rise) * 1.54
+	var top := start + along * run + Vector3(0, rise, 0)
+	var fwd := (top - start).normalized()
+	var side := fwd.cross(Vector3.UP).normalized()
+	var nrm := side.cross(fwd)
+	var sb := StaticBody3D.new()
+	floors[f].add_child(sb)
+	sb.global_transform = Transform3D(Basis(side, nrm, side.cross(nrm)), (start + top) * 0.5 - nrm * 0.25)
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(width, 0.5, start.distance_to(top) + 0.7)
+	col.shape = sh
+	sb.add_child(col)
+	var wood := Perf.surface("planks", Color(0.58, 0.42, 0.26), 0.85)
+	var n := maxi(int(run / 0.75), 2)
+	for i in n:
+		var y: float = start.y + rise * (i + 1) / float(n)
+		var c: Vector3 = start + along * run * (i + 0.5) / float(n)
+		_bx(f, Vector3(width, y - ground, run / n) if absf(along.x) < 0.5 else Vector3(run / n, y - ground, width), Vector3(c.x, (y + ground) * 0.5 - 0.12, c.z), wood, false)
+	# rails along the open side so you can see where it goes from far off
+	for s2 in [-1.0, 1.0]:
+		var off: Vector3 = side * width * 0.5 * s2
+		_rod(f, start + off + Vector3(0, 1.0, 0) - ORIGIN[f], top + off + Vector3(0, 1.0, 0) - ORIGIN[f], 0.05, _mat(GOLD, 0.4, 0.6))
+	return top
+
+
+## A zip line from a to b (world points, the rope's height): run into the green post at a and
+## you ride it. Posts go down to ground_a / ground_b.
+func _zip(f: String, a: Vector3, b: Vector3, ground_a: float, ground_b: float) -> void:
+	var z := Node3D.new()
+	z.add_to_group("zip")
+	z.set_meta("a", a)
+	z.set_meta("b", b)
+	floors[f].add_child(z)
+	var rope := _mat(Color(0.85, 0.8, 0.65))
+	var length := a.distance_to(b)
+	var sag := minf(length * 0.006, 0.6)
+	var segs := 6
+	for i in segs:
+		var u0 := i / float(segs)
+		var u1 := (i + 1) / float(segs)
+		var p0 := a.lerp(b, u0) - Vector3(0, sin(u0 * PI) * sag, 0)
+		var p1 := a.lerp(b, u1) - Vector3(0, sin(u1 * PI) * sag, 0)
+		_rod(f, p0 - ORIGIN[f], p1 - ORIGIN[f], 0.06, rope)
+	var post := _mat(Color(0.4, 0.3, 0.22))
+	_rod(f, Vector3(a.x, ground_a, a.z) - ORIGIN[f], a + Vector3(0, 0.6, 0) - ORIGIN[f], 0.14, post)
+	_rod(f, Vector3(b.x, ground_b, b.z) - ORIGIN[f], b + Vector3(0, 0.6, 0) - ORIGIN[f], 0.14, post)
+	# a bright pennant and a glowing ring on the start post: "grab here"
+	_bx(f, Vector3(0.06, 0.7, 1.1), a + Vector3(0, 1.1, 0.5), _glow(GREEN, 1.5), false)
+	_cy(f, 1.3, 0.08, Vector3(a.x, ground_a + 0.05, a.z), _glow(GREEN, 2.0), 12, false)
+
+
+## A low crate or skylight you vault without slowing down.
+func _vault(f: String, at: Vector3, size: Vector3) -> void:
+	_bx(f, size, at + Vector3(0, size.y * 0.5, 0), Perf.surface("planks", Color(0.55, 0.4, 0.25), 0.85))
+
+
+## A ramp up onto a row of sheds with 3 m gaps between them, and a ramp back down.
+func _parkour_course(f: String, start: Vector3, along: Vector3, sheds: int) -> void:
+	var h := 2.4
+	var top := _ramp(f, start, along, h, start.y)
+	var side := along.cross(Vector3.UP)
+	var roofs := [Color(0.62, 0.22, 0.2), Color(0.2, 0.42, 0.32), Color(0.25, 0.3, 0.5)]
+	var at := top + along * 0.2
+	for i in sheds:
+		var c := at + along * 2.0
+		_bx(f, (along.abs() * 4.0 + side.abs() * 3.2) + Vector3(0, h, 0), c - Vector3(0, h * 0.5, 0), Perf.surface("plaster", Color(0.74, 0.68, 0.58), 0.9))
+		_bx(f, (along.abs() * 4.2 + side.abs() * 3.4) + Vector3(0, 0.12, 0), c + Vector3(0, 0.02, 0), _mat(roofs[i % 3]), false)
+		at += along * 7.0
+	var down := at - along * 3.0 + along * 3.7
+	_ramp(f, Vector3(down.x, start.y, down.z), -along, h, start.y)
 
 
 ## A tapestry wall you can wall-run along.
@@ -1465,15 +1560,7 @@ func _build_courtyard() -> void:
 	# statues of old kings on plinths
 	for p in [Vector2(-40, 200), Vector2(40, 200), Vector2(-40, 150), Vector2(40, 150)]:
 		_bx(f, Vector3(4, 3, 4), Vector3(p.x, 1.5, p.y), _mat(Color(0.5, 0.5, 0.52)))
-		var st := Plush.make_trooper(2)
-		st.set_meta("keep", true)
-		floors[f].add_child(st)
-		st.global_position = Vector3(p.x, 3, p.y)
-		st.scale = Vector3.ONE * 3.0
-		st.rotation.y = PI
-		_bake(st)
-		for mi in st.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).material_override = _mat(Color(0.62, 0.6, 0.58), 0.7, 0.2)
+		life.folk(f, "statue", Vector3(p.x, 3, p.y), PI, life.STILL, 0.0, 1.0, 0.0, 0, 3.0)
 	# the powder lift down to the cellars (the cellar team's way in)
 	_bx(f, Vector3(8, 0.4, 8), Vector3(90, 0.2, 130), _mat(Color(0.3, 0.32, 0.3), 0.4, 0.7), false)
 	_sign(f, "POWDER LIFT", Vector3(90, 5, 126) - ORIGIN[f], 0.0, GREEN, 96)
@@ -1691,7 +1778,10 @@ func _build_north() -> void:
 	# the bell rope hangs down to the gallery roof
 	_rod(f, Vector3(0, 44, -99) - ORIGIN[f], Vector3(0, 21, -87) - ORIGIN[f], 0.08, _mat(Color(0.6, 0.5, 0.3)))
 	# steps up the tower's east face for the escape
-	_steps(f, Vector3(10, 0, -89.5), Vector3(1, 0, 0), Vector3(0, 0, -1), 20.0, 40.0, 0.0)
+	# two smooth flights: up the east face, round the corner, up the north face
+	_ramp(f, Vector3(11.2, 20, -88), Vector3(0, 0, -1), 13.0, 20.0)
+	_bx(f, Vector3(2.4, 33, 4.4), Vector3(11.2, 16.5, -110.2), stone)
+	_ramp(f, Vector3(10, 33, -111.2), Vector3(-1, 0, 0), 7.0, 0.0)
 	var tl := _light(f, Vector3(0, 42, -99) - ORIGIN[f], Color(1.0, 0.75, 0.45), 2.5, 30.0)
 	tl.shadow_enabled = false
 
@@ -1742,19 +1832,34 @@ func _build_cellars() -> void:
 ## wall over the courtyard gap, the gallery roof, then buttress steps up the hall's north face.
 func _build_roof_route() -> void:
 	var f := "roofs"
-	_steps(f, Vector3(-278, 0, 302), Vector3(1, 0, 0), Vector3(0, 0, -1), 0.0, 18.0)
+	# a long wooden stair straight up the curtain wall: just keep running
+	_ramp(f, Vector3(-276.8, 0, 302), Vector3(0, 0, -1), 18.0)
 	_building(f, -278, -200, 30, 50, 18, Perf.surface("plaster", Color(0.7, 0.64, 0.55), 0.9), [])
+	# zip lines: down the wall-walk, off the wall onto the bridge roof, across to the wing roof
+	_zip(f, Vector3(-280, 24, 262), Vector3(-280, 21.6, 176), 18.0, 18.0)
+	_zip(f, Vector3(-280, 24, 150), Vector3(-252, 21.6, 40), 18.0, 18.0)
+	_zip(f, Vector3(-215, 23.5, 40), Vector3(-166, 22.3, 4), 18.0, 20.0)
+	# things to vault on the wall-walk and the roofs (waist high: you go over without slowing)
+	for z in [268.0, 168.0, 158.0, 120.0, 95.0, 70.0]:
+		_vault(f, Vector3(-280, 18, z), Vector3(3.4, 1.0, 1.0))
+	for p in [Vector3(-262, 18, 36), Vector3(-238, 18, 44), Vector3(-225, 18, 38)]:
+		_vault(f, p, Vector3(1.4, 1.1, 1.4))
+	# a run of roof sheds with gaps on the wing and gallery roofs: run along the top and
+	# you leap each gap without pressing anything
+	_parkour_course(f, Vector3(-190, 20, 70), Vector3(1, 0, 0), 7)
+	_parkour_course(f, Vector3(-110, 20, -60), Vector3(1, 0, 0), 8)
+	for p in [Vector3(-140, 20, 4), Vector3(-90, 20, -32), Vector3(-30, 20, -50), Vector3(-10, 20, -70)]:
+		_vault(f, p, Vector3(1.3, 1.0, 1.3))
 	# the wall-run gap between the west wing and the gallery
 	_runwall(f, Vector3(-119, 22, -16), Vector3(1.0, 16, 10), Color(0.12, 0.45, 0.3))
 	_runwall(f, Vector3(-160, 22, -16), Vector3(1.0, 16, 10), Color(0.12, 0.45, 0.3))
 	# crates back up from the courtyard if you fall
-	_steps(f, Vector3(-140, 0, -10), Vector3(0, 0, -1), Vector3(1, 0, 0), 0.0, 20.0)
-	_steps(f, Vector3(-140, 0, -22), Vector3(0, 0, 1), Vector3(-1, 0, 0), 0.0, 20.0)
+	_ramp(f, Vector3(-122, 0, -11.2), Vector3(-1, 0, 0), 20.0)
 	# a drum on the wing roof, for fun (and a quick way onto the bridge roof)
 	_bouncer(f, Vector3(-90, 20, 50))
 	_bouncer(f, Vector3(-40, 20, -50))
 	# buttresses up the hall's north face from the gallery roof
-	_steps(f, Vector3(14, 0, -20), Vector3(0, 0, -1), Vector3(1, 0, 0), 20.0, 30.0, 0.0)
+	_ramp(f, Vector3(13, 20, -21.2), Vector3(1, 0, 0), 10.0, 20.0, 2.0)
 	# banners hanging off the wall-walk
 	for z in range(50, 300, 40):
 		_bx(f, Vector3(0.1, 8, 3), Vector3(-277.9, 12, z), Plush.fabric(Color(0.12, 0.45, 0.3)), false)
@@ -1812,6 +1917,9 @@ func run_test(folder: String) -> void:
 	if cutaway:
 		await _cutaway_shots(folder)
 		return
+	if OS.get_environment("SOFO_PERFROUTE") != "":
+		await _perf_route()
+		return
 	await _t_wait(2.0)
 	_t_shot(folder, tag, "01_convoy")
 	while stage == "convoy":
@@ -1820,11 +1928,11 @@ func run_test(folder: String) -> void:
 	_t_shot(folder, tag, "02_roof_start")
 	# roof team: the bot really climbs the route
 	var t0 := Time.get_ticks_msec()
-	var route := [Vector3(-276.5, 0, 303.5), Vector3(-277.2, 2, 302), Vector3(-277.2, 4, 300.3), Vector3(-277.2, 6, 298.6), Vector3(-277.2, 8, 296.9),
-		Vector3(-277.2, 10, 295.2), Vector3(-277.2, 12, 293.5), Vector3(-277.2, 14, 291.8), Vector3(-277.2, 16, 290.1), Vector3(-279.6, 18, 290.1), Vector3(-280, 18, 286),
-		Vector3(-280, 18, 200), Vector3(-280, 18, 41), Vector3(-205, 18, 41), Vector3(-196, 20, 40), Vector3(-150, 20, 4)]
+	# up the stair, zip, zip, zip (the zips grab the bot as it runs past their posts)
+	var route := [Vector3(-276.5, 0, 303.5), Vector3(-276.8, 0, 301), Vector3(-276.8, 18, 274.5), Vector3(-280, 18, 272),
+		Vector3(-280, 18, 166), Vector3(-280, 18, 153), Vector3(-252, 18, 38), Vector3(-214, 18, 40), Vector3(-160, 20, 4), Vector3(-150, 20, 4)]
 	var stuck := await _bot_route(route)
-	print("C5 ROUTE wall+wing took %.0fs stuck=%d y=%.1f" % [(Time.get_ticks_msec() - t0) / 1000.0, stuck, main.player.global_position.y])
+	print("C5 ROUTE wall+wing took %.0fs stuck=%d y=%.1f zips=%d top_speed=%.1f" % [(Time.get_ticks_msec() - t0) / 1000.0, stuck, main.player.global_position.y, t_zips, t_top_speed])
 	_t_kill_all("roofs")
 	_t_kill_all("bailey")
 	await _test_job("hedwig", "perch")
@@ -1835,7 +1943,7 @@ func run_test(folder: String) -> void:
 	_t_shot(folder, tag, "03_gallery")
 	_t_kill_all("roofs")
 	await _test_use("bell")
-	stuck += await _bot_route([Vector3(14, 20, -23.5), Vector3(14, 22, -20.8), Vector3(15.7, 24, -20.8), Vector3(17.4, 26, -20.8), Vector3(19.1, 28, -20.8), Vector3(19.1, 30, -17), Vector3(2, 30, -9)])
+	stuck += await _bot_route([Vector3(12, 20, -21.2), Vector3(28.8, 30, -21.2), Vector3(28.8, 30, -17), Vector3(2, 30, -9)])
 	print("C5 ROUTE total stuck=%d on hall roof y=%.1f" % [stuck, main.player.global_position.y])
 	_t_kill_all("roofs")
 	await _test_use("skylight")
@@ -1922,9 +2030,8 @@ func run_test(folder: String) -> void:
 		await _t_wait(0.5)
 	_t_shot(folder, tag, "10_run")
 	var t2 := Time.get_ticks_msec()
-	var run_stuck := await _bot_route([Vector3(-50, 30, 90), Vector3(-50, 30, -10), Vector3(-50, 20, -30), Vector3(10.8, 20, -87.3),
-		Vector3(10.8, 22, -89.5), Vector3(10.8, 24, -91.2), Vector3(10.8, 26, -92.9), Vector3(10.8, 28, -94.6), Vector3(10.8, 30, -96.3),
-		Vector3(10.8, 32, -98), Vector3(10.8, 34, -99.7), Vector3(10.8, 36, -101.4), Vector3(10.8, 38, -103.1), Vector3(6, 40, -103), Vector3(1, 40, -99)])
+	var run_stuck := await _bot_route([Vector3(-50, 30, 90), Vector3(-50, 30, -10), Vector3(-50, 20, -30), Vector3(11.2, 20, -86.5),
+		Vector3(11.2, 33, -108.8), Vector3(11.2, 33, -111.2), Vector3(-0.3, 40, -111.2), Vector3(1, 40, -106), Vector3(1, 40, -99)])
 	print("C5 ROUTE collapse run took %.0fs stuck=%d catches=%d y=%.1f" % [(Time.get_ticks_msec() - t2) / 1000.0, run_stuck, fall_catch, main.player.global_position.y])
 	await _test_use("dragon")
 	await _t_wait(14.0)
@@ -1936,6 +2043,11 @@ func run_test(folder: String) -> void:
 ## Tests: drive the toy you're playing through world waypoints like a player would: steer
 ## toward each point, run, and press JUMP when it stops making progress. A point the bot
 ## can't reach in 20 s is skipped by teleporting (counted as stuck).
+var t_zips := 0
+var t_on_zip := false
+var t_top_speed := 0.0
+
+
 func _bot_route(points: Array) -> int:
 	var p = main.player
 	var stuck := 0
@@ -1961,6 +2073,10 @@ func _bot_route(points: Array) -> int:
 				break
 			main.camera_rig.yaw = atan2(-flat.x, -flat.z)
 			p.move_input = Vector2(0, -1)
+			if p.zip_u >= 0.0 and not t_on_zip:
+				t_zips += 1
+			t_on_zip = p.zip_u >= 0.0
+			t_top_speed = maxf(t_top_speed, Vector2(p.velocity.x, p.velocity.z).length() if p.zip_u < 0.0 else 0.0)
 			# a player would fight past a guard standing in the way
 			for e in get_tree().get_nodes_in_group("enemies"):
 				if e.is_alive() and (e.global_position - p.global_position).length() < 2.5:
@@ -2029,3 +2145,108 @@ func _cutaway_shots(folder: String) -> void:
 		_t_shot(folder, "C5", s[0])
 	print("C5 cutaway done")
 	get_tree().quit()
+
+
+## Frame cost along the roof route (SOFO_PERFROUTE=1 SOFO_CHTEST=<folder>, in a window): stands
+## the roof team's toy at each point, looks along the route, and prints draw calls and triangles.
+func _perf_route() -> void:
+	AudioServer.set_bus_mute(0, true)
+	while stage == "convoy":
+		await _t_wait(0.5)
+	var p = main.player
+	var pts := [["wall top", Vector3(-279.6, 18, 290), PI], ["wall-walk", Vector3(-280, 18, 160), PI], ["bridge", Vector3(-240, 18, 41), -PI * 0.5],
+		["wing roof", Vector3(-160, 20, 30), -PI * 0.6], ["wall-run", Vector3(-120, 20, -8), PI], ["gallery roof", Vector3(-60, 20, -40), -PI * 0.7],
+		["hall roof", Vector3(0, 30.4, 93), PI], ["ballroom", Vector3(0, 0, 90), PI], ["courtyard", Vector3(0, 0, 200), PI], ["bailey", Vector3(0, 0, 360), PI]]
+	for pt in pts:
+		p.global_position = pt[1] + Vector3(0, 0.2, 0)
+		p.velocity = Vector3.ZERO
+		main.camera_rig.yaw = pt[2]
+		main.camera_rig.global_position = p.global_position + Vector3(0, 1, 0)
+		for k in 30:
+			await get_tree().process_frame
+		var t0 := Time.get_ticks_usec()
+		var dc := 0
+		var prims := 0
+		for k in 60:
+			await get_tree().process_frame
+			dc += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+			prims += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		print("PERF %-12s draws=%4d tris=%7d frame=%.1fms" % [pt[0], dc / 60, prims / 60, (Time.get_ticks_usec() - t0) / 60000.0])
+		if pt[0] in ["wing roof", "gallery roof"]:
+			_perf_breakdown()
+	get_tree().quit()
+
+
+func _perf_breakdown() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var planes := cam.get_frustum()
+	var by := {}
+	for n in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var g: GeometryInstance3D = n
+		if not g.is_visible_in_tree():
+			continue
+		var box: AABB = g.global_transform * g.get_aabb()
+		var inside := true
+		for pl in planes:
+			var c := box.get_center()
+			var e := box.size * 0.5
+			var r := absf(pl.normal.x) * e.x + absf(pl.normal.y) * e.y + absf(pl.normal.z) * e.z
+			if pl.distance_to(c) > r:
+				inside = false
+				break
+		if not inside:
+			continue
+		if g.visibility_range_end > 0.0 and cam.global_position.distance_to(box.get_center()) > g.visibility_range_end + box.size.length() * 0.5:
+			continue
+		var owner := "static"
+		var q: Node = g
+		while q:
+			if q.has_method("receive_hit") and q.has_method("revive"):
+				owner = "toy " + str(q.get("kit_id"))
+				break
+			if q.has_method("take_hit") and q.has_method("alert"):
+				owner = "enemy"
+				break
+			q = q.get_parent()
+		if g is MultiMeshInstance3D:
+			owner = "multimesh"
+		if owner == "static":
+			var mo = g.get("material_override")
+			var why: String = ("flat" if String(g.name).contains("Flat") else ("tex " + (mo.albedo_texture.resource_name if mo is StandardMaterial3D and mo.albedo_texture else ("fabric" if mo is StandardMaterial3D and mo.rim_enabled else str(mo.get_class()) if mo else "none")))) if (String(g.name).contains("Merged") or String(g.name).contains("Flat")) else ("keep" if g.has_meta("keep") or (g.get_parent() and g.get_parent().has_meta("keep")) else ("nomat" if g.get("material_override") == null else ("multi" if g is MeshInstance3D and (g as MeshInstance3D).mesh and (g as MeshInstance3D).mesh.get_surface_count() != 1 else "other")))
+			owner = "static/" + why + ("" if why.begins_with("tex") or why == "flat" or why.begins_with("fabric") or why.begins_with("Shader") else " " + String(g.get_parent().name).left(14))
+		var key := owner + (" +shadow" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else "")
+		by[key] = by.get(key, 0) + 1
+	var keys := by.keys()
+	keys.sort_custom(func(a, b): return by[a] > by[b])
+	for k in keys.slice(0, 30):
+		print("   ", k, ": ", by[k])
+
+
+## Only the toy you're playing casts a real shadow: squadmates' and soldiers' shadows were
+## another hundred draw calls a frame on the roofs.
+var shadow_cd := 0.0
+var shadow_owner = null
+
+func _shadows_tick(delta: float) -> void:
+	shadow_cd -= delta
+	if shadow_cd > 0.0:
+		return
+	shadow_cd = 0.5
+	var p = main.player
+	for t in everyone:
+		var want: bool = t == p
+		if not t.has_meta("far_off"):
+			t.set_meta("far_off", true)
+			for n in t.find_children("*", "GeometryInstance3D", true, false):
+				(n as GeometryInstance3D).visibility_range_end = 90.0  # a toy 90 m off is a few pixels
+		if t.get_meta("shadow_on", true) == want:
+			continue
+		t.set_meta("shadow_on", want)
+		for n in t.find_children("*", "GeometryInstance3D", true, false):
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if want else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not e.has_meta("shadow_off"):
+			e.set_meta("shadow_off", true)
+			for n in e.find_children("*", "GeometryInstance3D", true, false):
+				(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				(n as GeometryInstance3D).visibility_range_end = 110.0

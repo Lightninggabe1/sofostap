@@ -269,7 +269,7 @@ func _flush() -> void:
 		mi.material_override = _folk_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.extra_cull_margin = 24.0  # they walk out of their resting box
-		mi.visibility_range_end = 260.0 if g["look"] == "bird" else (170.0 if g["f"] in ["hall", "cellars"] else 230.0)
+		mi.visibility_range_end = 170.0 if g["look"] == "bird" else (100.0 if g["f"] in ["hall", "cellars"] else 150.0)
 		mi.set_meta("keep", true)
 		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
@@ -290,7 +290,7 @@ func _flush() -> void:
 		mi.multimesh = mm
 		mi.material_override = _bits_mat(b["glow"])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 200.0 if b["f"] in ["hall", "cellars"] else 320.0
+		mi.visibility_range_end = 130.0 if b["f"] in ["hall", "cellars"] else 220.0
 		mi.set_meta("keep", true)
 		ch.floors[b["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
@@ -421,7 +421,7 @@ func _head(parts: Array, y: float) -> void:
 	parts.append([_sph(0.03), Vector3(0.08, y + 0.04, -0.18), Color(0.15, 0.35, 0.55)])
 	parts.append([_prism(Vector3(0.13, 0.18, 0.05)), Vector3(-0.12, y + 0.2, 0), FUR(0.6)])
 	parts.append([_prism(Vector3(0.13, 0.18, 0.05)), Vector3(0.12, y + 0.2, 0), FUR(0.6)])
-	parts.append([_caps(0.04, 0.5), Vector3(0, 0.45, 0.26), FUR(0.7), Vector3.ONE, Basis(Vector3.RIGHT, -0.7)])  # tail
+	parts.append([_box(Vector3(0.07, 0.45, 0.07)), Vector3(0, 0.45, 0.26), FUR(0.7), Vector3.ONE, Basis(Vector3.RIGHT, -0.7)])  # tail
 
 
 func _bake_parts(parts: Array) -> ArrayMesh:
@@ -461,12 +461,14 @@ func _bake_parts(parts: Array) -> ArrayMesh:
 	return st.commit()
 
 
-func _sph(r: float, half := false) -> SphereMesh:
+func _sph(r: float, half := false) -> PrimitiveMesh:
+	if r < 0.05:
+		return _box(Vector3.ONE * r * 1.6)  # eyes, noses, pearls: a tiny box reads the same
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = r * 2.0
-	s.radial_segments = 8
-	s.rings = 4
+	s.radial_segments = 6
+	s.rings = 3
 	s.is_hemisphere = half
 	return s
 
@@ -475,8 +477,8 @@ func _caps(r: float, h: float) -> CapsuleMesh:
 	var c := CapsuleMesh.new()
 	c.radius = r
 	c.height = maxf(h, r * 2.0)
-	c.radial_segments = 8
-	c.rings = 2
+	c.radial_segments = 6
+	c.rings = 1
 	return c
 
 
@@ -485,8 +487,8 @@ func _cyl(rt: float, rb: float, h: float, sides: int) -> CylinderMesh:
 	c.top_radius = rt
 	c.bottom_radius = rb
 	c.height = h
-	c.radial_segments = sides
-	c.rings = 1
+	c.radial_segments = mini(sides, 6)
+	c.rings = 0
 	return c
 
 
@@ -535,9 +537,20 @@ func _bits_mat(glow: float) -> ShaderMaterial:
 func _bit_mesh(kind: String) -> Mesh:
 	match kind:
 		"ball":
-			return _sph(0.5)
+			var b := SphereMesh.new()
+			b.radius = 0.5
+			b.height = 1.0
+			b.radial_segments = 8
+			b.rings = 4
+			return b
 		"cyl":
-			return _cyl(0.5, 0.5, 1.0, 12)
+			var c := CylinderMesh.new()
+			c.top_radius = 0.5
+			c.bottom_radius = 0.5
+			c.height = 1.0
+			c.radial_segments = 10
+			c.rings = 0
+			return c
 		"cone":
 			return _cone(0.0, 0.5, 1.0, 8)
 		"ring":

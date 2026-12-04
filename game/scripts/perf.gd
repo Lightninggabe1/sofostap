@@ -68,10 +68,11 @@ static func glow(col: Color, energy := 3.0) -> StandardMaterial3D:
 ## StaticBody3D that does (the collision body stays). Skips anything with a script, more than
 ## one surface, no material_override, or meta "keep" on itself or its body.
 ## Returns how many meshes were folded in.
-static func merge_static(root: Node3D, cell := CELL) -> int:
+static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
 	var inv := root.global_transform.affine_inverse()
 	var groups := {}  # [material, cell] -> SurfaceTool
 	var gone: Array = []
+	var flat := {}  # cell -> arrays: every plain or glowing colour in the cell, one draw call
 	var candidates: Array = []
 	for ch in root.get_children():
 		if ch is MeshInstance3D:
@@ -90,6 +91,10 @@ static func merge_static(root: Node3D, cell := CELL) -> int:
 			continue  # see-through things keep their own sorting
 		var xf: Transform3D = inv * m.global_transform
 		var at := Vector2i(floori(xf.origin.x / cell), floori(xf.origin.z / cell))
+		if bake and _flat_ok(m.material_override):
+			_flat_add(flat, at, m.mesh, xf, m.material_override)
+			gone.append(m)
+			continue
 		var key := [m.material_override, at]
 		var st: SurfaceTool = groups.get(key)
 		if st == null:
@@ -97,6 +102,12 @@ static func merge_static(root: Node3D, cell := CELL) -> int:
 			groups[key] = st
 		st.append_from(m.mesh, 0, xf)
 		gone.append(m)
+	for at in flat:
+		var out := MeshInstance3D.new()
+		out.mesh = (flat[at] as SurfaceTool).commit()
+		out.material_override = flat_material()
+		out.name = "Flat"
+		root.add_child(out)
 	for key in groups:
 		var st: SurfaceTool = groups[key]
 		var out := MeshInstance3D.new()
@@ -231,3 +242,69 @@ static func _surface_texture(kind: String) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	_mats[key] = tex
 	return tex
+
+
+
+# ---------- flat colours: one material for every plain and glowing colour ----------
+
+const FLAT_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+void fragment() {
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = c;
+	ROUGHNESS = UV2.y;
+	METALLIC = COLOR.a;
+	EMISSION = c * UV2.x;
+}
+"""
+static var _flat_mat: ShaderMaterial
+
+
+static func flat_material() -> ShaderMaterial:
+	if _flat_mat == null:
+		_flat_mat = ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = FLAT_SHADER
+		_flat_mat.shader = sh
+	return _flat_mat
+
+
+## A material whose look is just a colour (maybe glowing in that colour): no texture, no
+## see-through, no rim, emission the same colour as the albedo.
+static func _flat_ok(mat: Material) -> bool:
+	if not (mat is StandardMaterial3D):
+		return false
+	var m: StandardMaterial3D = mat
+	if m.albedo_texture or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.rim_enabled or m.vertex_color_use_as_albedo:
+		return false
+	if m.emission_enabled and not m.emission.is_equal_approx(m.albedo_color):
+		return false
+	return true
+
+
+static func _flat_add(flat: Dictionary, at: Vector2i, mesh: Mesh, xf: Transform3D, mat: StandardMaterial3D) -> void:
+	var st: SurfaceTool = flat.get(at)
+	if st == null:
+		st = SurfaceTool.new()
+		flat[at] = st
+	var src := mesh.surface_get_arrays(0)
+	var vs: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_NORMAL] = src[Mesh.ARRAY_NORMAL]
+	arr[Mesh.ARRAY_INDEX] = src[Mesh.ARRAY_INDEX]
+	var col := mat.albedo_color
+	col.a = mat.metallic
+	var cs := PackedColorArray()
+	cs.resize(vs.size())
+	cs.fill(col)
+	arr[Mesh.ARRAY_COLOR] = cs
+	var u2 := PackedVector2Array()
+	u2.resize(vs.size())
+	u2.fill(Vector2(mat.emission_energy_multiplier if mat.emission_enabled else 0.0, mat.roughness))
+	arr[Mesh.ARRAY_TEX_UV2] = u2
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	st.append_from(am, 0, xf)
