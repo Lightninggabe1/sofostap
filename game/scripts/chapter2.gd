@@ -1362,7 +1362,7 @@ func _build_castle() -> void:
 	var f := "castle"
 	var stone := Perf.surface("rock", Color(0.66, 0.6, 0.52), 0.9)
 	var roof := Plush.fabric(Color(0.55, 0.22, 0.18))
-	_box(f, Vector3(40, 0.04, 40), Vector3(0, 0.02, 0), Perf.surface("concrete", Color(0.6, 0.56, 0.5), 0.9), false)
+	_box(f, Vector3(40, 0.04, 40), Vector3(0, 0.02, 0), Perf.surface("cobble", Color(0.68, 0.63, 0.56), 0.9), false)
 	# curtain walls, a gap for the gate in the north wall
 	_crenellated_wall(f, Vector2(-20, -20), Vector2(-3.4, -20), stone)
 	_crenellated_wall(f, Vector2(3.4, -20), Vector2(20, -20), stone)
@@ -1611,7 +1611,7 @@ func _wall_off(size: Vector3, pos: Vector3) -> void:
 
 func _build_valley() -> void:
 	var f := "castle"
-	var grass := _mat(Color(0.38, 0.52, 0.27), 0.95)
+	var grass := Perf.surface("grass", Color(0.44, 0.6, 0.3), 0.95)
 	_box(f, Vector3(240, 1, 280), Vector3(0, -0.5, -80), grass)
 	# keep everyone in the valley
 	_wall_off(Vector3(240, 6, 1), Vector3(0, 3, 58))
@@ -1619,7 +1619,7 @@ func _build_valley() -> void:
 	_wall_off(Vector3(1, 6, 280), Vector3(-118, 3, -80))
 	_wall_off(Vector3(1, 6, 280), Vector3(118, 3, -80))
 	# the road north from the gate, forking to the two camps
-	var dirt := _mat(Color(0.52, 0.42, 0.3), 0.95)
+	var dirt := Perf.surface("dirt", Color(0.6, 0.48, 0.34), 0.95)
 	_box(f, Vector3(7, 0.03, 60), Vector3(0, 0.02, -50), dirt, false)
 	var fork_a := _box(f, Vector3(6, 0.03, 26), Vector3(-10, 0.02, -86), dirt, false)
 	fork_a.rotation.y = 0.75
@@ -1648,14 +1648,13 @@ func _build_valley() -> void:
 		_cyl(f, 0.2, 0.3, 2.0, at + Vector3(0, 1.0, 0), trunk, 6, false)
 		_cyl(f, 0.0, h * 0.35, h, at + Vector3(0, 2.0 + h * 0.5, 0), leaves[i % 2], 7, false)
 	# Quincer town outside the west wall: little houses and a windmill
-	var walls := [Plush.fabric(Color(0.92, 0.86, 0.72)), Plush.fabric(Color(0.85, 0.78, 0.62))]
-	var roofs := [Plush.fabric(Color(0.55, 0.22, 0.18)), Plush.fabric(Color(0.45, 0.3, 0.2))]
+	var walls := [Perf.surface("concrete", Color(0.95, 0.9, 0.8), 0.95), Perf.surface("concrete", Color(0.92, 0.84, 0.7), 0.95)]
+	var roofs := [Perf.surface("planks", Color(0.62, 0.26, 0.2), 0.9), Perf.surface("planks", Color(0.4, 0.3, 0.24), 0.9)]
 	for i in 14:
 		var at := Vector3(-30 - (i % 4) * 9.0 - rng.randf_range(0, 3), 0, 18 - (i / 4) * 11.0)
 		var w := rng.randf_range(4.0, 6.0)
-		_box(f, Vector3(w, 3.2, w * 0.8), at + Vector3(0, 1.6, 0), walls[i % 2])
-		var rf := _cyl(f, 0.0, w * 0.75, 2.2, at + Vector3(0, 4.3, 0), roofs[i % 2], 4, false)
-		rf.rotation.y = PI * 0.25
+		# face the street running east-west through the town; a few are two storeys
+		_house(f, at, w, w * 0.8, walls[i % 2], roofs[i % 2], 0.0 if i % 2 == 0 else PI, 2 if i in [2, 4, 6, 9, 12] else 1)  # the burning ones stay low
 	_build_town_fire()
 	_cyl(f, 1.6, 2.4, 9.0, Vector3(-64, 4.5, -18), walls[0], 10)
 	for k in 4:
@@ -1693,6 +1692,66 @@ func _build_valley() -> void:
 		var r := rng.randf_range(0.8, 2.2)
 		var rb := _cyl(f, r * 0.6, r, r * 1.2, at + Vector3(0, r * 0.5, 0), rock, 7)
 		rb.rotation.y = r
+	_dress_valley()
+
+
+## Fills the valley so it feels lived-in: grass tufts, wildflowers, clover, pebbles and bushes
+## everywhere except the roads, the castle and the camps; real trees and boulders along the
+## edges; barrels, crates and banners round the courtyard.
+func _dress_valley() -> void:
+	var f := "castle"
+	var camp: Vector3 = ORIGIN["camp"]
+	var tent: Vector3 = ORIGIN["tent"]
+	var keep_clear := func(p: Vector2) -> bool:
+		if absf(p.x) < 24.0 and absf(p.y) < 24.0:
+			return true  # the castle
+		if absf(p.x) < 4.5 and p.y < -18.0 and p.y > -82.0:
+			return true  # the road
+		if p.distance_to(Vector2(camp.x, camp.z)) < 30.0 or p.distance_to(Vector2(tent.x, tent.z)) < 22.0:
+			return true
+		if p.x < -26.0 and p.y > -30.0:
+			return true  # the town
+		return false
+	var mid := Vector2(0, -80)
+	var area := Vector2(200, 250)
+	_scatter(f, "nature/Grass_Common_Short.gltf", mid, area, 520, 0.45, 0.85, keep_clear, 1)
+	_scatter(f, "nature/Grass_Wispy_Short.gltf", mid, area, 320, 0.5, 0.9, keep_clear, 2)
+	_scatter(f, "nature/Flower_3_Single.gltf", mid, area, 160, 0.5, 0.8, keep_clear, 3)
+	_scatter(f, "nature/Flower_4_Single.gltf", mid, area, 160, 0.5, 0.8, keep_clear, 4)
+	_scatter(f, "nature/Clover_1.gltf", mid, area, 140, 0.6, 1.0, keep_clear, 5)
+	_scatter(f, "nature/Pebble_Round_1.gltf", mid, area, 90, 0.25, 0.5, keep_clear, 6)
+	_scatter(f, "nature/Bush_Common.gltf", mid, area, 46, 0.45, 0.8, keep_clear, 7)
+	_scatter(f, "nature/Fern_1.gltf", mid, area, 50, 0.5, 0.8, keep_clear, 8)
+	_scatter(f, "nature/Mushroom_Common.gltf", mid, area, 30, 0.4, 0.6, keep_clear, 9)
+	# real trees and boulders framing the battlefield (they keep their distance LODs)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var trees := ["nature/CommonTree_1.gltf", "nature/CommonTree_2.gltf", "nature/CommonTree_3.gltf", "nature/Pine_1.gltf", "nature/Pine_2.gltf", "nature/Pine_3.gltf", "nature/TwistedTree_1.gltf"]
+	for i in 22:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var at := Vector2(side * rng.randf_range(38.0, 66.0), rng.randf_range(-190.0, -20.0))
+		if keep_clear.call(at):
+			continue
+		_prop(f, trees[i % trees.size()], Vector3(at.x, 0, at.y), rng.randf() * TAU, rng.randf_range(0.6, 0.9))
+	for i in 10:
+		var at := Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-180.0, -30.0))
+		if keep_clear.call(at) or absf(at.x) < 8.0:
+			continue
+		_prop(f, "nature/Rock_Medium_%d.gltf" % (1 + i % 3), Vector3(at.x, 0, at.y), rng.randf() * TAU, rng.randf_range(0.5, 0.9), true)
+	# the courtyard: stores stacked against the walls, banners and torches
+	for c in [Vector3(-17.5, 0, 17.0), Vector3(17.0, 0, 17.5), Vector3(-17.5, 0, -16.5)]:
+		_prop(f, "dungeon/barrel_large.gltf", c, rng.randf() * TAU, 0.45, true)
+		_prop(f, "dungeon/crates_stacked.gltf", c + Vector3(signf(-c.x) * 1.8, 0, 0), 0.3, 0.55, true)
+		_prop(f, "dungeon/keg.gltf", c + Vector3(0, 0, signf(-c.z) * 1.7), 0.0, 0.4, true)
+	_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(16.8, 0, -16.8), PI * 0.25, 0.5, true)
+	for x in [-14.0, -8.0, 8.0, 14.0]:
+		_prop(f, "dungeon/banner_green.gltf", Vector3(x, 2.6, 19.4), PI, 0.6)
+		_prop(f, "dungeon/torch_mounted.gltf", Vector3(x + 3.0, 1.8, 19.5), PI, 0.6)
+	for z in [-10.0, 0.0, 10.0]:
+		_prop(f, "dungeon/torch_mounted.gltf", Vector3(-19.5, 1.8, z), PI / 2, 0.6)
+		_prop(f, "dungeon/torch_mounted.gltf", Vector3(19.5, 1.8, z), -PI / 2, 0.6)
+	for p in [Vector3(-12, 0, -17.5), Vector3(12, 0, -17.5), Vector3(-17.5, 0, 6), Vector3(17.5, 0, -6)]:
+		_prop(f, "furniture/cactus_medium_A.gltf", p, 0.0, 0.9)
 
 
 ## Flames on the town's roofs and townsfolk stuck in the streets, both hidden until the attack.

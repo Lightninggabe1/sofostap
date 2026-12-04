@@ -1511,6 +1511,56 @@ func _atrium_ring(f: String, floor_mat: Material, wall_mat: Material, light_col:
 	for x in [-20.0, 20.0]:
 		_box(f, Vector3(0.06, 0.12, 22.0), Vector3(x * 0.99, 3.9, 24), _glow(light_col, 2.2), false)
 	_box(f, Vector3(40.0, 0.12, 0.06), Vector3(0, 3.9, 35.0), _glow(light_col, 2.2), false)
+	if f != "tunnel":
+		_dress_atrium(f, h, light_col, bottom)
+
+
+## Makes the atrium feel like a grand old bank: stone columns at the corners of the hole,
+## planters, benches and paintings along the balconies, wall lamps and tall banners.
+func _dress_atrium(f: String, h: float, light_col: Color, bottom: bool) -> void:
+	var marble := Perf.surface("concrete", Color(0.86, 0.84, 0.8), 0.6)
+	var brass := _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85)
+	for cx in [-12.4, 12.4]:
+		for cz in [16.6, 31.4]:
+			_cyl(f, 0.42, 0.42, h, Vector3(cx, h * 0.5, cz), marble, 12)
+			_box(f, Vector3(1.1, 0.35, 1.1), Vector3(cx, 0.17, cz), marble, false)
+			_box(f, Vector3(1.1, 0.3, 1.1), Vector3(cx, h - 0.15, cz), marble, false)
+			_box(f, Vector3(0.95, 0.06, 0.95), Vector3(cx, 0.37, cz), brass, false)
+	# planters with real plants against the back wall and the side walls
+	var planter := _mat(Color(0.3, 0.24, 0.2), 0.7)
+	for x in [-17.5, -7.0, 7.0, 17.5]:
+		_box(f, Vector3(1.6, 0.6, 0.9), Vector3(x, 0.3, 34.3), planter)
+		_prop(f, "office/pottedPlant.glb", Vector3(x - 0.35, 0.55, 34.3), randf() * TAU, 2.2)
+		_prop(f, "office/plantSmall1.glb", Vector3(x + 0.45, 0.55, 34.3), randf() * TAU, 2.6)
+	# benches facing the hole and paintings above them on the side walls
+	for side in [-1.0, 1.0]:
+		for z in [20.5, 27.5]:
+			_prop(f, "furniture/couch.gltf", Vector3(side * 18.9, 0, z), -side * PI / 2, 0.62, true)
+			_prop(f, "furniture/pictureframe_large_A.gltf", Vector3(side * 19.95, 1.5, z), -side * PI / 2, 0.9)
+		_prop(f, "furniture/lamp_standing.gltf", Vector3(side * 19.3, 0, 24.0), 0.0, 0.8)
+		_prop(f, "office/pottedPlant.glb", Vector3(side * 19.0, 0, 17.6), 0.0, 2.4)
+		_prop(f, "office/pottedPlant.glb", Vector3(side * 19.0, 0, 30.6), 0.0, 2.4)
+	# wall lamps up the tall atrium walls
+	var lamp := _glow(Color(1.0, 0.85, 0.6), 2.4)
+	for z in [19.0, 24.0, 29.0]:
+		for side in [-1.0, 1.0]:
+			_box(f, Vector3(0.12, 0.5, 0.3), Vector3(side * 19.95, 5.2, z), brass, false)
+			_box(f, Vector3(0.16, 0.34, 0.22), Vector3(side * 19.85, 5.5, z), lamp, false)
+	# tall banners on the back wall in the floor's colour, with a gold stripe
+	var cloth := Plush.fabric(light_col.darkened(0.45))
+	for x in [-10.0, 10.0]:
+		_box(f, Vector3(2.2, h - 4.6, 0.06), Vector3(x, 4.3 + (h - 4.6) * 0.5, 34.95), cloth, false)
+		_box(f, Vector3(2.2, 0.18, 0.08), Vector3(x, 4.6, 34.93), brass, false)
+		_box(f, Vector3(2.4, 0.12, 0.12), Vector3(x, h - 0.25, 34.93), brass, false)
+		_box(f, Vector3(0.9, 0.9, 0.08), Vector3(x, 4.3 + (h - 4.6) * 0.6, 34.92), _glow(light_col, 1.3), false)
+	if bottom:
+		# planted beds round the foot of the lift, like a winter garden
+		for cx in [-8.5, 8.5]:
+			for cz in [19.5, 28.5]:
+				_box(f, Vector3(3.6, 0.5, 2.4), Vector3(cx, 0.25, cz), marble)
+				_box(f, Vector3(3.3, 0.05, 2.1), Vector3(cx, 0.52, cz), Perf.surface("grass", Color(0.35, 0.5, 0.28)), false)
+				_prop(f, "nature/Bush_Common_Flowers.gltf", Vector3(cx - 0.8, 0.5, cz), randf() * TAU, 0.35)
+				_prop(f, "office/pottedPlant.glb", Vector3(cx + 0.9, 0.5, cz), randf() * TAU, 2.0)
 
 
 func teams_on(f: String) -> bool:

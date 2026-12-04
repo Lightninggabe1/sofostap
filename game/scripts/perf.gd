@@ -111,7 +111,7 @@ static func merge_static(root: Node3D) -> int:
 
 
 ## A shared textured material for big surfaces: "tiles", "carpet", "planks", "panels",
-## "concrete", "asphalt", "rock". The texture is mapped in world space, so merged and
+## "concrete", "asphalt", "rock", and outdoors "grass", "sand", "dirt", "cobble". The texture is mapped in world space, so merged and
 ## stretched boxes all get the same, correctly sized pattern. Don't change what this returns.
 static func surface(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
 	var key := ["surface", kind, col, rough]
@@ -123,7 +123,7 @@ static func surface(kind: String, col: Color, rough := 0.9) -> StandardMaterial3
 	m.albedo_texture = _surface_texture(kind)
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
-	var metres: float = {"tiles": 3.2, "carpet": 1.5, "planks": 4.0, "panels": 2.4, "concrete": 4.0, "asphalt": 5.0, "rock": 3.0}.get(kind, 3.0)
+	var metres: float = {"tiles": 3.2, "carpet": 1.5, "planks": 4.0, "panels": 2.4, "concrete": 4.0, "asphalt": 5.0, "rock": 3.0, "grass": 6.0, "sand": 5.0, "dirt": 5.0, "cobble": 3.0}.get(kind, 3.0)
 	m.uv1_scale = Vector3.ONE / metres
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats[key] = m
@@ -182,7 +182,27 @@ static func _surface_texture(kind: String) -> Texture2D:
 					var w := n.get_noise_2d(x * 2.0, y * 2.0) * 0.5 + 0.5
 					g = 0.72 + v * 0.2 + w * 0.12
 			g = clampf(g, 0.0, 1.0)
-			img.set_pixel(x, y, Color(g, g, g))
+			var tint := Color(g, g, g)
+			match kind:
+				"grass":
+					# patches of yellow-green and blue-green, with little blade flecks
+					var w := n.get_noise_2d(x * 0.5, y * 0.5) * 0.5 + 0.5
+					var fleck := 1.0 + (0.18 if rng.randf() < 0.12 else 0.0) - (0.15 if rng.randf() < 0.08 else 0.0)
+					tint = Color(0.85 + w * 0.3, 0.92 + v * 0.16, 0.8 + (1.0 - w) * 0.2) * (0.78 + v * 0.22) * fleck
+				"sand":
+					var rip := sin((x + v * 18.0) * 0.35) * 0.04
+					tint = Color(1, 1, 1) * (0.9 + v * 0.08 + rip + rng.randf() * 0.05)
+				"dirt":
+					tint = Color(1.0, 0.96, 0.92) * (0.72 + v * 0.22 + rng.randf() * 0.08 - (0.12 if rng.randf() < 0.04 else 0.0))
+				"cobble":
+					var row := y / 16
+					var xx := x + (row % 2) * 8
+					var cx := xx % 16
+					var cy := y % 16
+					var edge := mini(mini(cx, 16 - cx), mini(cy, 16 - cy))
+					var stone := 0.8 + n.get_noise_2d(float(xx / 16) * 37.0, float(row) * 37.0) * 0.25
+					tint = Color(1, 1, 1) * (0.5 if edge < 2 else stone - (0.08 if edge < 3 else 0.0))
+			img.set_pixel(x, y, Color(clampf(tint.r, 0, 1), clampf(tint.g, 0, 1), clampf(tint.b, 0, 1)))
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
 	_mats[key] = tex

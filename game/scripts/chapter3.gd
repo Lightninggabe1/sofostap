@@ -848,10 +848,11 @@ func _build_env() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.7, 0.78, 0.86)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.82  # sand, sails and white deck were glaring
 	env.glow_enabled = true
-	env.glow_intensity = 0.4
+	env.glow_intensity = 0.25
 	env.glow_hdr_threshold = 1.3
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.62, 0.78, 0.88)
@@ -862,7 +863,7 @@ func _build_env() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.0
 	sun.shadow_enabled = not main.lite
 	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
@@ -904,8 +905,8 @@ func _build_bay() -> void:
 
 func _build_ship() -> void:
 	var f := "ship"
-	var deck := Perf.surface("planks", Color(0.66, 0.5, 0.34), 0.7)
-	var hull := Plush.fabric(Color(0.2, 0.28, 0.5))
+	var deck := Perf.surface("planks", Color(0.55, 0.4, 0.27), 0.7)
+	var hull := Perf.surface("planks", Color(0.22, 0.3, 0.52), 0.8)
 	var trim := _mat(Color(0.95, 0.85, 0.5), 0.4, 0.6)
 	# deck and hull, pointed at the bow (north, -z)
 	_box(f, Vector3(9, 1, 26), Vector3(0, -0.5, 1), deck)
@@ -959,6 +960,7 @@ func _build_ship() -> void:
 		mi.material_override = part[2]
 		mi.position = part[1]
 		gunboat.add_child(mi)
+	_rig_ship(f, hull, trim)
 	# Queen Maressa's bubble, under the water off the bow until you call
 	maressa = Node3D.new()
 	maressa.set_meta("keep", true)
@@ -1045,6 +1047,11 @@ func _build_rocks() -> void:
 	var boards := Perf.surface("planks", Color(0.55, 0.42, 0.3), 0.75)
 	# the main rock, with a plank walkway out to the rowboat
 	_box(f, Vector3(34, 1.4, 26), Vector3(0, -0.7, -2), stone)
+	# tufts of grass, ferns and pebbles in the cracks of the rock
+	var walk := func(p: Vector2) -> bool: return absf(p.x) < 2.5 and p.y > 6.0
+	_scatter(f, "nature/Grass_Common_Short.gltf", Vector2(0, -2), Vector2(32, 24), 120, 0.4, 0.7, walk, 41)
+	_scatter(f, "nature/Fern_1.gltf", Vector2(0, -4), Vector2(32, 20), 24, 0.4, 0.7, walk, 42)
+	_scatter(f, "nature/Pebble_Round_1.gltf", Vector2(0, -2), Vector2(32, 24), 60, 0.25, 0.5, walk, 43)
 	_box(f, Vector3(4, 0.3, 8), Vector3(0, -0.15, 15), boards)
 	_barrier(f, Vector3(36, 4, 0.5), Vector3(0, 2, -15.2))
 	_barrier(f, Vector3(0.5, 4, 28), Vector3(-17.2, 2, -2))
@@ -1109,7 +1116,11 @@ func _build_rocks() -> void:
 	# huts where reinforcements sleep
 	var hut := Plush.fabric(Color(0.3, 0.38, 0.3))
 	_box(f, Vector3(4, 2.6, 3.5), Vector3(-10, 1.3, -1), hut)
-	_box(f, Vector3(4.4, 0.25, 3.9), Vector3(-10, 2.7, -1), Plush.fabric(Color(0.25, 0.3, 0.25)), false)
+	var hroof := _box(f, Vector3(4.6, 1.6, 4.1), Vector3(-10, 3.4, -1), Perf.surface("planks", Color(0.35, 0.28, 0.22), 0.9), false) as MeshInstance3D
+	var hpm := PrismMesh.new()
+	hpm.size = Vector3(4.6, 1.6, 4.1)
+	hroof.mesh = hpm
+	_dress_rocks(f, boards)
 	_prop(f, "dungeon/torch_mounted.gltf", Vector3(-8.6, 1.6, 0.78), 0.0, 0.6)
 	stairs[f] = ORIGIN[f] + Vector3(-10, 0, 1.6)
 	_light(f, Vector3(0, 3.0, -6), Color(1.0, 0.95, 0.85), 1.0, 12.0)
@@ -1192,10 +1203,16 @@ func _cage(id: String, local: Vector3, iron: Material, admiral: bool) -> void:
 
 func _build_fort() -> void:
 	var f := "fort"
-	var sand := _mat(Color(0.88, 0.8, 0.6), 0.95)
+	var sand := Perf.surface("sand", Color(0.6, 0.52, 0.38), 0.95)
 	_box(f, Vector3(64, 1.4, 68), Vector3(0, -0.7, -14), sand)
+	# dune grass, shells-and-pebbles and scrub along the beach (the middle lane stays clear)
+	var lane := func(p: Vector2) -> bool: return absf(p.x) < 7.0 or p.y < -18.0
+	_scatter(f, "nature/Grass_Wispy_Short.gltf", Vector2(0, 0), Vector2(56, 30), 160, 0.5, 0.9, lane, 31)
+	_scatter(f, "nature/Pebble_Round_3.gltf", Vector2(0, 2), Vector2(58, 30), 70, 0.2, 0.45, lane, 32)
+	_scatter(f, "nature/Plant_7.gltf", Vector2(0, -6), Vector2(54, 18), 26, 0.5, 0.8, lane, 33)
+	_scatter(f, "nature/Bush_Common.gltf", Vector2(0, -12), Vector2(56, 10), 14, 0.4, 0.6, lane, 34)
 	_box(f, Vector3(64, 0.03, 2.5), Vector3(0, 0.015, 17.0), _mat(Color(0.75, 0.66, 0.5), 0.4), false)
-	_box(f, Vector3(60, 0.03, 26), Vector3(0, 0.02, -33), Perf.surface("rock", Color(0.6, 0.57, 0.52), 0.9), false)  # courtyard flagstones
+	_box(f, Vector3(60, 0.03, 26), Vector3(0, 0.02, -33), Perf.surface("rock", Color(0.5, 0.48, 0.44), 0.9), false)  # courtyard flagstones
 	_barrier(f, Vector3(60, 4, 0.5), Vector3(0, 2, 18.5))
 	_barrier(f, Vector3(0.5, 6, 68), Vector3(-30, 3, -14))
 	_barrier(f, Vector3(0.5, 6, 68), Vector3(30, 3, -14))
@@ -1260,6 +1277,7 @@ func _build_fort() -> void:
 	for r in [Vector3(-8, 0, 6), Vector3(9, 0, 3), Vector3(-14, 0, -8), Vector3(6, 0, -10), Vector3(16, 0, -2)]:
 		_rock(f, r, 0.7)
 	# three toll cannons: two on the sand, one by the gate
+	_dress_fort(f)
 	_cannon("cannon_a", Vector3(-12, 0, -2))
 	_cannon("cannon_b", Vector3(12, 0, -4))
 	_cannon("cannon_c", Vector3(-8, 0, -15))
@@ -1272,6 +1290,141 @@ func _build_fort() -> void:
 	_spot("flag", f, Vector3(5, 0, -33.4), "PULL DOWN FLAG", "Hold to pull down the toll flag", "", 2.0,
 		func(): return _cannons_down() >= 3 and gate_open and grubb_down,
 		func(): _do_flag(), Color(0.6, 0.95, 1.0))
+
+
+## The Glimmora Star's hull shape, spars, rigging, deck guns and lamps (all looks, no collision).
+func _rig_ship(f: String, hull: Material, trim: Material) -> void:
+	var dark := _mat(Color(0.14, 0.12, 0.1), 0.9)
+	var wood := _mat(Color(0.45, 0.32, 0.2), 0.8)
+	var iron := _mat(Color(0.18, 0.18, 0.2), 0.4, 0.8)
+	# sides that slope in towards a keel, a gold stripe and a row of portholes
+	for side in [-1.0, 1.0]:
+		var flank := _box(f, Vector3(0.4, 2.8, 26.0), Vector3(side * 3.9, -2.6, 1), hull, false)
+		flank.rotation.z = side * 0.35
+		_box(f, Vector3(0.1, 0.25, 26.2), Vector3(side * 4.72, -0.9, 1), trim, false)
+		for k in 8:
+			_box(f, Vector3(0.08, 0.45, 0.45), Vector3(side * 4.72, -1.6, -8.0 + k * 2.6), dark, false)
+	_box(f, Vector3(2.4, 1.0, 27.0), Vector3(0, -3.6, 1), hull, false)
+	# stern windows, lit from inside
+	for x in [-1.8, 0.0, 1.8]:
+		_box(f, Vector3(0.9, 0.9, 0.08), Vector3(x, 1.4, 13.28), _glow(Color(1.0, 0.8, 0.45), 1.4), false)
+	_box(f, Vector3(6.2, 0.2, 0.15), Vector3(0, 0.85, 13.3), trim, false)
+	# yards across the masts, a crow's nest, a bowsprit and the rigging lines
+	for z in [-6.0, 6.0]:
+		_rod(f, Vector3(-3.6, 8.6, z + 0.15), Vector3(3.6, 8.6, z + 0.15), 0.1, wood)
+		_rod(f, Vector3(-2.6, 11.7, z + 0.15), Vector3(2.6, 11.7, z + 0.15), 0.08, wood)
+		for side in [-1.0, 1.0]:
+			for dz in [-2.5, 0.0, 2.5]:
+				_rod(f, Vector3(0, 11.8, z), Vector3(side * 4.3, 1.0, z + dz), 0.025, dark)
+		_box(f, Vector3(0.3, 0.4, 0.3), Vector3(0, 3.0, z - 0.3), _glow(Color(1.0, 0.82, 0.5), 1.6), false)
+	_cyl(f, 0.75, 0.6, 0.6, Vector3(0, 12.6, 6.0), wood, 10, false)
+	_rod(f, Vector3(0, 0.8, -15.6), Vector3(0, 2.8, -21.5), 0.16, wood)
+	_rod(f, Vector3(0, 2.8, -21.5), Vector3(0, 11.8, -6.0), 0.025, dark)
+	_rod(f, Vector3(0, 11.8, -6.0), Vector3(0, 11.8, 6.0), 0.025, dark)
+	_rod(f, Vector3(0, 11.8, 6.0), Vector3(0, 2.9, 13.2), 0.025, dark)
+	# deck guns poking through the rails, and coils of rope
+	for g in [Vector3(-3.5, 0, 1.0), Vector3(-3.5, 0, -7.0), Vector3(3.5, 0, 0.0), Vector3(3.5, 0, -4.0)]:
+		var out: float = signf(g.x)
+		_box(f, Vector3(1.0, 0.45, 1.0), g + Vector3(-out * 0.2, 0.25, 0), wood, false)
+		_rod(f, g + Vector3(-out * 0.6, 0.6, 0), g + Vector3(out * 1.3, 0.65, 0), 0.17, iron)
+	for c in [Vector3(-1.6, 0.08, -9.5), Vector3(2.0, 0.08, 6.8), Vector3(-2.2, 0.08, 4.0)]:
+		var coil := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.22
+		tm.outer_radius = 0.42
+		coil.mesh = tm
+		coil.material_override = _mat(Color(0.7, 0.6, 0.42), 0.95)
+		floors[f].add_child(coil)
+		coil.global_position = ORIGIN[f] + c
+	# the gunboat: a pointed iron bow, a funnel, a gun turret and a green stripe
+	var gdark := Plush.fabric(Color(0.18, 0.24, 0.2))
+	var giron := _mat(Color(0.22, 0.24, 0.24), 0.5, 0.7)
+	var add := func(mesh: Mesh, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = pos
+		mi.rotation = rot
+		gunboat.add_child(mi)
+	var bw := BoxMesh.new()
+	bw.size = Vector3(4.24, 2.4, 4.24)
+	add.call(bw, Vector3(0, -0.6, -9.0), gdark, Vector3(0, PI * 0.25, 0))
+	var fun := CylinderMesh.new()
+	fun.top_radius = 0.6
+	fun.bottom_radius = 0.7
+	fun.height = 3.2
+	add.call(fun, Vector3(0, 2.6, 1.5), giron)
+	var tur := CylinderMesh.new()
+	tur.top_radius = 1.0
+	tur.bottom_radius = 1.2
+	tur.height = 0.9
+	add.call(tur, Vector3(0, 1.05, -5.0), giron)
+	var gun := CylinderMesh.new()
+	gun.top_radius = 0.16
+	gun.bottom_radius = 0.22
+	gun.height = 2.6
+	add.call(gun, Vector3(0, 1.2, -6.4), giron, Vector3(PI * 0.5, 0, 0))
+	var stripe := BoxMesh.new()
+	stripe.size = Vector3(6.1, 0.25, 18.1)
+	add.call(stripe, Vector3(0, 0.3, 0), _glow(TONK, 0.6))
+
+
+## The Kelp Rocks: jetty posts, a proper rowboat, drying nets and crab pots.
+func _dress_rocks(f: String, boards: Material) -> void:
+	var post := _mat(Color(0.32, 0.24, 0.17), 0.9)
+	for p in [Vector3(-2, 0, 11.2), Vector3(2, 0, 11.2), Vector3(-2, 0, 19), Vector3(2, 0, 19), Vector3(16.6, 0, 0.6), Vector3(16.6, 0, 3.4), Vector3(22.4, 0, 0.6), Vector3(22.4, 0, 3.4)]:
+		_cyl(f, 0.16, 0.18, 2.6, p + Vector3(0, -0.2, 0), post, 6, false)
+	# the rowboat at the end of the jetty: sides, seats and oars
+	var paint := Plush.fabric(Color(0.85, 0.82, 0.72))
+	for side in [-1.0, 1.0]:
+		_box(f, Vector3(0.15, 0.55, 4.5), Vector3(side * 1.45, 0.25, 17.2), paint, false)
+		_rod(f, Vector3(side * 1.2, 0.4, 16.6), Vector3(side * 2.6, -0.1, 15.4), 0.05, post)
+	_box(f, Vector3(2.9, 0.55, 0.15), Vector3(0, 0.25, 19.4), paint, false)
+	for z in [16.3, 18.0]:
+		_box(f, Vector3(2.8, 0.1, 0.4), Vector3(0, 0.35, z), boards, false)
+	# nets drying on poles, and a stack of crab pots
+	var net := _mat(Color(0.25, 0.35, 0.3), 1.0)
+	for x in [-15.0, -11.0]:
+		_rod(f, Vector3(x, 0, 5.5), Vector3(x, 2.2, 5.5), 0.07, post)
+	_box(f, Vector3(4.0, 1.6, 0.04), Vector3(-13, 1.3, 5.5), net, false)
+	for k in 4:
+		_box(f, Vector3(0.7, 0.5, 0.7), Vector3(-7.0 + (k % 2) * 0.8, 0.25 + (k / 2) * 0.5, -3.2), net, false)
+
+
+## The toll fort's courtyard: soldiers' tents, a well, weapon racks and banners on the walls.
+func _dress_fort(f: String) -> void:
+	var canvas := Plush.fabric(Color(0.42, 0.5, 0.38))
+	var pole := _mat(Color(0.35, 0.26, 0.18), 0.85)
+	for t in [Vector3(-24, 0, -26), Vector3(-24, 0, -33), Vector3(24, 0, -38), Vector3(-12, 0, -43)]:
+		var tent := _box(f, Vector3(3.6, 2.4, 4.0), t + Vector3(0, 1.2, 0), canvas, false) as MeshInstance3D
+		var pm := PrismMesh.new()
+		pm.size = Vector3(3.6, 2.4, 4.0)
+		tent.mesh = pm
+		_rod(f, t + Vector3(0, 0, -2.1), t + Vector3(0, 2.6, -2.1), 0.06, pole)
+		_box(f, Vector3(1.2, 1.6, 0.05), t + Vector3(0, 0.8, 2.02), Plush.fabric(Color(0.2, 0.22, 0.18)), false)
+	# a stone well
+	var stone := Perf.surface("rock", Color(0.6, 0.57, 0.52), 0.9)
+	_cyl(f, 1.2, 1.3, 1.0, Vector3(14, 0.5, -28), stone, 10)
+	_cyl(f, 0.95, 0.95, 0.05, Vector3(14, 1.0, -28), _mat(Color(0.1, 0.2, 0.25), 0.1), 10, false)
+	for x in [12.9, 15.1]:
+		_rod(f, Vector3(x, 1.0, -28), Vector3(x, 2.6, -28), 0.08, pole)
+	_rod(f, Vector3(12.8, 2.5, -28), Vector3(15.2, 2.5, -28), 0.1, pole)
+	_box(f, Vector3(2.6, 0.25, 1.6), Vector3(14, 2.8, -28), Perf.surface("planks", Color(0.4, 0.3, 0.22)), false)
+	# weapon racks with spears against the back wall
+	var iron := _mat(Color(0.5, 0.5, 0.55), 0.4, 0.8)
+	for rx in [-18.0, 18.0]:
+		_box(f, Vector3(3.0, 0.15, 0.4), Vector3(rx, 1.6, -44.6), pole, false)
+		for k in 5:
+			var sx: float = rx - 1.2 + k * 0.6
+			_rod(f, Vector3(sx, 0, -44.8), Vector3(sx, 2.4, -44.5), 0.04, pole)
+			_box(f, Vector3(0.1, 0.3, 0.05), Vector3(sx, 2.5, -44.48), iron, false)
+	# Tonkinese banners on the inside of the back wall, and torches on the side walls
+	for x in [-24.0, -8.0, 8.0, 24.0]:
+		_box(f, Vector3(2.0, 3.2, 0.06), Vector3(x, 3.6, -45.4), Plush.fabric(TONK), false)
+		_box(f, Vector3(2.2, 0.15, 0.1), Vector3(x, 5.25, -45.38), pole, false)
+	for z in [-26.0, -38.0]:
+		for x in [-29.2, 29.2]:
+			_prop(f, "dungeon/torch_mounted.gltf", Vector3(x, 2.2, z), PI * 0.5 if x < 0 else -PI * 0.5, 0.7)
 
 
 ## A square castle-kit tower: base, a floor with windows, and a pointed roof.

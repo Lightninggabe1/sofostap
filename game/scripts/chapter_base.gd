@@ -356,6 +356,15 @@ func _cyl(f: String, r_top: float, r_bot: float, h: float, local: Vector3, mat: 
 	mi.global_position = origin[f] + local
 	return mi
 
+## A thin pole or rope from a to b (area-local points), for rigging, posts and spars.
+func _rod(f: String, a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
+	var mi := _cyl(f, r, r, (b - a).length(), (a + b) * 0.5, mat, 6, false) as MeshInstance3D
+	var dir := (b - a).normalized()
+	var axis := Vector3.UP.cross(dir)
+	if axis.length() > 0.0001:
+		mi.global_basis = Basis(axis.normalized(), Vector3.UP.angle_to(dir))
+	return mi
+
 func _light(f: String, local: Vector3, col: Color, energy := 2.0, rng := 9.0) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.light_color = col
@@ -428,6 +437,140 @@ func _test_use(id: String) -> void:
 			break
 	main.hud.use_held = false
 	print("C2 used ", id, " after %.1fs prompt='%s'" % [t, prompt_text])
+
+## A storybook cottage: stone plinth, timber-framed plaster walls, a pitched roof with an
+## overhang and a chimney, a door, framed windows with flower boxes. Faces -Z before yaw.
+## Every piece uses shared materials, so a whole town merges into a few draw calls.
+func _house(f: String, at: Vector3, w: float, d: float, wall: Material, roof: Material, yaw := 0.0, storeys := 1) -> void:
+	var h := 3.0 * storeys
+	var holder := Node3D.new()
+	floors[f].add_child(holder)
+	holder.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + at)
+	var part := func(size: Vector3, pos: Vector3, mat: Material, mesh: Mesh = null) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		if mesh == null:
+			var b := BoxMesh.new()
+			b.size = size
+			mesh = b
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = pos
+		holder.add_child(mi)
+		return mi
+	var stone := Perf.surface("rock", Color(0.58, 0.55, 0.5), 0.95)
+	var timber := _mat(Color(0.32, 0.22, 0.15), 0.85)
+	var glass := _mat(Color(0.36, 0.44, 0.5), 0.15, 0.4)
+	var frame := _mat(Color(0.92, 0.9, 0.84), 0.8)
+	var shades := [Color(0.25, 0.42, 0.32), Color(0.24, 0.34, 0.52), Color(0.55, 0.22, 0.2), Color(0.42, 0.5, 0.36)]
+	var shutter := _mat(shades[int(absf(at.x * 3.0 + at.z * 7.0)) % shades.size()], 0.8)
+	part.call(Vector3(w + 0.3, 0.5, d + 0.3), Vector3(0, 0.25, 0), stone)
+	part.call(Vector3(w, h, d), Vector3(0, 0.5 + h * 0.5, 0), wall)
+	# timber frame: corner posts, a beam per floor, and cross braces on the front
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			part.call(Vector3(0.22, h, 0.22), Vector3(sx * w * 0.5, 0.5 + h * 0.5, sz * d * 0.5), timber)
+	for k in storeys + 1:
+		var y := 0.5 + k * 3.0
+		part.call(Vector3(w + 0.06, 0.18, 0.08), Vector3(0, y, -d * 0.5 - 0.02), timber)
+		part.call(Vector3(w + 0.06, 0.18, 0.08), Vector3(0, y, d * 0.5 + 0.02), timber)
+		part.call(Vector3(0.08, 0.18, d + 0.06), Vector3(-w * 0.5 - 0.02, y, 0), timber)
+		part.call(Vector3(0.08, 0.18, d + 0.06), Vector3(w * 0.5 + 0.02, y, 0), timber)
+	# door and windows on the front, windows on the sides
+	part.call(Vector3(1.0, 1.9, 0.1), Vector3(0, 1.45, -d * 0.5 - 0.04), timber)
+	part.call(Vector3(1.2, 0.14, 0.14), Vector3(0, 2.45, -d * 0.5 - 0.06), timber)
+	part.call(Vector3(1.4, 0.2, 0.6), Vector3(0, 0.1, -d * 0.5 - 0.3), stone)
+	part.call(Vector3(0.2, 0.3, 0.2), Vector3(0.75, 2.2, -d * 0.5 - 0.15), _glow(Color(1.0, 0.75, 0.4), 1.2))
+	for k in storeys:
+		var wy := 2.0 + k * 3.0
+		for wx in ([-w * 0.3, w * 0.3] if w > 3.6 else [w * 0.28]):
+			part.call(Vector3(0.9, 0.9, 0.06), Vector3(wx, wy, -d * 0.5 - 0.04), frame)
+			part.call(Vector3(0.72, 0.72, 0.06), Vector3(wx, wy, -d * 0.5 - 0.07), glass)
+			# glazing bars and a pair of shutters
+			part.call(Vector3(0.06, 0.72, 0.04), Vector3(wx, wy, -d * 0.5 - 0.11), frame)
+			part.call(Vector3(0.72, 0.06, 0.04), Vector3(wx, wy, -d * 0.5 - 0.11), frame)
+			for sh in [-1.0, 1.0]:
+				part.call(Vector3(0.36, 0.92, 0.06), Vector3(wx + sh * 0.66, wy, -d * 0.5 - 0.06), shutter)
+			if k == 0:
+				part.call(Vector3(1.0, 0.25, 0.3), Vector3(wx, wy - 0.6, -d * 0.5 - 0.18), timber)
+				part.call(Vector3(0.9, 0.2, 0.22), Vector3(wx, wy - 0.42, -d * 0.5 - 0.18), Plush.fabric(Color(0.85, 0.3, 0.4)))
+		for sx in [-1.0, 1.0]:
+			part.call(Vector3(0.06, 0.9, 0.9), Vector3(sx * (w * 0.5 + 0.04), wy, 0), frame)
+			part.call(Vector3(0.06, 0.72, 0.72), Vector3(sx * (w * 0.5 + 0.07), wy, 0), glass)
+	# pitched roof (ridge front to back) with an overhang, gable ends filled in
+	var rh := w * 0.62
+	var pm := PrismMesh.new()
+	pm.size = Vector3(w + 0.9, rh, d + 0.8)
+	part.call(Vector3.ZERO, Vector3(0, 0.5 + h + rh * 0.5, 0), roof, pm)
+	part.call(Vector3(0.2, 0.2, d + 0.9), Vector3(0, 0.5 + h + rh, 0), timber)
+	# bargeboards along the gable ends so the roof has a visible edge
+	for sz in [-1.0, 1.0]:
+		for sx in [-1.0, 1.0]:
+			var run := (w + 0.9) * 0.5
+			var bb := part.call(Vector3(sqrt(run * run + rh * rh), 0.22, 0.12), Vector3(sx * run * 0.5, 0.5 + h + rh * 0.5 + 0.06, sz * (d * 0.5 + 0.42)), timber) as MeshInstance3D
+			bb.rotation.z = -sx * atan2(rh, run)
+	part.call(Vector3(0.7, rh + 0.8, 0.7), Vector3(w * 0.25, 0.5 + h + rh * 0.6, d * 0.2), stone)
+	# hand the pieces to the area so they merge with everything else
+	for c in holder.get_children():
+		var xf: Transform3D = c.global_transform
+		holder.remove_child(c)
+		floors[f].add_child(c)
+		c.global_transform = xf
+	holder.queue_free()
+	_wall_box(f, at, Vector3(w, h + 0.5, d), yaw)
+
+
+## An invisible solid block (for buildings made of many visual parts).
+func _wall_box(f: String, at: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var sb := StaticBody3D.new()
+	floors[f].add_child(sb)
+	sb.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + at + Vector3(0, size.y * 0.5, 0))
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	sb.add_child(col)
+
+
+## Set dressing: many copies of one small model (grass, flowers, pebbles, bushes) drawn in a
+## single batch (MultiMesh), spread over a size.x by size.y area round center (area-local x,z),
+## skipping spots where skip(Vector2) is true. Cheap enough to fill a whole valley.
+func _scatter(f: String, path: String, center: Vector2, size: Vector2, count: int, smin := 0.8, smax := 1.2, skip := Callable(), seed := 1) -> void:
+	var ps: PackedScene = _prop_scenes.get(path)
+	if ps == null:
+		ps = load("res://assets/" + path)
+		_prop_scenes[path] = ps
+	var inst: Node3D = ps.instantiate()
+	var parts := inst.find_children("*", "MeshInstance3D", true, false)
+	if parts.is_empty():
+		inst.free()
+		return
+	var src: MeshInstance3D = parts[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var xfs: Array[Transform3D] = []
+	var tries := 0
+	while xfs.size() < count and tries < count * 4:
+		tries += 1
+		var p := center + Vector2(rng.randf_range(-0.5, 0.5) * size.x, rng.randf_range(-0.5, 0.5) * size.y)
+		if skip.is_valid() and skip.call(p):
+			continue
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(smin, smax))
+		xfs.append(Transform3D(b, Vector3(p.x, 0, p.y)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = src.mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i] * src.transform)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if src.mesh.get_surface_count() == 1:
+		mmi.material_override = src.get_active_material(0)
+	floors[f].add_child(mmi)
+	mmi.global_position = origin[f]
+	inst.free()
+
 
 ## A ready-made model from game/assets (CC0 packs: KayKit, Kenney, Quaternius).
 ## Normally its meshes go straight into the area so Perf.merge_static bakes them into a few
