@@ -431,7 +431,8 @@ func build() -> void:
 	_roofs()
 	_cellars()
 	if OS.get_environment("SOFO_NOFILL") == "":
-		preload("res://scripts/palace_fill.gd").new(self).build()
+		fill = preload("res://scripts/palace_fill.gd").new(self)
+		fill.build()
 	_flush()
 
 
@@ -488,6 +489,7 @@ const CARRIERS := ["waiter", "cook", "maid", "gardener", "footman", "porter", "t
 var paths: Array = []  # route rows: each an Array of [x, z, arrive, depart, face, job, carry]
 var pending_walks: Array = []  # walkers waiting for the filler's route-finding
 var defer_walks := false
+var fill  # Chapter 5's PalaceFill, kept for its sites (the prop pictures look them up)
 
 
 func _pick_bits(look: String) -> int:
@@ -736,6 +738,26 @@ func _flush() -> void:
 		mi.visibility_range_end = 130.0 if b["f"] in ["hall", "cellars"] else (140.0 if b["cell"] != "" else 220.0)
 		mi.set_meta("keep", true)
 		ch.floors[b["f"]].add_child(mi)
+		mi.global_transform = Transform3D.IDENTITY
+		all_mmis.append(mi)
+	for key in model_groups:
+		var g: Dictionary = model_groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _model_mesh(g["name"])
+		mm.instance_count = g["xf"].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, g["xf"][i])
+			mm.set_instance_color(i, g["col"][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = _model_material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var far := 130.0 if g["f"] in ["hall", "cellars"] else (140.0 if g["cell"] != "" else 220.0)
+		mi.visibility_range_end = minf(far, MODEL_NEAR.get(g["name"], far))
+		mi.set_meta("keep", true)
+		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
 		all_mmis.append(mi)
 	if not smoke.is_empty():
@@ -1312,6 +1334,54 @@ func _bit_mesh(kind: String) -> Mesh:
 	return _box(Vector3.ONE)
 
 
+# ---------- real models (Quaternius props): one MultiMesh per model per 90 m cell ----------
+
+## Small things stop drawing sooner: nobody sees a mug from across the lawn.
+const MODEL_NEAR := {"Table_Plate": 45.0, "Mug": 45.0, "Bottle_1": 45.0, "Book_Stack_1": 55.0, "Book_Stack_2": 55.0, "Coin_Pile": 45.0, "Bucket_Wooden_1": 70.0, "Pot_1": 60.0}
+
+var model_groups := {}
+var _model_meshes := {}
+var _model_mat: ShaderMaterial
+
+## Place a model from assets/props, standing on p. scl may stretch it (Vector3) or not (float).
+func model(f: String, name: String, p: Vector3, yaw := 0.0, scl = 1.0, col := Color.WHITE, roll := 0.0) -> void:
+	var cell := bit_cell
+	if cell == "clutter" or cell == "fill":  # bigger cells than the bits: many kinds, fewer of each
+		cell = "%s%d_%d" % [cell, floori(p.x / 150.0), floori(p.z / 150.0)]
+	var key := "%s|%s|%s" % [f, name, cell]
+	if not model_groups.has(key):
+		model_groups[key] = {"f": f, "name": name, "xf": [], "col": [], "cell": cell}
+	var s: Vector3 = scl if scl is Vector3 else Vector3.ONE * float(scl)
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), roll) * Basis.from_scale(s)
+	model_groups[key]["xf"].append(Transform3D(b, p))
+	model_groups[key]["col"].append(col)
+
+
+## The model's own size, for fitting it into a footprint.
+func model_size(name: String) -> AABB:
+	return _model_mesh(name).get_aabb()
+
+
+func _model_mesh(name: String) -> Mesh:
+	if not _model_meshes.has(name):
+		var ps: PackedScene = load("res://assets/props/%s.gltf" % name)
+		var inst := ps.instantiate()
+		var mi: MeshInstance3D = inst.find_children("*", "MeshInstance3D", true, false)[0]
+		_model_meshes[name] = mi.mesh
+		inst.free()
+	return _model_meshes[name]
+
+
+func _model_material() -> ShaderMaterial:
+	if _model_mat == null:
+		_model_mat = ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = MODEL_SHADER
+		_model_mat.shader = sh
+		_model_mat.set_shader_parameter("sheets", load("res://assets/props/prop_sheets.png"))
+	return _model_mat
+
+
 func lamp(f: String, p: Vector3, col := Color(1.0, 0.78, 0.45)) -> void:
 	bit(f, "ball", p, col, Vector3.ONE * 0.45, 0.0, 3.0, col)
 
@@ -1579,7 +1649,7 @@ func _kitchen() -> void:
 		prop(f, "dungeon/box_stacked.gltf", c, rng.randf() * TAU, 2.0, true)
 		prop(f, "dungeon/keg.gltf", c + Vector3(3, 0, 0), 0.0, 2.0, true)
 	for i in 14:
-		bit(f, "ball", Vector3(rng.randf_range(155, 185), 0.4, rng.randf_range(-6, 2)), Color(0.8, 0.72, 0.52), Vector3(0.9, 0.8, 0.7))  # flour sacks
+		model(f, "Bag", Vector3(rng.randf_range(155, 185), 0, rng.randf_range(-6, 2)), rng.randf() * TAU, 1.1)  # flour sacks
 	# washing up: tubs and towers of plates
 	for x in [72.0, 80.0, 88.0]:
 		ch._cy(f, 1.0, 0.9, Vector3(x, 0.45, 76), ch._mat(Color(0.55, 0.4, 0.28)), 12)
@@ -2037,20 +2107,41 @@ func _cellars() -> void:
 			continue  # rails, wall A, the cellar team's start
 		for k in rng.randi_range(1, 4):
 			var q := p + Vector3(rng.randf_range(-0.9, 0.9), 0, rng.randf_range(-0.9, 0.9))
-			bit(f, "cyl", q + Vector3(0, 0.55, 0), Color(0.5, 0.33, 0.2), Vector3(0.9, 1.1, 0.9))
-			bit(f, "cyl", q + Vector3(0, 1.11, 0), Color(0.45, 0.95, 0.6), Vector3(0.7, 0.03, 0.7), 0.0, 1.0)
+			model(f, "Barrel", q, rng.randf() * TAU, Vector3(1.25, 1.2, 1.25))
+			bit(f, "cyl", q + Vector3(0, 1.09, 0), Color(0.45, 0.95, 0.6), Vector3(0.6, 0.03, 0.6), 0.0, 1.0)
 	for i in 30:
 		var p := Vector3(rng.randf_range(-56, 56), y, rng.randf_range(-16, 96))
 		if absf(absf(p.x) - 22.0) < 2.0 or (absf(p.x) < 3.0 and p.z > 30.0 and p.z < 50.0):
 			continue
-		for k in 5:
-			bit(f, "ball", p + Vector3(rng.randf_range(-0.8, 0.8), 0.35 + (k / 3) * 0.5, rng.randf_range(-0.8, 0.8)), Color(0.78, 0.7, 0.5), Vector3(0.9, 0.6, 0.7))
+		for k in 4:
+			if k == 3:
+				model(f, "Bag", p + Vector3(0, 0.45, 0), rng.randf() * TAU, 1.0, Color.WHITE, PI * 0.45)
+			else:
+				model(f, "Bag", p + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)), rng.randf() * TAU, rng.randf_range(0.95, 1.15))
 	# porters hauling powder sacks up and down the aisles
 	_walk_in(f, ["porter"], -36.5, -34.5, -14, 96, 6, 30, 90, y, 1.1, PI * 0.5)
 	_walk_in(f, ["porter"], 34.5, 36.5, -14, 96, 6, 30, 90, y, 1.1, PI * 0.5)
 	_walk_in(f, ["porter"], -8, -2, -14, 96, 4, 20, 40, y, 1.0, PI * 0.5)
 	cluster(f, ["porter"], Vector3(-40, y, 92), 4, 1.3)
 	cluster(f, ["porter"], Vector3(40, y, -12), 3, 1.3)
+
+
+## Every prop model samples one texture array (four trim sheets); UV2.x says which sheet.
+const MODEL_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform sampler2DArray sheets : source_color, filter_linear_mipmap, repeat_enable;
+varying vec3 tint;
+varying float layer;
+void vertex() {
+	tint = COLOR.rgb;  // the model's own tint (made linear on import) times the instance tint
+	layer = UV2.x + 0.5;
+}
+void fragment() {
+	ALBEDO = texture(sheets, vec3(UV, floor(layer))).rgb * tint;
+	ROUGHNESS = 0.8;
+}
+"""
 
 
 const BITS_SHADER := """
@@ -2182,23 +2273,21 @@ func _clutter_low(f: String, p: Vector3, yaw: float) -> void:
 	var r := rng.randf()
 	if r < 0.3:  # a crate, sometimes with a smaller one on top
 		var w := rng.randf_range(0.8, 1.1)
-		bit(f, "box", p + Vector3(0, w * 0.5, 0), _wood(), Vector3.ONE * w, yaw)
-		bit(f, "box", p + Vector3(0, w * 0.5, 0), Color(0.35, 0.25, 0.15), Vector3(w + 0.04, 0.1, w + 0.04), yaw)
+		model(f, "Crate_Wooden", p, yaw, Vector3(w / 0.85, w / 0.9, w / 0.9))
 		_solid(Vector3.ONE * w, p + Vector3(0, w * 0.5, 0), yaw)
 		if rng.randf() < 0.3:
-			bit(f, "box", p + Vector3(0, w + 0.25, 0), _wood(), Vector3.ONE * 0.5, yaw + 0.4)
+			model(f, "Crate_Wooden", p + Vector3(0, w, 0), yaw + 0.4, 0.6)
 	elif r < 0.52:  # barrels
 		var n := 1 + rng.randi() % 3
 		for i in n:
 			var q := p + Vector3(cos(yaw + i * 2.1), 0, sin(yaw + i * 2.1)) * (0.0 if n == 1 else 0.55)
-			var c: Color = [Color(0.45, 0.3, 0.18), Color(0.2, 0.35, 0.25), Color(0.5, 0.2, 0.15)][rng.randi() % 3]
-			bit(f, "cyl", q + Vector3(0, 0.5, 0), c, Vector3(0.9, 1.0, 0.9))
-			bit(f, "cyl", q + Vector3(0, 0.25, 0), Color(0.25, 0.22, 0.2), Vector3(0.95, 0.06, 0.95))
-			bit(f, "cyl", q + Vector3(0, 0.75, 0), Color(0.25, 0.22, 0.2), Vector3(0.95, 0.06, 0.95))
+			var c: Color = [Color.WHITE, Color(0.75, 1.0, 0.8), Color(1.0, 0.75, 0.7)][rng.randi() % 3]
+			model(f, "Barrel", q, rng.randf() * TAU, Vector3(1.25, 1.1, 1.25), c)
 		_solid(Vector3(1.8 if n > 1 else 0.9, 1.0, 1.8 if n > 1 else 0.9), p + Vector3(0, 0.5, 0), yaw)
 	elif r < 0.66:  # sacks of flour and powder
-		for i in 4:
-			bit(f, "ball", p + Vector3(rng.randf_range(-0.5, 0.5), 0.3 + (0.35 if i == 3 else 0.0), rng.randf_range(-0.5, 0.5)), Color(0.85, 0.78, 0.6).lerp(Color(0.6, 0.55, 0.45), rng.randf()), Vector3(0.75, 0.55, 0.6), rng.randf() * TAU)
+		for i in 3:
+			model(f, "Bag", p + Vector3(rng.randf_range(-0.45, 0.45), 0, rng.randf_range(-0.45, 0.45)), rng.randf() * TAU, rng.randf_range(0.9, 1.1))
+		model(f, "Bag", p + Vector3(0, 0.45, 0), rng.randf() * TAU, 0.9, Color.WHITE, PI * 0.45)
 		_solid(Vector3(1.4, 0.7, 1.4), p + Vector3(0, 0.35, 0), yaw)
 	elif r < 0.78:  # a planter full of flowers
 		bit(f, "box", p + Vector3(0, 0.3, 0), Color(0.5, 0.36, 0.28), Vector3(1.8, 0.6, 0.8), yaw)
@@ -2229,10 +2318,10 @@ func _clutter_big(f: String, p: Vector3, yaw: float) -> void:
 		var h := 2 + rng.randi() % 2
 		for i in h:
 			var o := b * Vector3(0.0 if i < 2 else 0.5, 0, -0.5 * i)
-			bit(f, "box", p + o + Vector3(0, i * 1.05 + 0.5, 0), _wood(), Vector3.ONE * 1.05, yaw + rng.randf_range(-0.1, 0.1))
+			model(f, "Crate_Wooden", p + o + Vector3(0, i * 1.05, 0), yaw + rng.randf_range(-0.1, 0.1), Vector3(1.24, 1.17, 1.17))
 			_solid(Vector3.ONE * 1.05, p + o + Vector3(0, i * 1.05 + 0.5, 0), yaw)
 		var o2 := b * Vector3(1.1, 0, 0)
-		bit(f, "box", p + o2 + Vector3(0, 0.5, 0), _wood(), Vector3.ONE, yaw)
+		model(f, "Crate_Wooden", p + o2, yaw, Vector3(1.18, 1.12, 1.12))
 		_solid(Vector3.ONE, p + o2 + Vector3(0, 0.5, 0), yaw)
 	elif r < 0.33:  # a water tank on legs
 		for s in [Vector3(-0.9, 0, -0.9), Vector3(0.9, 0, -0.9), Vector3(-0.9, 0, 0.9), Vector3(0.9, 0, 0.9)]:
@@ -2253,7 +2342,7 @@ func _clutter_big(f: String, p: Vector3, yaw: float) -> void:
 		bit(f, "box", p + b * Vector3(0, 2.8, -0.7), Color(0.45, 0.35, 0.22), Vector3(3.0, 0.08, 0.08), yaw)
 		bit(f, "box", p + b * Vector3(0.6, 2.45, 0.2), Color(0.72, 0.36, 0.25), Vector3(0.8, 0.5, 0.6), yaw)
 		_solid(Vector3(3.0, 0.2, 1.6), p + Vector3(0, 2.15, 0), yaw)
-		bit(f, "box", p + b * Vector3(-0.5, 0.5, 0), _wood(), Vector3.ONE, yaw)
+		model(f, "Crate_Wooden", p + b * Vector3(-0.5, 0, 0), yaw, Vector3(1.18, 1.12, 1.12))
 		_solid(Vector3.ONE, p + b * Vector3(-0.5, 0.5, 0), yaw)  # a crate to step up from
 	elif r < 0.68:  # a chimney stack with pots
 		bit(f, "box", p + Vector3(0, 1.3, 0), Color(0.55, 0.38, 0.3), Vector3(1.4, 2.6, 1.0), yaw)

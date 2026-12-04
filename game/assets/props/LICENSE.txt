@@ -1,0 +1,6 @@
+Prop models: Fantasy Props MegaKit (Standard) by Quaternius — CC0 1.0 (public domain).
+https://quaternius.itch.io/fantasy-props-megakit
+
+Each model here was merged into one mesh (no textures of its own); prop_sheets.png packs the
+kit's four trim base-colour textures (Furniture, Metal, Props, Cloth) at 512 px, top to bottom,
+and the game reads it as a 4-layer texture array (TEXCOORD_1.x picks the layer).

@@ -278,6 +278,11 @@ func _b(f: String, kind: String, p: Vector3, col: Color, scl: Vector3, yaw := 0.
 	L.bit(f, kind, p, col, scl, yaw, glow, Color.BLACK, roll)
 
 
+## A real model (assets/props) in place of boxes. Models face +Z; scl may be a Vector3.
+func _m(f: String, name: String, p: Vector3, yaw := 0.0, scl = 1.0, col := Color.WHITE, roll := 0.0) -> void:
+	L.model(f, name, p, yaw, scl, col, roll)
+
+
 func _o(p: Vector3, yaw: float, local: Vector3) -> Vector3:
 	return p + Basis(Vector3.UP, yaw) * local
 
@@ -323,28 +328,42 @@ func _shelves(f: String, c: Vector3, yaw: float, w: float, fill: String) -> void
 	var h := rng.randf_range(2.2, 3.2)
 	if not _take(f, c, Vector3(w, h, 0.7), yaw, true):
 		return
-	var wood := _wood()
-	_b(f, "box", c + Vector3(0, h * 0.5, 0), wood.darkened(0.25), Vector3(w, h, 0.65), yaw)
-	var rows := int(h / 0.6)
-	for i in rows:
-		var y := 0.35 + i * 0.6
-		_b(f, "box", _o(c, yaw, Vector3(0, y - 0.04, -0.34)), wood, Vector3(w, 0.06, 0.06), yaw)
-		var n := int(w / 0.22)
-		var x := -w * 0.5 + 0.12
-		match fill:
-			"books":
-				while x < w * 0.5 - 0.1:
-					var bw := rng.randf_range(0.06, 0.12)
-					var bh := rng.randf_range(0.3, 0.46)
-					_b(f, "box", _o(c, yaw, Vector3(x, y + bh * 0.5, -0.3)), _pick(CLOTHS).darkened(rng.randf() * 0.3), Vector3(bw, bh, 0.28), yaw)
-					x += bw + 0.01
-			"jars":
-				for k in n / 2:
-					var jc: Color = _pick([Color(0.95, 0.85, 0.6), Color(0.8, 0.3, 0.2), Color(0.5, 0.7, 0.4), Color(0.9, 0.9, 0.95), Color(0.6, 0.4, 0.25)])
-					_b(f, "cyl", _o(c, yaw, Vector3(-w * 0.5 + 0.25 + k * 0.44, y + 0.15, -0.32)), jc, Vector3(0.22, 0.3, 0.22))
-			"kegs":
-				for k in int(w / 0.6):
-					_b(f, "cyl", _o(c, yaw, Vector3(-w * 0.5 + 0.35 + k * 0.6, y + 0.22, -0.32)), Color(0.4, 0.28, 0.16), Vector3(0.45, 0.5, 0.45), yaw, 0.0, PI * 0.5)
+	match fill:
+		"books":  # tall bookcases side by side, a stack or two on top
+			var n := maxi(1, roundi(w / 1.46))
+			var bw := w / n
+			for k in n:
+				var q := _o(c, yaw, Vector3(-w * 0.5 + bw * (k + 0.5), 0, 0))
+				_m(f, "Bookcase_2", q, yaw, Vector3(bw / 1.46, h / 2.53, 1.5))
+				if rng.randf() < 0.5:
+					_m(f, _pick(["Book_Stack_1", "Book_Stack_2"]), q + Vector3(0, h, 0), yaw + rng.randf_range(-0.5, 0.5), 1.6)
+		"jars":  # a wooden back with plank shelves, bottles and pots on them; one row of the fancy bottle shelf
+			var wood := _wood()
+			_b(f, "box", _o(c, yaw, Vector3(0, h * 0.5, -0.28)), wood.darkened(0.3), Vector3(w, h, 0.08), yaw)
+			var rows := int(h / 0.6)
+			for i in rows:
+				var y := 0.35 + i * 0.6
+				if i == 1:
+					_m(f, "Shelf_Small_Bottles", _o(c, yaw, Vector3(0, y - 0.02, -0.24)), yaw, Vector3(w / 1.14, 0.9, 1.6))
+					continue
+				_m(f, "Shelf_Simple", _o(c, yaw, Vector3(0, y, -0.26)), yaw, Vector3(w / 1.18, 1.0, 1.6))
+				var x := -w * 0.5 + 0.2
+				while x < w * 0.5 - 0.15:
+					var q := _o(c, yaw, Vector3(x, y + 0.11, 0.05))
+					match rng.randi() % 4:
+						0: _m(f, "Bottle_1", q, rng.randf() * TAU, 0.8, _pick([Color.WHITE, Color(0.7, 1.0, 0.8), Color(1.0, 0.8, 0.6)]))
+						1: _m(f, "Pot_1", q, rng.randf() * TAU, 0.9)
+						2: _m(f, "Mug", q, rng.randf() * TAU, 1.2)
+						3: _m(f, "Vase_4", q, rng.randf() * TAU, 0.55)
+					x += rng.randf_range(0.22, 0.4)
+		"kegs":  # barrels in their cradles, two high
+			var n := maxi(1, roundi(w / 1.4))
+			var kw := w / n
+			for k in n:
+				var q := _o(c, yaw, Vector3(-w * 0.5 + kw * (k + 0.5), 0, 0))
+				_m(f, "Barrel_Holder", q, yaw, Vector3(kw / 1.36, 1.0, 1.0))
+				if h > 2.6:
+					_m(f, "Barrel_Holder", q + Vector3(0, 1.24, 0), yaw, Vector3(kw / 1.36, 1.0, 1.0))
 
 
 func _dresser(f: String, c: Vector3, yaw: float, w: float) -> void:
@@ -352,15 +371,19 @@ func _dresser(f: String, c: Vector3, yaw: float, w: float) -> void:
 	if not _take(f, c, Vector3(w, 2.6, 0.7), yaw, true):
 		return
 	var wood := _wood()
-	_b(f, "box", c + Vector3(0, 0.5, 0), wood, Vector3(w, 1.0, 0.7), yaw)
-	_b(f, "box", c + Vector3(0, 1.8, 0), wood.darkened(0.15), Vector3(w, 1.6, 0.3), yaw)
+	_m(f, "Cabinet", c, yaw, Vector3(w / 1.36, 1.0, 1.9))
+	_b(f, "box", _o(c, yaw, Vector3(0, 1.8, -0.2)), wood.darkened(0.2), Vector3(w, 1.6, 0.08), yaw)
+	for y in [1.45, 2.05]:
+		_m(f, "Shelf_Simple", _o(c, yaw, Vector3(0, y, -0.18)), yaw, Vector3(w / 1.18, 1.0, 1.0))
 	for k in int(w / 0.35):
 		var px := -w * 0.5 + 0.2 + k * 0.35
-		_b(f, "cyl", _o(c, yaw, Vector3(px, 1.12, -0.05)), Color(0.85, 0.85, 0.9), Vector3(0.3, 0.04, 0.3))
-		_b(f, "cyl", _o(c, yaw, Vector3(px, 1.75, -0.2)), _pick([Color(0.95, 0.95, 0.98), Color(0.4, 0.55, 0.85)]), Vector3(0.28, 0.28, 0.04), yaw, 0.0, PI * 0.5)
+		_m(f, "Table_Plate", _o(c, yaw, Vector3(px, 1.0, 0.05)), rng.randf() * TAU, 1.0)
+		_m(f, "Table_Plate", _o(c, yaw, Vector3(px, 1.7, -0.02)), yaw + PI * 0.5, 0.9, Color.WHITE, PI * 0.42)
+		if k % 2 == 0:
+			_m(f, "Mug", _o(c, yaw, Vector3(px + 0.1, 2.16, 0.0)), rng.randf() * TAU, 1.1)
 	# pans hanging off the front
 	for k in 3:
-		_b(f, "cyl", _o(c, yaw, Vector3(-w * 0.3 + k * w * 0.3, 2.3, -0.25)), Color(0.55, 0.35, 0.2), Vector3(0.36, 0.05, 0.36), yaw, 0.0, PI * 0.5)
+		_b(f, "cyl", _o(c, yaw, Vector3(-w * 0.3 + k * w * 0.3, 2.3, 0.25)), Color(0.55, 0.35, 0.2), Vector3(0.36, 0.05, 0.36), yaw, 0.0, PI * 0.5)
 
 
 func _side_table(f: String, c: Vector3, yaw: float, w: float) -> void:
@@ -369,7 +392,7 @@ func _side_table(f: String, c: Vector3, yaw: float, w: float) -> void:
 		return
 	_b(f, "box", c + Vector3(0, 0.45, 0), Color(0.92, 0.88, 0.8), Vector3(w, 0.9, 0.8), yaw)
 	_b(f, "box", c + Vector3(0, 0.92, 0), GOLD, Vector3(w + 0.1, 0.06, 0.9), yaw)
-	_b(f, "cyl", c + Vector3(0, 1.2, 0), Color(0.85, 0.85, 0.9), Vector3(0.35, 0.5, 0.35))
+	_m(f, "Vase_4", c + Vector3(0, 0.95, 0), rng.randf() * TAU, 1.1, _pick([Color.WHITE, Color(0.75, 0.85, 1.0)]))
 	for k in 5:
 		_b(f, "ball", c + Vector3(rng.randf_range(-0.15, 0.15), 1.5 + rng.randf() * 0.2, rng.randf_range(-0.15, 0.15)), _pick(FLOWERS), Vector3.ONE * 0.18)
 	for s in [-0.35, 0.35]:
@@ -397,18 +420,21 @@ func _pedestal(f: String, c: Vector3, yaw: float) -> void:
 		_b(f, "ball", c + Vector3(0, 1.55, 0), Color(0.82, 0.8, 0.76), Vector3(0.45, 0.55, 0.45))
 		_b(f, "box", c + Vector3(0, 1.3, 0), Color(0.82, 0.8, 0.76), Vector3(0.5, 0.2, 0.3), yaw)
 	else:
-		_b(f, "cyl", c + Vector3(0, 1.5, 0), _pick([Color(0.25, 0.4, 0.7), Color(0.85, 0.85, 0.9), GOLD]), Vector3(0.4, 0.6, 0.4))
-		_b(f, "ball", c + Vector3(0, 1.45, 0), _pick([Color(0.25, 0.4, 0.7), Color(0.85, 0.85, 0.9), GOLD]), Vector3(0.5, 0.45, 0.5))
+		_m(f, _pick(["Vase_2", "Vase_4"]), c + Vector3(0, 1.2, 0), rng.randf() * TAU, 1.4, _pick([Color.WHITE, Color(0.7, 0.8, 1.0), GOLD.lightened(0.3)]))
 
 
 func _cabinet(f: String, c: Vector3, yaw: float, w: float) -> void:
 	cur_kind = "cabinet"
 	if not _take(f, c, Vector3(w, 2.0, 0.6), yaw, true):
 		return
-	_b(f, "box", c + Vector3(0, 1.0, 0), _wood().darkened(0.2), Vector3(w, 2.0, 0.6), yaw)
-	_b(f, "box", _o(c, yaw, Vector3(0, 1.2, -0.31)), Color(0.6, 0.8, 0.9), Vector3(w - 0.2, 1.2, 0.02), yaw, 0.5)
+	_m(f, "Cabinet", c, yaw, Vector3(w / 1.36, 1.0, 1.6))
+	_b(f, "box", _o(c, yaw, Vector3(0, 1.5, 0)), Color(0.6, 0.8, 0.9), Vector3(w - 0.1, 1.0, 0.5), yaw, 0.5)
 	for k in int(w / 0.4):
-		_b(f, "ball", _o(c, yaw, Vector3(-w * 0.5 + 0.3 + k * 0.4, 1.2, -0.1)), _pick([GOLD, Color(0.85, 0.85, 0.9), Color(0.7, 0.3, 0.3)]), Vector3.ONE * 0.16, 0.0, 0.5)
+		var q := _o(c, yaw, Vector3(-w * 0.5 + 0.3 + k * 0.4, 1.0, 0))
+		match rng.randi() % 3:
+			0: _m(f, "Vase_4", q, rng.randf() * TAU, 0.7, _pick([Color.WHITE, Color(0.7, 0.8, 1.0)]))
+			1: _m(f, "Coin_Pile", q, rng.randf() * TAU, 1.6)
+			2: _m(f, "Book_Stack_2", q, rng.randf() * TAU, 1.0)
 
 
 func _crates(f: String, c: Vector3, yaw: float) -> void:
@@ -417,9 +443,8 @@ func _crates(f: String, c: Vector3, yaw: float) -> void:
 	if not _take(f, c, Vector3(1.2 * n * 0.8 + 0.4, 1.1 * (1 + int(n > 2)), 1.2), yaw, true):
 		return
 	for i in n:
-		var o := Vector3(-0.6 * (n - 1) * 0.5 + i * 0.6, 0, 0) if i < 2 else Vector3(0, 1.05, 0)
-		_b(f, "box", _o(c, yaw, o) + Vector3(0, 0.52, 0), _wood(), Vector3.ONE * 1.04, yaw + rng.randf_range(-0.1, 0.1))
-		_b(f, "box", _o(c, yaw, o) + Vector3(0, 0.52, 0), Color(0.3, 0.22, 0.14), Vector3(1.08, 0.1, 1.08), yaw)
+		var o := Vector3(-0.6 * (n - 1) * 0.5 + i * 0.6, 0, 0) if i < 2 else Vector3(0, 1.02, 0)
+		_m(f, "Crate_Wooden", _o(c, yaw, o), yaw + rng.randf_range(-0.1, 0.1) + PI * 0.5 * (rng.randi() % 4), Vector3(1.2, 1.12, 1.15), Color.WHITE.lerp(_wood().lightened(0.4), 0.4))
 
 
 # ---------- what goes in the middle ----------
@@ -532,29 +557,31 @@ func _table(f: String, p: Vector3, yaw: float, what: String) -> void:
 	var w := rng.randf_range(2.0, 3.2)
 	if not _take(f, p, Vector3(w + 1.2, 1.4, 2.2), yaw, true):
 		return
-	var top: Color = Color(0.95, 0.94, 0.9) if what == "party" else _wood()
-	_b(f, "box", p + Vector3(0, 0.82, 0), top, Vector3(w, 0.08, 1.1), yaw)
-	for s in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]:
-		_b(f, "box", _o(p, yaw, Vector3(s.x * (w * 0.5 - 0.1), 0.4, s.z * 0.45)), Color(0.35, 0.25, 0.15), Vector3(0.08, 0.8, 0.08), yaw)
-	if what == "party":
+	var top := 0.82
+	if what == "party":  # a long white cloth down to the floor
+		_b(f, "box", p + Vector3(0, 0.82, 0), Color(0.95, 0.94, 0.9), Vector3(w, 0.08, 1.1), yaw)
 		_b(f, "box", p + Vector3(0, 0.6, 0), Color(0.95, 0.94, 0.9), Vector3(w + 0.04, 0.45, 1.14), yaw)
+		_m(f, "Table_Large", p, yaw, Vector3(w / 2.84, 0.95, 1.0))
+		top = 0.86
+	else:
+		_m(f, "Table_Large", p, yaw, Vector3(w / 2.84, 1.0, 1.0))
 	for k in int(w * 2.5):
-		var o := Vector3(rng.randf_range(-w * 0.45, w * 0.45), 0.9, rng.randf_range(-0.4, 0.4))
+		var o := Vector3(rng.randf_range(-w * 0.45, w * 0.45), top, rng.randf_range(-0.38, 0.38))
 		var q := _o(p, yaw, o)
-		match rng.randi() % 5:
-			0: _b(f, "cyl", q + Vector3(0, 0.02, 0), Color(0.95, 0.95, 0.98), Vector3(0.3, 0.03, 0.3))
-			1: _b(f, "ball", q + Vector3(0, 0.1, 0), _pick(VEG), Vector3.ONE * 0.18)
-			2: _b(f, "cyl", q + Vector3(0, 0.12, 0), _pick([Color(0.6, 0.95, 0.7), Color(0.95, 0.75, 0.5), Color(0.8, 0.2, 0.3)]), Vector3(0.08, 0.24, 0.08))
+		match rng.randi() % 6:
+			0: _m(f, "Table_Plate", q, rng.randf() * TAU, 1.0)
+			1:
+				_m(f, "Table_Plate", q, rng.randf() * TAU, 1.0)
+				_b(f, "ball", q + Vector3(0, 0.08, 0), _pick(VEG), Vector3.ONE * 0.18)
+			2: _m(f, "Bottle_1", q, rng.randf() * TAU, 0.8, _pick([Color(0.6, 0.95, 0.7), Color(1.0, 0.8, 0.6), Color(1.0, 0.5, 0.55)]))
 			3: _b(f, "ball", q + Vector3(0, 0.08, 0), Color(0.85, 0.65, 0.35), Vector3(0.35, 0.16, 0.22), yaw)
-			4: _b(f, "cyl", q + Vector3(0, 0.1, 0), Color(0.55, 0.35, 0.2), Vector3(0.3, 0.2, 0.3))
-	# chairs or stools round it
+			4: _m(f, "Mug", q, rng.randf() * TAU, 1.2)
+			5: _m(f, "Pot_1", q, rng.randf() * TAU, 1.0)
+	# chairs round it, facing in
 	for s in [-1.0, 1.0]:
 		for k in 2:
 			var o2 := Vector3(-w * 0.25 + k * w * 0.5, 0, s * 0.95)
-			_b(f, "box", _o(p, yaw, o2) + Vector3(0, 0.45, 0), _wood(), Vector3(0.45, 0.06, 0.45), yaw)
-			_b(f, "box", _o(p, yaw, o2) + Vector3(0, 0.22, 0), Color(0.3, 0.22, 0.14), Vector3(0.38, 0.44, 0.38), yaw)
-			if what == "party":
-				_b(f, "box", _o(p, yaw, o2 + Vector3(0, 0, s * 0.22)) + Vector3(0, 0.8, 0), GOLD, Vector3(0.45, 0.7, 0.06), yaw)
+			_m(f, "Chair_1", _o(p, yaw, o2), yaw + (PI if s > 0 else 0.0) + rng.randf_range(-0.12, 0.12), 1.0, GOLD.lightened(0.3) if what == "party" else Color.WHITE)
 	if what == "party":
 		_b(f, "cyl", p + Vector3(0, 1.1, 0), GOLD, Vector3(0.08, 0.5, 0.08))
 		_b(f, "ball", p + Vector3(0, 1.4, 0), Color(1.0, 0.8, 0.45), Vector3.ONE * 0.12, 0.0, 3.0)
@@ -564,8 +591,12 @@ func _sacks(f: String, p: Vector3, yaw: float) -> void:
 	cur_kind = "sacks"
 	if not _take(f, p, Vector3(1.6, 0.9, 1.6), yaw, false):
 		return
-	for i in 5:
-		_b(f, "ball", p + Vector3(rng.randf_range(-0.55, 0.55), 0.28 + (0.38 if i == 4 else 0.0), rng.randf_range(-0.55, 0.55)), Color(0.85, 0.78, 0.6).lerp(Color(0.6, 0.55, 0.45), rng.randf()), Vector3(0.75, 0.55, 0.6), rng.randf() * TAU)
+	for i in 4:
+		var q := p + Vector3(rng.randf_range(-0.45, 0.45), 0, rng.randf_range(-0.45, 0.45))
+		if i == 3:  # one lying across the others
+			_m(f, "Bag", p + Vector3(0, 0.5, 0), rng.randf() * TAU, 0.9, Color.WHITE, PI * 0.45)
+		else:
+			_m(f, "Bag", q, rng.randf() * TAU, rng.randf_range(0.9, 1.1), Color.WHITE.lerp(Color(0.85, 0.8, 0.7), rng.randf()))
 
 
 func _barrels(f: String, p: Vector3, yaw: float) -> void:
@@ -576,11 +607,9 @@ func _barrels(f: String, p: Vector3, yaw: float) -> void:
 	for i in n:
 		var q := p + (Vector3(cos(yaw + i * 2.1), 0, sin(yaw + i * 2.1)) * 0.55 if n > 1 and i < 3 else Vector3.ZERO)
 		if i == 3:
-			q = p + Vector3(0, 1.0, 0)
-		var c: Color = _pick([Color(0.45, 0.3, 0.18), Color(0.38, 0.25, 0.14), Color(0.5, 0.36, 0.22)])
-		_b(f, "cyl", q + Vector3(0, 0.5, 0), c, Vector3(0.9, 1.0, 0.9))
-		_b(f, "cyl", q + Vector3(0, 0.22, 0), Color(0.22, 0.2, 0.2), Vector3(0.95, 0.06, 0.95))
-		_b(f, "cyl", q + Vector3(0, 0.78, 0), Color(0.22, 0.2, 0.2), Vector3(0.95, 0.06, 0.95))
+			q = p + Vector3(0, 1.04, 0)
+		var kind := "Barrel_Apples" if rng.randf() < 0.15 and i < 3 else "Barrel"
+		_m(f, kind, q, rng.randf() * TAU, Vector3(1.25, 1.15, 1.25))
 
 
 func _veg_crates(f: String, p: Vector3, yaw: float) -> void:
@@ -589,10 +618,9 @@ func _veg_crates(f: String, p: Vector3, yaw: float) -> void:
 		return
 	for k in 2:
 		var q := _o(p, yaw, Vector3(-0.55 + k * 1.1, 0, 0))
-		_b(f, "box", q + Vector3(0, 0.3, 0), _wood(), Vector3(1.0, 0.6, 0.8), yaw)
-		var vc: Color = _pick(VEG)
-		for j in 6:
-			_b(f, "ball", q + _o(Vector3.ZERO, yaw, Vector3(rng.randf_range(-0.35, 0.35), 0.66, rng.randf_range(-0.28, 0.28))), vc, Vector3.ONE * 0.2)
+		_m(f, _pick(["FarmCrate_Apple", "FarmCrate_Carrot"]), q, yaw + rng.randf_range(-0.1, 0.1), 1.45)
+		if rng.randf() < 0.4:
+			_m(f, _pick(["FarmCrate_Empty", "FarmCrate_Apple"]), q + Vector3(0, 0.34, 0), yaw + rng.randf_range(-0.3, 0.3), 1.4)
 
 
 func _chopping(f: String, p: Vector3, yaw: float) -> void:
@@ -611,24 +639,22 @@ func _pots(f: String, p: Vector3, yaw: float) -> void:
 		return
 	_b(f, "box", p + Vector3(0, 0.35, 0), Color(0.22, 0.22, 0.24), Vector3(1.4, 0.7, 1.0), yaw)
 	_b(f, "box", p + Vector3(0, 0.72, 0), Color(1.0, 0.45, 0.15), Vector3(1.2, 0.04, 0.8), yaw, 2.0)
-	_b(f, "cyl", _o(p, yaw, Vector3(-0.3, 0.95, 0)), Color(0.3, 0.3, 0.32), Vector3(0.55, 0.45, 0.55))
-	_b(f, "cyl", _o(p, yaw, Vector3(0.35, 0.85, 0)), Color(0.6, 0.4, 0.25), Vector3(0.45, 0.25, 0.45))
+	_m(f, "Cauldron", _o(p, yaw, Vector3(-0.3, 0.72, 0)), rng.randf() * TAU, 0.62)
+	_m(f, "Pot_1", _o(p, yaw, Vector3(0.38, 0.72, 0)), rng.randf() * TAU, 1.3)
 
 
 func _desk(f: String, p: Vector3, yaw: float) -> void:
 	cur_kind = "desk"
 	if not _take(f, p, Vector3(2.4, 1.4, 1.8), yaw, true):
 		return
-	var wood := _wood().darkened(0.2)
-	_b(f, "box", p + Vector3(0, 0.45, 0), wood, Vector3(2.0, 0.9, 1.0), yaw)
-	_b(f, "box", p + Vector3(0, 0.92, 0), Color(0.2, 0.4, 0.25), Vector3(1.8, 0.03, 0.8), yaw)
+	_m(f, "Table_Large", p, yaw, Vector3(0.7, 1.1, 0.92))
+	_b(f, "box", p + Vector3(0, 0.915, 0), Color(0.2, 0.4, 0.25), Vector3(1.6, 0.02, 0.7), yaw)
 	for k in 4:
-		_b(f, "box", _o(p, yaw, Vector3(rng.randf_range(-0.7, 0.7), 0.95, rng.randf_range(-0.3, 0.3))), Color(0.95, 0.92, 0.82), Vector3(0.3, 0.01, 0.4), yaw + rng.randf_range(-0.4, 0.4))
+		_b(f, "box", _o(p, yaw, Vector3(rng.randf_range(-0.7, 0.7), 0.935, rng.randf_range(-0.3, 0.3))), Color(0.95, 0.92, 0.82), Vector3(0.3, 0.01, 0.4), yaw + rng.randf_range(-0.4, 0.4))
 	_b(f, "cyl", _o(p, yaw, Vector3(0.7, 1.05, -0.2)), Color(0.95, 0.92, 0.85), Vector3(0.06, 0.25, 0.06))
 	_b(f, "ball", _o(p, yaw, Vector3(0.7, 1.22, -0.2)), Color(1.0, 0.8, 0.4), Vector3.ONE * 0.07, 0.0, 3.0)
-	_b(f, "box", _o(p, yaw, Vector3(-0.5, 1.02, 0.2)), _pick(CLOTHS), Vector3(0.45, 0.12, 0.3), yaw)
-	_b(f, "box", _o(p, yaw, Vector3(0, 0.5, 0.85)), wood, Vector3(0.55, 1.0, 0.1), yaw)
-	_b(f, "box", _o(p, yaw, Vector3(0, 0.45, 0.65)), _pick(CLOTHS), Vector3(0.55, 0.1, 0.5), yaw)
+	_m(f, _pick(["Book_Stack_1", "Book_Stack_2"]), _o(p, yaw, Vector3(-0.55, 0.92, 0.15)), yaw + rng.randf_range(-0.4, 0.4), 1.3)
+	_m(f, "Chair_1", _o(p, yaw, Vector3(0, 0, 0.8)), yaw + PI, 1.0)
 
 
 func _armchairs(f: String, p: Vector3, yaw: float) -> void:
@@ -662,8 +688,8 @@ func _book_piles(f: String, p: Vector3, yaw: float) -> void:
 		return
 	for s in 2:
 		var q := _o(p, yaw, Vector3(s * 0.6 - 0.3, 0, 0))
-		for k in rng.randi_range(3, 7):
-			_b(f, "box", q + Vector3(0, 0.06 + k * 0.1, 0), _pick(CLOTHS), Vector3(0.4, 0.09, 0.3), yaw + rng.randf_range(-0.3, 0.3))
+		for k in rng.randi_range(1, 3):
+			_m(f, _pick(["Book_Stack_1", "Book_Stack_2"]), q + Vector3(0, k * 0.27, 0), yaw + rng.randf_range(-0.5, 0.5), 1.35)
 
 
 func _rug(f: String, p: Vector3, yaw: float) -> void:
@@ -680,23 +706,17 @@ func _candelabra(f: String, p: Vector3) -> void:
 	cur_kind = "candelabra"
 	if not _take(f, p, Vector3(0.8, 2.4, 0.8), 0.0, true):
 		return
-	_b(f, "cyl", p + Vector3(0, 1.0, 0), GOLD, Vector3(0.1, 2.0, 0.1))
-	_b(f, "cyl", p + Vector3(0, 0.05, 0), GOLD, Vector3(0.6, 0.1, 0.6))
-	for k in 5:
-		var a := TAU * k / 5.0
-		_b(f, "ball", p + Vector3(cos(a) * 0.3, 2.15, sin(a) * 0.3), Color(1.0, 0.8, 0.45), Vector3.ONE * 0.1, 0.0, 3.0)
-	_b(f, "ring", p + Vector3(0, 2.0, 0), GOLD, Vector3(0.7, 0.7, 0.7))
+	_m(f, "CandleStick_Stand", p, rng.randf() * TAU, Vector3(1.1, 1.65, 1.1), GOLD.lightened(0.4))
+	_b(f, "ball", p + Vector3(0, 2.05, 0), Color(1.0, 0.8, 0.45), Vector3.ONE * 0.16, 0.0, 3.0)
 
 
 func _bench(f: String, p: Vector3, yaw: float) -> void:
 	cur_kind = "bench"
 	if not _take(f, p, Vector3(2.2, 1.0, 0.8), yaw, true):
 		return
-	var c := _wood() if f != "roofs" else Color(0.9, 0.88, 0.84)
-	_b(f, "box", p + Vector3(0, 0.45, 0), c, Vector3(2.0, 0.08, 0.5), yaw)
-	_b(f, "box", _o(p, yaw, Vector3(0, 0.75, 0.22)), c, Vector3(2.0, 0.5, 0.06), yaw)
-	for s in [-0.85, 0.85]:
-		_b(f, "box", _o(p, yaw, Vector3(s, 0.22, 0)), Color(0.2, 0.2, 0.22), Vector3(0.08, 0.44, 0.45), yaw)
+	var col := Color.WHITE if f != "roofs" else Color(1.3, 1.3, 1.3)
+	_m(f, "Bench", p, yaw, Vector3(0.75, 0.9, 1.0), col)
+	_b(f, "box", _o(p, yaw, Vector3(0, 0.75, 0.24)), _wood() if f != "roofs" else Color(0.9, 0.88, 0.84), Vector3(2.0, 0.42, 0.06), yaw)
 
 
 func _easel(f: String, p: Vector3, yaw: float) -> void:
@@ -733,7 +753,8 @@ func _kegs(f: String, p: Vector3) -> void:
 		var k := i if i < 3 else (i - 3 if i < 5 else 0)
 		var n := 3 - row
 		var x := (k - (n - 1) * 0.5) * 0.55
-		_b(f, "cyl", p + Vector3(x, 0.25 + row * 0.45, 0), Color(0.3, 0.45, 0.32), Vector3(0.5, 0.6, 0.5), 0.0, 0.0, PI * 0.5)
+		# lying on its side: the barrel's height runs along x
+		_m(f, "Barrel", p + Vector3(x - 0.0, 0.26 + row * 0.45, -0.4), PI * 0.5, Vector3(0.74, 0.95, 0.74), Color(0.8, 1.0, 0.85), PI * 0.5)
 	_b(f, "box", p + Vector3(0, 0.45, 0.5), Color(0.6, 1.0, 0.7), Vector3(0.2, 0.2, 0.02), 0.0, 1.2)
 
 
@@ -987,8 +1008,8 @@ func _wash_tubs(f: String, p: Vector3, yaw: float) -> void:
 		return
 	for k in 2:
 		var q := _o(p, yaw, Vector3(-0.55 + k * 1.1, 0, 0))
-		_b(f, "cyl", q + Vector3(0, 0.3, 0), Color(0.55, 0.4, 0.25), Vector3(0.9, 0.6, 0.9))
-		_b(f, "cyl", q + Vector3(0, 0.56, 0), Color(0.75, 0.85, 0.9), Vector3(0.8, 0.04, 0.8), 0.0, 0.4)
+		_m(f, "Bucket_Wooden_1", q, rng.randf() * TAU, Vector3(2.1, 2.0, 2.1))
+		_b(f, "cyl", q + Vector3(0, 0.5, 0), Color(0.75, 0.85, 0.9), Vector3(0.8, 0.03, 0.8), 0.0, 0.4)
 	_b(f, "box", _o(p, yaw, Vector3(0, 0.5, 0.55)), Color(0.6, 0.6, 0.62), Vector3(0.5, 0.7, 0.04), yaw, 0.0, 0.3)
 
 
@@ -1017,19 +1038,15 @@ func _stall(f: String, p: Vector3, yaw: float) -> void:
 	if not _take(f, p, Vector3(3.2, 2.8, 2.4), yaw, true):
 		return
 	var cloth: Color = _pick(CLOTHS)
-	_b(f, "box", p + Vector3(0, 0.5, 0), _wood(), Vector3(3.0, 1.0, 1.2), yaw)
-	for s in [Vector3(-1.45, 0, -0.55), Vector3(1.45, 0, -0.55), Vector3(-1.45, 0, 0.9), Vector3(1.45, 0, 0.9)]:
-		_b(f, "box", _o(p, yaw, s + Vector3(0, 1.3, 0)), Color(0.35, 0.25, 0.15), Vector3(0.1, 2.6, 0.1), yaw)
-	for k in 5:
-		_b(f, "box", _o(p, yaw, Vector3(-1.2 + k * 0.6, 2.6, 0.15)), cloth if k % 2 == 0 else Color(0.95, 0.94, 0.9), Vector3(0.6, 0.06, 1.8), yaw, 0.0, 0.0)
+	_m(f, "Stall_Empty", p, yaw + PI, Vector3(1.6, 1.0, 1.3), Color.WHITE.lerp(cloth.lightened(0.3), 0.35))
 	var goods := rng.randi() % 4
 	for k in 10:
-		var q := _o(p, yaw, Vector3(rng.randf_range(-1.3, 1.3), 1.08, rng.randf_range(-0.45, 0.45)))
+		var q := _o(p, yaw, Vector3(rng.randf_range(-1.2, 1.2), 0.84, rng.randf_range(-0.4, 0.4)))
 		match goods:
-			0: _b(f, "ball", q, _pick(VEG), Vector3.ONE * 0.22)
-			1: _b(f, "box", q, _pick(CLOTHS), Vector3(0.4, 0.12, 0.3), rng.randf())
-			2: _b(f, "cyl", q + Vector3(0, 0.1, 0), _pick([Color(0.6, 0.95, 0.7), Color(0.95, 0.75, 0.5), Color(0.8, 0.2, 0.3)]), Vector3(0.12, 0.3, 0.12))
-			3: _b(f, "ball", q, Color(0.85, 0.65, 0.35), Vector3(0.4, 0.2, 0.25), rng.randf())
+			0: _b(f, "ball", q + Vector3(0, 0.1, 0), _pick(VEG), Vector3.ONE * 0.22)
+			1: _b(f, "box", q + Vector3(0, 0.06, 0), _pick(CLOTHS), Vector3(0.4, 0.12, 0.3), rng.randf())
+			2: _m(f, "Bottle_1", q, rng.randf() * TAU, 0.9, _pick([Color(0.6, 0.95, 0.7), Color(1.0, 0.8, 0.6), Color(1.0, 0.5, 0.55)]))
+			3: _m(f, _pick(["Pot_1", "Mug", "Vase_4"]), q, rng.randf() * TAU, 0.8)
 	_b(f, "ball", _o(p, yaw, Vector3(1.2, 2.2, -0.6)), Color(1.0, 0.8, 0.45), Vector3.ONE * 0.2, 0.0, 3.0)
 	if not L.defer_walks:
 		L.folk(f, "porter", _o(p, yaw, Vector3(0, 0, 1.0)), yaw + PI, CHAT, 0.0, rng.randf_range(0.8, 1.3))
@@ -1039,10 +1056,7 @@ func _dummy(f: String, p: Vector3, yaw: float) -> void:
 	cur_kind = "dummy"
 	if not _take(f, p, Vector3(1.0, 2.0, 1.0), yaw, true):
 		return
-	_b(f, "box", p + Vector3(0, 0.6, 0), _wood(), Vector3(0.12, 1.2, 0.12))
-	_b(f, "ball", p + Vector3(0, 1.3, 0), Color(0.85, 0.75, 0.5), Vector3(0.6, 0.8, 0.5))
-	_b(f, "ball", p + Vector3(0, 1.85, 0), Color(0.85, 0.75, 0.5), Vector3.ONE * 0.4)
-	_b(f, "box", p + Vector3(0, 1.4, 0), _wood(), Vector3(1.2, 0.1, 0.1), yaw)
+	_m(f, "Dummy", p, yaw, 1.05)
 
 
 func _target(f: String, p: Vector3, yaw: float) -> void:
@@ -1060,12 +1074,8 @@ func _weapon_rack(f: String, p: Vector3, yaw: float) -> void:
 	cur_kind = "weapon_rack"
 	if not _take(f, p, Vector3(2.2, 2.2, 0.8), yaw, true):
 		return
-	_b(f, "box", p + Vector3(0, 0.3, 0), _wood(), Vector3(2.0, 0.1, 0.5), yaw)
-	_b(f, "box", p + Vector3(0, 1.4, 0), _wood(), Vector3(2.0, 0.1, 0.2), yaw)
-	for k in 6:
-		_b(f, "box", _o(p, yaw, Vector3(-0.85 + k * 0.34, 1.0, 0)), Color(0.45, 0.32, 0.2), Vector3(0.05, 2.0, 0.05), yaw)
-		_b(f, "cone", _o(p, yaw, Vector3(-0.85 + k * 0.34, 2.1, 0)), Color(0.8, 0.82, 0.85), Vector3(0.1, 0.25, 0.1))
-	_b(f, "cyl", _o(p, yaw, Vector3(1.4, 0.5, 0)), Color(0.75, 0.15, 0.15), Vector3(0.7, 0.08, 0.7), yaw, 0.0, PI * 0.5)
+	_m(f, "WeaponStand", p, yaw, Vector3(1.4, 1.45, 0.85))
+	_m(f, "Shield_Wooden", _o(p, yaw, Vector3(1.3, 0.42, 0)), yaw + PI * 0.5, 1.3, Color.WHITE, -0.25)
 
 
 func _tent(f: String, p: Vector3, yaw: float) -> void:

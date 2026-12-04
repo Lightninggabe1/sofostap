@@ -2298,6 +2298,9 @@ func run_test(folder: String) -> void:
 	if cutaway:
 		await _cutaway_shots(folder)
 		return
+	if OS.get_environment("SOFO_PROPSHOTS") != "":
+		await _prop_shots(folder)
+		return
 	if OS.get_environment("SOFO_FOLKSHOTS") != "":
 		await _folk_shots(folder)
 		return
@@ -2533,6 +2536,82 @@ func _folk_shots(folder: String) -> void:
 		await _t_wait(1.2)
 		_t_shot(folder, "FOLK", s[0] + "_b")
 	print("C5 folk shots done")
+	get_tree().quit()
+
+
+## Pictures only (SOFO_PROPSHOTS=1 SOFO_CHTEST=<folder>, in a window): a close look at one
+## of each kind of furniture and store the filler placed, from in front.
+func _prop_shots(folder: String) -> void:
+	AudioServer.set_bus_mute(0, true)
+	while stage == "convoy":
+		cine_skip = true
+		await _t_wait(0.5)
+	main.hud.visible = false
+	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 60.0
+	var want := {"shelves": 4, "dresser": 1, "cabinet": 1, "crates": 1, "table": 2, "sacks": 1, "barrels": 1,
+		"veg_crates": 1, "pots": 1, "desk": 1, "book_piles": 1, "candelabra": 1, "bench": 1, "kegs": 1,
+		"wash_tubs": 1, "stall": 2, "dummy": 1, "weapon_rack": 1, "side_table": 1, "pedestal": 2}
+	var got := {}
+	for st in life.fill.sites:
+		var kind: String = st["kind"]
+		var one: String = kind + "_" + st["f"]
+		if not want.has(kind) or got.has(one):
+			continue
+		got[one] = 1
+		var p: Vector3 = st["p"]
+		var b := Basis(Vector3.UP, st["yaw"])
+		cam.make_current()
+		cam.global_position = p + b * Vector3(1.4, 2.2, -4.2)
+		cam.look_at(p + Vector3(0, 0.9, 0))
+		for k in 30:
+			await get_tree().process_frame
+		_t_shot(folder, "PROP", one)
+	# the wall furniture Chapter 5 has no room for (Chapters 2 and 4 use it): a test row far out
+	# on its own floor and light, wall at -z, fronts facing +z
+	var fl = life.fill
+	fl.cur_area = -1
+	life.groups = {}
+	life.bit_groups = {}
+	life.model_groups = {}
+	life.smoke = []
+	var row := [["books", 2.8], ["jars", 2.6], ["kegs", 2.8], ["dresser", 2.4], ["cabinet", 2.0], ["side_table", 2.0], ["pedestal", 1.0], ["table", 3.0], ["desk", 2.4], ["bench", 2.2], ["stall", 3.2]]
+	var base := Vector3(0, 0, -420)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(80, 30)
+	ground.mesh = pm
+	add_child(ground)
+	ground.global_position = base + Vector3(20, 0, 0)
+	var sun := DirectionalLight3D.new()
+	add_child(sun)
+	sun.rotation_degrees = Vector3(-50, 20, 0)
+	for i in row.size():
+		var c := base + Vector3(i * 4.0, 0, 0)
+		var what: String = row[i][0]
+		var w: float = row[i][1]
+		match what:
+			"books", "jars", "kegs": fl._shelves("hall", c, 0.0, w, what)
+			"dresser": fl._dresser("hall", c, 0.0, w)
+			"cabinet": fl._cabinet("hall", c, 0.0, w)
+			"side_table": fl._side_table("hall", c, 0.0, w)
+			"pedestal": fl._pedestal("hall", c, 0.0)
+			"table": fl._table("hall", c, 0.0, "food")
+			"desk": fl._desk("hall", c, 0.0)
+			"bench": fl._bench("hall", c, 0.0)
+			"stall": fl._stall("hall", c, 0.0)
+	life._flush()
+	for i in row.size():
+		var c := base + Vector3(i * 4.0, 0, 0)
+		cam.make_current()
+		cam.global_position = c + Vector3(0.8, 2.0, 4.2)
+		cam.look_at(c + Vector3(0, 1.0, 0))
+		for k in 20:
+			await get_tree().process_frame
+		_t_shot(folder, "PROP", "wall_%s" % row[i][0])
+	print("C5 prop shots done ", got)
 	get_tree().quit()
 
 
