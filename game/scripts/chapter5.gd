@@ -38,6 +38,7 @@ const START_YAW := {"roof": PI * 0.5, "ball": 0.0, "cellar": PI * 0.5}
 const PILLARS := {"pillar_e1": Vector3(30, -16, 12), "pillar_e2": Vector3(30, -16, 70), "pillar_w1": Vector3(-30, -16, 12), "pillar_w2": Vector3(-30, -16, 70)}
 
 var sun: DirectionalLight3D
+var cutaway := OS.get_environment("SOFO_CUTAWAY") != ""  # pictures only: build without roofs
 var water_mats: Array = []
 var wagon: Node3D
 var king: Node3D
@@ -1247,7 +1248,7 @@ func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, 
 					var off: float = fixed + (out if side in ["s", "e"] else -out)
 					var c3 := Vector3(a, y, off) if along_x else Vector3(off, y, a)
 					_bx(f, size, c3, _glow(Color(1.0, 0.78, 0.4), 1.6) if (i + row) % 3 else _mat(Color(0.12, 0.13, 0.16)), false)
-	if roofed:
+	if roofed and not cutaway:
 		_bx(f, Vector3(x1 - x0, 0.8, z1 - z0), Vector3((x0 + x1) * 0.5, y0 + h - 0.4, (z0 + z1) * 0.5), _mat(Color(0.32, 0.3, 0.34)))
 		# a cornice so the roof edge reads from far away
 		_bx(f, Vector3(x1 - x0 + 1.2, 0.6, z1 - z0 + 1.2), Vector3((x0 + x1) * 0.5, y0 + h - 1.1, (z0 + z1) * 0.5), _mat(Color(0.75, 0.62, 0.35), 0.5, 0.4), false)
@@ -1789,6 +1790,9 @@ func _build_wagon() -> void:
 func run_test(folder: String) -> void:
 	fight_test = OS.get_environment("SOFO_FIGHT") == "1"
 	var tag := "C5"
+	if cutaway:
+		await _cutaway_shots(folder)
+		return
 	await _t_wait(2.0)
 	_t_shot(folder, tag, "01_convoy")
 	while stage == "convoy":
@@ -1968,3 +1972,39 @@ func _fight_finale() -> void:
 		await _t_wait(1.0)
 		if stage != "assault":
 			break
+
+
+## Pictures only (SOFO_CUTAWAY=1 with SOFO_CHTEST=<folder>, in a window): the palace from the air
+## with the roofs off, then the cellars seen through the ground (the near plane cuts it away).
+func _cutaway_shots(folder: String) -> void:
+	AudioServer.set_bus_mute(0, true)
+	for id in pieces:
+		pieces[id]["node"].visible = false
+	main.hud.visible = false
+	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.far = 3000.0
+	cam.make_current()
+	var lit := DirectionalLight3D.new()  # a soft daylight so the rooms read from above
+	add_child(lit)
+	lit.rotation_degrees = Vector3(-60, 30, 0)
+	lit.light_energy = 1.2
+	await _t_wait(3.0)
+	for s in [["01_whole_palace", Vector3(230, 430, 520), Vector3(-10, 0, 140), 50.0, 0.05],
+			["02_hall_and_wings", Vector3(60, 190, 230), Vector3(0, 0, 40), 50.0, 0.05],
+			["03_hall_close", Vector3(25, 75, 120), Vector3(0, 0, 30), 55.0, 0.05],
+			["04_cellars", Vector3(0, 210, 41), Vector3(0, -16, 40), 38.0, 211.5],
+			["05_bailey_gate", Vector3(-150, 160, 470), Vector3(0, 0, 320), 50.0, 0.05]]:
+		cam.fov = s[3]
+		cam.near = s[4]
+		cam.global_position = s[1]
+		if s[0] == "04_cellars":
+			cam.rotation = Vector3(-PI * 0.5, 0, 0)
+		else:
+			cam.look_at(s[2])
+		for k in 20:
+			await get_tree().process_frame
+		_t_shot(folder, "C5", s[0])
+	print("C5 cutaway done")
+	get_tree().quit()
