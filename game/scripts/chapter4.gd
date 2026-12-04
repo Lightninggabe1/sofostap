@@ -1393,7 +1393,7 @@ func _build_ridge() -> void:
 		_prop(f, "nature/Bush_Common_Flowers.gltf", Vector3(-27.0 + i * 1.5, 0, 12.5), 0.0, 0.9)
 	_scatter(f, "nature/Rock_Medium_3.gltf", Vector2(10, 0), Vector2(60, 50), 10, 0.8, 1.5, func(p: Vector2) -> bool: return p.length() < 22.0, 13)
 	# the old oak: Hedwig's perch
-	_prop(f, "nature/TwistedTree_1.gltf", Vector3(-15, 0, 9), 0.0, 1.8, true)
+	_prop(f, "nature/TwistedTree_1.gltf", Vector3(-15, 0, 9), 0.0, 1.8, false)
 	_spot("perch", f, Vector3(-13.5, 0, 9), "PERCH", "Hold to fly up the old oak and spot the trebuchets", "hedwig", 1.5,
 		func(): return stage == "infiltrate",
 		func(): _do_perch(), Color(0.85, 0.95, 1.0))
