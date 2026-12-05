@@ -171,7 +171,7 @@ func _ready() -> void:
 	col.position.y = 0.55 * size
 	add_child(col)
 	collision_layer = 2
-	collision_mask = 3
+	collision_mask = 7  # the world, each other, and the toys (layer 3)
 	model = Plush.make_guard(rank)
 	model.scale = Vector3.ONE * MODEL_SCALE * size
 	add_child(model)

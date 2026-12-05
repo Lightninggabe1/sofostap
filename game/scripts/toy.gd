@@ -374,7 +374,8 @@ var wall_along := Vector3.ZERO  # which way along the wall the run goes
 var wallrun_cd := 0.0
 var wallrun_said := -1.0  # the WALL-RUN label shows once per leap
 var edge_d := 0.0  # an auto-jump's gap: the jump carries you across it whatever your speed
-var pace := 1.0  # a level's walking pace (Chapter 5 slows everyone down indoors)
+var pace := 1.0
+var last_dir := Vector3.ZERO  # the stick, in the world, this frame (attacks aim with it)  # a level's walking pace (Chapter 5 slows everyone down indoors)
 const FLOW_BOOST := 0.3  # top speed from flow: +30% (was +75%, far too fast to take anything in)
 const WALLRUN_TIME := 2.0
 var down_t := 0.0  # how long this toy has been knocked out (Rekindle)
@@ -408,7 +409,9 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.5
 	add_child(col)
-	collision_layer = 2  # characters: the camera's spring arm only collides with the world (layer 1)
+	# toys are on their own layer (3): they walk through each other, so a crowd of squadmates
+	# never boxes the player in, but still bump into the world (1) and enemies (2)
+	collision_layer = 4
 	collision_mask = 3
 	# squadmates pass through each other, so the pack can never wall the player in
 	for t in get_tree().get_nodes_in_group("toys"):
@@ -550,6 +553,7 @@ func _physics_process(delta: float) -> void:
 		_ai(delta)
 
 	var dir := _input_dir()
+	last_dir = dir
 	match state:
 		S.FREE:
 			_state_free(delta, dir)
@@ -842,6 +846,20 @@ func _ai_pick_target(leader):
 ## waits a step back, attacks are paced, abilities are rare, ultimates are saved
 ## for a crowd or a player in trouble.
 func _ai_fight(target, leader) -> void:
+	# a boss (meta "boss_ring") is the player's fight: squadmates keep outside his ring, and
+	# only step in when his guard is broken
+	for b in get_tree().get_nodes_in_group("boss_ring"):
+		if not b.is_alive() or b.is_staggered():
+			continue
+		var off: Vector3 = global_position - b.global_position
+		off.y = 0.0
+		var ring: float = b.get_meta("boss_ring", 6.0)
+		if off.length() < ring:
+			ai_dir = off.normalized() if off.length() > 0.1 else Vector3.RIGHT
+			return
+		if target == b:
+			face_yaw = _yaw_of(-off)
+			return  # watch from the ring
 	var to2: Vector3 = target.global_position - global_position
 	to2.y = 0.0
 	var d := to2.length()
@@ -1050,6 +1068,24 @@ func _is_heavy(a: Dictionary) -> bool:
 func _state_attack(delta: float, dir: Vector3) -> void:
 	_damp(delta, 9.0)
 	var a := attack
+	# steer: during the wind-up and the recovery you turn where the stick points (onto the
+	# enemy that way if there is one); only the swing itself is locked
+	var swinging: bool = state_t >= a["start"] and state_t < a["start"] + a["active"]
+	if controlled and dir.length() > 0.3 and not swinging:
+		var want := _yaw_of(dir)
+		var t := _enemy_towards(dir, 4.0)
+		if t:
+			want = _yaw_to(t.global_position)
+		face_yaw = lerp_angle(face_yaw, want, 1.0 - exp(-22.0 * delta))
+	# once the hit has landed, dodge or jump cuts the rest of the move short
+	if attack_hit and queued == "dodge":
+		combo_step = 0
+		_start_dodge(dir)
+		return
+	if attack_hit and queued == "jump" and parkour:
+		combo_step = 0
+		state = S.FREE  # the jump itself happens in _parkour this frame
+		return
 	# hold heavy to charge it: stronger, launches, and breaks shields
 	if _is_heavy(a) and not attack_hit and state_t >= a["start"] * 0.9 and heavy_held() and charge < CHARGE_TIME:
 		charge += delta
@@ -1063,7 +1099,7 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 	if not attack_hit and state_t >= a["start"]:
 		attack_hit = true
 		_do_hit(a)
-	if state_t >= a["start"] + a["active"]:
+	if state_t >= a["start"] + a["active"] * 0.6:  # chain the next hit a touch sooner
 		var heavy := _is_heavy(a)
 		var lights: Array = kit["light"]
 		if queued == "light" and not heavy and combo_step < lights.size() - 1:
@@ -1073,9 +1109,6 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 		if queued == "heavy" and not heavy:
 			combo_step = 0
 			_start_attack(kit["heavy"])
-			return
-		if queued == "dodge":
-			_start_dodge(dir)
 			return
 	if state_t >= a["start"] + a["active"] + a["recover"]:
 		state = S.FREE
@@ -1828,7 +1861,14 @@ func _yaw_to(p: Vector3) -> float:
 ## there it attacks where the camera looks.
 func _aim(max_dist: float) -> void:
 	var t: Node3D = null
-	if controlled and camera_rig:
+	if controlled and last_dir.length() > 0.3:
+		# pushing the stick: hit the enemy that way, or swing that way
+		t = _enemy_towards(last_dir, max_dist)
+		if t == null:
+			face_yaw = _yaw_of(last_dir)
+			model.rotation.y = face_yaw
+			return
+	elif controlled and camera_rig:
 		var cam_fwd: Vector3 = camera_rig.forward()
 		var best_d := max_dist
 		for e in _enemies():
@@ -1848,6 +1888,29 @@ func _aim(max_dist: float) -> void:
 	if t:
 		face_yaw = _yaw_to(t.global_position)
 		model.rotation.y = face_yaw
+
+
+## The nearest living enemy within 60 degrees of a direction (soft lock-on).
+func _enemy_towards(d: Vector3, max_dist: float) -> Node3D:
+	var f := Vector3(d.x, 0, d.z).normalized()
+	var best: Node3D = null
+	var best_score := INF
+	for e in _enemies():
+		if not e.is_alive():
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist > max_dist:
+			continue
+		var c := 1.0 if dist < 0.6 else f.dot(to / dist)
+		if c < 0.5:
+			continue
+		var score := dist * (2.0 - c)  # near and straight ahead wins
+		if score < best_score:
+			best_score = score
+			best = e
+	return best
 
 
 func _nearest_enemy(max_dist: float) -> Node3D:

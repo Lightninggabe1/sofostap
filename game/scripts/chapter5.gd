@@ -117,6 +117,8 @@ func build() -> void:
 	if OS.get_environment("SOFO_NOLIFE") == "":
 		life.build()  # after the spots: the furniture keeps clear of them
 	_collect_solids()
+	if OS.get_environment("SOFO_ZFIGHT") != "":
+		_find_zfights()
 	_split_rooms()
 	for key in rooms:
 		Perf.merge_static(rooms[key], 256.0, true)
@@ -230,7 +232,7 @@ func _solid_ok(mat: Material) -> bool:
 	if mat is BaseMaterial3D:
 		var b := mat as BaseMaterial3D
 		return b.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not b.emission_enabled and b.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat != null  # the model and bits shaders
+	return true  # the model and bits shaders, or the mesh's own materials
 
 
 func _solid_add(size: Vector3, xf: Transform3D, src := "") -> void:
@@ -256,14 +258,26 @@ func _collect_solids() -> void:
 		_zip_ends.append(z.get_meta("b"))
 	for f in floors:
 		for n in floors[f].get_children():
-			if not (n is MeshInstance3D) or n.get_script() != null or n.has_meta("keep") or not (n as Node3D).visible:
+			if n is MultiMeshInstance3D and not life.all_mmis.has(n):
+				_solid_scatter(n as MultiMeshInstance3D)
+				continue
+			if not (n is MeshInstance3D) or n.get_script() != null or not (n as Node3D).visible:
 				continue
 			var mi := n as MeshInstance3D
-			if not (mi.mesh is BoxMesh or mi.mesh is CylinderMesh or mi.mesh is SphereMesh) or not _solid_ok(mi.material_override):
+			if mi.mesh == null:
+				continue
+			var nature := mi.mesh.resource_path.contains("/nature/")
+			if n.has_meta("keep") and not nature:
+				continue
+			var mat: Material = mi.material_override if mi.material_override else mi.get_active_material(0)
+			if not _solid_ok(mat):
 				continue
 			var gx := mi.global_transform
 			var ab := mi.mesh.get_aabb()
-			_solid_add(ab.size * gx.basis.get_scale(), Transform3D(gx.basis.orthonormalized(), gx * ab.get_center()), "%s box %s" % [f, mi.material_override.resource_name if mi.material_override.resource_name != "" else str(mi.material_override.get("albedo_color"))])
+			if nature:
+				_solid_plant(ab, gx, "%s plant %s" % [f, mi.mesh.resource_path.get_file()])
+			else:
+				_solid_add(ab.size * gx.basis.get_scale(), Transform3D(gx.basis.orthonormalized(), gx * ab.get_center()), "%s mesh %s" % [f, mi.mesh.resource_path.get_file() if mi.mesh.resource_path != "" else mi.mesh.get_class()])
 	for mi in life.all_mmis:
 		if not (mi is MultiMeshInstance3D):
 			continue
@@ -281,6 +295,83 @@ func _collect_solids() -> void:
 		for i in mm.instance_count:
 			var xf := g.global_transform * mm.get_instance_transform(i)
 			_solid_add(ab.size * xf.basis.get_scale(), Transform3D(xf.basis.orthonormalized(), xf * ab.get_center()), str(g.get_meta("model", "bit")))
+
+
+## Trees: only the trunk is solid (you walk under the branches); bushes and rocks all of them.
+const SOFT_PLANTS := ["Grass", "Flower", "Clover", "Fern", "Plant", "Mushroom", "Petal", "Bush_Flowers"]
+
+func _solid_plant(ab: AABB, gx: Transform3D, src: String) -> void:
+	for w in SOFT_PLANTS:
+		if src.contains(w):
+			return  # you walk through grass and flowers
+	var size := ab.size * gx.basis.get_scale()
+	var base := gx * Vector3(ab.get_center().x, ab.position.y, ab.get_center().z)
+	var b := gx.basis.orthonormalized()
+	if size.y > 2.5:
+		var w := clampf(0.12 * maxf(size.x, size.z), 0.25, 0.9)
+		var h := size.y * 0.5
+		_solid_add(Vector3(w, h, w), Transform3D(b, base + Vector3(0, h * 0.5, 0)), src + " trunk")
+	else:
+		_solid_add(size, Transform3D(b, base + Vector3(0, size.y * 0.5, 0)), src)
+
+
+func _solid_scatter(g: MultiMeshInstance3D) -> void:
+	var mm := g.multimesh
+	if mm == null or mm.mesh == null:
+		return
+	var ab := mm.mesh.get_aabb()
+	for i in mm.instance_count:
+		_solid_plant(ab, g.global_transform * mm.get_instance_transform(i), "scatter " + mm.mesh.resource_path.get_file())
+
+
+## Flicker finder (SOFO_ZFIGHT=1): opaque boxes whose faces lie in the same plane and overlap
+## draw over each other in turn. Prints each pair once.
+func _find_zfights() -> void:
+	var faces := {}  # "axis|plane" -> [[aabb, label]]
+	for f in floors:
+		for n in floors[f].get_children():
+			if not (n is MeshInstance3D) or not ((n as MeshInstance3D).mesh is BoxMesh):
+				continue
+			var mi := n as MeshInstance3D
+			var mat: Material = mi.material_override
+			if mat is BaseMaterial3D and (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			var b := mi.global_transform.basis.orthonormalized()
+			if absf(absf(b.x.x) - 1.0) > 0.01 and absf(absf(b.x.z) - 1.0) > 0.01:
+				continue  # not square to the world
+			var bb: AABB = mi.global_transform * mi.get_aabb()
+			var label := "%s %s at %s" % [f, str(bb.size.snapped(Vector3.ONE * 0.01)), str(bb.get_center().snapped(Vector3.ONE * 0.1))]
+			for ax in 3:
+				for sd in 2:  # 0: the face pointing -axis, 1: +axis; only same-facing faces fight
+					if ax == 1 and sd == 0:
+						continue  # undersides: nobody looks up at them
+					var side: float = bb.position[ax] if sd == 0 else bb.end[ax]
+					var key := "%d|%d|%d" % [ax, sd, roundi(side * 100.0)]
+					if not faces.has(key):
+						faces[key] = []
+					faces[key].append([bb, label, side, mat])
+	var found := 0
+	for key in faces:
+		var lst: Array = faces[key]
+		if lst.size() < 2 or lst.size() > 400:
+			continue
+		var ax := int(key.get_slice("|", 0))
+		for i in lst.size():
+			for j in range(i + 1, lst.size()):
+				if lst[i][3] == lst[j][3]:
+					continue  # same material, same world-space texture: no visible fight
+				var a: AABB = lst[i][0]
+				var c: AABB = lst[j][0]
+				var area := 1.0
+				for o in 3:
+					if o == ax:
+						continue
+					area *= maxf(0.0, minf(a.end[o], c.end[o]) - maxf(a.position[o], c.position[o]))
+				if area > 0.05:
+					found += 1
+					if found <= 400:
+						print("ZFIGHT axis=%d at %.2f area=%.1f: %s  <>  %s" % [ax, lst[i][2], area, lst[i][1], lst[j][1]])
+	print("ZFIGHT total ", found)
 
 
 func _solidify_later() -> void:
@@ -311,8 +402,70 @@ func _solidify_later() -> void:
 		col.global_transform = it[1]
 		col.set_meta("src", it[2])
 		added += 1
+	for n in [hourglass, king]:  # set pieces that move: a body of their own that moves with them
+		if n != null and is_instance_valid(n):
+			_solid_node(n)
 	print("C5 SOLID %d of %d decorations made solid in %d ms" % [added, solid_todo.size(), Time.get_ticks_msec() - t0])
 	solid_todo.clear()
+	if OS.get_environment("SOFO_SOLIDAUDIT") != "":
+		await get_tree().physics_frame
+		_solid_audit()
+
+
+func _solid_node(n: Node3D) -> void:
+	var inv := n.global_transform.affine_inverse()
+	var bb = null
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = inv * ((c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb())
+		bb = b if bb == null else (bb as AABB).merge(b)
+	if bb == null:
+		return
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = (bb as AABB).size * 0.9
+	col.shape = sh
+	col.position = (bb as AABB).get_center()
+	body.add_child(col)
+	n.add_child(body)
+
+
+## Walk-through audit (SOFO_SOLIDAUDIT=1): every visible mesh under the floors, at any depth,
+## big enough to bump into and within reach of the ground or a roof, with nothing solid inside.
+func _solid_audit() -> void:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = 1
+	var probe := BoxShape3D.new()
+	q.shape = probe
+	var tally := {}
+	for f in floors:
+		for n in floors[f].find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if not mi.is_visible_in_tree() or mi.mesh == null or _has_char_parent(mi):
+				continue
+			var mat: Material = mi.material_override if mi.material_override else mi.get_active_material(0)
+			if not _solid_ok(mat):
+				continue
+			var bb: AABB = mi.global_transform * mi.get_aabb()
+			if bb.size.y < 0.4 or minf(bb.size.x, bb.size.z) < 0.3 or maxf(bb.size.x, bb.size.z) > 30.0:
+				continue
+			probe.size = bb.size * 0.6
+			q.transform = Transform3D(Basis(), bb.get_center())
+			if not space.intersect_shape(q, 1).is_empty():
+				continue
+			# can anyone get to it? something walkable just under its bottom
+			var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(bb.get_center(), bb.get_center() - Vector3(0, bb.size.y * 0.5 + 2.5, 0), 1))
+			if down.is_empty():
+				continue
+			var key := "%s %s" % [mi.get_parent().name if mi.get_parent() != floors[f] else f, mi.mesh.resource_path.get_file() if mi.mesh.resource_path != "" else mi.mesh.get_class()]
+			if not tally.has(key):
+				tally[key] = [0, bb.get_center()]
+			tally[key][0] += 1
+	for key in tally:
+		print("SOLIDAUDIT %4d x %s  e.g. at %s" % [tally[key][0], key, str(tally[key][1].snapped(Vector3.ONE * 0.1))])
+	print("SOLIDAUDIT kinds=", tally.size())
+	get_tree().quit()
 
 
 ## The room a point is inside (clear of its walls and roof), or "".
@@ -1423,6 +1576,8 @@ func _goldhorn() -> void:
 	gold.hp_floor = gold.hp  # nothing gets through until his posture breaks
 	gold.finish_bite = 1.0  # a finisher on a broken posture takes a whole phase: four breaks win
 	gold.died.connect(func(_e): _gold_beaten())
+	gold.set_meta("boss_ring", 6.0)  # the squad keeps back: this is your duel
+	gold.add_to_group("boss_ring")
 	for i in 6:
 		_soldier("hall", 1, Vector3(-10 + i * 4, 0, 26), "shield" if i % 3 == 0 else "melee", GREEN)
 	main.hud.show_banner("CHAMPION GOLDHORN", "Break his posture: PARRY and hit heavy", 3.0)
@@ -2979,6 +3134,8 @@ func _fight_finale() -> void:
 		_bot_fight(d, gold)
 		if gold != null and is_instance_valid(gold) and fmod(t, 10.0) < d:
 			print("FIGHT t=%.0f wave=%d gold_hp=%.0f/%.0f posture=%.0f%% foes=%d downs=%d" % [assault_t - t0, wave, gold.hp, gold.max_hp, _posture() * 100.0, _area_enemies("hall").size(), everyone.filter(func(x): return x.is_down()).size()])
+			var pl = main.player
+			print("FIGHT   player=%s down=%s state=%d dist=%.1f fin=%s gold_state=%d gold_y=%.1f p_y=%.1f toys=%d" % [pl.kit_id, pl.is_down(), pl.state, (gold.global_position - pl.global_position).length(), pl.finisher_target, gold.state, gold.global_position.y, pl.global_position.y, main.toys.size()])
 	print("FIGHT finale took %.0fs gold_down=%s" % [assault_t - t0, gold_down])
 	for k in 10:
 		_t_kill_all("hall")
@@ -3034,13 +3191,17 @@ func _arch_shots(folder: String) -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = 62.0
-	for s in [["stair_wing", Vector3(-100, 7, -17), Vector3(-140, 10, -10)], ["stair_wall", Vector3(-266, 9, 312), Vector3(-277, 8, 288)],
+	var only := OS.get_environment("SOFO_ARCHONLY")
+	for s in [["glitch_roof", Vector3(4, 22.2, -50), Vector3(12, 20.5, -22)], ["glitch_roof2", Vector3(-20, 22.2, -45), Vector3(10, 20.5, -22)],
+			["stair_wing", Vector3(-100, 7, -17), Vector3(-140, 10, -10)], ["stair_wall", Vector3(-266, 9, 312), Vector3(-277, 8, 288)],
 			["bridge_roof", Vector3(-255, 23, 46), Vector3(-205, 19, 40)], ["stair_tower", Vector3(28, 30, -78), Vector3(11, 27, -100)],
 			["portico", Vector3(0, 7, 150), Vector3(0, 13, 100)], ["wing_south", Vector3(150, 5, 135), Vector3(125, 10, 90)],
 			["wing_close", Vector3(118, 3, 104), Vector3(135, 9, 90)], ["study_wing", Vector3(-110, 6, 135), Vector3(-140, 10, 90)],
 			["gallery", Vector3(115, 6, -45), Vector3(80, 10, -60)], ["barracks", Vector3(-150, 6, 335), Vector3(-200, 7, 300)],
 			["tower", Vector3(-262, 30, 322), Vector3(-288, 27, 300)], ["inner_gate", Vector3(30, 6, 310), Vector3(0, 14, 260)],
 			["roof_edge", Vector3(150, 24, 70), Vector3(120, 20, 92)], ["overview", Vector3(60, 70, 280), Vector3(0, 10, 50)]]:
+		if only != "" and not (s[0] as String).begins_with(only):
+			continue
 		cam.make_current()
 		cam.global_position = s[1]
 		cam.look_at(s[2])
