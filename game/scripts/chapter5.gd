@@ -1877,22 +1877,33 @@ func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, 
 		_bx(f, Vector3(x1 - x0 + 1.2, 0.6, z1 - z0 + 1.2), Vector3((x0 + x1) * 0.5, y0 + h - 1.1, (z0 + z1) * 0.5), _mat(Color(0.75, 0.62, 0.35), 0.5, 0.4), false)
 
 
-## A round tower's crown: a battered base, arrow slits, a ring of stone brackets under an
-## overhanging parapet, and a tiled conical roof (the kit's tower roof, stretched to fit).
+## A round guard tower's crown: a granite plinth, lit slit windows up the shaft, a glass watch
+## cab under a flat steel roof, an antenna with a red light, a floodlight and a camera.
 func _tower_top(f: String, top: Vector3, r: float, mat: Material) -> void:
 	var base := Vector3(top.x, 0.0, top.z)
 	life.bit_cell = "fill"
-	_cyl(f, r, r + 1.2, 4.0, base + Vector3(0, 2.0, 0) - ORIGIN[f], _arch("rubble", Color(0.6, 0.57, 0.54)), 14, false)
-	for k in 12:
-		var a := TAU * k / 12.0
+	_cyl(f, r, r + 0.6, 1.6, base + Vector3(0, 0.8, 0) - ORIGIN[f], _arch("granite", Color(0.4, 0.4, 0.42), 0.5), 14, false)
+	# bands of lit slit windows up the shaft
+	for k in 6:
+		var a := TAU * k / 6.0
 		var out := Vector3(sin(a), 0, cos(a))
-		life.bit(f, "box", top + out * (r + 0.35) - Vector3(0, 1.0, 0), Color(0.55, 0.52, 0.5), Vector3(0.9, 1.6, 0.9), a)
-		if k % 2 == 0:
-			for y in [8.0, 16.0]:
-				life.bit(f, "box", Vector3(top.x, y, top.z) + out * (r + 0.02), Color(0.08, 0.08, 0.1), Vector3(0.35, 2.2, 0.15), a)
-	_cyl(f, r + 0.9, r + 0.9, 2.2, top + Vector3(0, 1.1, 0) - ORIGIN[f], mat, 16, false)
-	_cyl(f, r + 1.05, r + 1.05, 0.35, top + Vector3(0, 2.3, 0) - ORIGIN[f], _arch("stone", Color(0.93, 0.89, 0.8), 0.85), 16, false)
-	life.model(f, "Roof_Tower_RoundTiles", top + Vector3(0, 2.45 + 0.57 * 1.5, 0), 0.0, Vector3((r + 1.3) / 2.8, 1.5, (r + 1.3) / 2.8), Color(0.55, 0.85, 0.65))
+		for y in [8.0, 16.0]:
+			life.bit(f, "box", Vector3(top.x, y, top.z) + out * (r + 0.02), Color(0.6, 0.85, 1.0), Vector3(0.6, 2.4, 0.08), a, 0.5)
+	# a glass watch cab on a slab, a flat steel roof, an antenna, a floodlight and a camera
+	_cyl(f, r + 0.8, r + 0.8, 0.5, top + Vector3(0, 0.25, 0) - ORIGIN[f], mat, 16, false)
+	var cab := StandardMaterial3D.new()
+	cab.albedo_color = Color(0.3, 0.5, 0.58)
+	cab.metallic = 0.5
+	cab.roughness = 0.12
+	cab.emission_enabled = true
+	cab.emission = Color(0.12, 0.3, 0.36)
+	_cyl(f, r - 0.4, r - 0.4, 2.6, top + Vector3(0, 1.8, 0) - ORIGIN[f], cab, 16, false)
+	_cyl(f, r + 0.4, r + 0.4, 0.35, top + Vector3(0, 3.25, 0) - ORIGIN[f], _arch("metal", Color(0.55, 0.57, 0.6), 0.4), 16, false)
+	life.bit(f, "cyl", top + Vector3(r * 0.4, 6.0, 0), Color(0.75, 0.76, 0.78), Vector3(0.12, 5.0, 0.12))
+	life.bit(f, "ball", top + Vector3(r * 0.4, 8.6, 0), Color(1.0, 0.1, 0.08), Vector3(0.3, 0.3, 0.3), 0.0, 3.0)
+	var inward := Vector3(-top.x, 0, -top.z).normalized() if Vector2(top.x, top.z).length() > 1.0 else Vector3(0, 0, -1)
+	life.bit(f, "box", top + Vector3(0, 3.7, 0) + inward * (r - 0.6), Color(1.0, 0.98, 0.9), Vector3(1.0, 0.45, 0.7), atan2(inward.x, inward.z), 3.0)
+	life.bit(f, "box", top + Vector3(0, -0.6, 0) + inward * (r + 0.3), Color(0.9, 0.91, 0.93), Vector3(0.3, 0.28, 0.6), atan2(inward.x, inward.z))
 	life.bit_cell = ""
 
 
@@ -1901,6 +1912,9 @@ func _tower_top(f: String, top: Vector3, r: float, mat: Material) -> void:
 var _arch_mats := {}
 
 func _arch(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
+	# the palace is present-day (see design/chapter5-rework.md): cut limestone cladding, not
+	# brick; dark granite, not rubble; metal roofing, not clay tiles
+	kind = {"stone": "ashlar", "rubble": "granite", "tiles": "metal"}.get(kind, kind)
 	var key := "%s|%s|%.2f" % [kind, col.to_html(), rough]
 	if _arch_mats.has(key):
 		return _arch_mats[key]
@@ -1914,7 +1928,7 @@ func _arch(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
 		m.normal_scale = 0.9
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / {"plaster": 4.0, "stone": 3.2, "tiles": 3.0, "rubble": 2.6}.get(kind, 3.0)
+	m.uv1_scale = Vector3.ONE / {"plaster": 4.0, "stone": 3.2, "tiles": 3.0, "rubble": 2.6, "ashlar": 3.2, "granite": 2.4, "metal": 3.0, "glass": 6.0}.get(kind, 3.0)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if main.lite else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_arch_mats[key] = m
 	return m
@@ -1984,39 +1998,45 @@ func _facade_dress(f: String, side: String, along_x: bool, fixed: float, a0: flo
 			continue
 		_bx(f, sz.call(w, h - 3.6, 0.32), at.call(a, y0 + 1.4 + (h - 3.6) * 0.5 - 0.1, 0.16), stone, false)
 		_bx(f, sz.call(w + 0.4, 0.5, 0.5), at.call(a, y0 + h - 2.95, 0.25), stone, false)
-	# windows: arched below, arched or tall above; a third dark, some shuttered, balconies on the first floor
-	var shutter_cols := [Color(0.35, 0.55, 0.4), Color(0.4, 0.5, 0.75), Color(0.75, 0.35, 0.3), Color(0.9, 0.9, 0.85)]
+	# windows: tall panes in slim bronze frames with a transom, warm light in most; a glass
+	# balcony on some first-floor bays
 	var walls_rng := RandomNumberGenerator.new()
 	walls_rng.seed = hash([f, side, a0, fixed])
 	life.bit_cell = "facade"
+	var frame_col := Color(0.22, 0.2, 0.18)
 	for i in n:
 		var a := a0 + 4.5 + i * 9.0
 		for row in rows.size():
 			var y: float = rows[row]
 			if in_door.call(a, y - 1.0 * ws, 1.6):
 				continue
-			var tall := row > 0 and (i + row) % 2 == 1
-			var kind := "Window_Thin_Round1" if tall else "Window_Wide_Round1"
 			var lit := (i * 7 + row * 3) % 5 != 0
-			var p: Vector3 = at.call(a, y - 1.88 * ws, 0.0)
-			life.model(f, kind, p, yaw, ws, Color(1, 1, 1, 1.0 if lit else 0.12))
-			_bx(f, sz.call(3.3 if not tall else 2.2, 0.25, 0.5), at.call(a, y - 0.86 * ws - 0.12, 0.22), stone, false)  # the sill
-			_bx(f, sz.call(0.9, 0.9, 0.3), at.call(a, y + 0.86 * ws + 0.35, 0.12), stone, false)  # the keystone
-			if row > 0 and walls_rng.randf() < 0.35:
-				life.model(f, "WindowShutters_Thin_Round_Open" if tall else "WindowShutters_Wide_Round_Open", p, yaw, ws, shutter_cols[walls_rng.randi() % shutter_cols.size()])
-			if row == 1 and i % 3 == 1 and not tall:  # a balcony: a stone slab on two brackets, iron rail
-				var yb := y - 0.86 * ws - 0.05
-				_bx(f, sz.call(4.0, 0.28, 2.0), at.call(a, yb - 0.14, 1.0), stone, false)
-				for k in [-1.5, 1.5]:
-					_bx(f, sz.call(0.35, 0.8, 1.4), at.call(a + k, yb - 0.65, 0.7), stone, false)
-				life.model(f, "Balcony_Cross_Straight", at.call(a, yb, 0.0), yaw, Vector3(2.0, 1.0, 1.8), Color(0.35, 0.33, 0.36))
-	# stone door frames round every doorway
+			var glass_col := Color(1.0, 0.86, 0.62) if lit else Color(0.12, 0.16, 0.22)
+			var wide := (i + row) % 3 == 0
+			var w: float = 3.4 if wide else 2.2
+			life.bit(f, "box", at.call(a, y, 0.06), frame_col, sz.call(w + 0.3, 3.9, 0.12))
+			life.bit(f, "box", at.call(a, y, 0.13), glass_col, sz.call(w, 3.6, 0.04), 0.0, 0.5 if lit else 0.0)
+			life.bit(f, "box", at.call(a, y + 0.9, 0.16), frame_col, sz.call(w, 0.1, 0.06))  # the transom
+			if wide:
+				life.bit(f, "box", at.call(a, y - 0.45, 0.16), frame_col, sz.call(0.1, 2.7, 0.06))
+			_bx(f, sz.call(w + 0.8, 0.22, 0.45), at.call(a, y - 1.95, 0.2), stone, false)  # the sill
+			if row == 1 and i % 3 == 1:  # a balcony: a slab and a glass balustrade on a steel rail
+				var yb := y - 2.0
+				_bx(f, sz.call(4.0, 0.25, 1.8), at.call(a, yb, 0.9), stone, false)
+				life.bit(f, "box", at.call(a, yb + 0.6, 1.75), Color(0.55, 0.7, 0.75), sz.call(3.9, 0.95, 0.04))
+				life.bit(f, "box", at.call(a, yb + 1.1, 1.75), Color(0.75, 0.76, 0.78), sz.call(4.0, 0.06, 0.08))
+	# rectangular granite portals round every doorway, with a lit strip over each
+	var granite := _arch("granite", Color(0.4, 0.4, 0.42), 0.5)
 	for c in doors:
 		var dw: float = c[1] - c[0]
 		var dh: float = c[2]
 		if dh >= h - 1.0:
 			continue
-		life.model(f, "DoorFrame_Round_Brick", at.call((c[0] + c[1]) * 0.5, y0, 0.05), yaw, Vector3(dw / 1.12, dh / 2.2, 2.0), Color(0.95, 0.92, 0.85))
+		var mid: float = (c[0] + c[1]) * 0.5
+		for e in [c[0] - 0.35, c[1] + 0.35]:
+			_bx(f, sz.call(0.7, dh, 0.5), at.call(e, y0 + dh * 0.5, 0.25), granite, false)
+		_bx(f, sz.call(dw + 1.4, 0.8, 0.5), at.call(mid, y0 + dh + 0.4, 0.25), granite, false)
+		life.bit(f, "box", at.call(mid, y0 + dh + 0.4, 0.52), Color(1.0, 0.92, 0.75), sz.call(dw * 0.7, 0.12, 0.04), 0.0, 1.2)
 	# (no balustrade round the roofs: the roof team runs and jumps over every edge, and a rail
 	# that looks solid but isn't reads as walking through a wall)
 	life.bit_cell = ""
@@ -2057,7 +2077,7 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 	sh.size = Vector3(width, 0.5, start.distance_to(top) + 0.7)
 	col.shape = sh
 	sb.add_child(col)
-	var wood := Perf.surface("planks", Color(0.58, 0.42, 0.26), 0.85)
+	var wood := Perf.surface("concrete", Color(0.64, 0.64, 0.62), 0.9)
 	var n := maxi(int(run / 0.75), 2)
 	for i in n:
 		var y: float = start.y + rise * (i + 1) / float(n)
@@ -2078,7 +2098,7 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 	# rails along the open side so you can see where it goes from far off
 	for s2 in [-1.0, 1.0]:
 		var off: Vector3 = side * width * 0.5 * s2
-		_rod(f, start + off + Vector3(0, 1.0, 0) - ORIGIN[f], top + off + Vector3(0, 1.0, 0) - ORIGIN[f], 0.05, _mat(GOLD, 0.4, 0.6))
+		_rod(f, start + off + Vector3(0, 1.0, 0) - ORIGIN[f], top + off + Vector3(0, 1.0, 0) - ORIGIN[f], 0.05, _mat(Color(0.95, 0.78, 0.15), 0.4, 0.6))
 	return top
 
 
@@ -2361,8 +2381,10 @@ func _build_land() -> void:
 	_bx(f, Vector3(640, 1, 700), Vector3(0, -0.5, 215), Perf.surface("grass", Color(0.2, 0.3, 0.2), 0.95))
 	_bx(f, Vector3(560, 0.04, 520), Vector3(0, 0.02, 150), Perf.surface("cobble", Color(0.42, 0.4, 0.38), 0.95), false)
 	# the Powder Road, down the crag to the south
-	var road := Perf.surface("dirt", Color(0.4, 0.34, 0.26), 0.95)
+	var road := Perf.surface("asphalt", Color(0.2, 0.2, 0.22), 0.9)
 	_bx(f, Vector3(12, 0.06, 170), Vector3(0, 0.05, 480), road, false)
+	for z in range(400, 566, 8):  # the centre line
+		_bx(f, Vector3(0.2, 0.02, 4.0), Vector3(0, 0.09, z + 2.0), _mat(Color(0.95, 0.9, 0.7)), false)
 	# the sea to the north, below the cliff
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.04, 0.12, 0.2)
@@ -2419,11 +2441,21 @@ func _build_walls() -> void:
 	_bx(f, Vector3(266, 18, 4), Vector3(-145, 9, 260), stone)
 	_bx(f, Vector3(266, 18, 4), Vector3(145, 9, 260), stone)
 	_bx(f, Vector3(24, 6, 4), Vector3(0, 15, 260), stone)
-	# battlements along the wall-walks (low, outer side only, so they never block the walk)
-	var merlon := _mat(Color(0.46, 0.43, 0.41))
-	for z in range(-90, 400, 10):
-		_bx(f, Vector3(1.2, 1.4, 2.4), Vector3(-281.4, 18.7, z), merlon, false)
-		_bx(f, Vector3(1.2, 1.4, 2.4), Vector3(281.4, 18.7, z), merlon, false)
+	# a steel security fence along the outer edge of the wall-walks (outer side only, so it
+	# never blocks the walk), floodlight masts and cameras along it
+	life.bit_cell = "fill"
+	var steel := Color(0.42, 0.44, 0.47)
+	for x in [-281.7, 281.7]:
+		for z in range(-95, 400, 5):
+			life.bit(f, "box", Vector3(x, 19.1, z), steel, Vector3(0.12, 2.2, 0.12))
+		for yy in [18.6, 19.6, 20.15]:
+			life.bit(f, "box", Vector3(x, yy, 152.5), steel, Vector3(0.06, 0.06, 495.0))
+		for z in range(-80, 400, 40):
+			life.bit(f, "cyl", Vector3(x, 22.0, z), steel, Vector3(0.22, 8.0, 0.22))
+			life.bit(f, "box", Vector3(x - signf(x) * 0.6, 25.8, z), Color(1.0, 0.98, 0.9), Vector3(1.0, 0.4, 0.7), 0.0, 3.0)
+			life.bit(f, "box", Vector3(x - signf(x) * 0.5, 23.0, z), Color(0.9, 0.91, 0.93), Vector3(0.6, 0.28, 0.3), PI * 0.5)
+			life.bit(f, "ball", Vector3(x - signf(x) * 0.85, 23.0, z), Color(1.0, 0.15, 0.1), Vector3(0.1, 0.1, 0.1), 0.0, 3.0)
+	life.bit_cell = ""
 	# buttresses down the outsides, a rough base and a ledge on every face of the walls
 	var rough := _arch("rubble", Color(0.6, 0.57, 0.54))
 	for z in range(-80, 400, 24):
@@ -2436,11 +2468,16 @@ func _build_walls() -> void:
 			_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, 397.75), stone)  # pilasters on the bailey side (solid: you run along them)
 			for z in [262.25, 257.75]:
 				_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, z), stone)
-	# great stone arches round both gates, on both faces
+	# granite portals round both gates, on both faces, each with a lit band over it
+	var granite := _arch("granite", Color(0.36, 0.37, 0.39), 0.45)
 	life.bit_cell = "fill"
 	for g in [[400.0, 20.0], [260.0, 24.0]]:
 		for side in [1.0, -1.0]:
-			life.model(f, "DoorFrame_Round_Brick", Vector3(0, 0, g[0] + side * 2.1), 0.0 if side > 0 else PI, Vector3((g[1] + 1.0) / 1.12, 12.6 / 2.2, 2.5), Color(0.82, 0.78, 0.72))
+			var zf: float = g[0] + side * 2.3
+			for e in [-1.0, 1.0]:
+				_bx(f, Vector3(1.6, 12.0, 0.6), Vector3(e * (g[1] * 0.5 + 0.8), 6.0, zf), granite, false)
+			_bx(f, Vector3(g[1] + 3.2, 1.6, 0.6), Vector3(0, 12.8, zf), granite, false)
+			life.bit(f, "box", Vector3(0, 12.8, zf + side * 0.32), Color(0.75, 0.92, 1.0), Vector3(g[1] * 0.8, 0.25, 0.04), 0.0, 1.2)
 	life.bit_cell = ""
 	# (the base barely stands proud, and the ledge is on the outer faces only: the roof team's
 	# stair climbs the inside of the west wall)
@@ -2463,28 +2500,39 @@ func _build_walls() -> void:
 	portcullis.set_meta("keep", true)
 	floors[f].add_child(portcullis)
 	portcullis.global_position = Vector3(0, 0, 400)
-	var iron := _mat(Color(0.18, 0.17, 0.17), 0.6, 0.5)
-	for i in 11:
+	var iron := _mat(Color(0.32, 0.34, 0.37), 0.35, 0.7)
+	var add_bar := func(size: Vector3, pos: Vector3, mat: Material) -> void:
 		var bar := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.22, 12.0, 0.22)
+		bm.size = size
 		bar.mesh = bm
-		bar.material_override = iron
+		bar.material_override = mat
 		portcullis.add_child(bar)
-		bar.position = Vector3(-9 + i * 1.8, 6.0, 0)
-	for j in 6:
-		var rail := MeshInstance3D.new()
-		var rm := BoxMesh.new()
-		rm.size = Vector3(20, 0.22, 0.26)
-		rail.mesh = rm
-		rail.material_override = iron
-		portcullis.add_child(rail)
-		rail.position = Vector3(0, 1.0 + j * 2.0, 0)
+		bar.position = pos
+	for i in 7:
+		add_bar.call(Vector3(20, 1.1, 0.14), Vector3(0, 1.4 + i * 1.5, 0), iron)
+	for x in [-9.8, -3.3, 3.3, 9.8]:
+		add_bar.call(Vector3(0.4, 12.0, 0.3), Vector3(x, 6.0, 0), iron)
+	for i in 10:
+		add_bar.call(Vector3(2.0, 0.5, 0.32), Vector3(-9 + i * 2.0, 0.35, 0), _mat(Color(0.95, 0.78, 0.1) if i % 2 == 0 else Color(0.1, 0.1, 0.1)))
 	# the gate's banners
 	for x in [-30.0, 30.0]:
 		_bx(f, Vector3(4, 12, 0.3), Vector3(x * 0.25, 10, 402.2), Plush.fabric(Color(0.15, 0.4, 0.25)), false)
-	var l := _light(f, Vector3(0, 8, 396) - ORIGIN[f], Color(1.0, 0.7, 0.4), 3.0, 30.0)
+	var l := _light(f, Vector3(0, 8, 396) - ORIGIN[f], Color(0.85, 0.92, 1.0), 3.0, 30.0)
 	l.shadow_enabled = false
+	life.bit_cell = "fill"
+	var booth := Vector3(14.5, 0, 409.0)
+	life.bit(f, "box", booth + Vector3(0, 0.5, 0), Color(0.75, 0.76, 0.78), Vector3(3.0, 1.0, 3.0))
+	life.bit(f, "box", booth + Vector3(0, 1.9, 0), Color(0.5, 0.75, 0.85), Vector3(2.9, 1.8, 2.9), 0.0, 0.5)
+	life.bit(f, "box", booth + Vector3(0, 2.95, 0), Color(0.3, 0.31, 0.33), Vector3(3.6, 0.3, 3.6))
+	life.bit(f, "box", booth + Vector3(0, 3.3, 1.81), Color(0.75, 0.92, 1.0), Vector3(2.2, 0.35, 0.04), 0.0, 1.2)
+	# the barrier, raised for the evening's guests
+	life.bit(f, "box", Vector3(10.5, 0.6, 412.0), Color(0.3, 0.31, 0.33), Vector3(0.6, 1.2, 0.6))
+	for k in 6:
+		var u := 0.6 + k * 1.0
+		life.bit(f, "box", Vector3(10.5 - cos(1.1) * u, 1.15 + sin(1.1) * u, 412.0), Color(0.9, 0.15, 0.12) if k % 2 == 0 else Color(0.95, 0.95, 0.95),
+			Vector3(1.0, 0.16, 0.16), 0.0, 0.0, Color.BLACK, -1.1)
+	life.bit_cell = ""
 
 
 func _build_bailey() -> void:
@@ -2504,14 +2552,15 @@ func _build_bailey() -> void:
 	_hourglass_model(f, Vector3(0, 1.0, 330), 2.2)
 	var fl := _light(f, Vector3(0, 6, 330) - ORIGIN[f], GREEN, 3.0, 26.0)
 	fl.shadow_enabled = false
-	# hedges and lantern posts
+	# hedges and street lights
 	for z in range(280, 395, 14):
 		for x in [-120.0, -60.0, 60.0, 120.0]:
 			_bx(f, Vector3(18, 1.6, 2.2), Vector3(x, 0.8, z), _mat(Color(0.14, 0.3, 0.18)), true)
 	for z in range(270, 400, 20):
 		for x in [-10.0, 10.0]:
-			_cy(f, 0.15, 4.0, Vector3(x, 2, z), _mat(Color(0.15, 0.14, 0.13)), 6, false)
-			_bx(f, Vector3(0.6, 0.7, 0.6), Vector3(x, 4.3, z), _glow(Color(1.0, 0.75, 0.4), 2.5), false)
+			_cy(f, 0.12, 5.0, Vector3(x, 2.5, z), _mat(Color(0.3, 0.31, 0.33), 0.4, 0.6), 6, false)
+			_bx(f, Vector3(1.4, 0.12, 0.3), Vector3(x - signf(x) * 0.6, 5.0, z), _mat(Color(0.3, 0.31, 0.33), 0.4, 0.6), false)
+			_bx(f, Vector3(0.9, 0.08, 0.4), Vector3(x - signf(x) * 1.0, 4.92, z), _glow(Color(0.95, 0.97, 1.0), 2.5), false)
 
 
 func _hourglass_model(f: String, base: Vector3, s: float) -> Node3D:
@@ -3221,7 +3270,11 @@ func _arch_shots(folder: String) -> void:
 	add_child(cam)
 	cam.fov = 62.0
 	var only := OS.get_environment("SOFO_ARCHONLY")
-	for s in [["glitch_roof", Vector3(4, 22.2, -50), Vector3(12, 20.5, -22)], ["glitch_roof2", Vector3(-20, 22.2, -45), Vector3(10, 20.5, -22)],
+	for s in [["sentry_tower", Vector3(-192, 9, -88), Vector3(-236, 11, -112)], ["sentry_far", Vector3(-150, 30, -40), Vector3(-236, 10, -112)],
+			["gate_out", Vector3(-14, 5, 445), Vector3(0, 7, 402)], ["wall_walk", Vector3(-277, 21.5, 250), Vector3(-280, 19.5, 190)],
+			["guard_tower", Vector3(-262, 24, 220), Vector3(-288, 26, 200)], ["bailey_cars", Vector3(-50, 7, 300), Vector3(-28, 1, 335)],
+			["market", Vector3(-118, 5, 300), Vector3(-150, 1.5, 330)],
+			["glitch_roof", Vector3(4, 22.2, -50), Vector3(12, 20.5, -22)], ["glitch_roof2", Vector3(-20, 22.2, -45), Vector3(10, 20.5, -22)],
 			["stair_wing", Vector3(-100, 7, -17), Vector3(-140, 10, -10)], ["stair_wall", Vector3(-266, 9, 312), Vector3(-277, 8, 288)],
 			["bridge_roof", Vector3(-255, 23, 46), Vector3(-205, 19, 40)], ["stair_tower", Vector3(28, 30, -78), Vector3(11, 27, -100)],
 			["portico", Vector3(0, 7, 150), Vector3(0, 13, 100)], ["wing_south", Vector3(150, 5, 135), Vector3(125, 10, 90)],

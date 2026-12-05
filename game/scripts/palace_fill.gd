@@ -22,6 +22,7 @@ var rng := RandomNumberGenerator.new()
 var occ := {}  # Vector2i (1 m cell) -> Array of Vector2(y_min, y_max)
 var bodies := {}  # floor -> StaticBody3D for the furniture colliders
 var placed := 0
+var modern := true  # Chapter 5 is present-day; build_areas() (Quincer, Glenwood) stays medieval
 var lanes: Array = LANES  # Chapter 5's; other chapters pass their own to build_areas()
 var clear: Array = CLEAR
 var no_soldiers := false
@@ -98,6 +99,7 @@ func build() -> void:
 func build_areas(areas: Array, extra_lanes: Array, extra_clear: Array) -> void:
 	var t0 := Time.get_ticks_msec()
 	no_soldiers = true
+	modern = false
 	lanes = extra_lanes.duplicate()
 	clear = extra_clear.duplicate()
 	for f in ch.floors:
@@ -759,12 +761,15 @@ func _kegs(f: String, p: Vector3) -> void:
 
 
 func _lantern_post(f: String, p: Vector3) -> void:
+	if not modern:
+		_lantern_post_old(f, p)
+		return
 	cur_kind = "lantern_post"
 	if not _take(f, p, Vector3(0.5, 2.6, 0.5), 0.0, true):
 		return
-	_b(f, "cyl", p + Vector3(0, 1.2, 0), Color(0.2, 0.2, 0.22), Vector3(0.1, 2.4, 0.1))
-	_b(f, "box", p + Vector3(0, 2.5, 0), Color(0.2, 0.2, 0.22), Vector3(0.36, 0.06, 0.36))
-	_b(f, "box", p + Vector3(0, 2.3, 0), Color(1.0, 0.78, 0.45), Vector3(0.26, 0.34, 0.26), 0.0, 3.0)
+	# a slim bollard light
+	_b(f, "cyl", p + Vector3(0, 0.55, 0), Color(0.3, 0.31, 0.33), Vector3(0.22, 1.1, 0.22))
+	_b(f, "cyl", p + Vector3(0, 1.15, 0), Color(0.95, 0.97, 1.0), Vector3(0.2, 0.14, 0.2), 0.0, 3.0)
 
 
 func _hedge(f: String, p: Vector3, yaw: float) -> void:
@@ -803,12 +808,16 @@ func _flowerbed(f: String, p: Vector3, yaw: float) -> void:
 
 
 func _lamp_post(f: String, p: Vector3) -> void:
+	if not modern:
+		_lamp_post_old(f, p)
+		return
 	cur_kind = "lamp_post"
 	if not _take(f, p, Vector3(0.6, 3.4, 0.6), 0.0, true):
 		return
-	_b(f, "cyl", p + Vector3(0, 1.6, 0), Color(0.15, 0.15, 0.17), Vector3(0.12, 3.2, 0.12))
-	_b(f, "cone", p + Vector3(0, 3.55, 0), Color(0.15, 0.15, 0.17), Vector3(0.5, 0.3, 0.5))
-	_b(f, "box", p + Vector3(0, 3.25, 0), Color(1.0, 0.8, 0.5), Vector3(0.34, 0.4, 0.34), 0.0, 3.0)
+	# a modern street light: a pole and a flat LED head
+	_b(f, "cyl", p + Vector3(0, 1.6, 0), Color(0.3, 0.31, 0.33), Vector3(0.12, 3.2, 0.12))
+	_b(f, "box", p + Vector3(0, 3.25, 0), Color(0.3, 0.31, 0.33), Vector3(0.9, 0.1, 0.3))
+	_b(f, "box", p + Vector3(0, 3.18, 0), Color(0.95, 0.97, 1.0), Vector3(0.7, 0.04, 0.24), 0.0, 3.0)
 
 
 func _urn(f: String, p: Vector3) -> void:
@@ -916,24 +925,29 @@ func _trough(f: String, p: Vector3, yaw: float) -> void:
 	_b(f, "cyl", _o(p, yaw, Vector3(1.6, 0.3, 0)), Color(0.5, 0.45, 0.4), Vector3(0.5, 0.6, 0.5))
 
 
+## A parked car or a delivery van (the palace is present-day: no carts).
 func _cart(f: String, p: Vector3, yaw: float) -> void:
+	if not modern:
+		_cart_old(f, p, yaw)
+		return
 	cur_kind = "cart"
 	if not _take(f, p, Vector3(1.8, 1.8, 3.2), yaw, true):
 		return
-	var wood := _wood()
-	_b(f, "box", p + Vector3(0, 0.9, 0), wood, Vector3(1.6, 0.5, 2.6), yaw)
-	for s in [Vector3(-0.9, 0, -0.8), Vector3(0.9, 0, -0.8), Vector3(-0.9, 0, 0.8), Vector3(0.9, 0, 0.8)]:
-		_b(f, "cyl", _o(p, yaw, s + Vector3(0, 0.45, 0)), Color(0.3, 0.22, 0.15), Vector3(0.9, 0.1, 0.9), yaw, 0.0, PI * 0.5)
-	_b(f, "box", _o(p, yaw, Vector3(0, 0.7, -2.0)), wood.darkened(0.2), Vector3(0.08, 0.08, 1.6), yaw)
-	match rng.randi() % 3:
-		0:
-			for k in 4:
-				_b(f, "cyl", _o(p, yaw, Vector3(-0.4 + (k % 2) * 0.8, 1.55, -0.6 + (k / 2) * 1.2)), Color(0.45, 0.3, 0.18), Vector3(0.7, 0.8, 0.7))
-		1:
-			_b(f, "box", p + Vector3(0, 1.55, 0), Color(0.85, 0.72, 0.38), Vector3(1.5, 0.8, 2.4), yaw)
-		2:
-			for k in 6:
-				_b(f, "ball", _o(p, yaw, Vector3(rng.randf_range(-0.5, 0.5), 1.4, rng.randf_range(-1.0, 1.0))), Color(0.85, 0.78, 0.6), Vector3(0.7, 0.5, 0.55), rng.randf() * TAU)
+	var paint: Color = _pick([Color(0.1, 0.1, 0.12), Color(0.85, 0.86, 0.88), Color(0.2, 0.3, 0.5), Color(0.55, 0.1, 0.12), Color(0.25, 0.4, 0.3), Color(0.6, 0.6, 0.62)])
+	var glass := Color(0.15, 0.2, 0.26)
+	var van := rng.randf() < 0.35
+	if van:
+		_b(f, "box", p + Vector3(0, 1.05, 0), paint, Vector3(1.6, 1.5, 3.1), yaw)
+		_b(f, "box", _o(p, yaw, Vector3(0, 1.35, -1.56)), glass, Vector3(1.4, 0.6, 0.04), yaw)
+	else:
+		_b(f, "box", p + Vector3(0, 0.6, 0), paint, Vector3(1.6, 0.6, 3.1), yaw)
+		_b(f, "box", _o(p, yaw, Vector3(0, 1.12, 0.15)), paint, Vector3(1.4, 0.5, 1.6), yaw)
+		_b(f, "box", _o(p, yaw, Vector3(0, 1.12, 0.15)), glass, Vector3(1.44, 0.4, 1.5), yaw)
+	for s2 in [Vector3(-0.8, 0.32, -1.0), Vector3(0.8, 0.32, -1.0), Vector3(-0.8, 0.32, 1.0), Vector3(0.8, 0.32, 1.0)]:
+		_b(f, "cyl", _o(p, yaw, s2), Color(0.08, 0.08, 0.09), Vector3(0.62, 0.22, 0.62), yaw, 0.0, PI * 0.5)
+	for x in [-0.55, 0.55]:
+		_b(f, "box", _o(p, yaw, Vector3(x, 0.7, -1.56)), Color(1.0, 0.97, 0.85), Vector3(0.3, 0.12, 0.04), yaw, 1.2)
+		_b(f, "box", _o(p, yaw, Vector3(x, 0.7, 1.56)), Color(1.0, 0.15, 0.1), Vector3(0.3, 0.12, 0.04), yaw, 1.2)
 
 
 func _fence(f: String, p: Vector3, yaw: float) -> void:
@@ -1038,7 +1052,16 @@ func _stall(f: String, p: Vector3, yaw: float) -> void:
 	if not _take(f, p, Vector3(3.2, 2.8, 2.4), yaw, true):
 		return
 	var cloth: Color = _pick(CLOTHS)
-	_m(f, "Stall_Empty", p, yaw + PI, Vector3(1.6, 1.0, 1.3), Color.WHITE.lerp(cloth.lightened(0.3), 0.35))
+	if not modern:
+		_m(f, "Stall_Empty", p, yaw + PI, Vector3(1.6, 1.0, 1.3), Color.WHITE.lerp(cloth.lightened(0.3), 0.35))
+	else:
+		# a white pop-up marquee over a clothed table (present-day: no wooden stalls)
+		for s2 in [Vector3(-1.5, 0, -1.1), Vector3(1.5, 0, -1.1), Vector3(-1.5, 0, 1.1), Vector3(1.5, 0, 1.1)]:
+			_b(f, "box", _o(p, yaw, s2 + Vector3(0, 1.2, 0)), Color(0.8, 0.81, 0.83), Vector3(0.06, 2.4, 0.06), yaw)
+		_b(f, "box", p + Vector3(0, 2.45, 0), Color(0.96, 0.96, 0.95), Vector3(3.2, 0.12, 2.4), yaw)
+		_b(f, "box", p + Vector3(0, 2.75, 0), Color(0.96, 0.96, 0.95), Vector3(2.2, 0.5, 1.6), yaw)
+		_b(f, "box", p + Vector3(0, 2.32, 0), cloth, Vector3(3.22, 0.2, 2.42), yaw)
+		_b(f, "box", _o(p, yaw, Vector3(0, 0.42, -0.2)), Color.WHITE.lerp(cloth.lightened(0.3), 0.35), Vector3(2.6, 0.84, 0.9), yaw)
 	var goods := rng.randi() % 4
 	for k in 10:
 		var q := _o(p, yaw, Vector3(rng.randf_range(-1.2, 1.2), 0.84, rng.randf_range(-0.4, 0.4)))
@@ -1710,3 +1733,43 @@ func _pending() -> int:
 	L.tag = ""
 	L.pending_walks.clear()
 	return n
+
+
+# ---------- the medieval versions (Quincer and Glenwood, through build_areas) ----------
+
+func _lantern_post_old(f: String, p: Vector3) -> void:
+	cur_kind = "lantern_post"
+	if not _take(f, p, Vector3(0.5, 2.6, 0.5), 0.0, true):
+		return
+	_b(f, "cyl", p + Vector3(0, 1.2, 0), Color(0.2, 0.2, 0.22), Vector3(0.1, 2.4, 0.1))
+	_b(f, "box", p + Vector3(0, 2.5, 0), Color(0.2, 0.2, 0.22), Vector3(0.36, 0.06, 0.36))
+	_b(f, "box", p + Vector3(0, 2.3, 0), Color(1.0, 0.78, 0.45), Vector3(0.26, 0.34, 0.26), 0.0, 3.0)
+
+
+func _lamp_post_old(f: String, p: Vector3) -> void:
+	cur_kind = "lamp_post"
+	if not _take(f, p, Vector3(0.6, 3.4, 0.6), 0.0, true):
+		return
+	_b(f, "cyl", p + Vector3(0, 1.6, 0), Color(0.15, 0.15, 0.17), Vector3(0.12, 3.2, 0.12))
+	_b(f, "cone", p + Vector3(0, 3.55, 0), Color(0.15, 0.15, 0.17), Vector3(0.5, 0.3, 0.5))
+	_b(f, "box", p + Vector3(0, 3.25, 0), Color(1.0, 0.8, 0.5), Vector3(0.34, 0.4, 0.34), 0.0, 3.0)
+
+
+func _cart_old(f: String, p: Vector3, yaw: float) -> void:
+	cur_kind = "cart"
+	if not _take(f, p, Vector3(1.8, 1.8, 3.2), yaw, true):
+		return
+	var wood := _wood()
+	_b(f, "box", p + Vector3(0, 0.9, 0), wood, Vector3(1.6, 0.5, 2.6), yaw)
+	for s in [Vector3(-0.9, 0, -0.8), Vector3(0.9, 0, -0.8), Vector3(-0.9, 0, 0.8), Vector3(0.9, 0, 0.8)]:
+		_b(f, "cyl", _o(p, yaw, s + Vector3(0, 0.45, 0)), Color(0.3, 0.22, 0.15), Vector3(0.9, 0.1, 0.9), yaw, 0.0, PI * 0.5)
+	_b(f, "box", _o(p, yaw, Vector3(0, 0.7, -2.0)), wood.darkened(0.2), Vector3(0.08, 0.08, 1.6), yaw)
+	match rng.randi() % 3:
+		0:
+			for k in 4:
+				_b(f, "cyl", _o(p, yaw, Vector3(-0.4 + (k % 2) * 0.8, 1.55, -0.6 + (k / 2) * 1.2)), Color(0.45, 0.3, 0.18), Vector3(0.7, 0.8, 0.7))
+		1:
+			_b(f, "box", p + Vector3(0, 1.55, 0), Color(0.85, 0.72, 0.38), Vector3(1.5, 0.8, 2.4), yaw)
+		2:
+			for k in 6:
+				_b(f, "ball", _o(p, yaw, Vector3(rng.randf_range(-0.5, 0.5), 1.4, rng.randf_range(-1.0, 1.0))), Color(0.85, 0.78, 0.6), Vector3(0.7, 0.5, 0.55), rng.randf() * TAU)

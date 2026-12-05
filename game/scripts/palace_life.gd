@@ -736,6 +736,8 @@ func _flush() -> void:
 		mi.material_override = _bits_mat(b["glow"])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 130.0 if b["f"] in ["hall", "cellars"] else (140.0 if b["cell"] != "" else 220.0)
+		if b["cell"].begins_with("facade"):
+			mi.visibility_range_end = 320.0  # the palace's face, seen from across the grounds
 		mi.set_meta("keep", true)
 		ch.floors[b["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
@@ -1316,6 +1318,8 @@ func bit(f: String, kind: String, p: Vector3, col: Color, scl := Vector3.ONE, ya
 	var cell := bit_cell
 	if cell == "clutter" or cell == "fill":
 		cell = "%s%d_%d" % [cell, floori(p.x / 90.0), floori(p.z / 90.0)]
+	elif cell == "facade":  # windows: split too, or one map-wide batch is culled from its middle
+		cell = "%s%d_%d" % [cell, floori(p.x / 120.0), floori(p.z / 120.0)]
 	cell += _room_tag(p)
 	var key := "%s|%s|%.1f|%s" % [f, kind, glow, cell]
 	if not bit_groups.has(key):
@@ -1942,20 +1946,23 @@ func _grounds() -> void:
 			bit(f, "ball", Vector3(x + 4, 0.9, -16), Color(0.16, 0.4, 0.22), Vector3(1.6, 1.8, 1.6))
 
 
+## A guest's car (a long black limousine or a saloon) with a chauffeur waiting by the door.
 func _carriage(f: String, p: Vector3, yaw: float) -> void:
-	var cols := [Color(0.15, 0.35, 0.25), Color(0.5, 0.12, 0.15), Color(0.12, 0.15, 0.3), Color(0.9, 0.85, 0.75)]
+	var cols := [Color(0.06, 0.06, 0.07), Color(0.06, 0.06, 0.07), Color(0.85, 0.86, 0.88), Color(0.15, 0.2, 0.32), Color(0.4, 0.08, 0.1)]
 	var c: Color = cols[rng.randi() % cols.size()]
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var side := Vector3(cos(yaw), 0, -sin(yaw))
-	bit(f, "box", p + Vector3(0, 1.6, 0), c, Vector3(2.0, 1.6, 3.2), yaw)
-	bit(f, "box", p + Vector3(0, 2.5, 0), GOLD, Vector3(2.2, 0.2, 3.4), yaw)
-	bit(f, "box", p + Vector3(0, 1.8, 0) + side * 1.02, Color(1.0, 0.85, 0.5), Vector3(0.05, 0.7, 0.9), yaw, 1.2, Color(1.0, 0.8, 0.45))
-	for s in [-1.0, 1.0]:
-		for e in [-1.0, 1.0]:
-			bit(f, "cyl", p + side * s * 1.1 + fwd * e * 1.1 + Vector3(0, 0.6, 0), Color(0.3, 0.2, 0.12), Vector3(1.2, 0.15, 1.2), yaw, 0.0, Color.BLACK, PI * 0.5)
-	folk(f, "suit", p + fwd * 2.2 + Vector3(0, 1.6, 0), yaw, SIT, 5.0 if rng.randf() < 0.4 else 0.0, 0.8, -1.0, 0)  # the coachman, dozing or chatting
-	for s in [-0.55, 0.55]:
-		folk(f, "horse", p + fwd * 3.7 + side * s, yaw, WORK, IDLE, rng.randf_range(0.5, 0.9), -1.0, -1, 0.95, 1)
+	var long := 5.6 if rng.randf() < 0.5 else 4.2
+	bit(f, "box", p + Vector3(0, 0.7, 0), c, Vector3(1.9, 0.75, long), yaw)
+	bit(f, "box", p + Vector3(0, 1.35, 0) - fwd * 0.2, c, Vector3(1.7, 0.6, long - 2.2), yaw)
+	bit(f, "box", p + Vector3(0, 1.35, 0) - fwd * 0.2, Color(0.12, 0.16, 0.22), Vector3(1.74, 0.46, long - 2.3), yaw)
+	for e in [-1.0, 1.0]:
+		for s in [-1.0, 1.0]:
+			bit(f, "cyl", p + side * s * 0.95 + fwd * e * (long * 0.5 - 0.9) + Vector3(0, 0.36, 0), Color(0.06, 0.06, 0.07), Vector3(0.72, 0.25, 0.72), yaw, 0.0, Color.BLACK, PI * 0.5)
+		bit(f, "box", p + fwd * (long * 0.5 + 0.01) + side * e * 0.62 + Vector3(0, 0.78, 0), Color(1.0, 0.97, 0.85), Vector3(0.36, 0.14, 0.04), yaw, 1.2)
+		bit(f, "box", p - fwd * (long * 0.5 + 0.01) + side * e * 0.62 + Vector3(0, 0.78, 0), Color(1.0, 0.15, 0.1), Vector3(0.36, 0.14, 0.04), yaw, 1.2)
+	bit(f, "cyl", p + fwd * (long * 0.5 - 0.3) + side * 0.6 + Vector3(0, 1.35, 0), Color(0.15, 0.45, 0.3), Vector3(0.04, 0.5, 0.04), yaw)  # a little pennant
+	folk(f, "suit", p + side * 1.6 + Vector3(0, 0, 0), yaw, CHAT, 5.0 if rng.randf() < 0.4 else 0.0, 0.8, -1.0, 0)  # the chauffeur
 
 
 func _laundry(f: String, p: Vector3, length: float, h: float) -> void:
@@ -1972,7 +1979,7 @@ func _laundry(f: String, p: Vector3, length: float, h: float) -> void:
 
 func _bailey() -> void:
 	var f := "bailey"
-	# carriages queued down the west of the road, guests getting out and walking in
+	# guests' cars queued down the west of the road, guests getting out and walking in
 	for z in range(280, 392, 14):
 		_carriage(f, Vector3(-28, 0, z), PI)
 		cluster(f, ["gown", "suit"], Vector3(-22, 0, z + 3), rng.randi_range(2, 4), 1.0)
@@ -1982,10 +1989,12 @@ func _bailey() -> void:
 	for x in [-150.0, -90.0]:
 		for z in range(285, 390, 18):
 			var c: Color = awn[posmod(int(z) / 18 + int(x), 4)]
-			ch._bx(f, Vector3(5, 1.0, 2.0), Vector3(x, 0.5, z), ch._mat(Color(0.5, 0.36, 0.22)))
-			ch._bx(f, Vector3(5.6, 0.15, 3.2), Vector3(x, 3.0, z + 0.4), Plush.fabric(c), false)
+			# white pop-up marquees with a coloured valance, over clothed tables
+			ch._bx(f, Vector3(5, 1.0, 2.0), Vector3(x, 0.5, z), ch._mat(Color(0.95, 0.95, 0.93)))
+			ch._bx(f, Vector3(5.6, 0.15, 3.2), Vector3(x, 3.0, z + 0.4), ch._mat(Color(0.97, 0.97, 0.96)), false)
+			ch._bx(f, Vector3(5.64, 0.3, 3.24), Vector3(x, 2.82, z + 0.4), Plush.fabric(c), false)
 			for s in [-2.4, 2.4]:
-				ch._cy(f, 0.08, 3.0, Vector3(x + s, 1.5, z + 0.9), ch._mat(Color(0.4, 0.3, 0.2)), 6, false)
+				ch._cy(f, 0.06, 3.0, Vector3(x + s, 1.5, z + 0.9), ch._mat(Color(0.78, 0.79, 0.81), 0.4, 0.6), 6, false)
 			feast(f, Vector3(x - 2.0, 0, z), Vector3(x + 2.0, 0, z), 1.0)
 			folk(f, ["porter", "cook"][rng.randi() % 2], Vector3(x, 0, z - 1.6), 0.0, CHAT, 0.0, 1.6)
 			cluster(f, ["gown", "suit", "porter"], Vector3(x, 0, z + 3.6), rng.randi_range(2, 5), 1.2)

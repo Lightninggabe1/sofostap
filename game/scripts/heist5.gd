@@ -7,8 +7,11 @@ extends Node
 ##   the GATE: Vanilia takes down the gate inspector and stands his post in his uniform.
 ## Later steps add the cams screen, the servants, Hedwig's vents and the Killers.
 
-const TOWER := Vector3(-240, 0, -116)  # the sentry tower (the centre of its foot)
-const TOP := 14.0  # its camera room's floor
+const TOWER := Vector3(-236, 0, -112)  # the sentry tower (the centre of its foot, 22 x 22 m)
+const HALF := 11.0
+const FLOOR_H := 7.0  # lobby 0, server room 7, control room 14, roof 20.6
+const TOP := 14.0  # the control room's floor
+const ROOF := 20.6
 const EDGE_X := -214.0  # where the squad comes over the cliff
 const CLIFF_Z := -140.6  # just off the cliff face, on the sea side
 const CAMS := ["bruno", "rocket", "rudolph", "snorlax"]
@@ -46,67 +49,7 @@ func build() -> void:
 	for i in 14:
 		var x := EDGE_X - 60.0 + i * 9.0 + sin(i * 2.3) * 3.0
 		ch._bx(f, Vector3(3.0 + fmod(i * 1.7, 3.0), 2.0 + fmod(i * 1.3, 2.5), 3.0), Vector3(x, -39.0, -145.0 - fmod(i * 3.1, 9.0)), rock, false)
-	# the sentry tower: a square stone keep on the cliff edge, the camera room on top
-	ch._bx(f, Vector3(16, TOP, 16), TOWER + Vector3(0, TOP * 0.5, 0), stone)
-	ch._bx(f, Vector3(17.2, 1.2, 17.2), TOWER + Vector3(0, 0.6, 0), ch._arch("rubble", Color(0.6, 0.57, 0.54)), false)
-	ch._bx(f, Vector3(17.0, 0.6, 17.0), TOWER + Vector3(0, TOP - 0.3, 0), stone, false)  # a band where the room starts
-	var plaster: Material = ch._arch("plaster", Color(0.74, 0.7, 0.62), 0.88)
-	ch._building(f, TOWER.x - 8, TOWER.x + 8, TOWER.z - 8, TOWER.z + 8, 5.0, plaster,
-		[{"side": "e", "at": TOWER.z - 3.5, "w": 3.0, "h": 3.4}], TOP, true, true, false)
-	# the stair up its east face, and a landing at the door
-	ch._ramp(f, Vector3(TOWER.x + 9.2, 0, TOWER.z + 18.0), Vector3(0, 0, -1), TOP, 0.0)
-	ch._bx(f, Vector3(2.4, 0.5, 3.2), Vector3(TOWER.x + 9.2, TOP - 0.25, TOWER.z - 3.5), stone)
-	# a lantern turret on the roof, and the searchlight sweeping the sea
-	ch._cy(f, 1.6, 3.0, TOWER + Vector3(0, TOP + 6.5, 0), stone, 10, false)
-	ch._cyl(f, 0.0, 2.4, 2.4, TOWER + Vector3(0, TOP + 9.2, 0) - ch.origin[f], ch._arch("tiles", Color(0.2, 0.42, 0.3), 0.8), 8, false)
-	var lamp: Node3D = ch._cy(f, 1.0, 1.0, TOWER + Vector3(0, TOP + 7.0, 0), ch._glow(Color(1.0, 0.9, 0.6), 4.0), 10, false)
-	lamp.set_meta("keep", true)
-	beam = Node3D.new()
-	beam.set_meta("keep", true)
-	ch.floors[f].add_child(beam)
-	beam.global_position = TOWER + Vector3(0, TOP + 7.0, 0)
-	var cone := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.6
-	cm.bottom_radius = 7.0
-	cm.height = 60.0
-	cm.radial_segments = 12
-	cm.rings = 1
-	cone.mesh = cm
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bm.albedo_color = Color(0.16, 0.15, 0.11)  # added on top of the night: a faint beam
-	cone.material_override = bm
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	beam.add_child(cone)
-	cone.position = Vector3(0, -2.0, -30.0)
-	cone.rotation.x = PI * 0.5 + 0.07
-	# inside the camera room: the console and its screens (dark until Rocket plugs in)
-	var wood := Perf.surface("planks", Color(0.45, 0.32, 0.22), 0.85)
-	ch._bx(f, Vector3(1.4, 1.0, 7.0), TOWER + Vector3(-4.6, TOP + 0.5, 0), wood)
-	screen_mat = StandardMaterial3D.new()
-	screen_mat.albedo_color = Color(0.05, 0.07, 0.08)
-	screen_mat.emission_enabled = true
-	screen_mat.emission = Color(0.3, 0.9, 0.7)
-	screen_mat.emission_energy_multiplier = 0.0
-	for i in 4:
-		for row in 2:
-			var s := MeshInstance3D.new()
-			var sm := BoxMesh.new()
-			sm.size = Vector3(0.08, 0.8, 1.4)
-			s.mesh = sm
-			s.material_override = screen_mat
-			s.set_meta("keep", true)
-			ch.floors[f].add_child(s)
-			s.global_position = TOWER + Vector3(-5.3, TOP + 1.6 + row * 0.9, -2.4 + i * 1.6)
-			s.rotation.z = -0.12
-			screens.append(s)
-	var room: OmniLight3D = ch._light(f, TOWER + Vector3(0, TOP + 3.6, 0) - ch.origin[f], Color(1.0, 0.75, 0.45), 1.6, 12.0)
-	room.shadow_enabled = false
-	ch._sign(f, "SENTRY TOWER", TOWER + Vector3(8.15, TOP + 4.0, -3.5) - ch.origin[f], PI * 0.5, Color(1.0, 0.9, 0.7), 72)
+	_build_tower(f)
 	# the rowing boat that brought them, bobbing at the foot of the cliff
 	boat = Node3D.new()
 	boat.set_meta("keep", true)
@@ -144,6 +87,354 @@ func build() -> void:
 	# the stair round the outer gate's guardhouse (where Vanilia changes): nothing to add
 
 
+# ---------- the sentry tower: the palace's security headquarters ----------
+
+## A modern security tower on the cliff edge, three floors and a roof full of kit:
+##   lobby (0 m): a checkpoint with a metal detector and an x-ray belt, lockers, a gun rack,
+##     the duty officer's monitors;
+##   server room (7 m): rows of humming racks, cable trays, a generator, the cooling;
+##   control room (14 m): glass all round, a wall of 18 camera screens, two rows of consoles,
+##     the map table, the radio rack;
+##   roof (20.6 m): a radar dome, dishes, masts with red lights, a helipad, the searchlight.
+## A steel stair zig-zags up the east face: the server room door at 7 m, the control room at 14.
+func _build_tower(f: String) -> void:
+	var c := TOWER
+	var x0 := c.x - HALF
+	var x1 := c.x + HALF
+	var z0 := c.z - HALF
+	var z1 := c.z + HALF
+	var wall: Material = ch._arch("ashlar", Color(0.8, 0.79, 0.76), 0.75)
+	var base: Material = ch._arch("granite", Color(0.42, 0.43, 0.45), 0.5)
+	var glass: StandardMaterial3D = ch._arch("glass", Color(0.32, 0.5, 0.58), 0.12).duplicate()
+	glass.metallic = 0.5
+	glass.emission_enabled = true
+	glass.emission = Color(0.05, 0.16, 0.2)
+	var floor_mat := Perf.surface("tiles", Color(0.52, 0.55, 0.58), 0.6)
+	var T := 0.8
+	# walls, storey by storey, with their doors (the lobby's from the south, the others off the stair)
+	var doors := {0: [["s", c.x, 3.6, 4.2]], 1: [["e", c.z - 3.0, 2.4, 3.4]], 2: [["e", z1 - 1.6, 2.2, 3.4]]}
+	for k in 3:
+		var y := k * FLOOR_H
+		var h := FLOOR_H if k < 2 else ROOF - TOP
+		var mat: Material = glass if k == 2 else wall
+		for side in ["s", "n", "e", "w"]:
+			var along_x: bool = side in ["s", "n"]
+			var fixed: float = {"s": z1 - T * 0.5, "n": z0 + T * 0.5, "e": x1 - T * 0.5, "w": x0 + T * 0.5}[side]
+			var a0: float = x0 if along_x else z0
+			var a1: float = x1 if along_x else z1
+			var cur := a0
+			for d in doors[k]:
+				if d[0] != side:
+					continue
+				var da: float = d[1] - d[2] * 0.5
+				var db: float = d[1] + d[2] * 0.5
+				ch._wall_seg(f, along_x, fixed, cur, da, y, y + h, mat, T)
+				ch._wall_seg(f, along_x, fixed, da, db, y + d[3], y + h, mat, T)
+				cur = db
+			ch._wall_seg(f, along_x, fixed, cur, a1, y, y + h, mat, T)
+		# the floor above (and the roof)
+		var top := y + h
+		ch._bx(f, Vector3(HALF * 2, 0.6, HALF * 2), Vector3(c.x, top - 0.3, c.z), wall if k == 2 else floor_mat)
+	ch._bx(f, Vector3(HALF * 2 - 1.6, 0.06, HALF * 2 - 1.6), Vector3(c.x, 0.03, c.z), floor_mat, false)
+	# a dark granite plinth, bands between the storeys, a deep cornice
+	ch._bx(f, Vector3(HALF * 2 + 0.3, 0.9, HALF * 2 + 0.3), Vector3(c.x, 0.45, c.z), base, false)
+	for y in [FLOOR_H, TOP]:
+		ch._bx(f, Vector3(HALF * 2 + 0.4, 0.5, HALF * 2 + 0.4), Vector3(c.x, y, c.z), base, false)
+	ch._bx(f, Vector3(HALF * 2 + 1.0, 0.7, HALF * 2 + 1.0), Vector3(c.x, ROOF - 0.2, c.z), base, false)
+	_tower_windows(f)
+	_tower_stair(f)
+	_tower_lobby(f)
+	_tower_servers(f)
+	_tower_control(f)
+	_tower_roof(f)
+	ch._sign(f, "SECURITY CONTROL", Vector3(c.x, 5.2, z1 + 0.08) - ch.origin[f], 0.0, Color(0.6, 0.95, 1.0), 110)
+	for l in [[Vector3(c.x, 5.5, c.z), Color(0.85, 0.92, 1.0), 1.4], [Vector3(c.x, 12.5, c.z), Color(0.5, 0.8, 1.0), 1.2], [Vector3(c.x, 19.2, c.z), Color(0.7, 0.9, 1.0), 1.5]]:
+		var lt: OmniLight3D = ch._light(f, l[0] - ch.origin[f], l[1], l[2], 16.0)
+		lt.shadow_enabled = false
+
+
+## Ribbon windows round the two concrete storeys (lit glass, painted on: the walls stay solid),
+## CCTV on the corners, floodlights under the cornice.
+func _tower_windows(f: String) -> void:
+	var c := TOWER
+	var L = ch.life
+	L.bit_cell = "fill"
+	for side in [[Vector3(0, 0, 1), 0.0], [Vector3(0, 0, -1), PI], [Vector3(1, 0, 0), PI * 0.5], [Vector3(-1, 0, 0), -PI * 0.5]]:
+		var n: Vector3 = side[0]
+		var along := Vector3(n.z, 0, -n.x)
+		for y in [3.4, 10.4]:
+			for i in range(-3, 4):
+				var p: Vector3 = c + n * (HALF + 0.04) + along * (i * 3.0) + Vector3(0, y, 0)
+				if y < 5.0 and n.z > 0.5 and absf(i * 3.0) < 3.0:
+					continue  # the lobby door
+				if n.x > 0.5:
+					continue  # the stair side: blank concrete behind the steps
+				L.bit(f, "box", p, Color(0.55, 0.8, 0.95), Vector3(2.4, 1.9, 0.08), side[1], 0.5)
+				L.bit(f, "box", p + Vector3(0, -1.05, 0) + n * 0.12, Color(0.3, 0.31, 0.33), Vector3(2.6, 0.12, 0.3), side[1])
+		# CCTV at both corners of each face, and floodlights looking down
+		for s2 in [-1.0, 1.0]:
+			var corner: Vector3 = c + n * (HALF + 0.3) + along * (HALF - 0.6) * s2 + Vector3(0, 6.4, 0)
+			_cctv(f, corner, n)
+			L.bit(f, "box", c + n * (HALF + 0.5) + along * 6.0 * s2 + Vector3(0, ROOF - 1.0, 0), Color(1, 1, 0.9), Vector3(0.9, 0.35, 0.6), side[1], 3.0)
+	L.bit_cell = ""
+
+
+## A security camera on a wall bracket, looking out along n.
+func _cctv(f: String, at: Vector3, n: Vector3) -> void:
+	var L = ch.life
+	var yaw := atan2(n.x, n.z)
+	L.bit(f, "box", at - n * 0.15, Color(0.85, 0.86, 0.88), Vector3(0.12, 0.12, 0.4), yaw)
+	L.bit(f, "box", at + n * 0.2 + Vector3(0, -0.12, 0), Color(0.92, 0.93, 0.95), Vector3(0.3, 0.26, 0.6), yaw)
+	L.bit(f, "ball", at + n * 0.52 + Vector3(0, -0.12, 0), Color(1.0, 0.15, 0.1), Vector3(0.1, 0.1, 0.1), yaw, 3.0)
+
+
+## The steel stair up the east face: 0 -> 7 m going north, a concrete landing core, 7 -> 14 m
+## coming back south, and a landing at the control room door.
+func _tower_stair(f: String) -> void:
+	var x1 := TOWER.x + HALF
+	var z1 := TOWER.z + HALF
+	var lane_a := x1 + 1.4
+	var lane_b := x1 + 3.8
+	var conc := Perf.surface("concrete", Color(0.62, 0.62, 0.6), 0.9)
+	ch._ramp(f, Vector3(lane_a, 0, z1 - 1.6), Vector3(0, 0, -1), FLOOR_H, 0.0)
+	var a_top := z1 - 1.6 - FLOOR_H * 1.54
+	ch._bx(f, Vector3(4.8, FLOOR_H, 3.2), Vector3(x1 + 2.6, FLOOR_H * 0.5, a_top - 1.6), conc)
+	ch._ramp(f, Vector3(lane_b, FLOOR_H, a_top), Vector3(0, 0, 1), FLOOR_H, 0.0)
+	ch._bx(f, Vector3(4.8, 0.5, 3.8), Vector3(x1 + 2.6, TOP - 0.25, z1 - 1.3), conc)
+	for p in [Vector3(x1 + 4.9, 0, z1 + 0.6), Vector3(x1 + 4.9, 0, z1 - 4.0)]:
+		ch.life.bit(f, "box", p + Vector3(0, TOP * 0.5 - 0.3, 0), Color(0.3, 0.31, 0.33), Vector3(0.3, TOP - 0.5, 0.3))
+
+
+## Kenney furniture, centred on `at` whatever its pivot. Front faces +Z before yaw.
+var _k_centre := {}
+
+func _k(f: String, name: String, at: Vector3, yaw := 0.0, s := 2.0) -> void:
+	var path := "office/%s.glb" % name
+	if not _k_centre.has(path):
+		var inst: Node3D = (load("res://assets/" + path) as PackedScene).instantiate()
+		var box := AABB()
+		var first := true
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			var t := Transform3D.IDENTITY
+			var n: Node = mi
+			while n != inst:
+				t = (n as Node3D).transform * t
+				n = n.get_parent()
+			var b: AABB = t * (mi as MeshInstance3D).get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		inst.free()
+		_k_centre[path] = Vector3(box.get_center().x, 0, box.get_center().z)
+	var off: Vector3 = Basis(Vector3.UP, yaw) * (_k_centre[path] * s)
+	ch._prop(f, path, at - off - ch.origin[f], yaw, s)
+
+
+func _ceiling_lights(f: String, y: float) -> void:
+	for i in [-1, 1]:
+		for j in [-1, 0, 1]:
+			ch.life.bit(f, "box", TOWER + Vector3(i * 5.0, y - 0.1, j * 6.0), Color(0.95, 0.97, 1.0), Vector3(2.6, 0.08, 0.7), 0.0, 1.2)
+
+
+## The lobby: in through the south door, past the detector and the x-ray belt.
+func _tower_lobby(f: String) -> void:
+	var c := TOWER
+	var L = ch.life
+	L.bit_cell = "fill"
+	var grey := Color(0.55, 0.57, 0.6)
+	var z1 := c.z + HALF
+	# the metal detector arch and the x-ray machine just inside the door
+	for x in [-1.1, 1.1]:
+		L.bit(f, "box", Vector3(c.x + x, 1.25, z1 - 3.5), grey, Vector3(0.3, 2.5, 0.6))
+	L.bit(f, "box", Vector3(c.x, 2.6, z1 - 3.5), grey, Vector3(2.5, 0.3, 0.6))
+	L.bit(f, "box", Vector3(c.x, 2.45, z1 - 3.2), Color(0.3, 1.0, 0.5), Vector3(0.5, 0.08, 0.05), 0.0, 1.2)
+	L.bit(f, "box", Vector3(c.x + 5.0, 0.55, z1 - 3.6), Color(0.62, 0.64, 0.68), Vector3(1.3, 1.1, 3.2))
+	L.bit(f, "box", Vector3(c.x + 5.0, 1.12, z1 - 3.6), Color(0.12, 0.12, 0.13), Vector3(0.9, 0.05, 3.4))
+	L.bit(f, "box", Vector3(c.x + 5.0, 1.1, z1 - 1.6), Color(0.7, 0.72, 0.75), Vector3(1.5, 1.2, 0.9))  # the scanner hood
+	_k(f, "computerScreen", Vector3(c.x + 6.2, 1.1, z1 - 4.8), -PI * 0.5)
+	# lockers down the east wall
+	for i in 9:
+		var z := c.z + 7.0 - i * 1.0
+		L.bit(f, "box", Vector3(c.x + HALF - 1.1, 1.2, z), Color(0.35, 0.45, 0.55) if i % 2 == 0 else Color(0.33, 0.42, 0.52), Vector3(0.6, 2.4, 0.95))
+		L.bit(f, "box", Vector3(c.x + HALF - 1.42, 1.3, z + 0.3), Color(0.8, 0.82, 0.85), Vector3(0.04, 0.3, 0.06))
+	# the gun rack on the north wall
+	L.bit(f, "box", Vector3(c.x - 2.0, 1.4, c.z - HALF + 1.0), Color(0.25, 0.26, 0.28), Vector3(5.0, 2.2, 0.3))
+	for i in 7:
+		L.bit(f, "box", Vector3(c.x - 4.2 + i * 0.7, 1.4, c.z - HALF + 1.25), Color(0.08, 0.08, 0.09), Vector3(0.12, 1.6, 0.14))
+	# the duty officer's desk and monitors on the west wall
+	for z in [-2.4, 0.0, 2.4]:
+		_k(f, "desk", Vector3(c.x - HALF + 1.6, 0, c.z + z), PI * 0.5)
+		_k(f, "computerScreen", Vector3(c.x - HALF + 1.4, 0.76, c.z + z - 0.35), PI * 0.5)
+		_k(f, "computerScreen", Vector3(c.x - HALF + 1.4, 0.76, c.z + z + 0.4), PI * 0.5)
+	for i in 3:
+		for j in 2:
+			L.bit(f, "box", Vector3(c.x - HALF + 0.86, 2.6 + j * 1.0, c.z - 2.4 + i * 2.4), Color(0.4, 0.8, 1.0), Vector3(0.05, 0.85, 1.5), 0.0, 1.2)
+	# coffee, a sofa, plants, a bin, the telly
+	_k(f, "sideTableDrawers", Vector3(c.x - HALF + 1.4, 0, c.z - HALF + 1.6), PI * 0.5)
+	_k(f, "kitchenCoffeeMachine", Vector3(c.x - HALF + 1.4, 1.0, c.z - HALF + 1.6), PI * 0.5)
+	_k(f, "loungeSofa", Vector3(c.x - 5.5, 0, c.z + HALF - 1.6), PI)
+	_k(f, "tableCoffeeGlass", Vector3(c.x - 5.5, 0, c.z + HALF - 3.4), 0.0)
+	for p in [Vector3(c.x - 2.6, 0, c.z + HALF - 1.4), Vector3(c.x + 2.6, 0, c.z + HALF - 1.4), Vector3(c.x + 6.5, 0, c.z - HALF + 1.4)]:
+		_k(f, "pottedPlant", p, 0.0, 2.4)
+	_k(f, "trashcan", Vector3(c.x + 3.6, 0, c.z + HALF - 1.4), 0.0)
+	_k(f, "televisionModern", Vector3(c.x + 1.5, 2.6, c.z - HALF + 0.9), 0.0)
+	_ceiling_lights(f, FLOOR_H - 0.6)
+	L.bit_cell = ""
+
+
+## The server room: three rows of racks, blinking, with the guard's aisle down the middle.
+func _tower_servers(f: String) -> void:
+	var c := TOWER
+	var y := FLOOR_H
+	var L = ch.life
+	L.bit_cell = "fill"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 51
+	for row in [[c.z + 5.5, 1.0], [c.z - 6.0, -1.0], [c.z + 9.0, 1.0]]:
+		var zr: float = row[0]
+		var face: float = row[1] * -1.0  # the fronts look into the aisle
+		for i in 12:
+			var x := c.x - 6.8 + i * 1.0
+			L.bit(f, "box", Vector3(x, y + 1.35, zr), Color(0.08, 0.09, 0.1), Vector3(0.92, 2.7, 1.1))
+			for k in 4:
+				var col: Color = [Color(0.3, 1.0, 0.45), Color(0.3, 0.7, 1.0), Color(1.0, 0.75, 0.2)][rng.randi() % 3]
+				L.bit(f, "box", Vector3(x + rng.randf_range(-0.25, 0.25), y + 0.5 + k * 0.55, zr + face * 0.56), col, Vector3(0.3, 0.04, 0.02), 0.0, 1.2)
+		# cable trays over each row
+		L.bit(f, "box", Vector3(c.x - 1.3, y + 3.3, zr), Color(0.85, 0.7, 0.15), Vector3(12.4, 0.12, 0.7))
+	# the generator, the cooling units and a workstation at the end of the aisle
+	L.bit(f, "box", Vector3(c.x + 7.5, y + 1.0, c.z - 8.5), Color(0.95, 0.75, 0.12), Vector3(3.0, 2.0, 1.8))
+	L.bit(f, "box", Vector3(c.x + 7.5, y + 1.2, c.z - 7.55), Color(0.15, 0.15, 0.16), Vector3(2.2, 1.0, 0.08))
+	for z in [-5.0, 5.0]:
+		L.bit(f, "box", Vector3(c.x - HALF + 1.4, y + 1.1, c.z + z), Color(0.88, 0.9, 0.92), Vector3(1.0, 2.2, 1.6))
+		L.bit(f, "box", Vector3(c.x - HALF + 1.92, y + 1.6, c.z + z), Color(0.3, 0.32, 0.35), Vector3(0.04, 0.9, 1.2))
+	_k(f, "desk", Vector3(c.x - HALF + 1.6, y, c.z - 1.0), PI * 0.5)
+	_k(f, "laptop", Vector3(c.x - HALF + 1.5, y + 0.76, c.z - 1.0), PI * 0.5)
+	_k(f, "cardboardBoxClosed", Vector3(c.x + 8.5, y, c.z + 9.0), 0.3)
+	_k(f, "cardboardBoxOpen", Vector3(c.x + 8.2, y, c.z + 7.6), -0.4)
+	_ceiling_lights(f, TOP - 0.6)
+	L.bit_cell = ""
+
+
+## The control room: the camera wall, the consoles and the map table.
+func _tower_control(f: String) -> void:
+	var c := TOWER
+	var y := TOP
+	var L = ch.life
+	# the camera wall: 3 rows of 6 screens on the west wall (live feeds from step 3 on)
+	screen_mat = StandardMaterial3D.new()
+	screen_mat.albedo_color = Color(0.04, 0.05, 0.06)
+	screen_mat.emission_enabled = true
+	screen_mat.emission = Color(0.35, 0.8, 1.0)
+	screen_mat.emission_energy_multiplier = 0.0
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.06, 1.35, 2.45)
+	for row in 3:
+		for i in 6:
+			var s := MeshInstance3D.new()
+			s.mesh = sm
+			s.material_override = screen_mat
+			s.set_meta("keep", true)
+			ch.floors[f].add_child(s)
+			s.global_position = Vector3(c.x - HALF + 0.85, y + 1.5 + row * 1.5, c.z - 7.5 + i * 2.6)
+			screens.append(s)
+	L.bit_cell = "fill"
+	L.bit(f, "box", Vector3(c.x - HALF + 0.82, y + 3.0, c.z - 1.0), Color(0.1, 0.1, 0.11), Vector3(0.04, 4.8, 16.0))
+	# two rows of consoles facing the wall
+	for xr in [c.x - 4.0, c.x + 1.5]:
+		for i in 5:
+			var z: float = c.z - 4.8 + i * 2.0
+			_k(f, "desk", Vector3(xr, y, z), -PI * 0.5)
+			_k(f, "computerScreen", Vector3(xr - 0.2, y + 0.76, z - 0.35), -PI * 0.5)
+			_k(f, "computerScreen", Vector3(xr - 0.2, y + 0.76, z + 0.38), -PI * 0.5)
+			_k(f, "computerKeyboard", Vector3(xr + 0.2, y + 0.76, z), -PI * 0.5)
+			_k(f, "chairDesk", Vector3(xr + 1.2, y, z), PI * 0.5)
+	# the map table: the palace glowing on its top
+	L.bit(f, "box", Vector3(c.x + 6.0, y + 0.5, c.z), Color(0.15, 0.16, 0.18), Vector3(3.0, 1.0, 4.0))
+	L.bit(f, "box", Vector3(c.x + 6.0, y + 1.02, c.z), Color(0.2, 0.55, 0.9), Vector3(2.7, 0.04, 3.7), 0.0, 1.2)
+	for p in [Vector3(0.4, 0, -0.8), Vector3(-0.6, 0, 0.5), Vector3(0.7, 0, 1.2), Vector3(-0.3, 0, -1.4)]:
+		L.bit(f, "box", Vector3(c.x + 6.0, y + 1.1, c.z) + p, Color(0.6, 0.9, 1.0), Vector3(0.5, 0.12, 0.4), 0.0, 1.2)
+	L.bit(f, "ball", Vector3(c.x + 6.3, y + 1.15, c.z + 0.2), Color(1.0, 0.3, 0.2), Vector3(0.18, 0.18, 0.18), 0.0, 3.0)
+	# the radio rack, a fridge and the coffee, a sofa, a whiteboard
+	L.bit(f, "box", Vector3(c.x + 9.4, y + 1.3, c.z - 9.4), Color(0.12, 0.12, 0.13), Vector3(1.0, 2.6, 0.8))
+	for k in 5:
+		L.bit(f, "box", Vector3(c.x + 9.4, y + 0.6 + k * 0.45, c.z - 8.98), Color(1.0, 0.6, 0.2) if k % 2 == 0 else Color(0.3, 1.0, 0.5), Vector3(0.6, 0.05, 0.02), 0.0, 1.2)
+	_k(f, "radio", Vector3(c.x + 9.4, y + 2.6, c.z - 9.4), 0.0)
+	_k(f, "kitchenFridgeSmall", Vector3(c.x + 7.4, y, c.z - 9.6), 0.0)
+	_k(f, "sideTableDrawers", Vector3(c.x + 5.6, y, c.z - 9.6), 0.0)
+	_k(f, "kitchenCoffeeMachine", Vector3(c.x + 5.6, y + 1.0, c.z - 9.6), 0.0)
+	_k(f, "loungeSofa", Vector3(c.x - 1.0, y, c.z - 9.4), 0.0)
+	L.bit(f, "box", Vector3(c.x - 6.0, y + 2.4, c.z - HALF + 0.85), Color(0.95, 0.96, 0.97), Vector3(4.0, 2.0, 0.06))
+	_k(f, "pottedPlant", Vector3(c.x + 9.4, y, c.z + 9.4), 0.0, 2.4)
+	_k(f, "speaker", Vector3(c.x - HALF + 1.2, y, c.z - 9.2), PI * 0.5)
+	_k(f, "speaker", Vector3(c.x - HALF + 1.2, y, c.z + 8.2), PI * 0.5)
+	_ceiling_lights(f, ROOF - 0.6)
+	L.bit_cell = ""
+
+
+## The roof: a parapet, the radar dome, two dishes, masts with red lights, a helipad and the
+## searchlight sweeping the sea.
+func _tower_roof(f: String) -> void:
+	var c := TOWER
+	var y := ROOF
+	var L = ch.life
+	var white := Color(0.92, 0.93, 0.95)
+	var wall: Material = ch._arch("ashlar", Color(0.8, 0.79, 0.76), 0.75)
+	for side in [[Vector3(HALF * 2, 1.0, 0.4), Vector3(0, 0.5, HALF - 0.2)], [Vector3(HALF * 2, 1.0, 0.4), Vector3(0, 0.5, -HALF + 0.2)],
+			[Vector3(0.4, 1.0, HALF * 2), Vector3(HALF - 0.2, 0.5, 0)], [Vector3(0.4, 1.0, HALF * 2), Vector3(-HALF + 0.2, 0.5, 0)]]:
+		ch._bx(f, side[0], c + Vector3(0, y, 0) + side[1], wall)
+	L.bit_cell = "fill"
+	# the radar
+	L.bit(f, "cyl", Vector3(c.x - 6.0, y + 0.8, c.z - 6.0), Color(0.6, 0.62, 0.65), Vector3(2.4, 1.6, 2.4))
+	L.bit(f, "ball", Vector3(c.x - 6.0, y + 3.4, c.z - 6.0), white, Vector3(4.6, 4.6, 4.6))
+	# dishes on posts, tilted at the sky
+	for p in [Vector3(6.0, 0, -6.5), Vector3(6.0, 0, 6.0)]:
+		L.bit(f, "cyl", c + p + Vector3(0, y + 0.9, 0), Color(0.4, 0.42, 0.45), Vector3(0.3, 1.8, 0.3))
+		L.bit(f, "cyl", c + p + Vector3(0, y + 2.3, 0), white, Vector3(2.6, 0.25, 2.6), 0.6, 0.0, Color.BLACK, 0.8)
+		L.bit(f, "cyl", c + p + Vector3(0.5, y + 2.7, 0), Color(0.4, 0.42, 0.45), Vector3(0.08, 1.4, 0.08), 0.6, 0.0, Color.BLACK, 0.8)
+	# masts with blinking red lights
+	for p in [Vector3(-9.5, 0, 9.5), Vector3(9.5, 0, -9.5), Vector3(-9.5, 0, -1.0)]:
+		L.bit(f, "cyl", c + p + Vector3(0, y + 4.5, 0), Color(0.75, 0.76, 0.78), Vector3(0.18, 9.0, 0.18))
+		for k in 3:
+			L.bit(f, "box", c + p + Vector3(0, y + 2.5 + k * 2.5, 0), Color(0.75, 0.76, 0.78), Vector3(1.2, 0.06, 0.06), k * 0.7)
+		L.bit(f, "ball", c + p + Vector3(0, y + 9.1, 0), Color(1.0, 0.1, 0.08), Vector3(0.35, 0.35, 0.35), 0.0, 3.0)
+	# the helipad
+	L.bit(f, "cyl", Vector3(c.x + 1.0, y + 0.03, c.z + 2.0), Color(0.18, 0.19, 0.2), Vector3(10.0, 0.04, 10.0))
+	L.bit(f, "ring", Vector3(c.x + 1.0, y + 0.07, c.z + 2.0), Color(0.95, 0.85, 0.2), Vector3(9.0, 0.6, 9.0))
+	for b in [[Vector3(-1.3, 0, 0), Vector3(0.6, 0.05, 4.0)], [Vector3(1.3, 0, 0), Vector3(0.6, 0.05, 4.0)], [Vector3(0, 0, 0), Vector3(2.4, 0.05, 0.6)]]:
+		L.bit(f, "box", Vector3(c.x + 1.0, y + 0.08, c.z + 2.0) + b[0], white, b[1])
+	# air-con units along the south edge
+	for i in 3:
+		L.bit(f, "box", Vector3(c.x - 6.0 + i * 3.2, y + 0.7, c.z + 9.2), Color(0.8, 0.81, 0.83), Vector3(2.4, 1.4, 1.4))
+		L.bit(f, "cyl", Vector3(c.x - 6.0 + i * 3.2, y + 1.42, c.z + 9.2), Color(0.25, 0.26, 0.28), Vector3(1.0, 0.05, 1.0))
+	L.bit_cell = ""
+	# the searchlight on the north edge
+	L.bit(f, "cyl", Vector3(c.x, y + 0.8, c.z - 8.5), Color(0.3, 0.31, 0.33), Vector3(1.4, 1.6, 1.4))
+	var lamp: Node3D = ch._cy(f, 0.8, 1.2, Vector3(c.x, y + 2.0, c.z - 8.5), ch._glow(Color(1.0, 0.95, 0.8), 4.0), 10, false)
+	lamp.set_meta("keep", true)
+	beam = Node3D.new()
+	beam.set_meta("keep", true)
+	ch.floors[f].add_child(beam)
+	beam.global_position = Vector3(c.x, y + 2.0, c.z - 8.5)
+	var cone := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.6
+	cm.bottom_radius = 7.0
+	cm.height = 60.0
+	cm.radial_segments = 12
+	cm.rings = 1
+	cone.mesh = cm
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.albedo_color = Color(0.16, 0.15, 0.11)  # added on top of the night: a faint beam
+	cone.material_override = bm
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.add_child(cone)
+	cone.position = Vector3(0, -2.0, -30.0)
+	cone.rotation.x = PI * 0.5 + 0.07
+
+
 func _process(delta: float) -> void:
 	if beam and is_instance_valid(beam):
 		beam.rotation.y = sin(Time.get_ticks_msec() * 0.00018) * 1.1  # sweeps the sea, back and forth
@@ -161,7 +452,7 @@ func status() -> String:
 		"climb":
 			return "Up the sea cliff"
 		"tower":
-			return "Take the sentry tower quietly: the watchmen (%d/3)" % downed
+			return "Take the sentry tower quietly: the watchmen (%d/%d)" % [downed, watchmen.size()]
 		"gate":
 			if inspector and is_instance_valid(inspector) and inspector.is_alive():
 				return "Vanilia: take down the gate inspector without being seen"
@@ -241,7 +532,7 @@ func _climb_scene() -> void:
 	await ch._say("SNORLAX", "...Are we there yet.", 2.4)
 	await ch._say("BRUNO", "Stop. Eating. The rope.", 2.6)
 	# 5: over the edge, the sentry tower ahead
-	ch._shot(Vector3(EDGE_X + 18, 2.2, -121.0), Vector3(-228, 6, -126), 50.0, null, null, Vector3(-0.3, 0.05, 0))
+	ch._shot(Vector3(EDGE_X + 16, 1.6, -137.0), TOWER + Vector3(0, 11, 0), 52.0, null, null, Vector3(-0.3, 0.08, 0))
 	await ch._cine_wait(1.0)
 	await ch._say("DRAGON", "That's the sentry tower. Rocket, Rudolph, Snorlax, Bruno: take it, and its cameras. Not a sound.", 5.0)
 	await ch._say("DRAGON", "Vanilia: the main gate. Everyone else, keep your heads down until it's ours.", 4.0)
@@ -318,12 +609,15 @@ func _start_tower() -> void:
 	ch.main.player = null
 	ch.main.switch_to(0)
 	ch.main.camera_rig.global_position = ch.main.player.global_position + Vector3(0, 1, 0)
-	ch.main.camera_rig.yaw = PI * 0.62  # toward the tower
-	# the watchmen: one at the foot of the stair, one walking the cliff, one at the cameras
+	ch.main.camera_rig.yaw = PI * 0.75  # toward the tower
+	# the watchmen: at the foot of the stair, walking the cliff, the duty officer in the lobby,
+	# the technician in the server room, and the chief at the camera wall
 	watchmen = [
-		ch._g("bailey", Vector3(TOWER.x + 9.6, 0, TOWER.z + 21.5), 0, PI, []),
-		ch._g("bailey", Vector3(TOWER.x - 14, 0, -129.5), 0, PI * 0.5, [Vector2(TOWER.x - 24, -129.5), Vector2(TOWER.x + 12, -129.5)]),
-		ch._g("bailey", TOWER + Vector3(-1.5, TOP, 0.5), 1, PI * 0.5, []),
+		ch._g("bailey", Vector3(-221.5, 0, -97.5), 0, PI, []),
+		ch._g("bailey", Vector3(TOWER.x - 14, 0, -129.5), 0, PI * 0.5, [Vector2(-260, -129.5), Vector2(-230, -129.5)]),
+		ch._g("bailey", Vector3(-243.5, 0, -112), 0, PI * 0.5, []),
+		ch._g("bailey", Vector3(-236, FLOOR_H, -113.5), 0, PI * 0.5, [Vector2(-243, -113.5), Vector2(-229, -113.5)]),
+		ch._g("bailey", Vector3(-243.5, TOP, -112), 1, PI * 0.5, []),
 	]
 	for w in watchmen:
 		ch._named(w, "WATCHMAN")
@@ -341,8 +635,9 @@ func _start_tower() -> void:
 func _on_watchman_down(_e = null) -> void:
 	downed += 1
 	ch._objective(status())
-	if downed < 3:
-		ch.radio(["ROCKET", "RUDOLPH", "SNORLAX"][downed - 1], ["One down. Nobody heard a thing.", "Two. He's having a nice little nap now.", "...zzz. Oh. Three? Already?"][downed - 1], 3.0)
+	if downed < watchmen.size():
+		ch.radio(["ROCKET", "RUDOLPH", "BRUNO", "SNORLAX"][downed - 1], ["One down. Nobody heard a thing.", "Two. He's having a nice little nap now.",
+			"The duty officer's off duty.", "...zzz. Oh. Four? The server man's asleep too. Like me."][downed - 1], 3.0)
 		return
 	_tower_taken()
 
@@ -352,13 +647,13 @@ func _tower_taken() -> void:
 	await ch.get_tree().create_timer(1.2).timeout
 	await ch._fade(true)
 	# the cams team settles into the camera room
-	var spots := [Vector3(-3.6, 0, 0), Vector3(-2.0, 0, 2.6), Vector3(1.5, 0, -2.5), Vector3(3.0, 0, 2.0)]
+	var spots := [[Vector3(-2.8, 0, 0.2), PI * 0.5], [Vector3(6.0, 0, 2.6), 0.0], [Vector3(-1.0, 0, -7.6), PI], [Vector3(9.6, 0, -4.0), -PI * 0.5]]
 	var ids := ["rocket", "rudolph", "snorlax", "bruno"]
 	for i in 4:
 		var t = ch._toy(ids[i])
-		t.global_position = TOWER + Vector3(0, TOP + 0.2, 0) + spots[i]
+		t.global_position = TOWER + Vector3(0, TOP + 0.2, 0) + spots[i][0]
 		t.velocity = Vector3.ZERO
-		t.face_yaw = -PI * 0.5 if i == 0 else PI * 0.5
+		t.face_yaw = spots[i][1]
 		t.model.rotation.y = t.face_yaw
 		t.process_mode = Node.PROCESS_MODE_DISABLED
 	var tw: Tween = ch.create_tween()
@@ -370,8 +665,8 @@ func _tower_taken() -> void:
 	ch.cine_cam.make_current()
 	ch.main.hud.cinema = true
 	await ch._fade(false)
-	ch._shot(TOWER + Vector3(1.0, TOP + 2.6, 4.5), TOWER + Vector3(-5.2, TOP + 1.8, -0.5), 46.0)
-	await ch._say("ROCKET", "Ooh. Sixteen cameras, and all of them are mine now. Every hall, every door.", 4.0)
+	ch._shot(TOWER + Vector3(8.0, TOP + 3.6, 8.0), TOWER + Vector3(-9.0, TOP + 2.4, -1.0), 50.0, null, null, Vector3(-0.25, -0.05, -0.1))
+	await ch._say("ROCKET", "Ooh. Eighteen screens, and all of them are mine now. Every hall, every door.", 4.0)
 	await ch._say("RUDOLPH", "And a nice warm room for building a bomb in. Ho ho.", 3.2)
 	await ch._say("DRAGON", "Good. The tower holds, the cameras see. Now the gate.", 3.2)
 	ch.main.hud.cinema = false
@@ -505,15 +800,25 @@ func test(folder: String, tag: String) -> void:
 	var t0 := _now()
 	var p = ch.main.player
 	# the watchman at the foot of the stair, from behind
-	await _sneak_takedown(watchmen[0], [Vector3(TOWER.x + 12.0, 0, -126.0), Vector3(TOWER.x + 13.0, 0, TOWER.z + 12.0)])
-	# the one on the cliff path: wait for him to walk away, then follow
-	await _sneak_takedown(watchmen[1], [Vector3(TOWER.x + 14.0, 0, TOWER.z + 6.0), Vector3(TOWER.x + 14.0, 0, TOWER.z - 2.0)])
-	# up the stair to the cameras
+	await _sneak_takedown(watchmen[0], [Vector3(-219.0, 0, -126.0), Vector3(-218.5, 0, -104.0)])
+	# the one on the cliff path: wait behind the stair for him to walk away, then follow
+	await _sneak_takedown(watchmen[1], [Vector3(-218.0, 0, -99.0), Vector3(-218.5, 0, -120.0)])
+	# the duty officer, in through the lobby door
+	await ch._bot_route([Vector3(-218.5, 0, -124.0), Vector3(-218.5, 0, -98.0), Vector3(-236.0, 0, -98.0)])
+	await _sneak_takedown(watchmen[2], [Vector3(-236.0, 0, -103.0), Vector3(-236.0, 0, -106.0)])
+	ch._t_shot(folder, tag, "03_lobby")
+	# up the stair to the server room
 	ch.main.switch_to(1)  # Rocket
 	p = ch.main.player
-	await ch._bot_route([Vector3(TOWER.x + 14.0, 0, TOWER.z + 14.0), Vector3(TOWER.x + 9.2, 0, TOWER.z + 21.0), Vector3(TOWER.x + 9.2, TOP, TOWER.z - 3.0), Vector3(TOWER.x + 9.2, TOP, TOWER.z - 3.5)])
-	ch._t_shot(folder, tag, "03_tower_stair")
-	await _sneak_takedown(watchmen[2], [Vector3(TOWER.x + 5.0, TOP, TOWER.z - 3.5)])
+	await ch._bot_route([Vector3(-236.0, 0, -98.0), Vector3(-223.6, 0, -99.5), Vector3(-223.6, 0, -102.4), Vector3(-223.6, FLOOR_H, -113.0), Vector3(-223.6, FLOOR_H, -115.0)])
+	ch._t_shot(folder, tag, "04_tower_stair")
+	await _sneak_takedown(watchmen[3], [Vector3(-226.5, FLOOR_H, -115.0), Vector3(-228.5, FLOOR_H, -115.0)])
+	ch._t_shot(folder, tag, "05_servers")
+	# and on up to the control room
+	await ch._bot_route([Vector3(-226.5, FLOOR_H, -115.0), Vector3(-223.0, FLOOR_H, -115.0), Vector3(-221.2, FLOOR_H, -113.6), Vector3(-221.2, TOP, -103.0),
+		Vector3(-222.8, TOP, -102.6), Vector3(-226.0, TOP, -102.6), Vector3(-228.5, TOP, -102.8), Vector3(-242.4, TOP, -103.2)])
+	await _sneak_takedown(watchmen[4], [])
+	ch._t_shot(folder, tag, "06_control")
 	print("C5 HEIST tower took %.0fs downed=%d loud=%s player=%s y=%.1f" % [_now() - t0, downed, ch.loud.get("bailey", false), p.kit_id, p.global_position.y])
 	var w := 0.0
 	while ch.stage != "gate" and w < 30.0:
@@ -521,12 +826,12 @@ func test(folder: String, tag: String) -> void:
 		w += 0.5
 	ch.cine_skip = true
 	await ch._t_wait(1.5)
-	ch._t_shot(folder, tag, "04_tower_cams")
+	ch._t_shot(folder, tag, "07_tower_cams")
 	var t1 := _now()
 	await _sneak_takedown(inspector, [Vector3(-12.0, 0, 416.0), Vector3(-4.0, 0, 411.0)])
 	await ch._test_use("uniform")
 	print("C5 HEIST gate took %.0fs uniform=%s stage=%s" % [_now() - t1, uniform, ch.stage])
-	ch._t_shot(folder, tag, "05_gate")
+	ch._t_shot(folder, tag, "08_gate")
 	w = 0.0
 	while ch.stage != "infiltrate" and w < 30.0:
 		await ch._t_wait(0.5)
