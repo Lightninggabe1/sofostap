@@ -281,6 +281,72 @@ func _input(event: InputEvent) -> void:
 		if not (event is InputEventKey):
 			get_viewport().set_input_as_handled()
 		return
+	# Chapter 5's duel pick: a full-screen choice of two toys
+	if mode == "pick" and mission and mission.has_method("pick_tap") and not menu_open:
+		var kp = null
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			kp = event.position
+		elif event is InputEventScreenTouch and event.pressed:
+			kp = event.position
+		elif event is InputEventKey and event.pressed and not event.echo:
+			mission.pick_key(event.keycode)
+		if kp != null:
+			if _menu_rect().grow(6 * u).has_point(kp):
+				toggle_menu()
+			else:
+				mission.pick_tap(kp)
+		if not (event is InputEventKey):
+			get_viewport().set_input_as_handled()
+		return
+	# Chapter 5's camera screen: taps go to the screen, the HUD's own tabs and cards still work
+	if mode == "cams" and _mcams() != null and not menu_open:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if mission.cams.key(event.keycode):
+				get_viewport().set_input_as_handled()
+			return
+		var cp = null
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			cp = event.position
+		elif event is InputEventScreenTouch and event.pressed:
+			cp = event.position
+			if not show_touch:
+				show_touch = true
+				_layout()
+		if cp != null:
+			if _menu_rect().grow(6 * u).has_point(cp):
+				toggle_menu()
+			else:
+				var done := false
+				for ti in team_rows.size():
+					if (team_rows[ti] as Rect2).grow(4 * u).has_point(cp):
+						mission.switch_team(ti)
+						done = true
+						break
+				if not done:
+					for idx in squad_rows.size():
+						if (squad_rows[idx] as Rect2).grow(4 * u).has_point(cp):
+							SFX.play("ui_select")
+							main.switch_to(idx)
+							done = true
+							break
+				if not done:
+					mission.cams.tap(cp)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
+			get_viewport().set_input_as_handled()
+		return
+	if _cams_button_on():
+		var bp = null
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			bp = event.position
+		elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C:
+			mission.cams.open()
+			get_viewport().set_input_as_handled()
+			return
+		if bp != null and _cams_button_rect().grow(4 * u).has_point(bp):
+			mission.cams.open()
+			get_viewport().set_input_as_handled()
+			return
 	# the world map: the HUD only owns its MENU button; everything else goes to the map
 	if mode == "map" and not menu_open:
 		var pp = null
@@ -387,6 +453,10 @@ func _touch_down(i: int, p: Vector2) -> void:
 				mission.switch_team(ti)
 				touches[i] = "team"
 				return
+		if _cams_button_on() and _cams_button_rect().grow(6 * u).has_point(p):
+			touches[i] = "cams"
+			mission.cams.open()
+			return
 	for idx in squad_rows.size():
 		if (squad_rows[idx] as Rect2).grow(6 * u).has_point(p):
 			SFX.play("ui_select")
@@ -591,6 +661,22 @@ func _draw() -> void:
 	if mode == "rts" and main and main.battle:
 		_draw_rts(sz)
 		return
+	if mode == "pick" and mission and mission.has_method("draw_pick"):
+		mission.draw_pick(self, sz)
+		_draw_corner_buttons(sz)
+		_draw_banner(sz, sz.y * 0.86)
+		if menu_open:
+			_draw_menu(sz)
+		return
+	if mode == "cams" and _mcams() != null:
+		mission.cams.draw(self, sz)
+		_draw_squad(28.0 * u)
+		_draw_mission(sz, 28.0 * u)
+		_draw_corner_buttons(sz)
+		_draw_banner(sz, sz.y * 0.3)
+		if menu_open:
+			_draw_menu(sz)
+		return
 	if mode == "map":
 		_draw_corner_buttons(sz)
 		_draw_banner(sz, sz.y * 0.22)
@@ -605,6 +691,13 @@ func _draw() -> void:
 		_label(wr, wave_text, int(17 * u), TEXT)
 	if mission:
 		_draw_mission(sz, m)
+		if mission.has_method("hud_extra"):
+			mission.hud_extra(self, sz)
+		if _cams_button_on():
+			var cr := _cams_button_rect()
+			var pulse := 0.6 + 0.4 * sin(life_t * 4.0)
+			_panel(cr, Color(0.04, 0.16, 0.22, 0.9), Color(0.4, 0.95, 1.0, pulse), -1.0, 2.5)
+			_label(cr, "SCREENS" + ("" if show_touch else "  (C)"), int(17 * u), Color(0.85, 1.0, 1.0))
 	_draw_corner_buttons(sz)
 	if combo > 1:
 		var s := int((40 + 18 * combo_pop) * u)
@@ -1244,3 +1337,21 @@ func _wrap_text(s: String, width: float, size: int) -> Array:
 	if line != "":
 		out.append(line)
 	return out
+
+
+## Chapter 5: Rocket at the camera wall can open the screens.
+## Chapter 5's cameras screen. Other missions may have a "cams" of their own (Chapter 1's is a list), so check it's the screen.
+func _mcams() -> Object:
+	if mission == null:
+		return null
+	var c = mission.get("cams")
+	return c if c is Object and c.has_method("can_open") else null
+
+
+func _cams_button_on() -> bool:
+	return mode == "action" and _mcams() != null and mission.cams.can_open() and not menu_open
+
+
+func _cams_button_rect() -> Rect2:
+	var y: float = (squad_rows[-1] as Rect2).end.y if not squad_rows.is_empty() else 28.0 * u
+	return Rect2(Vector2(28.0 * u, y + 14.0 * u), Vector2(190.0 * u, 48.0 * u))

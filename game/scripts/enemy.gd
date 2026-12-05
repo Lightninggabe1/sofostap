@@ -1038,6 +1038,8 @@ func _stealth(delta: float) -> void:
 func _sight_rate(t) -> float:
 	if t.is_down():
 		return 0.0
+	if t.has_meta("servant"):
+		return 0.0  # Chapter 5: just another servant (their own cover meter does the watching)
 	var eye := global_position + Vector3(0, 1.15 * size, 0)
 	var chest: Vector3 = t.global_position + Vector3(0, 0.6, 0)
 	var to: Vector3 = chest - eye
@@ -1049,6 +1051,8 @@ func _sight_rate(t) -> float:
 	if not in_cone and d > 0.9:
 		return 0.0
 	if not in_cone:
+		if t.has_meta("shadow"):
+			return 0.0  # Edith: unseen from behind
 		return 0.5  # someone right behind them: they'll feel it, slowly
 	var q := PhysicsRayQueryParameters3D.create(eye, chest, 1)
 	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():

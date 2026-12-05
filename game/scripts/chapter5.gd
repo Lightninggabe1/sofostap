@@ -23,9 +23,10 @@ extends "res://scripts/chapter_base.gd"
 ## Nothing fails for good: knocked-out toys come back, and a fall is caught.
 
 const TEAMS := [
-	{"id": "roof", "name": "ROOF", "floor": "roofs", "toys": ["edith", "hedwig", "ellen", "flopsy"], "col": Color(0.55, 0.9, 0.65), "yaw": PI * 0.5},
-	{"id": "ball", "name": "BALL", "floor": "hall", "toys": ["sheepy", "snowy", "haneda", "rocket", "paddington"], "col": Color(1.0, 0.82, 0.35), "yaw": 0.0},
-	{"id": "cellar", "name": "CELLAR", "floor": "cellars", "toys": ["rudolph", "william", "chockles", "littlebright"], "col": Color(1.0, 0.5, 0.3), "yaw": PI * 0.5},
+	{"id": "servants", "name": "SERVANTS", "floor": "hall", "toys": ["sheepy", "snowy", "haneda", "paddington", "littlebright"], "col": Color(1.0, 0.82, 0.35), "yaw": 0.0},
+	{"id": "bell", "name": "BELL", "floor": "hall", "toys": ["hedwig", "edith"], "col": Color(0.55, 0.9, 0.65), "yaw": 0.0},
+	{"id": "killers", "name": "KILLERS", "floor": "bailey", "toys": ["ellen", "william", "chockles", "flopsy"], "col": Color(1.0, 0.5, 0.3), "yaw": PI * 0.5},
+	{"id": "cams", "name": "CAMS", "floor": "bailey", "toys": ["rocket", "rudolph", "snorlax", "bruno"], "col": Color(0.4, 0.92, 1.0), "yaw": PI * 0.5},
 ]
 const ORIGIN := {"bailey": Vector3(0, 0, 320), "hall": Vector3(0, 0, 40), "roofs": Vector3(-200, 0, 0), "cellars": Vector3(0, -16, 40)}
 const FLOOR_NAMES := {"bailey": "THE OUTER BAILEY", "hall": "THE HOURGLASS HALL", "roofs": "THE ROOFTOPS", "cellars": "THE POWDER CELLARS"}
@@ -34,7 +35,7 @@ const GOLD := Color(1.0, 0.8, 0.32)
 const ROOF_START := Vector3(-266, 0, 305)
 const BALL_START := Vector3(155, 0, 97)
 const CELLAR_START := Vector3(54, -16, 80)  # clear of the powder shelves (x 46.5..49.5)
-const START_YAW := {"roof": PI * 0.5, "ball": 0.0, "cellar": PI * 0.5}
+const START_YAW := {"roof": PI * 0.5, "ball": 0.0, "cellar": PI * 0.5, "cams": PI * 0.5, "servants": 0.0, "bell": 0.0, "killers": PI * 0.5}
 const PILLARS := {"pillar_e1": Vector3(30, -16, 12), "pillar_e2": Vector3(30, -16, 70), "pillar_w1": Vector3(-30, -16, 12), "pillar_w2": Vector3(-30, -16, 70)}
 
 var sun: DirectionalLight3D
@@ -46,7 +47,18 @@ var hourglass: Node3D
 var dome: Node3D
 const LifeScript := preload("res://scripts/palace_life.gd")
 const HeistScript := preload("res://scripts/heist5.gd")
+const CamsScript := preload("res://scripts/cams5.gd")
+const ServantsScript := preload("res://scripts/servants5.gd")
+const BellScript := preload("res://scripts/bell5.gd")
+const KillersScript := preload("res://scripts/killers5.gd")
+var servants  # the servants team (servants5.gd)
+var bell  # Hedwig's vents and bomb, Edith's shadow kit (bell5.gd)
+var killers  # the ambushes outside, the alarm level (killers5.gd)
+var duel_pick: Array = []  # the two toys picked to face Goldhorn
+var duel: Array = []
 var heist  # the heist opening: the cliff climb, the sentry tower, the gate (heist5.gd)
+var cams  # the sentry tower's camera screen (cams5.gd)
+var cull_eyes: Array = []  # extra camera positions whose rooms are drawn too (the cams' thumbnails)
 var life  # PalaceLife: the crowds, furniture, gardens, pigeons and smoke
 var cellar_lights: Array = []
 var ramp_clear: Array = []
@@ -115,6 +127,18 @@ func build() -> void:
 	heist = HeistScript.new(self)
 	add_child(heist)
 	heist.build()
+	cams = CamsScript.new(self, heist)
+	add_child(cams)
+	cams.build()
+	servants = ServantsScript.new(self)
+	add_child(servants)
+	servants.build()
+	bell = BellScript.new(self)
+	add_child(bell)
+	bell.build()
+	killers = KillersScript.new(self)
+	add_child(killers)
+	killers.build()
 	_clear_ramps()
 	_build_wagon()
 	_make_zones()
@@ -205,10 +229,11 @@ func _begin_teams() -> void:
 	_to_posts()
 	stage = "infiltrate"
 	switch_team(0)
-	main.camera_rig.yaw = START_YAW["roof"]
+	main.camera_rig.yaw = START_YAW["servants"]
 	await _fade(false)
-	main.hud.show_hint("Keep running to build speed · green posts are zip lines · gaps are jumped for you · JUMP rolling barrels or DODGE through · red ring = falling barrel · JUMP at a tapestry to wall-run", 16.0)
-	radio("EDITH", "Roof team. Up the stair and onto the wall. Quietly.", 3.5)
+	main.hud.show_hint("Four teams at once: tap a tab to switch · SERVANTS: keep your COVER, stand by gossip to listen, carry a tray to go anywhere", 16.0)
+	radio("DRAGON", "Everyone's in. Servants, find out everything. Hedwig, the vents. Killers, the barracks road. Rocket, the screens.", 5.0)
+	radio("SHEEPY", "Chins up, smiles on. We are the finest staff this palace has ever had.", 3.5)
 
 
 # ---------- drawing only what can be seen ----------
@@ -604,6 +629,8 @@ func _cull_tick(c: Vector3) -> void:
 	var see := {}
 	for id in ROOMS:
 		see[id] = _room_seen(id, c) or _near_room(id, pp)
+		for eye in cull_eyes:
+			see[id] = see[id] or _room_seen(id, eye)
 	for key in rooms:
 		var on: bool = see[(key as String).get_slice("|", 1)]
 		if rooms[key].visible != on:
@@ -642,6 +669,10 @@ func _process(delta: float) -> void:
 			_rekindle_tick(delta)
 			_follow_tick(delta)
 			_specks_tick(delta)
+		"duel":
+			brawl = true
+			_rekindle_tick(delta)
+			_duel_tick(delta)
 		"standoff":
 			_standoff_tick(delta)
 		"assault":
@@ -660,7 +691,15 @@ func _process(delta: float) -> void:
 
 
 func in_lobby(_t) -> bool:
-	return stage in ["convoy", "climb", "tower_done", "gate_done"]
+	return stage in ["convoy", "climb", "tower_done", "gate_done", "nine", "pick", "fall"]
+
+
+## Extra HUD for the heist: the servants' cover and intel, the alarm level.
+func hud_extra(h, sz: Vector2) -> void:
+	if stage != "infiltrate":
+		return
+	servants.draw_hud(h, sz)
+	killers.draw_hud(h, sz)
 
 
 func intensity() -> float:
@@ -680,58 +719,56 @@ func team_status(i: int) -> String:
 	if heist.owns(stage):
 		return heist.status()
 	match stage:
+		"nine":
+			return "The stroke of nine"
+		"pick":
+			return "Pick two toys to face Champion Goldhorn"
+		"duel":
+			if gold != null and not gold_down:
+				return "Break Champion Goldhorn's posture! (%d%%) · everyone else, hold the doors" % int(_posture() * 100.0)
+			return "Hold the doors!"
 		"standoff":
 			return "Standoff! Hold, then let go when he moves"
 		"assault":
 			if gold != null and not gold_down:
 				return "Break Champion Goldhorn's posture! (%d%%)" % int(_posture() * 100.0)
 			return "The Powder Ball brawl! Wave %d" % maxi(wave, 1)
+		"fall":
+			return "BOOM"
 		"run":
 			return "RUN! Over the roofs to the bell tower"
 		"done":
 			return "Done ✓"
+	if i < 0 or i >= teams.size():
+		return ""
 	match teams[i]["def"]["id"]:
-		"roof":
-			if not jobs.get("perch"):
-				return "Up the wall and along the wall-walk. Hedwig: scout from the west wing weathervane"
-			if not jobs.get("bell"):
-				return "Wall-run over the courtyard, then cut the bell rope by the tower"
-			if not jobs.get("skylight"):
-				return "Climb onto the hall roof and open the dome skylight"
-			return "Roof team in place ✓"
-		"ball":
-			if not jobs.get("chef"):
-				return "Haneda: put on the chef's whites in the kitchen"
-			if not jobs.get("footman"):
-				return "Snowy: shapeshift into a footman in the servants' hall"
-			if not jobs.get("lamps"):
-				return "Rocket: kill the cellar lamps at the kitchen fuse box"
-			if not jobs.get("toast"):
-				return "Sheepy: toast the king at the dais (keep him in the hall)"
-			if not jobs.get("distract"):
-				return "Snowy: send the study guard away (west door of the hall)"
-			if not jobs.get("ledger"):
-				return "Rocket: steal the king's ledger from the study, far west"
-			return "Ball team in place ✓"
-		"cellar":
-			var n := 0
-			for id in PILLARS:
-				if jobs.get(id):
-					n += 1
-			if not jobs.get("pillar_e1") or not jobs.get("pillar_e2"):
-				return "Rudolph: charges on the east pillars (%d/4)" % n
-			if not jobs.get("wall_a"):
-				return "William or Chockles: smash the plaster wall to the west half"
-			if n < 4:
-				return "Rudolph: charges on the west pillars (%d/4)" % n
-			if not jobs.get("wall_b"):
-				return "Smash through to the kitchen stairs (the way out)"
-			return "Cellar team in place ✓"
+		"cams":
+			return cams.status()
+		"servants":
+			return servants.status()
+		"bell":
+			return bell.status()
+		"killers":
+			return killers.status()
 	return ""
 
 
 func _locked_reason(id: String) -> String:
 	match id:
+		"hatch":
+			return "Locked: the servants need the vent key (or Rocket forces it from the KITCHEN camera)"
+		"plant":
+			return "Not yet: Rocket must LOOP the BALLROOM camera, or Goldhorn's office sees you"
+		"sword":
+			return "Find out first where Goldhorn keeps it (servants: listen to the guests)"
+		"schedule":
+			return "Who keeps the bell schedule? Listen to the cooks first"
+		"vent_key":
+			return "Which key? Listen to the maids first"
+		"tea", "toast":
+			return "Haneda has to be running the kitchen first"
+		"tray", "linen":
+			return "Only the servants carry trays and linen"
 		"bell":
 			return "Locked: Hedwig needs to scout the roofs first"
 		"skylight":
@@ -744,7 +781,7 @@ func _locked_reason(id: String) -> String:
 			return "Locked: the study guard is still at the door"
 		"wall_a":
 			if not jobs.get("lamps"):
-				return "Locked: wait for Rocket to kill the lamps, or they'll hear it"
+				return "Locked: Rocket has to cut the cellar power first (CAMS team)"
 			return "Only William or Chockles can smash this"
 		"wall_b":
 			if _pillars() < 4:
@@ -762,6 +799,8 @@ func _locked_reason(id: String) -> String:
 
 
 func _reinforcement(f: String, i: int) -> void:
+	if cams and cams.locked > 0.0:
+		return  # the cams team locked the barracks down
 	var at: Vector3 = stairs.get(f, ORIGIN[f]) + Vector3((i % 3) * 1.4 - 1.4, 0, (i / 3) * 1.4)
 	_soldier(f, 0, at, "ranged" if i % 4 == 3 else "melee", GREEN)
 
@@ -780,11 +819,10 @@ func _area_alarm(f: String) -> void:
 
 func _on_enemy_died(e) -> void:
 	main.kills += 1
-	if stage == "infiltrate" and team_i >= 0 and teams[team_i]["def"]["id"] in ["roof", "ball"] and not loud.get(cur_floor, false):
-		if marks < 3:
-			marks += 1
-			if main.player:
-				FX.number(main.player.global_position + Vector3(0, 1.9, 0), "MARK +1 (%d)" % marks, Color(1.0, 0.4, 0.35), true)
+	# Edith's silent chain: each of her takedowns is a mark for a pounce
+	if stage == "infiltrate" and main.player and main.player.kit_id == "edith" and marks < 3:
+		marks += 1
+		FX.number(main.player.global_position + Vector3(0, 1.9, 0), "MARK +1 (%d)" % marks, Color(1.0, 0.4, 0.35), true)
 
 
 # ---------- the convoy (hidden loading) ----------
@@ -963,18 +1001,10 @@ func _convoy() -> void:
 
 
 func _to_posts() -> void:
-	for tm in teams:
-		var f: String = tm["floor"]
-		var id: String = tm["def"]["id"]
-		var base: Vector3 = {"roof": ROOF_START, "ball": BALL_START, "cellar": CELLAR_START}[id]
-		var k := 0
-		for t in tm["toys"]:
-			t.reparent(floors[f])
-			t.global_position = base + Vector3((k - 1.5) * 1.3, 0.2, 0)
-			t.velocity = Vector3.ZERO
-			t.face_yaw = START_YAW[id]
-			t.ai_post = null
-			k += 1
+	cams.start()
+	servants.start()
+	bell.start()
+	killers.start()
 
 
 ## Switching to a team the first time: look toward its job.
@@ -983,6 +1013,9 @@ func switch_team(i: int) -> void:
 	if i >= 0 and not teams[i].get("looked", false):
 		teams[i]["looked"] = true
 		main.camera_rig.yaw = START_YAW[teams[i]["def"]["id"]]
+	# the first time on the cams team, straight onto the screens
+	if i >= 0 and i < teams.size() and teams[i]["def"]["id"] == "cams" and not cams.opened_once and cams.can_open():
+		cams.open()
 
 
 # ---------- zones: guards spawn as you get near ----------
@@ -997,10 +1030,13 @@ func _zones_tick(delta: float) -> void:
 		return
 	zone_t = 0.5
 	var p: Vector3 = main.player.global_position
+	var eye = cams.eye_focus() if cams else null  # guards turn up round the live camera too
 	for z in zones:
 		if z["cleared"]:
 			continue
 		var d: float = (p - z["c"]).length()
+		if eye != null:
+			d = minf(d, ((eye as Vector3) - z["c"]).length())
 		if not z["on"] and d < z["r"]:
 			z["on"] = true
 			z["list"] = z["make"].call()
@@ -1107,31 +1143,12 @@ func _w(f: String, world: Vector3) -> Vector3:
 
 
 func _make_spots() -> void:
-	var yes := func() -> bool: return true
-	# roof team
-	_spot("perch", "roofs", _w("roofs", Vector3(-150, 20, 2)), "SCOUT", "Hedwig: scout the roofs from the weathervane", "hedwig", 1.5, yes, _do_perch)
-	_spot("bell", "roofs", _w("roofs", Vector3(0, 20, -85)), "CUT BELL ROPE", "Cut the alarm bell's rope", "", 1.2, func(): return jobs.get("perch", false), _do_bell)
-	_spot("skylight", "roofs", _w("roofs", Vector3(0, 30, -8)), "OPEN SKYLIGHT", "Unlatch the dome skylight (the way out later)", "", 1.5, func(): return jobs.get("bell", false), _do_skylight)
-	# ball team
-	_spot("chef", "hall", _w("hall", Vector3(120, 0, 40)), "CHEF'S WHITES", "Haneda: take over the kitchen", "haneda", 1.2, yes, _do_chef)
-	_spot("footman", "hall", _w("hall", Vector3(185, 0, 12)), "SHAPESHIFT", "Snowy: become a footman", "snowy", 1.2, yes, _do_footman)
-	_spot("lamps", "hall", _w("hall", Vector3(195, 0, 75)), "KILL LAMPS", "Rocket: cut the cellar lamps at the fuse box", "rocket", 1.5, yes, _do_lamps)
-	_spot("toast", "hall", _w("hall", Vector3(6, 1.0, -6)), "TOAST THE KING", "Sheepy: raise a glass to the king", "sheepy", 1.5, func(): return jobs.get("chef", false), _do_toast)
-	_spot("distract", "hall", _w("hall", Vector3(-55, 0, 46)), "SEND HIM AWAY", "Snowy: 'the king wants his guard at once!'", "snowy", 1.2, func(): return jobs.get("footman", false), _do_distract)
-	_spot("ledger", "hall", _w("hall", Vector3(-186, 0, 40)), "STEAL LEDGER", "Rocket: crack the desk and take the ledger", "rocket", 2.0, func(): return jobs.get("distract", false), _do_ledger)
-	# cellar team
-	for id in PILLARS:
-		var pid: String = id
-		var rd := yes if pid.begins_with("pillar_e") else func(): return jobs.get("wall_a", false)
-		_spot(pid, "cellars", _w("cellars", PILLARS[pid] + Vector3(0, 0, 3.8)), "SET CHARGE", "Rudolph: pack a charge on the pillar", "rudolph", 1.5, rd, func(): _do_pillar(pid))
-	_spot("wall_a", "cellars", _w("cellars", Vector3(3.5, -16, 40)), "SMASH", "Smash through the plaster wall", "", 0.8,
-		func(): return jobs.get("lamps", false) and main.player.kit_id in ["william", "chockles"], func(): _do_wall("wall_a"))
-	_spot("wall_b", "cellars", _w("cellars", Vector3(56, -16, -8)), "SMASH", "Smash through to the kitchen stairs", "", 0.8,
-		func(): return _pillars() == 4 and main.player.kit_id in ["william", "chockles"], func(): _do_wall("wall_b"))
+	# the old roof, ball and cellar jobs are gone: the heist's teams make their own spots
+	# (servants5.gd, bell5.gd)
 	# chandeliers (the brawl)
 	for d in [["ch_w", Vector3(-57, 0, 30)], ["ch_e", Vector3(57, 0, 30)], ["ch_s", Vector3(20, 0, 97)]]:
 		var cid: String = d[0]
-		_spot(cid, "hall", _w("hall", d[1]), "DROP CHANDELIER", "Let the chandelier rope go", "", 0.7, func(): return stage == "assault", func(): _do_chandelier(cid))
+		_spot(cid, "hall", _w("hall", d[1]), "DROP CHANDELIER", "Let the chandelier rope go", "", 0.7, func(): return stage in ["assault", "duel"], func(): _do_chandelier(cid))
 	# the escape
 	_spot("dragon", "roofs", _w("roofs", Vector3(0, 40, -99)), "DRAGON!", "Jump onto Dragon", "", 0.5, func(): return stage == "run", _do_dragon)
 	# last: spots that follow toys (anything at the same place wins over them)
@@ -1237,8 +1254,8 @@ func _do_distract() -> void:
 func _do_ledger() -> void:
 	jobs["ledger"] = true
 	jobs["ball_done"] = true
-	radio("ROCKET", "Got the ledger. Huh. Every bank in the kingdom... and a tenth of the powder is missing from all of them.", 5.0, true)
-	radio("PADDINGTON", "Missing? Who'd steal from the Tonkinese?", 3.0)
+	radio("PADDINGTON", "Got the ledger. Oh dear. Every bank in the kingdom... and a tenth of the powder is missing from all of them.", 5.0, true)
+	radio("ROCKET", "Missing? Who'd steal from the Tonkinese?", 3.0)
 	radio("DRAGON", "Worry about that later. Ball team in place.", 3.0)
 	_refresh_objective()
 	_check_assault()
@@ -1289,17 +1306,7 @@ func _in_kitchen(p: Vector3) -> bool:
 
 
 func _disguise_tick() -> void:
-	for t in teams[1]["toys"]:
-		var p: Vector3 = t.global_position
-		var ok := false
-		match t.kit_id:
-			"sheepy", "paddington":
-				ok = _inside_palace(p) and p.x > -60.0
-			"snowy":
-				ok = jobs.get("footman", false) and _inside_palace(p)
-			"haneda":
-				ok = jobs.get("chef", false) and (_in_kitchen(p) or (_inside_palace(p) and p.x > -60.0))
-		t.disguise_ok = ok
+	pass  # the servants' cover meter (servants5.gd) does this now
 
 
 # ---------- mark and pounce (after Splinter Cell: Conviction) ----------
@@ -1329,10 +1336,19 @@ func _pounce_targets() -> Array:
 
 ## The HUD's POUNCE button (F on a keyboard) shows only while this is true.
 func pounce_ready() -> bool:
+	if stage == "infiltrate" and bell.shadow_ready():
+		return true
 	return stage == "infiltrate" and marks > 0 and not _pounce_targets().is_empty()
 
 
+func pounce_label() -> String:
+	return "SHADOW" if stage == "infiltrate" and bell.shadow_ready() else "POUNCE"
+
+
 func do_pounce() -> void:
+	if bell.shadow_ready():
+		bell.shadow_step()
+		return
 	var p = main.player
 	var ts := _pounce_targets()
 	if ts.is_empty() or pouncing:
@@ -1365,6 +1381,8 @@ func _follow_tick(delta: float) -> void:
 	var p = main.player
 	if p == null or brawl:
 		return
+	if stage == "infiltrate" and (team_i < 0 or teams[team_i]["def"]["id"] != "killers"):
+		return  # servants spread out, Hedwig's in the vents, the cams team holds the tower
 	var k := 0
 	for t in main.toys:
 		if t == p or t.is_down():
@@ -1403,13 +1421,17 @@ func _goal() -> Variant:
 		return heist.goal()
 	if stage == "run":
 		return _spot_pos("dragon")
-	if team_i < 0:
+	if team_i < 0 or stage != "infiltrate":
 		return null
-	var order: Array = {"roof": ["perch", "bell", "skylight"], "ball": ["chef", "footman", "lamps", "toast", "distract", "ledger"],
-		"cellar": ["pillar_e1", "pillar_e2", "wall_a", "pillar_w1", "pillar_w2", "wall_b"]}[teams[team_i]["def"]["id"]]
-	for id in order:
-		if not jobs.get(id, false):
-			return _spot_pos(id)
+	match teams[team_i]["def"]["id"]:
+		"cams":
+			return cams.goal()
+		"servants":
+			return servants.goal()
+		"bell":
+			return bell.goal()
+		"killers":
+			return killers.goal()
 	return null
 
 
@@ -1617,7 +1639,8 @@ func _posture() -> float:
 func _gold_tick() -> void:
 	if gold == null or gold_down or not is_instance_valid(gold):
 		return
-	if gold.is_staggered():
+	# broken, or mid-finisher (the finishing blow lands a moment after he leaves STAGGERED)
+	if gold.is_staggered() or gold.state == gold.S.FINISHED:
 		if not gold_open:
 			gold_open = true
 			gold.hp_floor = gold.max_hp * (3 - mini(gold_phase, 3)) / 4.0
@@ -1651,10 +1674,17 @@ func _detonate() -> void:
 	await tw.finished
 	radio("RUDOLPH", "He's gone down into the vault... which is right on top of my charges. Ho ho... oh dear. EVERYONE OUT, UP THROUGH THE SKYLIGHT!", 6.0, true)
 	await get_tree().create_timer(4.0).timeout
+	_escape()
+
+
+## Everyone up onto the hall roof, and the collapse run to the bell tower.
+func _escape() -> void:
 	await _fade(true)
+	main.toys = everyone
 	var k := 0
 	for t in everyone:
 		t.reparent(floors["roofs"])
+		t.process_mode = Node.PROCESS_MODE_INHERIT
 		if t.is_down():
 			t.revive(0.8)
 		t.global_position = Vector3((k % 7) * 1.6 - 4.8, 30.4, 93.0 + (k / 7) * 1.4)
@@ -3009,97 +3039,123 @@ func run_test(folder: String) -> void:
 	await _t_wait(2.0)
 	_t_shot(folder, tag, "01_climb")
 	await heist.test(folder, tag)
+	if OS.get_environment("SOFO_CAMSHOTS") != "":
+		# pictures of the cams team only (in a window): the screens, the hacks, the tower's defence
+		await _t_wait(2.0)
+		await _cams_test(folder, tag)
+		get_tree().quit()
+		return
 	if OS.get_environment("SOFO_CINESHOTS") != "" or OS.get_environment("SOFO_HEISTONLY") != "":
 		get_tree().quit()
 		return
-	print("C5 stage=", stage, " team=", team_i, " player=", main.player.kit_id, " parkour=", main.player.parkour)
-	_t_shot(folder, tag, "02_roof_start")
-	# roof team: the bot really climbs the route
-	var t0 := Time.get_ticks_msec()
-	# up the stair, zip, zip, zip (the zips grab the bot as it runs past their posts)
-	var route := [Vector3(-276.5, 0, 303.5), Vector3(-276.8, 0, 301), Vector3(-276.8, 18, 274.5), Vector3(-280, 18, 272),
-		Vector3(-280, 18, 166), Vector3(-280, 18, 153), Vector3(-252, 18, 38), Vector3(-214, 18, 40), Vector3(-160, 20, 4), Vector3(-150, 20, 4)]
-	var stuck := await _bot_route(route)
-	print("C5 ROUTE wall+wing took %.0fs stuck=%d y=%.1f zips=%d top_speed=%.1f" % [(Time.get_ticks_msec() - t0) / 1000.0, stuck, main.player.global_position.y, t_zips, t_top_speed])
-	_t_kill_all("roofs")
-	_t_kill_all("bailey")
-	# Hedwig is switched to mid-route and sometimes slid off the glass before scouting; keep her on it
-	main.switch_to(main.toys.find(_toy("hedwig")))
-	await _test_use("perch", true)
-	# the wall-run over the courtyard
-	var t1 := Time.get_ticks_msec()
-	stuck += await _bot_route([Vector3(-120.2, 20, 0), Vector3(-120.2, 20, -8), Vector3(-120.2, 20, -26), Vector3(-60, 20, -40), Vector3(0, 20, -82)])
-	print("C5 ROUTE wall-run+gallery took %.0fs stuck=%d y=%.1f z=%.1f wallruns=%d" % [(Time.get_ticks_msec() - t1) / 1000.0, stuck, main.player.global_position.y, main.player.global_position.z, t_wallruns])
-	_t_shot(folder, tag, "03_gallery")
-	_t_kill_all("roofs")
-	await _test_use("bell")
-	stuck += await _bot_route([Vector3(12, 20, -21.2), Vector3(28.8, 30, -21.2), Vector3(28.8, 30, -17), Vector3(2, 30, -9)])
-	print("C5 ROUTE total stuck=%d on hall roof y=%.1f" % [stuck, main.player.global_position.y])
-	_t_kill_all("roofs")
-	await _test_use("skylight")
-	print("C5 roof=", team_status(0), " marks=", marks)
-	# ball team
-	switch_team(1)
+	print("C5 stage=", stage, " team=", team_i, " player=", main.player.kit_id)
+	# ---- the servants: cover, the jobs, eavesdropping, a tray, the intel
+	switch_team(0)
 	await _t_wait(1.5)
-	_t_shot(folder, tag, "04_kitchen")
+	_t_shot(folder, tag, "09_servants")
+	print("C5 SERVANTS cover meta=", main.player.has_meta("servant"), " player=", main.player.kit_id)
 	await _test_job("haneda", "chef")
-	await _test_job("snowy", "footman")
-	print("C5 disguised snowy=", _toy("snowy").disguised, " sheepy_ok=", _toy("sheepy").disguise_ok)
-	await _test_job("rocket", "lamps")
+	await _test_job("haneda", "tea")
 	await _test_job("sheepy", "toast")
-	_t_shot(folder, tag, "05_hall")
+	await _test_job("snowy", "footman")
 	await _test_job("snowy", "distract")
+	for g in servants.GOSSIP:
+		main.switch_to(main.toys.find(_toy("paddington")))
+		var p = main.player
+		p.global_position = g["at"] + Vector3(2.6, 0.2, 0.0)
+		p.velocity = Vector3.ZERO
+		var w := 0.0
+		while not servants.heard.has(g["id"]) and w < 9.0:
+			await _t_wait(0.25)
+			w += 0.25
+		print("C5 SERVANTS listened %s=%s after %.1fs cover=%.2f" % [g["id"], servants.heard.has(g["id"]), w, servants.cover.get("paddington", 0.0)])
+		if g["id"] == "goldhorn":
+			_t_shot(folder, tag, "10_eavesdrop")
+	await _test_job("paddington", "tray")
+	print("C5 SERVANTS carrying=", servants.carrying)
+	await _test_job("paddington", "schedule")
+	await _test_job("littlebright", "vent_key")
+	print("C5 SERVANTS intel=%d/%d done=%s status=%s" % [servants.intel.size(), servants.INTEL.size(), jobs.get("servants_done", false), team_status(0)])
+	# ---- the cams team: the screens, the hacks, defending the tower
+	await _cams_test(folder, tag)
+	# ---- the bell team: Hedwig into the vents and along the duct; the ballroom looped; the bomb
+	switch_team(1)
 	await _t_wait(1.0)
-	await _test_job("rocket", "ledger")
-	_t_kill_all("hall")
-	print("C5 ball=", team_status(1))
-	# cellar team
-	switch_team(2)
+	await _test_job("hedwig", "hatch")
 	await _t_wait(1.5)
-	_t_shot(folder, tag, "06_cellars")
-	_t_kill_all("cellars")
-	await _test_job("rudolph", "pillar_e1")
-	await _test_job("rudolph", "pillar_e2")
-	await _test_job("rudolph", "wall_a")
-	print("C5 wall locked to heavies ok=", not jobs.get("wall_a", false))
-	await _test_job("william", "wall_a")
+	print("C5 BELL in_vents=", bell.in_vents, " y=%.1f" % main.player.global_position.y)
+	var t0 := Time.get_ticks_msec()
+	var stuck := await _bot_route([Vector3(57.4, bell.DUCT_Y, 60.0), Vector3(57.4, bell.DUCT_Y, -17.0), Vector3(30.0, bell.DUCT_Y, -17.6), Vector3(9.6, bell.DUCT_Y, -17.0), Vector3(9.0, bell.DUCT_Y, -12.2)])
+	print("C5 BELL duct took %.0fs stuck=%d knocks=%d at=%s" % [(Time.get_ticks_msec() - t0) / 1000.0, stuck, bell.knocks, main.player.global_position])
+	_t_shot(folder, tag, "13_duct")
+	cams.looped["ballroom"] = 40.0
+	await _t_hold("plant", 6.0)
+	await _t_wait(6.0)
+	print("C5 BELL planted=", bell.planted, " hedwig_at=", _toy("hedwig").global_position)
+	_t_shot(folder, tag, "14_planted")
+	main.switch_to(main.toys.find(_toy("edith")))
+	await _test_job("edith", "sword")
+	# Edith's shadow step, in the courtyard with its lights out
+	main.player.global_position = Vector3(0, 0.2, 150)
+	cams._lights_off("courtyard")
+	main.camera_rig.yaw = 0.0
+	await _t_wait(0.5)
+	var from: Vector3 = main.player.global_position
+	var ready: bool = pounce_ready()
+	do_pounce()
+	await _t_wait(0.3)
+	print("C5 BELL sword=%s shadow_ready=%s stepped=%.1fm status=%s" % [bell.sword_taken, ready, from.distance_to(main.player.global_position), team_status(1)])
+	cams._lights_on("courtyard")
+	# ---- the Killers: a squad that gets through (the alarm), then three ambushes
+	switch_team(2)
 	await _t_wait(1.0)
-	print("C5 wall_a broken=", walls["wall_a"]["broken"], " chunks=", live_chunks)
-	_t_shot(folder, tag, "07_smashed")
-	_t_kill_all("cellars")
-	await _test_job("rudolph", "pillar_w1")
-	await _test_job("rudolph", "pillar_w2")
-	# Rekindle check: knock Chockles out and wait for the star
-	var ch = _toy("chockles")
-	ch.receive_hit(9999.0, main.player, true)
-	ch.global_position = Vector3(-40, -15.8, 90)  # far from anyone who'd revive him
-	await _t_wait(13.0)
-	print("C5 rekindle star=", ch.spark, " stars=", stars.size())
-	await _test_job("littlebright", "beacon")
-	print("C5 rekindle back=", not ch.is_down(), " left=", rekindles)
-	await _test_job("chockles", "wall_b")
-	await _t_wait(3.0)
-	print("C5 stage=", stage, " cellars=", team_status(2))
-	# the standoff and the brawl
-	while stage != "standoff":
+	killers._send()
+	for e in killers.squad:
+		e.global_position = killers.ROUTE[-1] + Vector3(randf_range(-1, 1), 0.3, 1.0)
+		e.patrol_i = e.patrol.size() - 1
+	await _t_wait(1.5)
+	print("C5 KILLERS alarm=", killers.alarm, " reached=", killers.reached)
+	for n in 3:
+		killers.next_t = 0.0
+		await _t_wait(1.0)
+		var sq: Array = killers._alive()
+		# the Killers wait at the first ambush mark and jump the squad as it passes
+		var ft := 0.0
+		for t in main.toys:
+			t.global_position = killers.AMBUSH[0] + Vector3(randf_range(-2, 2), 0.3, 4.0)
+			t.velocity = Vector3.ZERO
+		while not killers._alive().is_empty() and ft < 120.0:
+			await get_tree().physics_frame
+			var d := get_physics_process_delta_time()
+			ft += d
+			var near = null
+			for e in killers._alive():
+				if near == null or e.global_position.distance_to(main.player.global_position) < near.global_position.distance_to(main.player.global_position):
+					near = e
+			if near != null and near.global_position.distance_to(main.player.global_position) < 30.0:
+				_bot_fight(d, near)
+		if n == 0:
+			_t_shot(folder, tag, "15_ambush")
+		for e in killers._alive():
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+		await _t_wait(1.0)
+		print("C5 KILLERS squad %d took %.0fs stopped=%d cut=%s" % [n + 1, ft, killers.stopped, killers.cut])
+	# ---- nine o'clock: the bell, Goldhorn, the duel
+	var w2 := 0.0
+	while stage != "pick" and w2 < 60.0:
+		cine_skip = true
 		await _t_wait(0.5)
-	await _t_wait(2.0)
-	_t_shot(folder, tag, "08_standoff")
-	main.hud.use_held = true
-	while not standoff.get("now", false):
-		await _t_wait(0.05)
-	await _t_wait(0.15)
-	main.hud.use_held = false
-	await _t_wait(2.0)
-	print("C5 standoff won=", standoff_won, " stage=", stage)
+		w2 += 0.5
+	print("C5 FINALE stage=%s pick=%s sword=%s" % [stage, duel_pick.map(func(t): return t.kit_id), jobs.get("sword", false)])
+	_t_shot(folder, tag, "16_pick")
+	_start_duel()
+	await _t_wait(1.0)
+	_t_shot(folder, tag, "17_duel")
 	if fight_test:
 		await _fight_finale()
 	else:
 		for k in 60:
 			await _t_wait(0.7)
-			if k == 6:
-				_t_shot(folder, tag, "09_brawl")
-				await _test_use("ch_w")
 			if gold != null and is_instance_valid(gold) and not gold_down:
 				gold.parried()
 				await _t_wait(0.15)
@@ -3108,12 +3164,7 @@ func run_test(folder: String) -> void:
 				while is_instance_valid(gold) and gold.is_alive() and gold.is_staggered() and w < 8.0:
 					await _t_wait(0.2)
 					w += 0.2
-				print("C5 gold phase=", gold_phase, " hp=", gold.hp if is_instance_valid(gold) else 0.0)
-			else:
-				for e in _area_enemies("hall"):
-					if e != gold:
-						e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
-			if stage == "fall":
+			if stage != "duel":
 				break
 	print("C5 gold down=", gold_down, " phase=", gold_phase, " stage=", stage)
 	while stage != "run":
@@ -3128,6 +3179,74 @@ func run_test(folder: String) -> void:
 	_t_shot(folder, tag, "11_end")
 	print("C5 done stage=", stage, " unlocked=", FX.unlocked("chapter5"), " kills=", main.kills)
 	get_tree().quit()
+
+
+## The cams team in the test: the screens, every hack, guards coming to check on the tower
+## (taken down from behind), and the tower lost and taken back.
+func _cams_test(folder: String, tag: String) -> void:
+	switch_team(3)
+	main.switch_to(0)  # Rocket
+	await _t_wait(1.5)
+	print("C5 CAMS open=", cams.is_open, " player=", main.player.kit_id, " status=", team_status(3))
+	if not cams.is_open:
+		cams.open()
+	await _t_wait(3.0)  # the thumbnails fill in
+	_t_shot(folder, tag, "06a_cams_ballroom")
+	for i in [0, 7, 3]:
+		cams.set_live(i)
+		await _t_wait(1.2)
+	cams.set_live(5)
+	await _t_wait(1.5)
+	_t_shot(folder, tag, "06b_cams_kitchen")
+	cams.act("tag")
+	cams.act("power")
+	cams.act("lights")
+	cams.act("loop")
+	await _t_wait(0.6)
+	_t_shot(folder, tag, "06c_cams_hacks")
+	cams.set_live(2)
+	await _t_wait(0.5)
+	cams.act("lock")
+	print("C5 CAMS hacks=%d tags=%d lamps=%s looped=%s dark=%s locked=%.0f in_view=%d" % [cams.hacks, cams.tags, jobs.get("lamps", false), cams.looped.keys(), cams.dark.keys(), cams.locked, cams.guards_in_view().size()])
+	# visitors: two guards walk up the tower
+	cams.set_live(7)
+	cams.send_check()
+	await _t_wait(2.0)
+	_t_shot(folder, tag, "06d_cams_visitors")
+	cams.close()
+	main.switch_to(main.toys.find(_toy("bruno")))
+	await _bot_route([Vector3(-238.0, 14, -117.0)])
+	var t0 := Time.get_ticks_msec()
+	for e in cams.checkers.duplicate():
+		var w := 0.0
+		while is_instance_valid(e) and e.is_alive() and e.unaware and not (e.global_position.y > 13.0 and e.patrol_i >= 8) and w < 150.0:
+			await _t_wait(0.5)
+			w += 0.5
+		if is_instance_valid(e):
+			print("C5 CAMS checker up after %.0fs at %s step=%d lost=%s" % [w, e.global_position, e.patrol_i, cams.lost])
+		await heist._sneak_takedown(e, [])
+	print("C5 CAMS defence took %.0fs checking=%s lost=%s loud=%s" % [(Time.get_ticks_msec() - t0) / 1000.0, cams.checking(), cams.lost, loud.get("bailey", false)])
+	_t_shot(folder, tag, "06e_tower_defended")
+	# the tower lost, and taken back
+	cams.send_check()
+	for e in cams.checkers:
+		e.global_position = cams.CHECK_ROUTE[-1] + Vector3(0, 0.2, 0)
+		e.patrol_i = e.patrol.size() - 1
+	await _t_wait(1.5)
+	var was_lost: bool = cams.lost
+	for e in cams.checkers:
+		if is_instance_valid(e):
+			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
+	await _t_wait(1.5)
+	print("C5 CAMS lost=%s retaken=%s checks=%d" % [was_lost, not cams.lost, cams.checks])
+	# back on the screens: loop the ballroom, for Hedwig
+	main.switch_to(0)
+	await _bot_route([heist.TOWER + Vector3(-2.8, heist.TOP, 0.2)])
+	cams.open()
+	cams.set_live(4)
+	cams.act("loop")
+	print("C5 CAMS ballroom looped=", cams.looped.has("ballroom"))
+	cams.close()
 
 
 ## Tests: drive the toy you're playing through world waypoints like a player would: steer
@@ -3218,7 +3337,7 @@ func _fight_finale() -> void:
 	for k in 10:
 		_t_kill_all("hall")
 		await _t_wait(1.0)
-		if stage != "assault":
+		if stage not in ["assault", "duel"]:
 			break
 
 
@@ -3566,3 +3685,283 @@ func _shadows_tick(delta: float) -> void:
 			for n in e.find_children("*", "GeometryInstance3D", true, false):
 				(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				(n as GeometryInstance3D).visibility_range_end = 110.0
+
+
+## Spotted where the cams have looped the feed: he can still fight, but nobody comes to help.
+func on_spotted(e) -> void:
+	if e.has_meta("squad"):
+		for m in killers.squad:
+			if is_instance_valid(m) and m.is_alive() and m.unaware:
+				m.alert()
+		main.hud.show_banner("AMBUSH!", "Drop the squad before it reaches the hall", 1.8)
+		return
+	if stage == "infiltrate" and cams and cams.covered(e.global_position):
+		main.hud.show_banner("SPOTTED!", "The feed's looped: nobody's coming. Drop him.", 2.0)
+		if reflex and reflex_cd <= 0.0:
+			_reflex()
+		return
+	super.on_spotted(e)
+
+
+func _trainee(f: String, rank: int) -> void:
+	if cams and cams.locked > 0.0:
+		return
+	super._trainee(f, rank)
+
+
+# ---------- the stroke of nine (the finale) ----------
+
+## Every team's part done (the servants' intel, the bomb in the bell, the road cut): nine o'clock.
+func _check_finale() -> void:
+	if stage != "infiltrate":
+		return
+	if jobs.get("servants_done", false) and jobs.get("bomb_planted", false) and jobs.get("killers_done", false):
+		_stroke_of_nine()
+
+
+## The king climbs the dais and lifts the hammer... and Goldhorn sees the wire.
+func _stroke_of_nine() -> void:
+	stage = "nine"
+	if cams.is_open:
+		cams.close()
+	await get_tree().create_timer(1.5).timeout
+	radio("DRAGON", "Everyone's done their bit. It's nine o'clock. Into the hall, everyone, and look like you belong.", 4.0, true)
+	await get_tree().create_timer(3.0).timeout
+	await _fade(true)
+	for f in floors:
+		for e in _area_enemies(f):
+			e.queue_free()
+	for z in zones:
+		z["cleared"] = true
+	_rekindle_all()
+	# the squad in the hall: servants by the tables, the Killers and Edith by the doors; the
+	# tower team stays at the screens, Vanilia at the gate
+	var k := 0
+	for t in everyone:
+		if t.kit_id in ["rocket", "rudolph", "snorlax", "bruno", "vanilia"]:
+			continue
+		t.reparent(floors["hall"])
+		if t.is_down():
+			t.revive(0.8)
+		t.global_position = Vector3(-14.0 + (k % 6) * 5.6, 0.2, 14.0 + (k / 6) * 5.0)
+		t.velocity = Vector3.ZERO
+		t.face_yaw = 0.0
+		t.ai_post = null
+		k += 1
+	team_i = -1
+	_show_floor("hall")
+	main.toys = everyone.filter(func(t): return t.kit_id not in ["rocket", "rudolph", "snorlax", "bruno", "vanilia"])
+	if main.player:
+		main.player.controlled = false
+		main.player.move_input = Vector2.ZERO
+	main.player = null
+	main.switch_to(0)
+	cine_skip = false
+	cine_cam = Camera3D.new()
+	cine_cam.far = 900.0
+	add_child(cine_cam)
+	cine_cam.make_current()
+	main.hud.cinema = true
+	await _fade(false)
+	_shot(Vector3(0, 6, 30), Vector3(0, 3, -12), 50.0, null, null, Vector3(0, -0.4, -2.0))
+	await _say("KING GRUMBOLD", "My friends! My powder! My PARTY! At the stroke of nine, as every year... the Great Bell!", 4.5)
+	var tw := create_tween()
+	tw.tween_property(king, "global_position", bell.BELL + Vector3(-2.4, 0, 1.8), 2.5)
+	_shot(bell.BELL + Vector3(-8, 4, 10), bell.BELL + Vector3(0, 3, 0), 45.0)
+	await _cine_wait(2.6)
+	await _say("KING GRUMBOLD", "Hmm-hm. Hammer, please.", 2.2)
+	gold = _named(_soldier("hall", 3, bell.BELL + Vector3(3.2, 0, 3.0), "melee", GREEN), "CHAMPION GOLDHORN", Color(1.0, 0.85, 0.45))
+	gold.face_yaw = PI * 0.75
+	gold.process_mode = Node.PROCESS_MODE_DISABLED  # he waits for the duel
+	_shot(bell.BELL + Vector3(6, 2.5, 7), bell.BELL + Vector3(2.5, 1.6, 2.0), 40.0)
+	await _say("GOLDHORN", "Majesty, wait. There's a wire inside the bell.", 3.0)
+	await _say("GOLDHORN", "...and new servants. A great many new servants. SEIZE THEM!", 3.5)
+	main.hud.cinema = false
+	main.camera_rig.cam.make_current()
+	cine_cam.queue_free()
+	cine_cam = null
+	_open_pick()
+
+
+# ---------- picking the two who face Goldhorn ----------
+
+func _open_pick() -> void:
+	stage = "pick"
+	duel_pick = [_toy("ellen"), _toy("edith")]
+	main.hud.mode = "pick"
+	main.hud.release_all_touches()
+	main.hud.show_banner("WHO FACES GOLDHORN?", "Pick two · everyone else holds the doors", 3.0)
+	if jobs.get("sword", false):
+		radio("EDITH", "And he's looking for his sword. Oh dear. He'll have to make do with a candlestick.", 4.0)
+
+
+var pick_rects: Array = []  # [Rect2, toy or "fight"]
+
+
+func draw_pick(h, sz: Vector2) -> void:
+	var u: float = h.u
+	pick_rects.clear()
+	h.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.02, 0.05, 0.72))
+	h._text(Vector2(0, 70 * u), "WHO FACES CHAMPION GOLDHORN?", int(30 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	h._text(Vector2(0, 104 * u), "Pick two. Everyone else holds the doors." + ("  (He has no sword: Edith took it.)" if jobs.get("sword", false) else ""), int(16 * u), Color(0.85, 0.85, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	var cols := 4
+	var cw := 230.0 * u
+	var chh := 58.0 * u
+	var gap := 12.0 * u
+	var x0: float = sz.x * 0.5 - (cols * cw + (cols - 1) * gap) * 0.5
+	var y0: float = 140.0 * u
+	for i in main.toys.size():
+		var t = main.toys[i]
+		var r := Rect2(Vector2(x0 + (i % cols) * (cw + gap), y0 + (i / cols) * (chh + gap)), Vector2(cw, chh))
+		var on: bool = duel_pick.has(t)
+		h._panel(r, Color(0.4, 0.3, 0.08, 0.92) if on else Color(0.06, 0.06, 0.12, 0.9), Color(1.0, 0.85, 0.45) if on else Color(0.4, 0.42, 0.5), 12 * u, 2.5 if on else 1.5)
+		h.draw_circle(r.position + Vector2(24 * u, chh * 0.5), 10 * u, h._el_color_of(t))
+		h._text(r.position + Vector2(44 * u, chh * 0.5 + 6 * u), t.display_name(), int(18 * u), Color(1, 1, 1) if on else Color(0.8, 0.82, 0.88))
+		if on:
+			h._text(r.position + Vector2(0, chh * 0.5 + 6 * u), "✓  ", int(18 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_RIGHT, cw)
+		pick_rects.append([r, t])
+	var rows := int(ceil(main.toys.size() / float(cols)))
+	var fr := Rect2(Vector2(sz.x * 0.5 - 130 * u, y0 + rows * (chh + gap) + 20 * u), Vector2(260 * u, 60 * u))
+	var ready := duel_pick.size() == 2
+	h._panel(fr, Color(0.55, 0.12, 0.08, 0.95) if ready else Color(0.2, 0.2, 0.25, 0.8), Color(1.0, 0.6, 0.4) if ready else Color(0.5, 0.5, 0.55), -1.0, 2.5)
+	h._label(fr, "FIGHT!" + ("" if h.show_touch else "  (Enter)"), int(24 * u), Color(1, 1, 1) if ready else Color(0.6, 0.6, 0.65))
+	pick_rects.append([fr, "fight"])
+
+
+func pick_tap(p: Vector2) -> void:
+	for pr in pick_rects:
+		if not (pr[0] as Rect2).has_point(p):
+			continue
+		if pr[1] is String:
+			if duel_pick.size() == 2:
+				_start_duel()
+			return
+		var t = pr[1]
+		if duel_pick.has(t):
+			duel_pick.erase(t)
+		else:
+			duel_pick.append(t)
+			if duel_pick.size() > 2:
+				duel_pick.pop_front()
+		SFX.play("ui_select")
+		return
+
+
+func pick_key(k: int) -> void:
+	if (k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE) and duel_pick.size() == 2:
+		_start_duel()
+
+
+# ---------- the duel ----------
+
+func _start_duel() -> void:
+	main.hud.mode = "action"
+	stage = "duel"
+	duel = duel_pick.duplicate()
+	var others: Array = main.toys.filter(func(t): return not duel.has(t))
+	# the two face him by the bell; the rest go to the three doors
+	var doors := [Vector3(0, 0, 90), Vector3(-50, 0, 40), Vector3(50, 0, 40)]
+	for i in others.size():
+		var t = others[i]
+		t.global_position = doors[i % 3] + Vector3((i / 3) * 1.6 - 1.6, 0.2, 0)
+		t.velocity = Vector3.ZERO
+	for i in duel.size():
+		duel[i].global_position = bell.BELL + Vector3(-2.0 + i * 4.0, 0.2, 9.0)
+		duel[i].velocity = Vector3.ZERO
+		duel[i].face_yaw = 0.0
+	main.toys = duel
+	main.allies = others  # the door guards come for them too
+	if main.player:
+		main.player.controlled = false
+	main.player = null
+	main.switch_to(0)
+	main.camera_rig.yaw = 0.0
+	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	king.global_position = Vector3(0, 1.0, -13)
+	# Goldhorn: posture first (Sekiro), four breaks; weaker without his sword
+	gold.max_hp *= 4.0 * (0.65 if jobs.get("sword", false) else 1.0)
+	gold.hp = gold.max_hp
+	gold.stagger_max = 540.0 * (0.8 if jobs.get("sword", false) else 1.0)  # a duel of two: about two minutes for a player
+	gold.hp_floor = gold.hp
+	gold.finish_bite = 1.0
+	if jobs.get("sword", false):
+		gold.damage *= 0.6
+		_named(gold, "GOLDHORN (WITH A CANDLESTICK)", Color(1.0, 0.85, 0.45))
+	gold.died.connect(func(_e): _gold_beaten())
+	gold.set_meta("boss_ring", 6.0)
+	gold.add_to_group("boss_ring")
+	gold.process_mode = Node.PROCESS_MODE_INHERIT
+	brawl = true
+	assault_t = 0.0
+	wave_cd = 0.0
+	main.hud.show_banner("CHAMPION GOLDHORN", "%s and %s · break his posture: PARRY, hit heavy" % [duel[0].display_name(), duel[1].display_name()], 3.0)
+	radio("GOLDHORN", "Forty years the king's sword. Never once knocked down.", 3.5, true)
+	radio("ELLEN", "Parry him, hit him heavy, break his posture, THEN finish him. Four times. Everyone else: hold those doors!", 5.0)
+	_objective(team_status(0))
+
+
+func _duel_tick(delta: float) -> void:
+	assault_t += delta
+	_gold_tick()
+	if gold_down:
+		if stage == "duel":
+			_bell_boom()
+		return
+	# guards pour in at the doors while the duel lasts: the others hold them
+	wave_cd -= delta
+	if wave_cd <= 0.0:
+		wave_cd = 4.0
+		var n := _area_enemies("hall").size() - 1
+		if n < 6:
+			var doors := [Vector3(0, 0, 96), Vector3(-56, 0, 40), Vector3(56, 0, 40)]
+			for i in 3:
+				var d: Vector3 = doors[(i + int(assault_t)) % 3]
+				_soldier("hall", 0, d + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)), "ranged" if i == 2 else "melee", GREEN)
+
+
+## Goldhorn staggers back into the bell, it swings, the clapper hits Rudolph's bomb: BOOM.
+func _bell_boom() -> void:
+	stage = "fall"
+	main.allies = []
+	await get_tree().create_timer(1.2).timeout
+	radio("GOLDHORN", "Forty years... and beaten by... toys...", 3.0, true)
+	var bt := create_tween()
+	bt.tween_property(bell.bell, "rotation:x", 0.45, 0.5).set_trans(Tween.TRANS_SINE)
+	bt.tween_property(bell.bell, "rotation:x", -0.35, 0.7).set_trans(Tween.TRANS_SINE)
+	await get_tree().create_timer(1.4).timeout
+	SFX.play("ui_order", 6.0)
+	radio("KING GRUMBOLD", "...DONNNG?", 1.5, true)
+	await get_tree().create_timer(1.6).timeout
+	FX.big_moment(Color(1.0, 0.6, 0.3))
+	FX.shake(1.2)
+	for k in 8:
+		FX.burst(bell.BELL + Vector3(randf_range(-8, 8), randf_range(1, 8), randf_range(-6, 6)), "fire", k < 2)
+	SFX.at("el_fire", bell.BELL, 6.0)
+	bell.bell.visible = false
+	king.visible = false
+	radio("RUDOLPH", "HO HO HO! That's the loudest note that bell ever played!", 3.5, true)
+	radio("DRAGON", "The dome's coming down! Up through the skylight, everyone, to the bell tower!", 4.0)
+	await get_tree().create_timer(3.0).timeout
+	_escape()
+
+
+
+## Tests: hold USE on a spot (teleported next to it) for up to `secs`.
+func _t_hold(id: String, secs: float) -> void:
+	for s in spots:
+		if s["id"] == id:
+			main.player.global_position = s["pos"] + Vector3(0.6, 0.1, 0.0)
+	await get_tree().create_timer(0.3).timeout
+	main.hud.use_held = true
+	var t := 0.0
+	while t < secs:
+		await get_tree().create_timer(0.1).timeout
+		t += 0.1
+		var done := false
+		for s in spots:
+			if s["id"] == id:
+				done = s["finished"]
+		if done:
+			break
+	main.hud.use_held = false
+	print("held ", id, " %.1fs prompt='%s'" % [t, prompt_text])

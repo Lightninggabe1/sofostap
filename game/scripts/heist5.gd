@@ -5,7 +5,7 @@ extends Node
 ##   the TOWER: Rocket, Rudolph, Snorlax and Bruno quietly take the sentry tower on the cliff
 ##     edge (three watchmen) and switch on its cameras;
 ##   the GATE: Vanilia takes down the gate inspector and stands his post in his uniform.
-## Later steps add the cams screen, the servants, Hedwig's vents and the Killers.
+## Then the cams screen (cams5.gd); later steps add the servants, Hedwig's vents and the Killers.
 
 const TOWER := Vector3(-236, 0, -112)  # the sentry tower (the centre of its foot, 22 x 22 m)
 const HALF := 11.0
@@ -776,6 +776,12 @@ func _cap(t) -> void:
 	badge.material_override = ch._glow(Color(1.0, 0.8, 0.32), 1.5)
 	cap.add_child(badge)
 	badge.position = Vector3(0, 0, -0.23)
+
+
+## The camera wall in the control room, on or off (off while the tower is lost).
+func screens_on(on: bool) -> void:
+	var tw: Tween = ch.create_tween()
+	tw.tween_property(screen_mat, "emission_energy_multiplier", 1.6 if on else 0.0, 0.6)
 
 
 func _now() -> float:

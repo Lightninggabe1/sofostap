@@ -1510,7 +1510,8 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 			FX.hitstop(0.22, 0.08)
 			FX.shake(0.3)
 			SFX.at("parry", head)
-			attacker.parried()
+			if attacker:
+				attacker.parried()
 			return "parry"
 		dmg *= 0.2
 		FX.number(head, "BLOCK", Color(0.8, 0.85, 1.0))
@@ -1538,9 +1539,10 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 	if not blocking or unblockable:
 		state = S.HIT
 		state_t = 0.0
-		var away: Vector3 = global_position - attacker.global_position
-		away.y = 0.0
-		velocity = away.normalized() * 4.0
+		if attacker:  # traps and fans hit with no attacker: they set the knockback themselves
+			var away: Vector3 = global_position - attacker.global_position
+			away.y = 0.0
+			velocity = away.normalized() * 4.0
 	return "hit"
 
 
