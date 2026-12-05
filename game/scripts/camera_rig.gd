@@ -88,6 +88,8 @@ func _process(delta: float) -> void:
 	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx
 	if target:
 		var goal := target.global_position + Vector3(0, 1.0, 0)
+		if target.get("wallrun_t") != null and float(target.get("wallrun_t")) > 0.0:
+			goal += (target.get("wall_n") as Vector3) * 1.2  # wall-running: stand off the wall, not squashed into it
 		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
 		_follow(delta)
 	rotation = Vector3(0, yaw, 0)

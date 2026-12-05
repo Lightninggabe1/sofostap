@@ -47,6 +47,18 @@ var dome: Node3D
 const LifeScript := preload("res://scripts/palace_life.gd")
 var life  # PalaceLife: the crowds, furniture, gardens, pigeons and smoke
 var cellar_lights: Array = []
+var ramp_clear: Array = []
+var solid_todo: Array = []  # [size, transform] of every decoration big enough to bump into
+const PACE_IN := 0.72  # walking pace indoors and in the cellars: time to look round the rooms
+const PACE_OUT := 0.85  # and outside, on the walls and roofs  # AABBs round every stair: building trim is cleared out of them
+## Rooms whose insides are only drawn while the camera can see into them: x0, x1, z0, z1, floor, top
+const ROOMS := {"hall": [-60.0, 60.0, -20.0, 100.0, 0.0, 30.0], "east": [60.0, 200.0, -10.0, 90.0, 0.0, 20.0],
+	"west": [-200.0, -60.0, -10.0, 90.0, 0.0, 20.0], "gallery": [-200.0, 80.0, -88.0, -22.0, 0.0, 20.0]}
+var rooms := {}  # "floor|room" -> Node3D holding that room's insides
+var cull_on := OS.get_environment("SOFO_NOCULL") == ""
+var outdoor_static: Array = []  # everything above ground: none of it can be seen from the cellars
+var _in_cellars := false
+var _hidden_out: Array = []
 var walls := {}  # breakable walls: "wall_a", "wall_b"
 var pieces := {}  # collapse-run pieces: id -> {node, drop, at, down}
 var chandeliers := {}  # spot id -> Node3D
@@ -98,11 +110,16 @@ func build() -> void:
 	_build_north()
 	_build_cellars()
 	_build_roof_route()
+	_clear_ramps()
 	_build_wagon()
 	_make_zones()
 	_make_spots()
 	if OS.get_environment("SOFO_NOLIFE") == "":
 		life.build()  # after the spots: the furniture keeps clear of them
+	_collect_solids()
+	_split_rooms()
+	for key in rooms:
+		Perf.merge_static(rooms[key], 256.0, true)
 	for f in floors:
 		Perf.merge_static(floors[f], 256.0, true)  # big cells, plain colours baked together: fewer draw calls on a phone
 		# moonlit buildings' shadows were drawn again for every shadow split: only toys and
@@ -117,6 +134,15 @@ func build() -> void:
 			movers.append(pieces[id]["node"])
 	for n in movers:
 		Perf.merge_static(n, 1024.0, true)
+	for f in floors:
+		if f != "cellars":
+			for n in floors[f].get_children():
+				if n is GeometryInstance3D and _static_node(n):
+					outdoor_static.append(n)
+	outdoor_static.append_array(rooms.values())
+	for mi in life.all_mmis:
+		if (mi as GeometryInstance3D).material_override == life._folk_mat and mi.get_parent() != floors["cellars"]:
+			outdoor_static.append(mi)  # the folk up top: nobody down here sees them either
 	_make_fade()
 	_make_specks()
 	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright"]
@@ -150,6 +176,7 @@ func warm_up(cam: Camera3D) -> void:
 
 
 func start() -> void:
+	_solidify_later()
 	main.hud.mission = self
 	main.camera_rig.cam.far = 900.0
 	main.camera_rig.yaw = 0.0
@@ -170,12 +197,260 @@ func start() -> void:
 	await _convoy()
 
 
+# ---------- drawing only what can be seen ----------
+
+## Takes the facade trim (boxes and window, shutter and balcony models) out of every stair's
+## way: it has no collision, so a stair through it looked like walking through stone.
+func _clear_ramps() -> void:
+	for f in floors:
+		for n in floors[f].get_children():
+			if not n.has_meta("facade") or not (n is GeometryInstance3D):
+				continue
+			var bb: AABB = (n as Node3D).global_transform * (n as GeometryInstance3D).get_aabb()
+			for c in ramp_clear:
+				if (c as AABB).intersects(bb):
+					n.free()
+					break
+	for key in life.bake_groups:
+		var items: Array = life.bake_groups[key]["items"]
+		for i in range(items.size() - 1, -1, -1):
+			var at: Vector3 = (items[i][1] as Transform3D).origin
+			for c in ramp_clear:
+				if (c as AABB).grow(1.8).has_point(at):
+					items.remove_at(i)
+					break
+
+
+## Everything that looks solid is solid: every decoration box, cylinder, piece of furniture and
+## prop big enough to bump into gets a collision box shaped like it (unless it's already inside
+## something solid, sits in a doorway or window, or is in a stair's way).
+const SOLID_SKIP := ["Door", "Window", "Shutter", "Arch", "Balcony", "Roof", "Chimney", "Banner", "Dormer", "Border"]
+
+func _solid_ok(mat: Material) -> bool:
+	if mat is BaseMaterial3D:
+		var b := mat as BaseMaterial3D
+		return b.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not b.emission_enabled and b.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
+	return mat != null  # the model and bits shaders
+
+
+func _solid_add(size: Vector3, xf: Transform3D, src := "") -> void:
+	if size.y < 0.3 or minf(size.x, size.z) < 0.12 or maxf(size.x, maxf(size.y, size.z)) > 60.0:
+		return  # rugs, papers, thin rods, and the big shells (which have their own walls)
+	var box := AABB(xf.origin - size * 0.5, size)
+	for z in _zip_ends:  # zip-line posts: you run into them to grab the line
+		if Vector2(xf.origin.x - z.x, xf.origin.z - z.z).length() < 1.6:
+			return
+	for c in ramp_clear:
+		if (c as AABB).intersects(box):
+			return
+	solid_todo.append([size, xf, src])
+
+
+var _zip_ends: Array = []
+
+func _collect_solids() -> void:
+	if cutaway:
+		return
+	for z in get_tree().get_nodes_in_group("zip"):
+		_zip_ends.append(z.get_meta("a"))
+		_zip_ends.append(z.get_meta("b"))
+	for f in floors:
+		for n in floors[f].get_children():
+			if not (n is MeshInstance3D) or n.get_script() != null or n.has_meta("keep") or not (n as Node3D).visible:
+				continue
+			var mi := n as MeshInstance3D
+			if not (mi.mesh is BoxMesh or mi.mesh is CylinderMesh or mi.mesh is SphereMesh) or not _solid_ok(mi.material_override):
+				continue
+			var gx := mi.global_transform
+			var ab := mi.mesh.get_aabb()
+			_solid_add(ab.size * gx.basis.get_scale(), Transform3D(gx.basis.orthonormalized(), gx * ab.get_center()), "%s box %s" % [f, mi.material_override.resource_name if mi.material_override.resource_name != "" else str(mi.material_override.get("albedo_color"))])
+	for mi in life.all_mmis:
+		if not (mi is MultiMeshInstance3D):
+			continue
+		var g := mi as MultiMeshInstance3D
+		if g.material_override == life._folk_mat or not _solid_ok(g.material_override):
+			continue
+		var mm := g.multimesh
+		var skip := false
+		for w in SOLID_SKIP:
+			if str(g.get_meta("model", "")).contains(w):
+				skip = true
+		if skip:
+			continue
+		var ab := mm.mesh.get_aabb()
+		for i in mm.instance_count:
+			var xf := g.global_transform * mm.get_instance_transform(i)
+			_solid_add(ab.size * xf.basis.get_scale(), Transform3D(xf.basis.orthonormalized(), xf * ab.get_center()), str(g.get_meta("model", "bit")))
+
+
+func _solidify_later() -> void:
+	await get_tree().physics_frame
+	var body := StaticBody3D.new()
+	body.name = "Solidified"
+	body.set_meta("keep", true)
+	floors["bailey"].add_child(body)
+	body.global_transform = Transform3D.IDENTITY
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = 1
+	var probe := BoxShape3D.new()
+	q.shape = probe
+	var added := 0
+	var t0 := Time.get_ticks_msec()
+	for it in solid_todo:
+		var size: Vector3 = it[0]
+		probe.size = size * 0.7
+		q.transform = it[1]
+		if not space.intersect_shape(q, 1).is_empty():
+			continue  # already inside something solid (a wall, a table's own box, the clutter)
+		var col := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = size
+		col.shape = sh
+		body.add_child(col)
+		col.global_transform = it[1]
+		col.set_meta("src", it[2])
+		added += 1
+	print("C5 SOLID %d of %d decorations made solid in %d ms" % [added, solid_todo.size(), Time.get_ticks_msec() - t0])
+	solid_todo.clear()
+
+
+## The room a point is inside (clear of its walls and roof), or "".
+func room_at(p: Vector3) -> String:
+	for id in ROOMS:
+		var r: Array = ROOMS[id]
+		if p.x > r[0] + 2.0 and p.x < r[1] - 2.0 and p.z > r[2] + 2.0 and p.z < r[3] - 2.0 and p.y > r[4] - 1.0 and p.y < r[5] - 0.8:
+			return id
+	return ""
+
+
+func _static_node(n: Node) -> bool:
+	if n.get_script() != null or n == dome or n == hourglass:
+		return false
+	if n is GeometryInstance3D and (n as GeometryInstance3D).material_override != null and (n as GeometryInstance3D).material_override == life._folk_mat:
+		return false  # the folk walk in and out
+	if n.has_meta("keep") and not life.all_mmis.has(n):
+		return false  # set pieces that move or get switched on and off
+	return n is MeshInstance3D or n is MultiMeshInstance3D or n is StaticBody3D or n is Light3D
+
+
+## Moves everything wholly inside a room into that room's own node (before the merge, so each
+## room bakes into meshes of its own that can be switched off together).
+func _split_rooms() -> void:
+	if cutaway:
+		return
+	for f in ["hall", "roofs"]:
+		for n in floors[f].get_children():
+			if not _static_node(n):
+				continue
+			var id := ""
+			if n is Light3D:
+				id = room_at((n as Node3D).global_position)
+			else:
+				var bb = _node_box(n)
+				if bb == null:
+					continue
+				id = _room_holding(bb)
+			if id == "":
+				continue
+			var key: String = f + "|" + id
+			if not rooms.has(key):
+				var h := Node3D.new()
+				h.name = "Room_" + id
+				floors[f].add_child(h)
+				h.global_transform = Transform3D.IDENTITY
+				rooms[key] = h
+			n.reparent(rooms[key])
+
+
+func _node_box(n: Node):
+	if n is GeometryInstance3D:
+		return (n as Node3D).global_transform * (n as GeometryInstance3D).get_aabb()
+	var bb = null
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			var b: AABB = (c as Node3D).global_transform * (c as GeometryInstance3D).get_aabb()
+			bb = b if bb == null else (bb as AABB).merge(b)
+	return bb
+
+
+func _room_holding(bb: AABB) -> String:
+	for id in ROOMS:
+		var r: Array = ROOMS[id]
+		if bb.position.x >= r[0] + 1.7 and bb.end.x <= r[1] - 1.7 and bb.position.z >= r[2] + 1.7 and bb.end.z <= r[3] - 1.7 \
+				and bb.position.y >= r[4] - 2.0 and bb.end.y <= r[5] - 0.7:
+			return id
+	return ""
+
+
+func _near_room(id: String, p: Vector3, m := 1.0) -> bool:
+	var r: Array = ROOMS[id]
+	return p.x > r[0] - m and p.x < r[1] + m and p.z > r[2] - m and p.z < r[3] + m and p.y > r[4] - 2.0 and p.y < r[5] + m
+
+
+## Whether any of a room's inside can be seen from c: from inside it, through its doors, or down
+## through its glass (the wings' and gallery's glass roofs, the hall's glass dome above its walls).
+func _room_seen(id: String, c: Vector3) -> bool:
+	if _near_room(id, c):
+		return true
+	match id:
+		"hall":
+			return c.y > 29.5 or (c.z > 99.0 and c.y < 30.0) or _near_room("east", c) or _near_room("west", c)
+		"east":
+			if c.y > 19.5 or _near_room("hall", c):
+				return true
+			if _near_room("west", c) and absf(c.z - 40.0) < 6.0 + (-60.0 - c.x) / 12.0:
+				return true  # down the line of both side doors, across the hall
+			return c.z > 89.0 and Vector2(c.x - 155.0, c.z - 90.0).length() < 45.0  # the kitchen door
+		"west":
+			if c.y > 19.5 or _near_room("hall", c):
+				return true
+			if _near_room("east", c) and absf(c.z - 40.0) < 6.0 + (c.x - 60.0) / 12.0:
+				return true
+			return c.z > 89.0 and Vector2(c.x + 130.0, c.z - 90.0).length() < 45.0
+		"gallery":
+			return c.y > 19.5
+	return true
+
+
+func _cull_tick(c: Vector3) -> void:
+	var under := c.y < -1.0
+	if under != _in_cellars:
+		_in_cellars = under
+		if under:
+			_hidden_out.clear()
+			for n in outdoor_static:
+				if is_instance_valid(n) and n.visible:
+					n.visible = false
+					_hidden_out.append(n)
+		else:
+			for n in _hidden_out:
+				if is_instance_valid(n):
+					n.visible = true
+			_hidden_out.clear()
+	if under:
+		return
+	var pp: Vector3 = main.player.global_position if main.player else c
+	var see := {}
+	for id in ROOMS:
+		see[id] = _room_seen(id, c) or _near_room(id, pp)
+	for key in rooms:
+		var on: bool = see[(key as String).get_slice("|", 1)]
+		if rooms[key].visible != on:
+			rooms[key].visible = on
+
+
 func _process(delta: float) -> void:
 	_radio_tick(delta)
 	_cine_tick(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam and not cutaway:
 		floors["cellars"].visible = cam.global_position.y < -1.0  # under the hall: unseen from anywhere else
+		if cull_on:
+			_cull_tick(cam.global_position)
+	for t in everyone:
+		var at: Vector3 = t.global_position
+		t.pace = PACE_IN if at.y < -1.0 or room_at(at + Vector3(0, 1, 0)) != "" else PACE_OUT
 	_shadows_tick(delta)
 	_reflex_tick(delta)
 	for m in water_mats:
@@ -997,6 +1272,7 @@ func _start_assault() -> void:
 	_rekindle_all()
 	for mi in life.hall_folk:
 		mi.hide()  # the guests have fled
+		_hidden_out.erase(mi)  # and stay gone when someone comes up from the cellars
 	var k := 0
 	for t in everyone:
 		t.reparent(floors["hall"])
@@ -1454,13 +1730,14 @@ func _arch(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
 	m.albedo_color = col
 	m.roughness = rough
 	m.albedo_texture = load("res://assets/arch/%s.png" % kind)
-	m.normal_enabled = true
-	m.normal_texture = load("res://assets/arch/%s_n.png" % kind)
-	m.normal_scale = 0.9
+	if not main.lite:  # bump maps are a second texture read on every wall pixel: not on phones
+		m.normal_enabled = true
+		m.normal_texture = load("res://assets/arch/%s_n.png" % kind)
+		m.normal_scale = 0.9
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE / {"plaster": 4.0, "stone": 3.2, "tiles": 3.0, "rubble": 2.6}.get(kind, 3.0)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if main.lite else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_arch_mats[key] = m
 	return m
 
@@ -1471,6 +1748,13 @@ func _arch(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
 ## frames, and a balustrade with urns round the roof. All of it is scenery: nothing here is
 ## solid, so every climb, run and jump plays as before. Models are batched by PalaceLife.
 func _facade(f: String, side: String, along_x: bool, fixed: float, a0: float, a1: float, y0: float, h: float, cuts: Array, parapet: bool) -> void:
+	var before: int = floors[f].get_child_count()
+	_facade_dress(f, side, along_x, fixed, a0, a1, y0, h, cuts, parapet)
+	for i in range(before, floors[f].get_child_count()):
+		floors[f].get_child(i).set_meta("facade", true)  # trim only: cleared off any stair later
+
+
+func _facade_dress(f: String, side: String, along_x: bool, fixed: float, a0: float, a1: float, y0: float, h: float, cuts: Array, parapet: bool) -> void:
 	var sgn := 1.0 if side in ["s", "e"] else -1.0
 	var face := fixed + sgn * 1.0
 	var yaw: float = {"s": 0.0, "n": PI, "e": PI * 0.5, "w": -PI * 0.5}[side]
@@ -1555,19 +1839,8 @@ func _facade(f: String, side: String, along_x: bool, fixed: float, a0: float, a1
 		if dh >= h - 1.0:
 			continue
 		life.model(f, "DoorFrame_Round_Brick", at.call((c[0] + c[1]) * 0.5, y0, 0.05), yaw, Vector3(dw / 1.12, dh / 2.2, 2.0), Color(0.95, 0.92, 0.85))
-	# the balustrade round the roof, on the cornice's lip, with urns on the pilaster lines
-	if parapet and not cutaway:
-		var top := y0 + h
-		var a := a0 + 0.5
-		while a < a1 - 0.3:
-			_bx(f, sz.call(0.2, 0.7, 0.2), at.call(a, top + 0.4, 0.55), trim, false)
-			a += 0.75
-		_bx(f, sz.call(a1 - a0 + 0.4, 0.16, 0.42), at.call((a0 + a1) * 0.5, top + 0.82, 0.55), trim, false)
-		_bx(f, sz.call(a1 - a0 + 0.4, 0.12, 0.42), at.call((a0 + a1) * 0.5, top + 0.06, 0.55), trim, false)
-		for i in n + 1:
-			var ap := a0 + i * 9.0 if i < n else a1
-			_bx(f, sz.call(0.6, 1.1, 0.6), at.call(ap, top + 0.55, 0.55), stone, false)
-			life.bit(f, "ball", at.call(ap, top + 1.4, 0.55), Color(0.9, 0.87, 0.8), Vector3.ONE * 0.6)  # a stone finial
+	# (no balustrade round the roofs: the roof team runs and jumps over every edge, and a rail
+	# that looks solid but isn't reads as walking through a wall)
 	life.bit_cell = ""
 
 
@@ -1593,6 +1866,11 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 	var fwd := (top - start).normalized()
 	var side := fwd.cross(Vector3.UP).normalized()
 	var nrm := side.cross(fwd)
+	# the space the stair and whoever climbs it need: wall trim never pokes into it
+	var clear := AABB(start, Vector3.ZERO).expand(top)
+	clear.position.y = minf(ground, start.y)
+	clear.end.y = top.y + 2.6
+	ramp_clear.append(clear.grow(width * 0.5 + 0.4))
 	var sb := StaticBody3D.new()
 	floors[f].add_child(sb)
 	sb.global_transform = Transform3D(Basis(side, nrm, side.cross(nrm)), (start + top) * 0.5 - nrm * 0.25)
@@ -1960,25 +2238,29 @@ func _build_walls() -> void:
 	var rough := _arch("rubble", Color(0.6, 0.57, 0.54))
 	for z in range(-80, 400, 24):
 		for x in [-283.2, 283.2]:
-			_bx(f, Vector3(2.4, 12, 3.0), Vector3(x, 6, z), stone, false)
-			_bx(f, Vector3(1.4, 4, 2.4), Vector3(x + signf(x) * -0.5, 14, z), stone, false)
+			_bx(f, Vector3(2.4, 12, 3.0), Vector3(x, 6, z), stone)
+			_bx(f, Vector3(1.4, 4, 2.4), Vector3(x + signf(x) * -0.5, 14, z), stone)
 	for x in range(-266, 267, 24):
 		if absf(x) > 16:
-			_bx(f, Vector3(3.0, 12, 2.4), Vector3(x, 6, 403.2), stone, false)
-			_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, 397.75), stone, false)  # pilasters on the bailey side
+			_bx(f, Vector3(3.0, 12, 2.4), Vector3(x, 6, 403.2), stone)
+			_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, 397.75), stone)  # pilasters on the bailey side (solid: you run along them)
 			for z in [262.25, 257.75]:
-				_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, z), stone, false)
+				_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, z), stone)
 	# great stone arches round both gates, on both faces
 	life.bit_cell = "fill"
 	for g in [[400.0, 20.0], [260.0, 24.0]]:
 		for side in [1.0, -1.0]:
 			life.model(f, "DoorFrame_Round_Brick", Vector3(0, 0, g[0] + side * 2.1), 0.0 if side > 0 else PI, Vector3((g[1] + 1.0) / 1.12, 12.6 / 2.2, 2.5), Color(0.82, 0.78, 0.72))
 	life.bit_cell = ""
-	for wall in [[Vector3(4.8, 1.6, 500), Vector3(-280, 0.8, 150)], [Vector3(4.8, 1.6, 500), Vector3(280, 0.8, 150)],
-			[Vector3(270, 1.6, 4.8), Vector3(-145, 0.8, 400)], [Vector3(270, 1.6, 4.8), Vector3(145, 0.8, 400)],
-			[Vector3(266, 1.6, 4.8), Vector3(-145, 0.8, 260)], [Vector3(266, 1.6, 4.8), Vector3(145, 0.8, 260)]]:
+	# (the base barely stands proud, and the ledge is on the outer faces only: the roof team's
+	# stair climbs the inside of the west wall)
+	for wall in [[Vector3(4.3, 1.6, 500), Vector3(-280, 0.8, 150)], [Vector3(4.3, 1.6, 500), Vector3(280, 0.8, 150)],
+			[Vector3(270, 1.6, 4.3), Vector3(-145, 0.8, 400)], [Vector3(270, 1.6, 4.3), Vector3(145, 0.8, 400)],
+			[Vector3(266, 1.6, 4.3), Vector3(-145, 0.8, 260)], [Vector3(266, 1.6, 4.3), Vector3(145, 0.8, 260)]]:
 		_bx(f, wall[0], wall[1], rough, false)
-		_bx(f, Vector3(wall[0].x, 0.35, wall[0].z), wall[1] + Vector3(0, 15.6, 0), stone, false)
+	for ledge in [[Vector3(0.45, 0.35, 500), Vector3(-282.2, 16.4, 150)], [Vector3(0.45, 0.35, 500), Vector3(282.2, 16.4, 150)],
+			[Vector3(270, 0.35, 0.45), Vector3(-145, 16.4, 402.2)], [Vector3(270, 0.35, 0.45), Vector3(145, 16.4, 402.2)]]:
+		_bx(f, ledge[0], ledge[1], stone, false)
 	# round towers outside the walls
 	var tower := _arch("stone", Color(0.48, 0.45, 0.43), 0.92)
 	var roof := _arch("tiles", Color(0.2, 0.42, 0.3), 0.8)
@@ -2331,6 +2613,8 @@ func _build_cellars() -> void:
 	var f := "cellars"
 	var stone := _arch("stone", Color(0.36, 0.34, 0.33), 0.92)
 	_bx(f, Vector3(124, 1, 124), Vector3(0, -16.5, 40), Perf.surface("cobble", Color(0.32, 0.3, 0.28), 0.95))
+	# a ceiling of its own: from down here everything above ground is switched off, the hall floor too
+	_bx(f, Vector3(124, 0.4, 124), Vector3(0, -0.3, 40), stone, false)
 	_bx(f, Vector3(2, 16, 124), Vector3(-61, -8.5, 40), stone)
 	_bx(f, Vector3(124, 16, 2), Vector3(0, -8.5, -21), stone)
 	_bx(f, Vector3(124, 16, 2), Vector3(0, -8.5, 101), stone)
@@ -2512,7 +2796,7 @@ func run_test(folder: String) -> void:
 	# the wall-run over the courtyard
 	var t1 := Time.get_ticks_msec()
 	stuck += await _bot_route([Vector3(-120.2, 20, 0), Vector3(-120.2, 20, -8), Vector3(-120.2, 20, -26), Vector3(-60, 20, -40), Vector3(0, 20, -82)])
-	print("C5 ROUTE wall-run+gallery took %.0fs stuck=%d y=%.1f z=%.1f" % [(Time.get_ticks_msec() - t1) / 1000.0, stuck, main.player.global_position.y, main.player.global_position.z])
+	print("C5 ROUTE wall-run+gallery took %.0fs stuck=%d y=%.1f z=%.1f wallruns=%d" % [(Time.get_ticks_msec() - t1) / 1000.0, stuck, main.player.global_position.y, main.player.global_position.z, t_wallruns])
 	_t_shot(folder, tag, "03_gallery")
 	_t_kill_all("roofs")
 	await _test_use("bell")
@@ -2619,6 +2903,17 @@ func run_test(folder: String) -> void:
 var t_zips := 0
 var t_on_zip := false
 var t_top_speed := 0.0
+var t_wallruns := 0
+var t_on_wall := false
+
+
+## A picture just into each of the first wall-runs (SOFO_WRSHOT=1, in a window), then quit.
+func _wr_shot(n: int) -> void:
+	for k in [1, 2]:
+		await _t_wait(0.25)
+		_t_shot(OS.get_environment("SOFO_CHTEST"), "C5", "wallrun_%d_%d" % [n, k])
+	if n >= 3:
+		get_tree().quit()
 
 
 func _bot_route(points: Array) -> int:
@@ -2641,6 +2936,11 @@ func _bot_route(points: Array) -> int:
 			if t > limit:
 				stuck += 1
 				print("C5 STUCK going to ", target, " at ", p.global_position)
+				var sb: Node = floors["bailey"].get_node_or_null("Solidified")
+				if sb:
+					for c in sb.get_children():
+						if (c as Node3D).global_position.distance_to(p.global_position) < 3.5:
+							print("   near: ", c.get_meta("src"), " at ", (c as Node3D).global_position, " size ", ((c as CollisionShape3D).shape as BoxShape3D).size)
 				p.global_position = target + Vector3(0, 0.3, 0)
 				p.velocity = Vector3.ZERO
 				break
@@ -2650,6 +2950,11 @@ func _bot_route(points: Array) -> int:
 				t_zips += 1
 			t_on_zip = p.zip_u >= 0.0
 			t_top_speed = maxf(t_top_speed, Vector2(p.velocity.x, p.velocity.z).length() if p.zip_u < 0.0 else 0.0)
+			if p.wallrun_t > 0.0 and not t_on_wall:
+				t_wallruns += 1
+				if OS.get_environment("SOFO_WRSHOT") != "":
+					_wr_shot(t_wallruns)
+			t_on_wall = p.wallrun_t > 0.0
 			# a player would fight past a guard standing in the way
 			for e in get_tree().get_nodes_in_group("enemies"):
 				if e.is_alive() and (e.global_position - p.global_position).length() < 2.5:
@@ -2729,7 +3034,9 @@ func _arch_shots(folder: String) -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = 62.0
-	for s in [["portico", Vector3(0, 7, 150), Vector3(0, 13, 100)], ["wing_south", Vector3(150, 5, 135), Vector3(125, 10, 90)],
+	for s in [["stair_wing", Vector3(-100, 7, -17), Vector3(-140, 10, -10)], ["stair_wall", Vector3(-266, 9, 312), Vector3(-277, 8, 288)],
+			["bridge_roof", Vector3(-255, 23, 46), Vector3(-205, 19, 40)], ["stair_tower", Vector3(28, 30, -78), Vector3(11, 27, -100)],
+			["portico", Vector3(0, 7, 150), Vector3(0, 13, 100)], ["wing_south", Vector3(150, 5, 135), Vector3(125, 10, 90)],
 			["wing_close", Vector3(118, 3, 104), Vector3(135, 9, 90)], ["study_wing", Vector3(-110, 6, 135), Vector3(-140, 10, 90)],
 			["gallery", Vector3(115, 6, -45), Vector3(80, 10, -60)], ["barracks", Vector3(-150, 6, 335), Vector3(-200, 7, 300)],
 			["tower", Vector3(-262, 30, 322), Vector3(-288, 27, 300)], ["inner_gate", Vector3(30, 6, 310), Vector3(0, 14, 260)],
@@ -2858,6 +3165,52 @@ func _cutaway_shots(folder: String) -> void:
 	get_tree().quit()
 
 
+## Which kinds of thing the draws go to: hides each kind in turn and prints the drop.
+func _perf_split() -> void:
+	var kinds := {"folk": [], "life": [], "merged": [], "lights": [], "chars": [], "other": []}
+	for n in find_children("*", "Node3D", true, false):
+		if not (n as Node3D).is_visible_in_tree():
+			continue
+		if n is Light3D and not (n is DirectionalLight3D):
+			kinds["lights"].append(n)
+		elif n is CharacterBody3D:
+			kinds["chars"].append(n)
+		elif n is MultiMeshInstance3D and (n as GeometryInstance3D).material_override == life._folk_mat:
+			kinds["folk"].append(n)
+		elif n is MultiMeshInstance3D and life.all_mmis.has(n):
+			kinds["life"].append(n)
+		elif n is MeshInstance3D and n.get_parent() != null and (n.get_parent().get_parent() == self or n.get_parent().name.begins_with("Room_")) and not _has_char_parent(n):
+			kinds["merged"].append(n)
+		elif n is GeometryInstance3D and not _has_char_parent(n):
+			kinds["other"].append(n)
+	var line := "  split:"
+	for k in kinds:
+		for n in kinds[k]:
+			if is_instance_valid(n):
+				n.visible = false
+		for i in 5:
+			await get_tree().process_frame
+		var dc := 0
+		for i in 20:
+			await get_tree().process_frame
+			dc += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		line += " %s(%d)=-%d" % [k, kinds[k].size(), 0]
+		line = line.trim_suffix("-0") + str(dc / 20)
+		for n in kinds[k]:
+			if is_instance_valid(n):
+				n.visible = true
+	print(line)
+
+
+func _has_char_parent(n: Node) -> bool:
+	var p := n.get_parent()
+	while p != null and p != self:
+		if p is CharacterBody3D:
+			return true
+		p = p.get_parent()
+	return false
+
+
 ## Frame cost along the roof route (SOFO_PERFROUTE=1 SOFO_CHTEST=<folder>, in a window): stands
 ## the roof team's toy at each point, looks along the route, and prints draw calls and triangles.
 func _perf_route() -> void:
@@ -2886,6 +3239,8 @@ func _perf_route() -> void:
 			dc += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 			prims += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 		print("PERF %-12s draws=%4d tris=%7d frame=%.1fms" % [pt[0], dc / 60, prims / 60, (Time.get_ticks_usec() - t0) / 60000.0])
+		if OS.get_environment("SOFO_PERFSPLIT") != "":
+			await _perf_split()
 		var shots := OS.get_environment("SOFO_CHTEST")
 		if shots != "":
 			_t_shot(shots, "PERF", pt[0].replace(" ", "_"))

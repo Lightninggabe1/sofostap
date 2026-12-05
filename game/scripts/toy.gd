@@ -370,6 +370,13 @@ var mantle_a := Vector3.ZERO
 var mantle_b := Vector3.ZERO
 var wallrun_t := 0.0
 var wall_n := Vector3.ZERO
+var wall_along := Vector3.ZERO  # which way along the wall the run goes
+var wallrun_cd := 0.0
+var wallrun_said := -1.0  # the WALL-RUN label shows once per leap
+var edge_d := 0.0  # an auto-jump's gap: the jump carries you across it whatever your speed
+var pace := 1.0  # a level's walking pace (Chapter 5 slows everyone down indoors)
+const FLOW_BOOST := 0.3  # top speed from flow: +30% (was +75%, far too fast to take anything in)
+const WALLRUN_TIME := 2.0
 var down_t := 0.0  # how long this toy has been knocked out (Rekindle)
 var spark := false  # Rekindle: a little star waiting for Little Bright's beacon
 
@@ -582,7 +589,7 @@ func _damp(delta: float, rate: float) -> void:
 
 
 func _state_free(delta: float, dir: Vector3) -> void:
-	var spd: float = speed * buff_speed * (0.4 if is_blocking() else 1.0) * (1.0 + 0.75 * flow)
+	var spd: float = speed * pace * buff_speed * (0.4 if is_blocking() else 1.0) * (1.0 + FLOW_BOOST * flow)
 	var k := 1.0 - exp(-12.0 * delta)
 	velocity.x = lerpf(velocity.x, dir.x * spd, k)
 	velocity.z = lerpf(velocity.z, dir.z * spd, k)
@@ -602,7 +609,7 @@ func _state_free(delta: float, dir: Vector3) -> void:
 				return
 			combo_step = 0
 			# attacking while running turns the opener into a longer dash strike
-			var running := Vector2(velocity.x, velocity.z).length() > speed * 0.7
+			var running := Vector2(velocity.x, velocity.z).length() > speed * pace * 0.7
 			_start_attack(kit["light"][0], running)
 		"heavy":
 			_start_attack(kit["heavy"])
@@ -1507,10 +1514,11 @@ func _ray(a: Vector3, b: Vector3) -> Dictionary:
 ## this frame (gravity is skipped).
 func _parkour(delta: float, dir: Vector3) -> bool:
 	zip_cd -= delta
+	wallrun_cd -= delta
 	if zip_u >= 0.0:
 		return _zip_ride(delta)
 	# flow: keep running and you get faster; stop, get hit or fight and it drains
-	var running := state == S.FREE and dir.length() > 0.6 and Vector2(velocity.x, velocity.z).length() > speed * 0.6
+	var running := state == S.FREE and dir.length() > 0.6 and Vector2(velocity.x, velocity.z).length() > speed * pace * 0.6
 	flow = clampf(flow + (delta * 0.8 if running or wallrun_t > 0.0 else -delta * (3.0 if state != S.FREE else 1.5)), 0.0, 1.0)
 	if state == S.FREE and zip_cd <= 0.0 and _zip_grab(dir):
 		return true
@@ -1523,12 +1531,13 @@ func _parkour(delta: float, dir: Vector3) -> bool:
 			global_position = mantle_b
 			# keep running: come off the vault at full speed instead of from a standstill
 			var on := Vector3(mantle_b.x - mantle_a.x, 0, mantle_b.z - mantle_a.z).normalized()
-			velocity = on * speed * (1.0 + 0.75 * flow)
+			velocity = on * speed * pace * (1.0 + FLOW_BOOST * flow)
 		return true
 	if state != S.FREE:
 		wallrun_t = 0.0
 		return false
 	if is_on_floor():
+		wallrun_said = -1.0
 		air_t = 0.0
 		wallrun_t = 0.0
 		jumps_left = _jumps()
@@ -1541,6 +1550,7 @@ func _parkour(delta: float, dir: Vector3) -> bool:
 			return true
 	else:
 		air_t += delta
+		edge_d = 0.0
 	var moving := dir.length() > 0.3
 	# vault up anything waist- to head-high you run into
 	if moving and mantle_t <= 0.0 and _try_mantle(dir):
@@ -1550,40 +1560,71 @@ func _parkour(delta: float, dir: Vector3) -> bool:
 		queued = "jump"
 	if wallrun_t > 0.0:
 		wallrun_t -= delta
-		var w := _ray(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) - wall_n * 0.9)
-		if w.is_empty() or not moving or wallrun_t <= 0.0:
+		# still beside the wall? (looking straight at it, and a little ahead, for when you've
+		# caught its front corner)
+		var from := global_position + Vector3(0, 0.6, 0)
+		var w := {}
+		for ahead in [0.0, 0.6, 1.2]:
+			w = _ray(from + wall_along * ahead, from + wall_along * ahead - wall_n * 1.4)
+			if not w.is_empty() and (w["collider"] as Node).is_in_group("runwall"):
+				break
+			w = {}
+		if w.is_empty() or wallrun_t <= 0.0:
 			wallrun_t = 0.0
+			wallrun_cd = 0.4  # no instant re-grab: you've run off the end or let go
 		else:
-			var along := dir - wall_n * dir.dot(wall_n)
-			if along.length() < 0.1:
-				along = Vector3.UP.cross(wall_n)
-			along = along.normalized()
-			velocity.x = along.x * speed * 1.45 - wall_n.x * 0.6
-			velocity.z = along.z * speed * 1.45 - wall_n.z * 0.6
-			velocity.y = lerpf(velocity.y, 0.4, 1.0 - exp(-6.0 * delta))
-			face_yaw = _yaw_of(along) if not controlled else face_yaw
+			wall_n = Vector3(w["normal"].x, 0, w["normal"].z).normalized()
+			if moving:  # steer along the wall with the stick; let go and you keep running
+				var want := dir - wall_n * dir.dot(wall_n)
+				if want.length() > 0.2 and want.normalized().dot(wall_along) > -0.3:
+					wall_along = want.normalized()
+			wall_along = (wall_along - wall_n * wall_along.dot(wall_n)).normalized()
+			var run_v := maxf(speed * pace * 1.35, 7.0)
+			# hug the wall (a little push into it), and sink only slowly
+			var gap: float = (global_position + Vector3(0, 0.6, 0)).distance_to(w["position"])
+			velocity.x = wall_along.x * run_v - wall_n.x * (1.0 + gap * 2.0)
+			velocity.z = wall_along.z * run_v - wall_n.z * (1.0 + gap * 2.0)
+			velocity.y = lerpf(velocity.y, 0.3, 1.0 - exp(-6.0 * delta))
+			face_yaw = _yaw_of(wall_along)
 			if queued == "jump":
 				queued = ""
-				velocity = wall_n * 6.0 + along * speed * 1.2 + Vector3(0, JUMP_V, 0)
+				velocity = wall_n * 6.0 + wall_along * run_v * 0.9 + Vector3(0, JUMP_V, 0)
 				wallrun_t = 0.0
 				jumps_left = maxi(_jumps() - 1, 1)
 				FX.puff(global_position + Vector3(0, 0.6, 0), Color(0.9, 0.95, 1.0), 8)
 			return true
-	elif not is_on_floor() and air_t > 0.1 and moving:
-		var side := dir.cross(Vector3.UP).normalized()
-		for d in [side, -side, dir.normalized()]:
-			var w := _ray(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) + d * 0.8)
-			if not w.is_empty() and (w["collider"] as Node).is_in_group("runwall"):
-				wall_n = Vector3(w["normal"].x, 0, w["normal"].z).normalized()
-				wallrun_t = 1.7
-				velocity.y = maxf(velocity.y, 2.5)
-				if controlled:
-					FX.number(global_position + Vector3(0, 1.6, 0), "WALL-RUN", Color(0.7, 0.95, 1.0))
-				return true
+	elif not is_on_floor() and air_t > 0.05 and wallrun_cd <= 0.0:
+		var hit := _runwall_near(dir)
+		if not hit.is_empty():
+			wall_n = Vector3(hit["normal"].x, 0, hit["normal"].z).normalized()
+			# run the way you were heading (or facing), along the wall
+			var head := Vector3(velocity.x, 0, velocity.z)
+			if dir.length() > 0.3:
+				head = dir
+			if head.length() < 0.5:
+				head = Vector3(sin(face_yaw), 0, cos(face_yaw))
+			var along := head - wall_n * head.dot(wall_n)
+			if along.length() < 0.15:
+				along = Vector3.UP.cross(wall_n)
+			wall_along = along.normalized()
+			wallrun_t = WALLRUN_TIME
+			velocity.y = maxf(velocity.y, 2.5)
+			if controlled and air_t > wallrun_said:
+				FX.number(global_position + Vector3(0, 1.6, 0), "WALL-RUN", Color(0.7, 0.95, 1.0))
+				wallrun_said = air_t + 99.0  # once per leap
+			return true
 	if queued == "jump":
 		queued = ""
 		if is_on_floor() or air_t < 0.15:
 			velocity.y = JUMP_V
+			if edge_d > 0.0:  # an auto-jump: carry right across the gap, slow pace or not
+				var flat := Vector3(velocity.x, 0, velocity.z)
+				var need := (edge_d + 1.5) / (2.0 * JUMP_V / GRAVITY)
+				if flat.length() < need:
+					var fwd := (dir if dir.length() > 0.3 else flat).normalized()
+					velocity.x = fwd.x * need
+					velocity.z = fwd.z * need
+				edge_d = 0.0
 			jumps_left = _jumps() - 1
 			air_t = 0.2
 			FX.puff(global_position + Vector3(0, 0.1, 0), Color(0.9, 0.88, 0.8), 6)
@@ -1635,8 +1676,30 @@ func _edge_ahead(dir: Vector3) -> bool:
 	for d in [3.0, 4.5, 6.0, 7.5]:
 		var h := _ray(p + fwd * d + Vector3(0, 2.5, 0), p + fwd * d + Vector3(0, -4.0, 0))
 		if not h.is_empty() and (h["normal"] as Vector3).y > 0.7:
+			edge_d = d
 			return true
 	return false
+
+
+## A tapestry (group "runwall") you've jumped at: touching it, or within reach in any direction.
+func _runwall_near(dir: Vector3) -> Dictionary:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var o = c.get_collider()
+		if o is Node and (o as Node).is_in_group("runwall"):
+			return {"normal": c.get_normal(), "position": c.get_position()}
+	var tries: Array = []
+	if dir.length() > 0.3:
+		var side := dir.cross(Vector3.UP).normalized()
+		tries = [dir.normalized(), side, -side]
+	for k in 8:
+		tries.append(Vector3(sin(TAU * k / 8.0), 0, cos(TAU * k / 8.0)))
+	var from := global_position + Vector3(0, 0.6, 0)
+	for d in tries:
+		var w := _ray(from, from + d * 1.2)
+		if not w.is_empty() and (w["collider"] as Node).is_in_group("runwall"):
+			return w
+	return {}
 
 
 ## Zip lines (group "zip", metas "a" and "b"): run into the start and you're on.
@@ -1894,6 +1957,14 @@ func _animate(delta: float) -> void:
 					arm_l = Vector3(-2.6, 0, -0.5)
 					arm_r = Vector3(-2.6, 0, 0.5)
 			ear_x = 0.9
+	if wallrun_t > 0.0 and state == S.FREE:
+		# running along the wall: leaning away from it, feet on it, arms out for balance
+		var n_loc: Vector3 = model.global_transform.basis.orthonormalized().inverse() * wall_n
+		piv.x += 0.55 * n_loc.z
+		piv.z -= 0.55 * n_loc.x
+		arm_l = Vector3(sin(anim_t) * 0.9, 0, -1.1)
+		arm_r = Vector3(-sin(anim_t) * 0.9, 0, 1.1)
+		ear_x = 1.1
 	if is_blocking():
 		arm_l = Vector3(1.4, 0, 0.9)
 		arm_r = Vector3(1.4, 0, -0.9)

@@ -758,12 +758,15 @@ func _flush() -> void:
 		if g["cell"].begins_with("facade"):
 			far = 320.0  # windows and door frames: the palace's face, seen from across the grounds
 		mi.visibility_range_end = 400.0 if g["name"] == "Roof_Tower_RoundTiles" else minf(far, MODEL_NEAR.get(g["name"], far))
+		mi.set_meta("model", g["name"])
 		mi.set_meta("keep", true)
 		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
 		all_mmis.append(mi)
 	for key in bake_groups:
 		var g: Dictionary = bake_groups[key]
+		if g["items"].is_empty():
+			continue
 		var st := SurfaceTool.new()
 		var cols := PackedColorArray()
 		for it in g["items"]:
@@ -1313,6 +1316,7 @@ func bit(f: String, kind: String, p: Vector3, col: Color, scl := Vector3.ONE, ya
 	var cell := bit_cell
 	if cell == "clutter" or cell == "fill":
 		cell = "%s%d_%d" % [cell, floori(p.x / 90.0), floori(p.z / 90.0)]
+	cell += _room_tag(p)
 	var key := "%s|%s|%.1f|%s" % [f, kind, glow, cell]
 	if not bit_groups.has(key):
 		bit_groups[key] = {"f": f, "mesh": _bit_mesh(kind), "xf": [], "col": [], "glow": glow, "cell": cell}
@@ -1323,6 +1327,13 @@ func bit(f: String, kind: String, p: Vector3, col: Color, scl := Vector3.ONE, ya
 
 var _bits_mats := {}
 
+
+## Batches never straddle a room's walls, so a room's insides can be switched off as one (chapter 5).
+func _room_tag(p: Vector3) -> String:
+	if not ch.has_method("room_at"):
+		return ""
+	var r: String = ch.room_at(p)
+	return "" if r == "" else "@" + r
 
 func _bits_mat(glow: float) -> ShaderMaterial:
 	if not _bits_mats.has(glow):
@@ -1379,7 +1390,7 @@ func model(f: String, name: String, p: Vector3, yaw := 0.0, scl = 1.0, col := Co
 	# always in cells (bigger than the bits': many kinds, fewer of each): one batch spread over the
 	# whole map is judged by its middle, and would vanish near the edges
 	var size := 150.0 if bit_cell in ["fill", "clutter"] else 300.0  # the fill's many small things cull closer
-	var cell := "%s%d_%d" % [bit_cell if bit_cell != "" else "m", floori(p.x / size), floori(p.z / size)]
+	var cell := "%s%d_%d" % [bit_cell if bit_cell != "" else "m", floori(p.x / size), floori(p.z / size)] + _room_tag(p)
 	if bit_cell == "facade":  # never moves, many kinds: baked into one mesh per cell, one draw
 		var s3: Vector3 = scl if scl is Vector3 else Vector3.ONE * float(scl)
 		var bk := "%s|%s" % [f, cell]
