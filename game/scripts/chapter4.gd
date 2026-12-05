@@ -1098,9 +1098,9 @@ func _clutter() -> void:
 		["palace", Rect2(-50, 28, 38, 22), 0.0, "garden", false, 0.0, 0.6],
 		["palace", Rect2(12, 28, 38, 22), 0.0, "garden", false, 0.0, 0.6],
 		["palace", Rect2(22, -18, 36, 18), 0.0, "yard", false, 0.0, 0.5],
-		["inlet", Rect2(-76, -12, 46, 54), 0.0, "market", false, 0.0, 0.5],
+		["inlet", Rect2(-76, -12, 46, 54), 0.0, "market", false, 0.0, 0.85],
 		["ridge", Rect2(107, -41, 20, 46), 0.0, "training", false],
-		["ridge", Rect2(64, -40, 40, 50), 0.0, "training", false, 0.0, 0.25],
+		["ridge", Rect2(64, -40, 40, 50), 0.0, "training", false, 0.0, 0.45],
 	]
 	var lanes := [
 		["palace", Vector2(0, 16), Vector2(0, 100), 6.0],  # the south road: the Demolisher walks up it
@@ -1579,6 +1579,12 @@ func _build_engine() -> void:
 func run_test(folder: String) -> void:
 	fight_test = OS.get_environment("SOFO_FIGHT") == "1"
 	var tag := "C4"
+	if OS.get_environment("SOFO_AREASHOTS") != "":
+		await _area_shots(folder, tag, [["clutter_north_farms", Vector3(0, 45, 5), Vector3(0, 0, -50)],
+			["clutter_south_gardens", Vector3(0, 22, 0), Vector3(0, 0, 40)],
+			["clutter_village", Vector3(-40, 25, 60), Vector3(-52, 0, 15)],
+			["clutter_ridge_camp", Vector3(85, 30, 25), Vector3(112, 0, -18)]])
+		return
 	await _t_wait(3.0)
 	_t_shot(folder, tag, "01_courtyard")
 	await _test_use("dragon")

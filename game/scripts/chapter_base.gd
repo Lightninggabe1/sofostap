@@ -703,6 +703,26 @@ func _t_shot(folder: String, tag: String, name: String) -> void:
 	print(tag, " shot ", name, " area=", cur_floor, " stage=", stage, " obj=", main.hud.objective)
 
 
+## Pictures only (SOFO_AREASHOTS=1 with SOFO_CHTEST=<folder>, in a window): a camera over each
+## shot's spot ([name, camera at, look at]), no HUD, then quit.
+func _area_shots(folder: String, tag: String, shots: Array) -> void:
+	AudioServer.set_bus_mute(0, true)
+	main.hud.visible = false
+	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.far = 1500.0
+	cam.make_current()
+	await _t_wait(3.0)
+	for s in shots:
+		cam.global_position = s[1]
+		cam.look_at(s[2])
+		for k in 20:
+			await get_tree().process_frame
+		_t_shot(folder, tag, s[0])
+	get_tree().quit()
+
+
 ## Flow tests only: knock out everyone in an area at once.
 func _t_kill_all(f: String) -> void:
 	for e in _area_enemies(f):

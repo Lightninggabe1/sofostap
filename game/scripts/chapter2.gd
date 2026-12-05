@@ -1715,13 +1715,13 @@ func _dress_valley() -> void:
 func _clutter() -> void:
 	var areas := [
 		["castle", Rect2(-19, -19, 38, 38), 0.0, "yard", false, 4.0, 0.6],
-		["castle", Rect2(-68, -30, 42, 52), 0.0, "market", false, 0.0, 0.35],
+		["castle", Rect2(-68, -30, 42, 52), 0.0, "market", false, 0.0, 0.7],
 		["castle", Rect2(26, -24, 40, 76), 0.0, "veg", false],
 		["castle", Rect2(-20, 24, 40, 30), 0.0, "stable", false],
-		["castle", Rect2(-62, -100, 50, 72), 0.0, "road", false, 0.0, 0.25],
-		["castle", Rect2(8, -100, 52, 72), 0.0, "road", false, 0.0, 0.25],
-		["camp", Rect2(-62, -140, 56, 46), 0.0, "training", false, 0.0, 0.5],
-		["tent", Rect2(23, -164, 34, 24), 0.0, "training", false, 0.0, 0.5],
+		["castle", Rect2(-62, -100, 50, 72), 0.0, "road", false, 0.0, 0.4],
+		["castle", Rect2(8, -100, 52, 72), 0.0, "road", false, 0.0, 0.4],
+		["camp", Rect2(-62, -140, 56, 46), 0.0, "training", false, 0.0, 0.9],
+		["tent", Rect2(23, -164, 34, 24), 0.0, "training", false, 0.0, 0.9],
 	]
 	var lanes := [
 		["castle", Vector2(0, -16), Vector2(0, -84), 6.0],  # the road and the gate
@@ -2141,6 +2141,13 @@ func _build_courier() -> void:
 
 
 func run_test(folder: String) -> void:
+	if OS.get_environment("SOFO_AREASHOTS") != "":
+		await _area_shots(folder, "C2", [["clutter_courtyard", Vector3(0, 30, -38), Vector3(0, 0, 0)],
+			["clutter_town", Vector3(-20, 28, 40), Vector3(-47, 0, -4)],
+			["clutter_farms", Vector3(0, 35, 75), Vector3(30, 0, 15)],
+			["clutter_siege_camp", Vector3(-34, 35, -75), Vector3(-34, 0, -118)],
+			["clutter_command_camp", Vector3(40, 28, -120), Vector3(40, 0, -152)]])
+		return
 	var shot := func(name: String) -> void:
 		main._save_shot("%s/%s.png" % [folder, name])
 		print("C2 shot ", name, " area=", cur_floor, " stage=", stage, " obj=", main.hud.objective)
