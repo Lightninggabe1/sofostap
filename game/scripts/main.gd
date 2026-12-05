@@ -220,6 +220,8 @@ func _ready() -> void:
 		get_tree().quit()
 	if env("SOFO_SHOWCASE") != "":
 		_showcase(env("SOFO_SHOWCASE"))
+	if env("SOFO_GADGETTEST") != "":
+		_gadget_test(env("SOFO_GADGETTEST"))
 
 
 func _add_toy(id: String, pos: Vector3, slot := -1):
@@ -1553,6 +1555,59 @@ func _showcase(folder: String) -> void:
 			wait = 0.9
 		await get_tree().create_timer(wait).timeout
 		_save_shot("%s/%s.png" % [folder, shot[0]])
+	get_tree().quit()
+
+
+# ---------- gadget test (SOFO_GADGETTEST=<folder>): every move in Rocket's, Little Bright's and
+# Smanbow's bags against a few dummies; prints what each did and takes a picture of each ----------
+
+func _gadget_test(folder: String) -> void:
+	passive_enemies = true
+	var G := preload("res://scripts/gadgets.gd")
+	await get_tree().create_timer(1.0).timeout
+	for id in ["rocket", "littlebright", "smanbow"]:
+		for slot in 2:
+			var b: Array = G.bag(id, slot)
+			for k in b.size():
+				clear_enemies()
+				replace_toy(id)
+				player.global_position = Vector3(0, 0.1, 3)
+				player.face_yaw = 0.0
+				camera_rig.yaw = 0.0
+				camera_rig.global_position = player.global_position + Vector3(0, 1.15, 0)
+				for j in 5:
+					_spawn_enemy(Vector3(-2.4 + j * 1.2, 0, -2.5 - (j % 2) * 2.5), 0)
+				for t in toys:
+					if t != player:
+						t.global_position = player.global_position + Vector3(1.5, 0, 0.5)
+					t.hp = t.max_hp * 0.4
+				await get_tree().create_timer(0.5).timeout
+				var foes: Array = get_tree().get_nodes_in_group("enemies")
+				var hp0 := 0.0
+				for e in foes:
+					hp0 += e.hp
+				var toy_hp0 := 0.0
+				for t in toys:
+					toy_hp0 += t.hp
+				player.bag_i[slot] = k
+				player.kit["abilities"][slot] = b[k]
+				player.cooldowns = [0.0, 0.0]
+				player.press("ability_%d" % (slot + 1))
+				await get_tree().create_timer(0.6).timeout
+				_save_shot("%s/%s_%s.png" % [folder, id, str(b[k]["name"]).to_lower().replace(" ", "_")])
+				await get_tree().create_timer(2.4).timeout
+				var hp1 := 0.0
+				var frozen := 0
+				for e in foes:
+					if is_instance_valid(e):
+						hp1 += maxf(e.hp, 0.0)
+						if e.frozen_t > 0.0:
+							frozen += 1
+				var toy_hp1 := 0.0
+				for t in toys:
+					toy_hp1 += t.hp
+				print("GADGET %s slot%d %-16s dmg=%.0f frozen=%d healed=%.0f next=%s" % [id, slot + 1, b[k]["name"], hp0 - hp1, frozen,
+					toy_hp1 - toy_hp0, player.kit["abilities"][slot]["name"]])
 	get_tree().quit()
 
 

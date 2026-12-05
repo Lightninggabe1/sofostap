@@ -11,6 +11,7 @@ enum S { FREE, ATTACK, DODGE, HIT, FINISHER, KO, ABILITY }
 
 const GRAVITY := 20.0
 const ProjectileScript := preload("res://scripts/projectile.gd")
+const Gadgets := preload("res://scripts/gadgets.gd")  # Rocket's gadgets, Little Bright's potions, Smanbow's spells
 const PARRY_WINDOW := 0.22
 const DODGE_TIME := 0.42
 const REVIVE_TIME := 2.0
@@ -334,6 +335,7 @@ var ult := 0.0  # 0..100
 var cooldowns := [0.0, 0.0]
 var ability: Dictionary = {}
 var ability_done: Array = []
+var bag_i := [0, 0]  # which move comes out of each ability slot's bag next (gadgets.gd)
 var dash_dir := Vector3.ZERO
 var dash_speed := 0.0
 var dash_t := 0.0
@@ -398,6 +400,12 @@ func setup(id: String, m) -> void:
 
 func _ready() -> void:
 	kit = KITS[kit_id]
+	if Gadgets.has_bag(kit_id):
+		kit = kit.duplicate(true)  # our own copy: the bag swaps what's in the ability slots
+		for i in 2:
+			var b := Gadgets.bag(kit_id, i)
+			if not b.is_empty():
+				kit["abilities"][i] = b[0]
 	max_hp = kit["hp"]
 	hp = max_hp
 	speed = kit["speed"]
@@ -1225,6 +1233,18 @@ func _try_ability(i: int) -> void:
 	var ab: Dictionary = kit["abilities"][i]
 	cooldowns[i] = ab["cd"]
 	_start_ability(ab)
+	_next_from_bag(i)
+
+
+## A bag slot: the next gadget, potion or spell comes out, and the button shows it.
+func _next_from_bag(i: int) -> void:
+	var b := Gadgets.bag(kit_id, i)
+	if b.size() < 2:
+		return
+	bag_i[i] = (bag_i[i] + 1) % b.size()
+	kit["abilities"][i] = b[bag_i[i]]
+	if controlled:
+		MFX.label(global_position + Vector3(0, 1.75, 0), "NEXT: " + str(b[bag_i[i]]["name"]), Color(0.85, 0.95, 1.0), 36, 0.25, 1.4)
 
 
 func _start_ability(ab: Dictionary) -> void:
@@ -1311,6 +1331,8 @@ func _run_effect(fx: Dictionary) -> void:
 				if t == self or (near and not t.is_down()):
 					t.apply_buff(fx)
 			add_ult(fx.get("ult", 0.0))
+		_:
+			Gadgets.run(self, fx)  # beams, sentry bots, traps, potions, chain lightning, blinks
 	if fx["t"] != "buff" and fx["t"] != "leap":
 		FX.puff(global_position + Vector3(0, 0.8, 0) + fwd * 0.4, col, 8, 0.05)
 
