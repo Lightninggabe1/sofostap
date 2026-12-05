@@ -45,6 +45,8 @@ var king: Node3D
 var hourglass: Node3D
 var dome: Node3D
 const LifeScript := preload("res://scripts/palace_life.gd")
+const HeistScript := preload("res://scripts/heist5.gd")
+var heist  # the heist opening: the cliff climb, the sentry tower, the gate (heist5.gd)
 var life  # PalaceLife: the crowds, furniture, gardens, pigeons and smoke
 var cellar_lights: Array = []
 var ramp_clear: Array = []
@@ -110,6 +112,9 @@ func build() -> void:
 	_build_north()
 	_build_cellars()
 	_build_roof_route()
+	heist = HeistScript.new(self)
+	add_child(heist)
+	heist.build()
 	_clear_ramps()
 	_build_wagon()
 	_make_zones()
@@ -147,7 +152,7 @@ func build() -> void:
 			outdoor_static.append(mi)  # the folk up top: nobody down here sees them either
 	_make_fade()
 	_make_specks()
-	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright"]
+	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright", "vanilia", "bruno", "snorlax"]
 	for i in order.size():
 		var t = main._add_toy(order[i], wagon.global_position + Vector3(0, 1.2, 0))
 		t.reparent(floors["bailey"])
@@ -182,21 +187,28 @@ func start() -> void:
 	main.hud.mission = self
 	main.camera_rig.cam.far = 900.0
 	main.camera_rig.yaw = 0.0
-	stage = "convoy"
+	wagon.hide()
 	main.hud.show_banner("CHAPTER 5", "The Powder Ball · the Tonkinese palace", 3.5)
-	_objective("Ride the powder convoy up to the palace")
-	# everyone in the wagon, Sheepy up on the driver's seat
-	for t in everyone:
-		t.process_mode = Node.PROCESS_MODE_DISABLED
-		t.visible = t.kit_id == "sheepy"
-	# the rest of the palace warms up while you ride (hidden loading)
+	# the rest of the palace warms up during the climb (hidden loading)
 	var views: Array = []
 	for v in [[Vector3(0, 8, 300), Vector3(0, 4, 200)], [Vector3(0, 6, 90), Vector3(0, 20, 40)], [Vector3(0, 30, -10), Vector3(0, 36, 40)],
 			[Vector3(-276, 20, 280), Vector3(-276, 18, 100)], [Vector3(-140, 22, 30), Vector3(-120, 20, -40)], [Vector3(130, 3, 60), Vector3(80, 3, 20)],
 			[Vector3(-150, 3, 40), Vector3(-190, 3, 40)], [Vector3(40, -12, 80), Vector3(-20, -12, 20)], [Vector3(0, 25, -60), Vector3(0, 40, -100)]]:
 		views.append(v)
 	warm = Prewarm.start(self, views)
-	await _convoy()
+	await heist.opening()
+
+
+## After the tower and the gate: everyone to their team's post.
+func _begin_teams() -> void:
+	await _fade(true)
+	_to_posts()
+	stage = "infiltrate"
+	switch_team(0)
+	main.camera_rig.yaw = START_YAW["roof"]
+	await _fade(false)
+	main.hud.show_hint("Keep running to build speed · green posts are zip lines · gaps are jumped for you · JUMP rolling barrels or DODGE through · red ring = falling barrel · JUMP at a tapestry to wall-run", 16.0)
+	radio("EDITH", "Roof team. Up the stair and onto the wall. Quietly.", 3.5)
 
 
 # ---------- drawing only what can be seen ----------
@@ -566,8 +578,13 @@ func _room_seen(id: String, c: Vector3) -> bool:
 	return true
 
 
+## Under the hall, in the cellars (not just below ground: the cliff climb is too).
+func _under_hall(p: Vector3) -> bool:
+	return p.y < -1.0 and absf(p.x) < 70.0 and p.z > -30.0 and p.z < 110.0
+
+
 func _cull_tick(c: Vector3) -> void:
-	var under := c.y < -1.0
+	var under := _under_hall(c)
 	if under != _in_cellars:
 		_in_cellars = under
 		if under:
@@ -598,12 +615,12 @@ func _process(delta: float) -> void:
 	_cine_tick(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam and not cutaway:
-		floors["cellars"].visible = cam.global_position.y < -1.0  # under the hall: unseen from anywhere else
+		floors["cellars"].visible = _under_hall(cam.global_position)  # under the hall: unseen from anywhere else
 		if cull_on:
 			_cull_tick(cam.global_position)
 	for t in everyone:
 		var at: Vector3 = t.global_position
-		t.pace = PACE_IN if at.y < -1.0 or room_at(at + Vector3(0, 1, 0)) != "" else PACE_OUT
+		t.pace = PACE_IN if _under_hall(at) or room_at(at + Vector3(0, 1, 0)) != "" else PACE_OUT
 	_shadows_tick(delta)
 	_reflex_tick(delta)
 	for m in water_mats:
@@ -643,10 +660,12 @@ func _process(delta: float) -> void:
 
 
 func in_lobby(_t) -> bool:
-	return stage == "convoy"
+	return stage in ["convoy", "climb", "tower_done", "gate_done"]
 
 
 func intensity() -> float:
+	if stage == "tower" or stage == "gate":
+		return 1.0 if loud.get("bailey", false) else _worry("bailey")
 	match stage:
 		"assault", "standoff", "run":
 			return 1.0
@@ -658,6 +677,8 @@ func intensity() -> float:
 
 
 func team_status(i: int) -> String:
+	if heist.owns(stage):
+		return heist.status()
 	match stage:
 		"standoff":
 			return "Standoff! Hold, then let go when he moves"
@@ -1378,6 +1399,8 @@ func _make_specks() -> void:
 
 
 func _goal() -> Variant:
+	if heist.owns(stage):
+		return heist.goal()
 	if stage == "run":
 		return _spot_pos("dragon")
 	if team_i < 0:
@@ -2040,6 +2063,18 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 		var y: float = start.y + rise * (i + 1) / float(n)
 		var c: Vector3 = start + along * run * (i + 0.5) / float(n)
 		_bx(f, Vector3(width, y - ground, run / n) if absf(along.x) < 0.5 else Vector3(run / n, y - ground, width), Vector3(c.x, (y + ground) * 0.5 - 0.12, c.z), wood, false)
+	# the steps are filled down to `ground`, so the space under the slope is solid too (you
+	# could walk in under a stair before)
+	var k := 0
+	while k * 1.5 < run:
+		var y_lo: float = start.y + rise * minf(k * 1.5, run) / run
+		var y_hi: float = start.y + rise * minf((k + 1) * 1.5, run) / run
+		var h: float = minf(y_lo, y_hi) - ground - 0.35
+		if h > 0.2:
+			var seg: float = minf(1.5, run - k * 1.5)
+			var c: Vector3 = start + along * (k * 1.5 + seg * 0.5)
+			_block(f, Vector3(width, h, seg) if absf(along.x) < 0.5 else Vector3(seg, h, width), Vector3(c.x, ground + h * 0.5, c.z))
+		k += 1
 	# rails along the open side so you can see where it goes from far off
 	for s2 in [-1.0, 1.0]:
 		var off: Vector3 = side * width * 0.5 * s2
@@ -2923,15 +2958,9 @@ func run_test(folder: String) -> void:
 		await _perf_route()
 		return
 	await _t_wait(2.0)
-	_t_shot(folder, tag, "01_convoy")
-	var cine_shots := OS.get_environment("SOFO_CINESHOTS") != ""
-	var ck := 0
-	while stage == "convoy":
-		await _t_wait(2.5 if cine_shots else 0.5)
-		if cine_shots and cine_cam:
-			ck += 1
-			_t_shot(folder, tag, "cine_%02d" % ck)
-	if cine_shots:
+	_t_shot(folder, tag, "01_climb")
+	await heist.test(folder, tag)
+	if OS.get_environment("SOFO_CINESHOTS") != "" or OS.get_environment("SOFO_HEISTONLY") != "":
 		get_tree().quit()
 		return
 	print("C5 stage=", stage, " team=", team_i, " player=", main.player.kit_id, " parkour=", main.player.parkour)
@@ -3148,7 +3177,7 @@ func _fight_finale() -> void:
 ## at work round the palace, two pictures a second apart at each place.
 func _folk_shots(folder: String) -> void:
 	AudioServer.set_bus_mute(0, true)
-	while stage == "convoy":
+	while stage == "convoy" or stage == "climb":
 		cine_skip = true
 		await _t_wait(0.5)
 	main.hud.visible = false
@@ -3183,7 +3212,7 @@ func _folk_shots(folder: String) -> void:
 ## from outside: the portico, the wings, the gallery, the barracks, the towers, a roof edge.
 func _arch_shots(folder: String) -> void:
 	AudioServer.set_bus_mute(0, true)
-	while stage == "convoy":
+	while stage == "convoy" or stage == "climb":
 		cine_skip = true
 		await _t_wait(0.5)
 	main.hud.visible = false
@@ -3216,7 +3245,7 @@ func _arch_shots(folder: String) -> void:
 ## of each kind of furniture and store the filler placed, from in front.
 func _prop_shots(folder: String) -> void:
 	AudioServer.set_bus_mute(0, true)
-	while stage == "convoy":
+	while stage == "convoy" or stage == "climb":
 		cine_skip = true
 		await _t_wait(0.5)
 	main.hud.visible = false
@@ -3376,7 +3405,8 @@ func _has_char_parent(n: Node) -> bool:
 ## the roof team's toy at each point, looks along the route, and prints draw calls and triangles.
 func _perf_route() -> void:
 	AudioServer.set_bus_mute(0, true)
-	while stage == "convoy":
+	while stage == "convoy" or stage == "climb":
+		cine_skip = true
 		await _t_wait(0.5)
 	var p = main.player
 	var pts := [["wall top", Vector3(-279.6, 18, 290), PI], ["wall-walk", Vector3(-280, 18, 160), PI], ["bridge", Vector3(-240, 18, 41), -PI * 0.5],
