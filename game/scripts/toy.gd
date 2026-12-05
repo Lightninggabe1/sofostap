@@ -336,6 +336,7 @@ var cooldowns := [0.0, 0.0]
 var ability: Dictionary = {}
 var ability_done: Array = []
 var bag_i := [0, 0]  # which move comes out of each ability slot's bag next (gadgets.gd)
+var weapon_i := 0  # which of this toy's weapons is in its hands (gadgets.gd WEAPONS)
 var dash_dir := Vector3.ZERO
 var dash_speed := 0.0
 var dash_t := 0.0
@@ -403,7 +404,7 @@ func _ready() -> void:
 	if Gadgets.has_bag(kit_id):
 		kit = kit.duplicate(true)  # our own copy: the bag swaps what's in the ability slots
 		for i in 2:
-			var b := Gadgets.bag(kit_id, i)
+			var b := bag_moves(i)
 			if not b.is_empty():
 				kit["abilities"][i] = b[0]
 	max_hp = kit["hp"]
@@ -444,6 +445,8 @@ func _ready() -> void:
 	hip = model.get_meta("hip")
 	arms = model.get_meta("arms")
 	ears = model.get_meta("ears", [])
+	if not Gadgets.weapons(kit_id).is_empty():
+		equip_weapon(0)
 
 	Plush.add_ground_shadow(self, 0.45)
 	aura = OmniLight3D.new()
@@ -1236,15 +1239,48 @@ func _try_ability(i: int) -> void:
 	_next_from_bag(i)
 
 
-## A bag slot: the next gadget, potion or spell comes out, and the button shows it.
+## A bag slot when a squadmate uses it: the next gadget, potion or spell comes out, so they use
+## the lot. The toy you play keeps what you picked on the gear wheel (gear_wheel.gd).
 func _next_from_bag(i: int) -> void:
-	var b := Gadgets.bag(kit_id, i)
+	if controlled:
+		return
+	var b := bag_moves(i)
 	if b.size() < 2:
 		return
 	bag_i[i] = (bag_i[i] + 1) % b.size()
 	kit["abilities"][i] = b[bag_i[i]]
-	if controlled:
-		MFX.label(global_position + Vector3(0, 1.75, 0), "NEXT: " + str(b[bag_i[i]]["name"]), Color(0.85, 0.95, 1.0), 36, 0.25, 1.4)
+
+
+## Weapon k in this toy's hands: its attack string, heavy, U move and the blade you see.
+func equip_weapon(k: int) -> void:
+	var ws := Gadgets.weapons(kit_id)
+	if k < 0 or k >= ws.size():
+		return
+	var w: Dictionary = ws[k]
+	weapon_i = k
+	kit["light"] = KITS[kit_id]["light"] if w["light"] is String else w["light"]
+	kit["heavy"] = KITS[kit_id]["heavy"] if w["heavy"] is String else w["heavy"]
+	kit["abilities"][0] = w["ability"]
+	combo_step = 0
+	if arms.size() >= 2:
+		Gadgets.dress_weapon(arms, w["look"], kit.get("height", 1.0))
+
+
+## Everything in slot i's bag ("own" there is this toy's own move for that slot).
+func bag_moves(i: int) -> Array:
+	var out: Array = []
+	for m in Gadgets.bag(kit_id, i):
+		out.append(KITS[kit_id]["abilities"][i] if m is String else m)
+	return out
+
+
+## The gear wheel puts move k of slot i's bag into that slot's button.
+func equip_from_bag(i: int, k: int) -> void:
+	var b := bag_moves(i)
+	if k < 0 or k >= b.size():
+		return
+	bag_i[i] = k
+	kit["abilities"][i] = b[k]
 
 
 func _start_ability(ab: Dictionary) -> void:

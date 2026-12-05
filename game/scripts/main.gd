@@ -37,6 +37,7 @@ var controlled := 0
 var player  # the toy currently being controlled
 var camera_rig
 var hud
+var gear_wheel  # gear_wheel.gd: press R, swipe, click
 var rain: CPUParticles3D
 var wave := -1
 var alive := 0
@@ -160,6 +161,9 @@ func _ready() -> void:
 	hud = HudScript.new()
 	hud.main = self
 	layer.add_child(hud)
+	gear_wheel = preload("res://scripts/gear_wheel.gd").new()  # R: pick gadgets, potions and spells
+	gear_wheel.main = self
+	layer.add_child(gear_wheel)
 	for t in toys:
 		t.combo_changed.connect(hud.set_combo)
 	if level == "battle":
@@ -1565,9 +1569,15 @@ func _gadget_test(folder: String) -> void:
 	passive_enemies = true
 	var G := preload("res://scripts/gadgets.gd")
 	await get_tree().create_timer(1.0).timeout
-	for id in ["rocket", "littlebright", "smanbow"]:
+	var only := env("SOFO_ONLY")
+	for id in G.BAGS:
+		if only != "" and id != only:
+			continue
+		replace_toy(id)
 		for slot in 2:
-			var b: Array = G.bag(id, slot)
+			var b: Array = player.bag_moves(slot)
+			if b.size() < 2:
+				continue
 			for k in b.size():
 				clear_enemies()
 				replace_toy(id)
@@ -1608,7 +1618,94 @@ func _gadget_test(folder: String) -> void:
 					toy_hp1 += t.hp
 				print("GADGET %s slot%d %-16s dmg=%.0f frozen=%d healed=%.0f next=%s" % [id, slot + 1, b[k]["name"], hp0 - hp1, frozen,
 					toy_hp1 - toy_hp0, player.kit["abilities"][slot]["name"]])
+	await _weapon_test(folder)
+	await _wheel_test(folder)
 	get_tree().quit()
+
+
+## Every weapon: a full light string, a heavy and the U move against dummies.
+func _weapon_test(folder: String) -> void:
+	var G := preload("res://scripts/gadgets.gd")
+	for id in G.WEAPONS:
+		var ws: Array = G.weapons(id)
+		for k in ws.size():
+			clear_enemies()
+			replace_toy(id)
+			player.equip_weapon(k)
+			player.global_position = Vector3(0, 0.1, 1.0)
+			player.face_yaw = 0.0
+			camera_rig.yaw = 0.0
+			for j in 4:
+				_spawn_enemy(Vector3(-1.5 + j * 1.0, 0, -0.6 - (j % 2) * 0.8), 0)
+			for t in toys:
+				if t != player:
+					t.global_position = Vector3(8, 0.1, 8)
+			await get_tree().create_timer(0.4).timeout
+			var foes: Array = get_tree().get_nodes_in_group("enemies")
+			var hp0 := 0.0
+			for e in foes:
+				hp0 += e.hp
+			for n in player.kit["light"].size():
+				player.press("light")
+				await get_tree().create_timer(0.3).timeout
+			if k == 2 or k == 3:
+				_save_shot("%s/weapon_%s.png" % [folder, str(ws[k]["name"]).to_lower().replace(" ", "_")])
+			await get_tree().create_timer(0.5).timeout
+			player.press("heavy")
+			await get_tree().create_timer(0.9).timeout
+			player.cooldowns = [0.0, 0.0]
+			player.press("ability_1")
+			await get_tree().create_timer(1.0).timeout
+			var hp1 := 0.0
+			for e in foes:
+				if is_instance_valid(e):
+					hp1 += maxf(e.hp, 0.0)
+			print("WEAPON %s %-13s hits=%d dmg=%.0f u=%s look_ok=%s" % [id, ws[k]["name"], player.kit["light"].size(), hp0 - hp1,
+				player.kit["abilities"][0]["name"], player.arms[1].get_children().any(func(c): return c.name.begins_with("Weapon"))])
+
+
+## The gear wheel: opens and freezes time, swiping lights a slice, clicking equips it.
+func _wheel_test(folder: String) -> void:
+	for id in ["rocket", "littlebright", "smanbow", "sheepy", "rudolph", "ellen"]:
+		clear_enemies()
+		replace_toy(id)
+		for j in 3:
+			_spawn_enemy(Vector3(-1.2 + j * 1.2, 0, -2.5), 0)
+		await get_tree().create_timer(0.5).timeout
+		var before: String = player.kit["abilities"][0]["name"] + "/" + player.kit["abilities"][1]["name"]
+		var press := InputEventKey.new()
+		press.physical_keycode = KEY_R
+		press.pressed = true
+		Input.parse_input_event(press)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var release := InputEventKey.new()
+		release.physical_keycode = KEY_R
+		release.pressed = false
+		Input.parse_input_event(release)
+		await get_tree().process_frame
+		var still_open: bool = gear_wheel.open
+		var frozen: bool = get_tree().paused
+		# swipe down-right, towards the third or so slice
+		var c: Vector2 = gear_wheel._center()
+		var mv := InputEventMouseMotion.new()
+		mv.position = c + Vector2(1, 1).normalized() * gear_wheel._outer() * 0.7
+		Input.parse_input_event(mv)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var lit: String = gear_wheel.entries[gear_wheel.hover]["name"] if gear_wheel.hover >= 0 else "-"
+		_save_shot("%s/wheel_%s.png" % [folder, id])
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = mv.position
+		Input.parse_input_event(click)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var after: String = player.kit["abilities"][0]["name"] + "/" + player.kit["abilities"][1]["name"]
+		print("WHEEL %s slices=%d open_after_release=%s frozen=%s lit=%s before=%s after=%s closed=%s unfrozen=%s" % [id,
+			gear_wheel.entries.size(), still_open, frozen, lit, before, after, not gear_wheel.open, not get_tree().paused])
+		await get_tree().create_timer(0.3).timeout
 
 
 # ---------- battle smoke test (SOFO_LEVEL=battle SOFO_BATTLETEST=<folder>) ----------

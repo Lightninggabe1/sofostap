@@ -30,50 +30,242 @@ const VIOLET := Color(0.55, 0.35, 1.0)
 ## share a cooldown, so the button's timer reads the same whichever comes next.
 const BAGS := {
 	"rocket": [[
-		{"name": "LASER ARMS", "cd": 4.0, "dur": 0.55, "anim": "throw", "fx": [
+		{"name": "LASER ARMS", "desc": "A red laser beam from his robot arms. Burns through every soldier in a line.", "cd": 4.0, "dur": 0.55, "anim": "throw", "fx": [
 			{"t": "beam", "at": 0.15, "length": 13.0, "width": 0.9, "dmg": 26.0, "stagger": 30.0, "color": RED, "ticks": 3, "interval": 0.08}]},
-		{"name": "CHAINSAW", "cd": 4.0, "dur": 0.75, "anim": "lunge", "fx": [
+		{"name": "CHAINSAW", "desc": "Revs up and charges in, grinding everyone he reaches.", "cd": 4.0, "dur": 0.75, "anim": "lunge", "fx": [
 			{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 10.0, "stagger": 16.0},
 			{"t": "aoe", "at": 0.1, "radius": 1.8, "dmg": 7.0, "stagger": 10.0, "ticks": 6, "interval": 0.09, "color": STEEL}]},
-		{"name": "BEAR TRAP", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
+		{"name": "BEAR TRAP", "desc": "Sets a trap. The first soldier to step on it is caught and held.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
 			{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 1.6, "dmg": 30.0, "stagger": 50.0, "freeze": 3.0, "life": 14.0, "color": STEEL}]},
-		{"name": "SENTRY BOT", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
+		{"name": "SENTRY BOT", "desc": "A little trash-can robot that shoots the nearest soldier for 7 seconds.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
 			{"t": "turret", "at": 0.15, "life": 7.0, "interval": 0.45, "range": 13.0, "dmg": 9.0, "stagger": 10.0, "color": CYAN}]},
 	], [
-		{"name": "ROBO ARMS", "cd": 5.0, "dur": 0.7, "anim": "spin", "fx": [
+		{"name": "ROBO ARMS", "desc": "Grabs everyone nearby and yanks them in, then spins.", "cd": 5.0, "dur": 0.7, "anim": "spin", "fx": [
 			{"t": "pull", "at": 0.08, "radius": 6.5, "dmg": 6.0, "stagger": 20.0, "color": STEEL},
 			{"t": "aoe", "at": 0.35, "radius": 2.4, "dmg": 14.0, "stagger": 22.0, "ticks": 2, "interval": 0.15, "color": Color(0.7, 0.75, 0.8)}]},
 	]],
 	"littlebright": [null, [
-		{"name": "HEALING DRAUGHT", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
+		{"name": "HEALING DRAUGHT", "desc": "Thrown at the friend who's hurt most. Leaves a pool that heals.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "ally", "radius": 3.2, "life": 5.0, "interval": 0.5, "heal": 7.0, "color": GREEN}]},
-		{"name": "SLEEP MIST", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
+		{"name": "SLEEP MIST", "desc": "Thrown at the soldiers. A pink mist puts them to sleep.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 4.0, "interval": 0.5, "sleep": 2.5, "color": PINK}]},
-		{"name": "SWIFT TONIC", "cd": 5.0, "dur": 0.5, "anim": "raise", "fx": [
+		{"name": "SWIFT TONIC", "desc": "Everyone near her runs faster and hits harder for 7 seconds.", "cd": 5.0, "dur": 0.5, "anim": "raise", "fx": [
 			{"t": "buff", "at": 0.2, "heal": 10.0, "speed": 1.4, "dmg_mult": 1.2, "dur": 7.0, "allies": 7.0, "color": GOLD}]},
-		{"name": "FIZZ BOMB", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
+		{"name": "FIZZ BOMB", "desc": "Bursts on the soldiers, then fizzes and burns. They panic.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 2.5, "interval": 0.4, "dmg": 9.0, "stagger": 14.0, "burst": 22.0, "panic": 2.0, "color": Color(1.0, 0.6, 0.2)}]},
 	]],
 	"smanbow": [[
-		{"name": "BLAST", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
+		{"name": "BLAST", "desc": "A big pink magic shot that explodes.", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
 			{"t": "proj", "at": 0.15, "dmg": 22.0, "stagger": 28.0, "speed": 20.0, "radius": 1.6, "color": Color(1.0, 0.45, 0.7), "size": 0.14}]},
-		{"name": "CHAIN BOLT", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
+		{"name": "CHAIN BOLT", "desc": "Lightning that jumps from soldier to soldier, up to five.", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
 			{"t": "chain", "at": 0.15, "range": 11.0, "hop": 6.0, "hops": 5, "dmg": 18.0, "stagger": 22.0, "color": Color(0.75, 0.6, 1.0)}]},
-		{"name": "FROST LANCE", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
+		{"name": "FROST LANCE", "desc": "A freezing beam. Everyone it touches turns to ice.", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
 			{"t": "beam", "at": 0.15, "length": 14.0, "width": 1.0, "dmg": 20.0, "stagger": 25.0, "freeze": 2.0, "color": ICE}]},
-		{"name": "GRAVITY WELL", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
+		{"name": "GRAVITY WELL", "desc": "A dark orb that sucks soldiers into the middle and crushes them.", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "enemy", "orb": true, "radius": 4.0, "life": 3.0, "interval": 0.25, "dmg": 4.0, "stagger": 6.0, "pull": 7.0, "burst": 20.0, "color": PURPLE}]},
-		{"name": "BLINK", "cd": 3.5, "dur": 0.4, "anim": "raise", "fx": [
+		{"name": "BLINK", "desc": "Teleports a few steps forward, blasting both where she left and where she lands.", "cd": 3.5, "dur": 0.4, "anim": "raise", "fx": [
 			{"t": "blink", "at": 0.05, "dist": 7.0, "radius": 2.4, "dmg": 16.0, "stagger": 30.0, "launch": 4.0, "color": VIOLET}]},
+	], null],
+	# ---- everyone else: each keeps their own move ("own") and gains a few that fit them ----
+	"ellen": [["own",
+		{"name": "FLYING KNEE", "desc": "Leaps onto the nearest soldier knee-first.", "cd": 5.0, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.42, "radius": 1.8, "dmg": 26.0, "stagger": 45.0, "launch": 6.0, "color": PINK}]},
+		{"name": "PALM STRIKE", "desc": "One step and a flat palm that sends a soldier flying.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 30.0, "stagger": 70.0, "launch": 10.0}]},
+		{"name": "CRESCENT KICK", "desc": "A wide spinning kick that knocks back everyone round her.", "cd": 5.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.8, "dmg": 18.0, "stagger": 35.0, "launch": 5.0, "color": Color(1.0, 0.45, 0.7)}]},
+	], null],
+	"william": [["own",
+		{"name": "SHADOW GRAB", "desc": "Dark hands drag every soldier nearby in to his fists.", "cd": 4.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "pull", "at": 0.1, "radius": 7.0, "dmg": 10.0, "stagger": 25.0, "color": Color(0.7, 0.3, 1.0)}]},
+		{"name": "DARK WAVE", "desc": "A wall of dark magic rolls out in a straight line.", "cd": 4.0, "dur": 0.55, "anim": "slam", "fx": [{"t": "beam", "at": 0.2, "length": 11.0, "width": 1.5, "dmg": 30.0, "stagger": 45.0, "color": Color(0.7, 0.3, 1.0)}]},
+		{"name": "CURSE", "desc": "Soldiers round him freeze in fear and panic.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 4.0, "dmg": 8.0, "stagger": 20.0, "freeze": 1.2, "panic": 3.0, "color": Color(0.7, 0.3, 1.0)}]},
+	], null],
+	"sheepy": [null, [
+		{"name": "DOUBLE TAP", "desc": "Pistol: two quick shots.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.1, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}, {"t": "proj", "at": 0.25, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
+		{"name": "SHOTGUN", "desc": "A wide blast of pellets: best up close.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 6, "spread": 0.16, "dmg": 9.0, "stagger": 14.0, "speed": 26.0, "color": Color(1, 0.9, 0.5), "size": 0.04}]},
+		{"name": "RIFLE", "desc": "One long, hard-hitting shot through everyone in line.", "cd": 4.0, "dur": 0.6, "anim": "throw", "fx": [{"t": "beam", "at": 0.25, "length": 20.0, "width": 0.6, "dmg": 34.0, "stagger": 35.0, "color": Color(1, 0.9, 0.5)}]},
+	]],
+	"snowy": [["own",
+		{"name": "ICICLE", "desc": "A spear of ice that freezes everyone in a line.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.15, "length": 11.0, "width": 0.8, "dmg": 14.0, "stagger": 15.0, "freeze": 1.8, "color": Color(0.6, 0.88, 1.0)}]},
+		{"name": "SNOW SENTRY", "desc": "A little snowman that throws freezing snowballs for 6 seconds.", "cd": 3.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "turret", "at": 0.15, "life": 6.0, "interval": 0.7, "range": 11.0, "dmg": 6.0, "stagger": 8.0, "freeze": 0.8, "look": "snow", "color": Color(0.6, 0.88, 1.0)}]},
+		{"name": "ICE SLIDE", "desc": "Slides through on a sheet of ice, freezing who he hits.", "cd": 3.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 10.0, "stagger": 15.0}, {"t": "aoe", "at": 0.3, "radius": 1.8, "dmg": 4.0, "stagger": 5.0, "freeze": 1.5, "color": Color(0.6, 0.88, 1.0)}]},
+	], null],
+	"rudolph": [["own",
+		{"name": "CLUSTER BOMB", "desc": "Three bombs at once, spread across the crowd.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "count": 3, "spread": 0.4, "dmg": 20.0, "stagger": 30.0, "speed": 9.0, "lob": true, "radius": 1.9, "launch": 4.0, "color": Color(1.0, 0.55, 0.2), "size": 0.12}]},
+		{"name": "STICKY MINE", "desc": "Plants a mine. It blows up under the first soldier to walk over it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.6, "dmg": 45.0, "stagger": 60.0, "launch": 8.0, "life": 16.0, "look": "mine", "color": Color(1.0, 0.55, 0.2)}]},
+		{"name": "FIREBOMB", "desc": "A bomb that leaves the ground burning.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 8.0, "stagger": 10.0, "burst": 24.0, "bomb": true, "color": Color(1.0, 0.55, 0.2)}]},
+	], null],
+	"waddle": [["own",
+		{"name": "FISH TOSS", "desc": "Flings three fish. Slippery, and they hurt.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "count": 3, "spread": 0.3, "dmg": 12.0, "stagger": 16.0, "speed": 16.0, "color": Color(0.6, 0.75, 0.9), "size": 0.09}]},
+		{"name": "STINK CLOUD", "desc": "A pong so bad soldiers inside it panic and choke.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.2, "life": 4.0, "interval": 0.5, "dmg": 5.0, "stagger": 6.0, "panic": 2.5, "burst": 6.0, "color": Color(0.55, 0.9, 0.25)}]},
+	], null],
+	"bruno": [["own",
+		{"name": "BODY DROP", "desc": "Jumps up and lands with his whole weight.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.5, "radius": 3.2, "dmg": 30.0, "stagger": 70.0, "launch": 7.0, "color": Color(0.85, 0.7, 0.5)}]},
+		{"name": "BONE TOSS", "desc": "Hurls an old bone. It knocks the target down.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 28.0, "stagger": 55.0, "speed": 16.0, "launch": 5.0, "color": Color(0.95, 0.92, 0.82), "size": 0.12}]},
+	], null],
+	"vanilia": [["own",
+		{"name": "CARROT BOMB", "desc": "A huge carrot lobbed into the crowd. It explodes.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "lob": true, "radius": 2.2, "launch": 5.0, "color": Color(1.0, 0.5, 0.1), "size": 0.16}]},
+		{"name": "CARROT VOLLEY", "desc": "Six carrots fired off one after another.", "cd": 3.5, "dur": 0.9, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 6, "interval": 0.1, "dmg": 11.0, "stagger": 12.0, "speed": 20.0, "color": Color(1.0, 0.5, 0.1), "size": 0.08}]},
+		{"name": "GIANT CARROT", "desc": "One giant carrot thrown so hard it goes straight through a line.", "cd": 3.5, "dur": 0.55, "anim": "throw", "fx": [{"t": "beam", "at": 0.2, "length": 12.0, "width": 0.8, "dmg": 32.0, "stagger": 40.0, "color": Color(1.0, 0.5, 0.1)}]},
+	], null],
+	"snorlax": [["own",
+		{"name": "ROLL", "desc": "Curls up and rolls over everything in the way.", "cd": 6.0, "dur": 0.8, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 10.0, "dmg": 24.0, "stagger": 50.0, "launch": 7.0}]},
+		{"name": "SNORE", "desc": "A snore so deep everyone round him falls asleep too.", "cd": 6.0, "dur": 0.7, "anim": "raise", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 0.0, "stagger": 10.0, "freeze": 2.5, "color": Color(0.7, 0.75, 1.0)}]},
+	], null],
+	"edith": [["own",
+		{"name": "THROWING STARS", "desc": "Three silent stars from the shadows.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 3, "spread": 0.18, "dmg": 14.0, "stagger": 14.0, "speed": 26.0, "color": Color(0.95, 0.95, 1.0), "size": 0.05}]},
+		{"name": "SMOKE PELLET", "desc": "A puff of smoke: soldiers inside can't see and wander about.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 3.5, "interval": 0.5, "sleep": 1.6, "panic": 2.0, "color": Color(0.6, 0.6, 0.66)}]},
+		{"name": "CLAW FLURRY", "desc": "A blur of claws on everyone right next to her.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 1.9, "dmg": 9.0, "stagger": 12.0, "ticks": 4, "interval": 0.1, "color": Color(0.95, 0.95, 1.0)}]},
+	], null],
+	"hedwig": [["own",
+		{"name": "FEATHER DARTS", "desc": "A spray of sharp feathers.", "cd": 4.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 4, "spread": 0.15, "dmg": 11.0, "stagger": 12.0, "speed": 24.0, "color": Color(0.95, 0.95, 1.0), "size": 0.05}]},
+		{"name": "SNATCH", "desc": "Swoops, grabs a soldier and drops them from a height.", "cd": 4.5, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 9.0}, {"t": "aoe", "at": 0.45, "radius": 1.4, "dmg": 28.0, "stagger": 50.0, "launch": 12.0, "color": Color(0.95, 0.95, 1.0)}]},
+	], null],
+	"paddington": [["own",
+		{"name": "STICKY JAR", "desc": "A jar of marmalade on the ground: whoever steps in it is stuck.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.0, "dmg": 10.0, "stagger": 20.0, "freeze": 3.0, "life": 14.0, "look": "jar", "color": Color(1.0, 0.6, 0.15)}]},
+		{"name": "HAT TOSS", "desc": "Flings his hat. Something heavy was hidden in it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 24.0, "stagger": 40.0, "speed": 15.0, "launch": 4.0, "color": Color(0.95, 0.35, 0.35), "size": 0.14}]},
+	], null],
+	"haneda": [["own",
+		{"name": "CLEAVER", "desc": "Her big kitchen cleaver, thrown hard. It cuts through a line.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.18, "length": 12.0, "width": 0.7, "dmg": 30.0, "stagger": 30.0, "color": Color(0.85, 0.9, 1.0)}]},
+		{"name": "WASABI BOMB", "desc": "Too hot! Soldiers in the cloud panic and burn.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 7.0, "stagger": 8.0, "panic": 2.0, "burst": 14.0, "color": Color(0.55, 0.85, 0.3)}]},
+	], null],
+	"thor": [["own",
+		{"name": "LIGHTNING", "desc": "Lightning that jumps between soldiers.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "chain", "at": 0.15, "range": 12.0, "hop": 6.5, "hops": 4, "dmg": 22.0, "stagger": 30.0, "freeze": 0.6, "color": Color(0.7, 0.85, 1.0)}]},
+		{"name": "STORM CLOUD", "desc": "A small storm sits over the soldiers and keeps striking.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "orb": true, "radius": 3.4, "life": 4.0, "interval": 0.5, "dmg": 9.0, "stagger": 14.0, "color": Color(0.7, 0.85, 1.0)}]},
+	], null],
+	"sophie": [["own",
+		{"name": "BARK", "desc": "A sharp bark that makes soldiers jump and back off.", "cd": 4.5, "dur": 0.45, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 4.0, "dmg": 4.0, "stagger": 30.0, "panic": 2.5, "color": Color(0.95, 0.7, 0.4)}]},
+		{"name": "FETCH", "desc": "Throws a stick. It bonks the first soldier it hits.", "cd": 4.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 18.0, "stagger": 35.0, "speed": 16.0, "color": Color(0.6, 0.42, 0.25), "size": 0.1}]},
+	], null],
+	"chockles": [["own",
+		{"name": "STOMP", "desc": "Stamps so hard the ground shakes and soldiers stumble.", "cd": 6.0, "dur": 0.6, "anim": "slam", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 18.0, "stagger": 50.0, "freeze": 1.0, "color": Color(0.85, 0.7, 0.5)}]},
+		{"name": "ANTLER TOSS", "desc": "Scoops up everyone in front and throws them in the air.", "cd": 6.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 10.0, "stagger": 30.0}, {"t": "aoe", "at": 0.25, "radius": 2.4, "dmg": 20.0, "stagger": 60.0, "launch": 12.0, "color": Color(0.85, 0.7, 0.5)}]},
+	], null],
+	"flopsy": [["own",
+		{"name": "BUNNY HOP", "desc": "Three little hops, kicking whoever's under her.", "cd": 4.5, "dur": 0.9, "anim": "leap", "fx": [{"t": "aoe", "at": 0.15, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "launch": 4.0, "color": PINK}, {"t": "aoe", "at": 0.45, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "launch": 4.0, "color": PINK}, {"t": "aoe", "at": 0.75, "radius": 2.2, "dmg": 16.0, "stagger": 30.0, "launch": 6.0, "color": PINK}]},
+		{"name": "DROP KICK", "desc": "Both feet first, flying forward.", "cd": 4.5, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 6.0, "dmg": 24.0, "stagger": 45.0, "launch": 8.0}]},
 	], null],
 }
 
 
+## Weapons: what's in a toy's hands. Picking one on the wheel changes the normal attack string
+## (J), the heavy attack (K), the special move on U and the blade you see. "own" keeps the kit's.
+const STEEL_SLASH := Color(0.85, 0.9, 1.0)
+const WEAPONS := {
+	"sheepy": [
+		{"name": "TWIN BLADES", "look": "twin", "desc": "His own two short swords: quick cuts, and his pistol for the heavy.",
+			"light": "own", "heavy": "own",
+			"ability": {"name": "FLURRY", "desc": "A dash and a flurry of cuts.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.35, "radius": 2.0, "dmg": 10.0, "stagger": 14.0, "ticks": 2, "interval": 0.08, "color": STEEL_SLASH}]}},
+		{"name": "DUAL KATANAS", "look": "katanas", "desc": "Two long, light blades. A fast five-cut string with a long reach.",
+			"light": [
+				{"dmg": 6.0, "stagger": 8.0, "start": 0.05, "active": 0.08, "recover": 0.13, "lunge": 2.8, "range": 1.95, "arm": 1},
+				{"dmg": 6.0, "stagger": 8.0, "start": 0.05, "active": 0.08, "recover": 0.13, "lunge": 2.8, "range": 1.95, "arm": 0},
+				{"dmg": 7.0, "stagger": 9.0, "start": 0.05, "active": 0.08, "recover": 0.13, "lunge": 2.8, "range": 1.95, "arm": 1},
+				{"dmg": 7.0, "stagger": 9.0, "start": 0.05, "active": 0.08, "recover": 0.13, "lunge": 2.8, "range": 1.95, "arm": 0},
+				{"dmg": 15.0, "stagger": 22.0, "start": 0.1, "active": 0.1, "recover": 0.3, "lunge": 4.5, "range": 2.1, "arm": 2, "knock": 4.0}],
+			"heavy": {"dmg": 26.0, "stagger": 34.0, "start": 0.2, "active": 0.12, "recover": 0.34, "lunge": 7.0, "range": 2.1, "arm": 2, "knock": 5.0},
+			"ability": {"name": "IAI SLASH", "desc": "Blinks past the line, both blades drawn. Everyone he passes is cut.", "cd": 5.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 9.0, "dmg": 28.0, "stagger": 35.0}, {"t": "aoe", "at": 0.4, "radius": 1.6, "dmg": 10.0, "stagger": 15.0, "color": STEEL_SLASH}]}},
+		{"name": "GREATSWORD", "look": "greatsword", "desc": "A huge two-handed blade. Slow, heavy swings that knock soldiers over.",
+			"light": [
+				{"dmg": 22.0, "stagger": 38.0, "start": 0.22, "active": 0.14, "recover": 0.38, "lunge": 1.6, "range": 2.6, "arm": 1, "knock": 4.0},
+				{"dmg": 24.0, "stagger": 42.0, "start": 0.24, "active": 0.14, "recover": 0.4, "lunge": 1.6, "range": 2.6, "arm": 0, "knock": 4.0},
+				{"dmg": 42.0, "stagger": 85.0, "start": 0.34, "active": 0.16, "recover": 0.6, "lunge": 2.2, "range": 2.9, "arm": 2, "knock": 9.0}],
+			"heavy": {"type": "slam", "dmg": 48.0, "stagger": 95.0, "start": 0.55, "active": 0.15, "recover": 0.6, "lunge": 1.0, "range": 3.2, "arm": 2, "knock": 10.0},
+			"ability": {"name": "CLEAVE", "desc": "Brings the blade down so hard a shockwave runs along the ground.", "cd": 5.0, "dur": 0.7, "anim": "slam", "fx": [{"t": "beam", "at": 0.35, "length": 8.0, "width": 1.8, "dmg": 40.0, "stagger": 70.0, "launch": 6.0, "color": STEEL_SLASH}]}},
+		{"name": "SCYTHE", "look": "scythe", "desc": "A long scythe. Every swing sweeps all the way round him.",
+			"light": [
+				{"type": "slam", "dmg": 11.0, "stagger": 14.0, "start": 0.12, "active": 0.12, "recover": 0.26, "lunge": 1.4, "range": 2.6, "arm": 1},
+				{"type": "slam", "dmg": 11.0, "stagger": 14.0, "start": 0.12, "active": 0.12, "recover": 0.26, "lunge": 1.4, "range": 2.6, "arm": 0},
+				{"type": "slam", "dmg": 22.0, "stagger": 30.0, "start": 0.18, "active": 0.14, "recover": 0.42, "lunge": 2.0, "range": 2.9, "arm": 2, "knock": 6.0}],
+			"heavy": {"type": "slam", "dmg": 30.0, "stagger": 50.0, "start": 0.4, "active": 0.15, "recover": 0.5, "lunge": 1.0, "range": 3.5, "arm": 2, "knock": 7.0},
+			"ability": {"name": "REAP", "desc": "Hooks every soldier nearby in, then sweeps them all.", "cd": 5.0, "dur": 0.8, "anim": "spin", "fx": [{"t": "pull", "at": 0.08, "radius": 6.0, "dmg": 6.0, "stagger": 20.0, "color": Color(0.6, 0.5, 0.75)}, {"t": "aoe", "at": 0.35, "radius": 3.0, "dmg": 14.0, "stagger": 25.0, "ticks": 3, "interval": 0.12, "color": Color(0.6, 0.5, 0.75)}]}},
+		{"name": "RAPIER", "look": "rapier", "desc": "One thin, long blade. Fast pokes from further away than anyone else.",
+			"light": [
+				{"dmg": 8.0, "stagger": 10.0, "start": 0.05, "active": 0.08, "recover": 0.15, "lunge": 3.4, "range": 2.5, "arm": 1},
+				{"dmg": 8.0, "stagger": 10.0, "start": 0.05, "active": 0.08, "recover": 0.15, "lunge": 3.4, "range": 2.5, "arm": 1},
+				{"dmg": 9.0, "stagger": 11.0, "start": 0.05, "active": 0.08, "recover": 0.15, "lunge": 3.4, "range": 2.5, "arm": 1},
+				{"dmg": 20.0, "stagger": 28.0, "start": 0.1, "active": 0.1, "recover": 0.3, "lunge": 5.0, "range": 2.7, "arm": 1, "knock": 4.0}],
+			"heavy": {"dmg": 32.0, "stagger": 40.0, "start": 0.22, "active": 0.1, "recover": 0.3, "lunge": 8.0, "range": 2.8, "arm": 1, "knock": 5.0},
+			"ability": {"name": "RIPOSTE", "desc": "En garde: for 4 seconds he takes less damage and hits much harder.", "cd": 5.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.15, "dr": 0.6, "dmg_mult": 1.6, "dur": 4.0, "color": STEEL_SLASH}]}},
+	],
+}
+
+
+static func weapons(id: String) -> Array:
+	return WEAPONS.get(id, [])
+
+
+## Put weapon `look` in the toy's hands: removes what's there and builds the new blade(s).
+static func dress_weapon(arms: Array, look: String, height := 1.0) -> void:
+	if arms.size() < 2:
+		return
+	for arm in arms:
+		for c in (arm as Node3D).get_children():
+			if c is MeshInstance3D or c.name.begins_with("Weapon"):
+				arm.remove_child(c)  # now, so the new one can take the name
+				c.queue_free()
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.84, 0.88, 0.96)
+	steel.metallic = 0.9
+	steel.roughness = 0.22
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.16, 0.12, 0.12)
+	dark.roughness = 0.7
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.95, 0.75, 0.3)
+	gold.metallic = 0.8
+	gold.roughness = 0.3
+	var h := height
+	var hold := func(arm: Node3D, side: float) -> Node3D:
+		var w := Node3D.new()
+		w.name = "Weapon"
+		arm.add_child(w)
+		w.position = Vector3(side * 0.05, -h * 0.22, -h * 0.05)
+		return w
+	match look:
+		"twin":
+			for k in 2:
+				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
+				_mesh(w, _box(Vector3(0.021, 0.049, 0.59) * h), steel, Vector3(0, 0, -h * 0.2))
+				_mesh(w, _box(Vector3(0.1, 0.03, 0.03) * h), dark, Vector3(0, 0, h * 0.08))
+		"katanas":
+			for k in 2:
+				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
+				var blade := _mesh(w, _box(Vector3(0.016, 0.04, 0.8) * h), steel, Vector3(0, 0.03 * h, -h * 0.32))
+				blade.rotation.x = 0.08  # a slight curve up
+				_mesh(w, _cyl(0.045 * h, 0.045 * h, 0.012 * h, 10), gold, Vector3(0, 0, h * 0.09)).rotation.x = PI * 0.5
+				_mesh(w, _box(Vector3(0.03, 0.03, 0.18) * h), dark, Vector3(0, 0, h * 0.19))
+		"greatsword":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			w.position.x = -0.06 * h  # held in front, between both paws
+			_mesh(w, _box(Vector3(0.03, 0.14, 1.05) * h), steel, Vector3(0, 0, -h * 0.5))
+			_mesh(w, _prism_tip(h), steel, Vector3(0, 0, -h * 1.06))
+			_mesh(w, _box(Vector3(0.34, 0.05, 0.05) * h), gold, Vector3(0, 0, h * 0.04))
+			_mesh(w, _box(Vector3(0.04, 0.04, 0.26) * h), dark, Vector3(0, 0, h * 0.18))
+		"scythe":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			w.rotation.x = -0.5  # the pole leans up and forward
+			_mesh(w, _cyl(0.022 * h, 0.022 * h, 1.4 * h, 8), dark, Vector3(0, 0, -h * 0.35)).rotation.x = PI * 0.5
+			var blade := _mesh(w, _box(Vector3(0.62, 0.1, 0.015) * h), steel, Vector3(-0.3 * h, 0, -h * 1.02))
+			blade.rotation.z = -0.25
+			_mesh(w, _box(Vector3(0.06, 0.06, 0.06) * h), gold, Vector3(0, 0, -h * 1.04))
+		"rapier":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			_mesh(w, _box(Vector3(0.012, 0.012, 0.95) * h), steel, Vector3(0, 0, -h * 0.42))
+			var guard := _mesh(w, _ball(0.06 * h), gold, Vector3(0, 0, h * 0.06))
+			guard.scale = Vector3(1, 1, 0.5)
+			_mesh(w, _box(Vector3(0.025, 0.025, 0.12) * h), dark, Vector3(0, 0, h * 0.14))
+
+
+static func _prism_tip(h: float) -> PrismMesh:
+	var p := PrismMesh.new()
+	p.size = Vector3(0.14 * h, 0.18 * h, 0.03 * h)
+	return p
+
+
 static func has_bag(id: String) -> bool:
-	return BAGS.has(id)
+	return BAGS.has(id) or WEAPONS.has(id)
 
 
-## The moves in slot i's bag, or [] if that slot is a plain ability.
+## The moves in slot i's bag, or [] if that slot is a plain ability. "own" stands for the toy's
+## own ability in that slot (toy.gd swaps it in: see Toy.bag_moves).
 static func bag(id: String, i: int) -> Array:
 	if not BAGS.has(id):
 		return []
@@ -325,8 +517,10 @@ static func _turret(t, fx: Dictionary) -> void:
 		p.stagger = fx["stagger"]
 		p.color = col
 		p.size = 0.05
-		p.el = "gun"
-		p.vel = to.normalized() * 30.0
+		p.el = "ice" if fx.get("look", "") == "snow" else "gun"
+		p.freeze = fx.get("freeze", 0.0)
+		p.size = 0.1 if fx.get("look", "") == "snow" else 0.05
+		p.vel = to.normalized() * (18.0 if fx.get("look", "") == "snow" else 30.0)
 		root.get_tree().current_scene.add_child(p)
 		p.global_position = head.global_position + to.normalized() * 0.4
 		FX.flash(p.global_position, col, 2.0, 2.5, 0.08))
