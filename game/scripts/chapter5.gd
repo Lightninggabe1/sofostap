@@ -1413,16 +1413,7 @@ func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, 
 				_wall_seg(f, along_x, fixed, c[0], c[1], y0 + c[2], y0 + h, wall)
 			cur = maxf(cur, c[1])
 		if windows and y0 >= 0.0:
-			var out := 1.05
-			var n := int((a1 - a0) / 9.0)
-			for i in n:
-				var a := a0 + 4.5 + i * 9.0
-				for row in range(1, int(h / 7.0)):
-					var y := y0 + row * 7.0
-					var size := Vector3(1.4, 2.6, 0.2) if along_x else Vector3(0.2, 2.6, 1.4)
-					var off: float = fixed + (out if side in ["s", "e"] else -out)
-					var c3 := Vector3(a, y, off) if along_x else Vector3(off, y, a)
-					_bx(f, size, c3, _glow(Color(1.0, 0.78, 0.4), 1.6) if (i + row) % 3 else _mat(Color(0.12, 0.13, 0.16)), false)
+			_facade(f, side, along_x, fixed, a0, a1, y0, h, cuts, roofed or not glass)
 	if roofed and not cutaway and glass:
 		life.glass_roof(f, x0, x1, z0, z1, y0 + h)  # a skylight: see the life below as you run over it
 	elif roofed and not cutaway:
@@ -1430,6 +1421,154 @@ func _building(f: String, x0: float, x1: float, z0: float, z1: float, h: float, 
 	if roofed and not cutaway:
 		# a cornice so the roof edge reads from far away
 		_bx(f, Vector3(x1 - x0 + 1.2, 0.6, z1 - z0 + 1.2), Vector3((x0 + x1) * 0.5, y0 + h - 1.1, (z0 + z1) * 0.5), _mat(Color(0.75, 0.62, 0.35), 0.5, 0.4), false)
+
+
+## A round tower's crown: a battered base, arrow slits, a ring of stone brackets under an
+## overhanging parapet, and a tiled conical roof (the kit's tower roof, stretched to fit).
+func _tower_top(f: String, top: Vector3, r: float, mat: Material) -> void:
+	var base := Vector3(top.x, 0.0, top.z)
+	life.bit_cell = "fill"
+	_cyl(f, r, r + 1.2, 4.0, base + Vector3(0, 2.0, 0) - ORIGIN[f], _arch("rubble", Color(0.6, 0.57, 0.54)), 14, false)
+	for k in 12:
+		var a := TAU * k / 12.0
+		var out := Vector3(sin(a), 0, cos(a))
+		life.bit(f, "box", top + out * (r + 0.35) - Vector3(0, 1.0, 0), Color(0.55, 0.52, 0.5), Vector3(0.9, 1.6, 0.9), a)
+		if k % 2 == 0:
+			for y in [8.0, 16.0]:
+				life.bit(f, "box", Vector3(top.x, y, top.z) + out * (r + 0.02), Color(0.08, 0.08, 0.1), Vector3(0.35, 2.2, 0.15), a)
+	_cyl(f, r + 0.9, r + 0.9, 2.2, top + Vector3(0, 1.1, 0) - ORIGIN[f], mat, 16, false)
+	_cyl(f, r + 1.05, r + 1.05, 0.35, top + Vector3(0, 2.3, 0) - ORIGIN[f], _arch("stone", Color(0.93, 0.89, 0.8), 0.85), 16, false)
+	life.model(f, "Roof_Tower_RoundTiles", top + Vector3(0, 2.45 + 0.57 * 1.5, 0), 0.0, Vector3((r + 1.3) / 2.8, 1.5, (r + 1.3) / 2.8), Color(0.55, 0.85, 0.65))
+	life.bit_cell = ""
+
+
+## The palace's own surfaces (Medieval Village MegaKit textures, greyscale so `col` tints them,
+## with bump maps), laid on in world space like Perf.surface.
+var _arch_mats := {}
+
+func _arch(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
+	var key := "%s|%s|%.2f" % [kind, col.to_html(), rough]
+	if _arch_mats.has(key):
+		return _arch_mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.albedo_texture = load("res://assets/arch/%s.png" % kind)
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/arch/%s_n.png" % kind)
+	m.normal_scale = 0.9
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / {"plaster": 4.0, "stone": 3.2, "tiles": 3.0, "rubble": 2.6}.get(kind, 3.0)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_arch_mats[key] = m
+	return m
+
+
+## Dress one outside wall of a building like a palace: a rough stone base, stone pilasters
+## between the window bays (wide quoins at the corners), a ledge under each row of windows,
+## a frieze and cornice, real windows (some shuttered, a few with balconies), stone door
+## frames, and a balustrade with urns round the roof. All of it is scenery: nothing here is
+## solid, so every climb, run and jump plays as before. Models are batched by PalaceLife.
+func _facade(f: String, side: String, along_x: bool, fixed: float, a0: float, a1: float, y0: float, h: float, cuts: Array, parapet: bool) -> void:
+	var sgn := 1.0 if side in ["s", "e"] else -1.0
+	var face := fixed + sgn * 1.0
+	var yaw: float = {"s": 0.0, "n": PI, "e": PI * 0.5, "w": -PI * 0.5}[side]
+	var at := func(a: float, y: float, d: float) -> Vector3:
+		return Vector3(a, y, face + sgn * d) if along_x else Vector3(face + sgn * d, y, a)
+	var sz := func(l: float, hh: float, d: float) -> Vector3:
+		return Vector3(l, hh, d) if along_x else Vector3(d, hh, l)
+	var doors: Array = cuts.filter(func(c): return c[1] > c[0])
+	var in_door := func(a: float, y: float, pad: float) -> bool:
+		for c in doors:
+			if a > c[0] - pad and a < c[1] + pad and y < y0 + c[2] + 1.0:
+				return true
+		return false
+	var spans := func(y: float, pad: float) -> Array:  # the runs of wall at height y between doors
+		var out: Array = []
+		var cur := a0 - 0.4
+		for c in doors:
+			if y < y0 + c[2] + 1.0:
+				out.append([cur, c[0] - pad])
+				cur = c[1] + pad
+		out.append([cur, a1 + 0.4])
+		return out.filter(func(r): return r[1] - r[0] > 0.3)
+	var rubble := _arch("rubble", Color(0.6, 0.57, 0.54))
+	var stone := _arch("stone", Color(0.93, 0.89, 0.8), 0.85)
+	var trim := _arch("plaster", Color(0.97, 0.94, 0.86), 0.8)
+	# the base, the ledges under each window row, the frieze and cornice
+	for r in spans.call(y0 + 0.5, 0.0):
+		_bx(f, sz.call(r[1] - r[0], 1.4, 0.5), at.call((r[0] + r[1]) * 0.5, y0 + 0.7, 0.25), rubble, false)
+	var ws := 2.1  # window scale: the kit's windows are house-sized, these are a palace's
+	var rows: Array = []  # window centres, a floor every 6 m
+	var yr := y0 + 3.8
+	while yr < y0 + h - 4.2:
+		rows.append(yr)
+		yr += 6.0
+	for yw in rows:
+		var yl: float = yw - 0.86 * ws - 0.15
+		for r in spans.call(yl, 0.3):
+			_bx(f, sz.call(r[1] - r[0], 0.3, 0.3), at.call((r[0] + r[1]) * 0.5, yl, 0.15), stone, false)
+	_bx(f, sz.call(a1 - a0 + 0.8, 0.9, 0.18), at.call((a0 + a1) * 0.5, y0 + h - 2.3, 0.09), trim, false)
+	_bx(f, sz.call(a1 - a0 + 1.6, 0.45, 0.85), at.call((a0 + a1) * 0.5, y0 + h - 1.6, 0.42), stone, false)
+	# pilasters on the bay lines, quoins at the corners
+	var n := int((a1 - a0) / 9.0)
+	for i in n + 1:
+		var a := a0 + i * 9.0 if i < n else a1
+		var corner := i == 0 or i == n
+		var w := 1.8 if corner else 1.0
+		a += (w * 0.5 if i == 0 else (-w * 0.5 if i == n else 0.0))
+		if in_door.call(a, y0 + 1.0, w * 0.5):
+			continue
+		_bx(f, sz.call(w, h - 3.6, 0.32), at.call(a, y0 + 1.4 + (h - 3.6) * 0.5 - 0.1, 0.16), stone, false)
+		_bx(f, sz.call(w + 0.4, 0.5, 0.5), at.call(a, y0 + h - 2.95, 0.25), stone, false)
+	# windows: arched below, arched or tall above; a third dark, some shuttered, balconies on the first floor
+	var shutter_cols := [Color(0.35, 0.55, 0.4), Color(0.4, 0.5, 0.75), Color(0.75, 0.35, 0.3), Color(0.9, 0.9, 0.85)]
+	var walls_rng := RandomNumberGenerator.new()
+	walls_rng.seed = hash([f, side, a0, fixed])
+	life.bit_cell = "facade"
+	for i in n:
+		var a := a0 + 4.5 + i * 9.0
+		for row in rows.size():
+			var y: float = rows[row]
+			if in_door.call(a, y - 1.0 * ws, 1.6):
+				continue
+			var tall := row > 0 and (i + row) % 2 == 1
+			var kind := "Window_Thin_Round1" if tall else "Window_Wide_Round1"
+			var lit := (i * 7 + row * 3) % 5 != 0
+			var p: Vector3 = at.call(a, y - 1.88 * ws, 0.0)
+			life.model(f, kind, p, yaw, ws, Color(1, 1, 1, 1.0 if lit else 0.12))
+			_bx(f, sz.call(3.3 if not tall else 2.2, 0.25, 0.5), at.call(a, y - 0.86 * ws - 0.12, 0.22), stone, false)  # the sill
+			_bx(f, sz.call(0.9, 0.9, 0.3), at.call(a, y + 0.86 * ws + 0.35, 0.12), stone, false)  # the keystone
+			if row > 0 and walls_rng.randf() < 0.35:
+				life.model(f, "WindowShutters_Thin_Round_Open" if tall else "WindowShutters_Wide_Round_Open", p, yaw, ws, shutter_cols[walls_rng.randi() % shutter_cols.size()])
+			if row == 1 and i % 3 == 1 and not tall:  # a balcony: a stone slab on two brackets, iron rail
+				var yb := y - 0.86 * ws - 0.05
+				_bx(f, sz.call(4.0, 0.28, 2.0), at.call(a, yb - 0.14, 1.0), stone, false)
+				for k in [-1.5, 1.5]:
+					_bx(f, sz.call(0.35, 0.8, 1.4), at.call(a + k, yb - 0.65, 0.7), stone, false)
+				life.model(f, "Balcony_Cross_Straight", at.call(a, yb, 0.0), yaw, Vector3(2.0, 1.0, 1.8), Color(0.35, 0.33, 0.36))
+	# stone door frames round every doorway
+	for c in doors:
+		var dw: float = c[1] - c[0]
+		var dh: float = c[2]
+		if dh >= h - 1.0:
+			continue
+		life.model(f, "DoorFrame_Round_Brick", at.call((c[0] + c[1]) * 0.5, y0, 0.05), yaw, Vector3(dw / 1.12, dh / 2.2, 2.0), Color(0.95, 0.92, 0.85))
+	# the balustrade round the roof, on the cornice's lip, with urns on the pilaster lines
+	if parapet and not cutaway:
+		var top := y0 + h
+		var a := a0 + 0.5
+		while a < a1 - 0.3:
+			_bx(f, sz.call(0.2, 0.7, 0.2), at.call(a, top + 0.4, 0.55), trim, false)
+			a += 0.75
+		_bx(f, sz.call(a1 - a0 + 0.4, 0.16, 0.42), at.call((a0 + a1) * 0.5, top + 0.82, 0.55), trim, false)
+		_bx(f, sz.call(a1 - a0 + 0.4, 0.12, 0.42), at.call((a0 + a1) * 0.5, top + 0.06, 0.55), trim, false)
+		for i in n + 1:
+			var ap := a0 + i * 9.0 if i < n else a1
+			_bx(f, sz.call(0.6, 1.1, 0.6), at.call(ap, top + 0.55, 0.55), stone, false)
+			life.bit(f, "ball", at.call(ap, top + 1.4, 0.55), Color(0.9, 0.87, 0.8), Vector3.ONE * 0.6)  # a stone finial
+	life.bit_cell = ""
 
 
 ## A climbing staircase of crates against a wall (vault from each to the next). face: a point on
@@ -1720,7 +1859,7 @@ func _parkour_course(f: String, start: Vector3, along: Vector3, sheds: int) -> v
 	var at := top + along * 0.2
 	for i in sheds:
 		var c := at + along * 2.0
-		_bx(f, (along.abs() * 4.0 + side.abs() * 3.2) + Vector3(0, h, 0), c - Vector3(0, h * 0.5, 0), Perf.surface("plaster", Color(0.74, 0.68, 0.58), 0.9))
+		_bx(f, (along.abs() * 4.0 + side.abs() * 3.2) + Vector3(0, h, 0), c - Vector3(0, h * 0.5, 0), _arch("plaster", Color(0.78, 0.72, 0.6), 0.88))
 		_bx(f, (along.abs() * 4.2 + side.abs() * 3.4) + Vector3(0, 0.12, 0), c + Vector3(0, 0.02, 0), _mat(roofs[i % 3]), false)
 		at += along * 7.0
 	var down := at - along * 3.0 + along * 3.7
@@ -1800,7 +1939,7 @@ func _block(f: String, size: Vector3, center: Vector3) -> StaticBody3D:
 ## and round towers outside the walls.
 func _build_walls() -> void:
 	var f := "bailey"
-	var stone := Perf.surface("bricks", Color(0.5, 0.47, 0.45), 0.92)
+	var stone := _arch("stone", Color(0.48, 0.45, 0.43), 0.92)
 	# west and east walls, cliff to the road
 	_bx(f, Vector3(4, 18, 500), Vector3(-280, 9, 150), stone)
 	_bx(f, Vector3(4, 18, 500), Vector3(280, 9, 150), stone)
@@ -1817,13 +1956,36 @@ func _build_walls() -> void:
 	for z in range(-90, 400, 10):
 		_bx(f, Vector3(1.2, 1.4, 2.4), Vector3(-281.4, 18.7, z), merlon, false)
 		_bx(f, Vector3(1.2, 1.4, 2.4), Vector3(281.4, 18.7, z), merlon, false)
+	# buttresses down the outsides, a rough base and a ledge on every face of the walls
+	var rough := _arch("rubble", Color(0.6, 0.57, 0.54))
+	for z in range(-80, 400, 24):
+		for x in [-283.2, 283.2]:
+			_bx(f, Vector3(2.4, 12, 3.0), Vector3(x, 6, z), stone, false)
+			_bx(f, Vector3(1.4, 4, 2.4), Vector3(x + signf(x) * -0.5, 14, z), stone, false)
+	for x in range(-266, 267, 24):
+		if absf(x) > 16:
+			_bx(f, Vector3(3.0, 12, 2.4), Vector3(x, 6, 403.2), stone, false)
+			_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, 397.75), stone, false)  # pilasters on the bailey side
+			for z in [262.25, 257.75]:
+				_bx(f, Vector3(2.0, 16.4, 0.5), Vector3(x, 8.2, z), stone, false)
+	# great stone arches round both gates, on both faces
+	life.bit_cell = "fill"
+	for g in [[400.0, 20.0], [260.0, 24.0]]:
+		for side in [1.0, -1.0]:
+			life.model(f, "DoorFrame_Round_Brick", Vector3(0, 0, g[0] + side * 2.1), 0.0 if side > 0 else PI, Vector3((g[1] + 1.0) / 1.12, 12.6 / 2.2, 2.5), Color(0.82, 0.78, 0.72))
+	life.bit_cell = ""
+	for wall in [[Vector3(4.8, 1.6, 500), Vector3(-280, 0.8, 150)], [Vector3(4.8, 1.6, 500), Vector3(280, 0.8, 150)],
+			[Vector3(270, 1.6, 4.8), Vector3(-145, 0.8, 400)], [Vector3(270, 1.6, 4.8), Vector3(145, 0.8, 400)],
+			[Vector3(266, 1.6, 4.8), Vector3(-145, 0.8, 260)], [Vector3(266, 1.6, 4.8), Vector3(145, 0.8, 260)]]:
+		_bx(f, wall[0], wall[1], rough, false)
+		_bx(f, Vector3(wall[0].x, 0.35, wall[0].z), wall[1] + Vector3(0, 15.6, 0), stone, false)
 	# round towers outside the walls
-	var tower := Perf.surface("bricks", Color(0.46, 0.43, 0.42), 0.92)
-	var roof := Perf.surface("rooftiles", Color(0.2, 0.42, 0.3), 0.8)
+	var tower := _arch("stone", Color(0.48, 0.45, 0.43), 0.92)
+	var roof := _arch("tiles", Color(0.2, 0.42, 0.3), 0.8)
 	for p in [Vector2(-288, 400), Vector2(288, 400), Vector2(-288, 300), Vector2(288, 300), Vector2(-288, 200), Vector2(288, 200),
 			Vector2(-288, 100), Vector2(288, 100), Vector2(-288, 0), Vector2(288, 0), Vector2(-288, -95), Vector2(288, -95), Vector2(-16, 406), Vector2(16, 406)]:
 		_cy(f, 6.0, 26.0, Vector3(p.x, 13, p.y), tower, 14)
-		_cyl(f, 0.0, 7.5, 9.0, Vector3(p.x, 30.5, p.y) - ORIGIN[f], roof, 14, false)
+		_tower_top(f, Vector3(p.x, 26.0, p.y), 6.0, tower)
 	# the portcullis: down until the convoy is let in (never solid: it's scenery)
 	portcullis = Node3D.new()
 	portcullis.set_meta("keep", true)
@@ -1855,7 +2017,7 @@ func _build_walls() -> void:
 
 func _build_bailey() -> void:
 	var f := "bailey"
-	var plaster := Perf.surface("plaster", Color(0.72, 0.66, 0.56), 0.9)
+	var plaster := _arch("plaster", Color(0.78, 0.72, 0.6), 0.88)
 	# barracks blocks down both sides
 	for z in [370.0, 330.0, 290.0]:
 		_building(f, -250, -170, z - 12, z + 12, 12, plaster, [{"side": "e", "at": z, "w": 4, "h": 4}])
@@ -1916,7 +2078,7 @@ func _build_courtyard() -> void:
 	var paving := Perf.surface("tiles", Color(0.55, 0.52, 0.48), 0.85)
 	_bx(f, Vector3(200, 0.05, 140), Vector3(0, 0.05, 180), paving, false)
 	# colonnades either side of the courtyard
-	var col := Perf.surface("plaster", Color(0.85, 0.8, 0.7), 0.85)
+	var col := _arch("plaster", Color(0.86, 0.8, 0.68), 0.85)
 	for z in range(110, 255, 12):
 		for x in [-95.0, 95.0]:
 			_cy(f, 1.0, 12.0, Vector3(x, 6, z), col, 10)
@@ -1936,9 +2098,20 @@ func _build_courtyard() -> void:
 ## (the vault) in the centre.
 func _build_hall() -> void:
 	var f := "hall"
-	var wall := Perf.surface("plaster", Color(0.86, 0.8, 0.68), 0.85)
+	var wall := _arch("plaster", Color(0.86, 0.8, 0.68), 0.85)
 	var doors := [{"side": "s", "at": 0.0, "w": 16.0, "h": 16.0}, {"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}]
 	_building(f, -60, 60, -20, 100, 30, wall, doors, 0.0, false)
+	# the front portico: four great columns either side of the doors, an entablature and a stepped pediment
+	var pale := _arch("stone", Color(0.93, 0.89, 0.8), 0.85)
+	for x in [-24.0, -18.0, -12.0, 12.0, 18.0, 24.0]:
+		_cy(f, 1.25, 1.0, Vector3(x, 0.5, 105.5), pale, 14, false)
+		_cy(f, 0.95, 18.0, Vector3(x, 9.5, 105.5), pale, 14)
+		_bx(f, Vector3(2.4, 0.8, 2.4), Vector3(x, 18.6, 105.5), pale, false)
+	_bx(f, Vector3(52, 1.6, 8.0), Vector3(0, 19.8, 104.0), pale, false)
+	_bx(f, Vector3(54, 0.5, 9.0), Vector3(0, 20.85, 104.2), pale, false)
+	for k in 5:
+		_bx(f, Vector3(50 - k * 10.5, 1.3, 7.0), Vector3(0, 21.75 + k * 1.3, 103.6), pale, false)
+	_bx(f, Vector3(3.0, 3.0, 0.3), Vector3(0, 23.6, 107.2), _glow(Color(1.0, 0.8, 0.4), 1.2), false)  # the royal crest
 	# the roof: four strips round the dome and corner fills
 	# the roof: four strips round the dome and corner fills, each a piece that falls in the
 	# collapse run
@@ -1967,7 +2140,7 @@ func _build_hall() -> void:
 	dm.cap_top = false
 	dm.cap_bottom = false
 	drum.mesh = dm
-	var dmat := Perf.surface("plaster", Color(0.9, 0.84, 0.7), 0.8).duplicate() as StandardMaterial3D
+	var dmat := _arch("plaster", Color(0.9, 0.84, 0.7), 0.8).duplicate() as StandardMaterial3D
 	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	drum.material_override = dmat
 	dome.add_child(drum)
@@ -2098,7 +2271,7 @@ func _run_piece(id: String, at: Vector3, drop: float) -> void:
 ## The kitchen wing (east) and the study wing (west), 140 m long each.
 func _build_wings() -> void:
 	var f := "hall"
-	var wall := Perf.surface("plaster", Color(0.8, 0.74, 0.62), 0.88)
+	var wall := _arch("plaster", Color(0.78, 0.72, 0.6), 0.88)
 	_building(f, 60, 200, -10, 90, 20, wall, [{"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": 155.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
 	_building(f, -200, -60, -10, 90, 20, wall, [{"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": -130.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
 	# kitchen: long counters, stoves, the wardrobe and the fuse box
@@ -2131,14 +2304,14 @@ func _build_wings() -> void:
 ## The north gallery (70 m deep, 280 m long) joining the wings, and the bell tower on the cliff.
 func _build_north() -> void:
 	var f := "roofs"
-	var wall := Perf.surface("plaster", Color(0.76, 0.7, 0.6), 0.88)
+	var wall := _arch("plaster", Color(0.78, 0.72, 0.6), 0.88)
 	_building(f, -200, 80, -88, -22, 20, wall, [], 0.0, true, true, true)
-	var stone := Perf.surface("bricks", Color(0.48, 0.45, 0.43), 0.9)
+	var stone := _arch("stone", Color(0.48, 0.45, 0.43), 0.92)
 	_bx(f, Vector3(20, 40, 22), Vector3(0, 20, -99), stone)
 	# the belfry: four posts, a bell and a pointed roof
 	for p in [Vector2(-9, -108), Vector2(9, -108), Vector2(-9, -90), Vector2(9, -90)]:
 		_bx(f, Vector3(1.4, 10, 1.4), Vector3(p.x, 45, p.y), stone, false)
-	_cyl(f, 0.0, 15.0, 14.0, Vector3(0, 57, -99) - ORIGIN[f], Perf.surface("rooftiles", Color(0.2, 0.42, 0.3), 0.8), 4, false)
+	_cyl(f, 0.0, 15.0, 14.0, Vector3(0, 57, -99) - ORIGIN[f], _arch("tiles", Color(0.2, 0.42, 0.3), 0.8), 4, false)
 	_cyl(f, 1.5, 4.0, 5.0, Vector3(0, 46, -99) - ORIGIN[f], _mat(GOLD, 0.3, 0.8), 16, false)
 	# the bell rope hangs down to the gallery roof
 	_rod(f, Vector3(0, 44, -99) - ORIGIN[f], Vector3(0, 21, -87) - ORIGIN[f], 0.08, _mat(Color(0.6, 0.5, 0.3)))
@@ -2156,7 +2329,7 @@ func _build_north() -> void:
 ## in the east wall over the old kitchen stairs.
 func _build_cellars() -> void:
 	var f := "cellars"
-	var stone := Perf.surface("bricks", Color(0.36, 0.34, 0.33), 0.92)
+	var stone := _arch("stone", Color(0.36, 0.34, 0.33), 0.92)
 	_bx(f, Vector3(124, 1, 124), Vector3(0, -16.5, 40), Perf.surface("cobble", Color(0.32, 0.3, 0.28), 0.95))
 	_bx(f, Vector3(2, 16, 124), Vector3(-61, -8.5, 40), stone)
 	_bx(f, Vector3(124, 16, 2), Vector3(0, -8.5, -21), stone)
@@ -2169,7 +2342,7 @@ func _build_cellars() -> void:
 	_bx(f, Vector3(2, 15, 54), Vector3(0, -8.5, 7), stone)
 	_bx(f, Vector3(2, 15, 54), Vector3(0, -8.5, 73), stone)
 	_bx(f, Vector3(2, 7, 12), Vector3(0, -5, 40), stone)
-	var plaster := Perf.surface("plaster", Color(0.78, 0.72, 0.6), 0.9)
+	var plaster := _arch("plaster", Color(0.78, 0.72, 0.6), 0.88)
 	walls["wall_a"] = _breakable(f, Vector3(0, -16, 40) - ORIGIN[f], Vector3(12, 8, 1.6), plaster, PI * 0.5, 4, 3)
 	walls["wall_b"] = _breakable(f, Vector3(61, -16, -8) - ORIGIN[f], Vector3(12, 8, 1.6), plaster, PI * 0.5, 4, 3)
 	_bx(f, Vector3(10, 16, 14), Vector3(68, -8.5, -8), stone, false)  # the stair passage behind
@@ -2215,7 +2388,7 @@ func _build_roof_route() -> void:
 		_vault(f, p, Vector3(2.2, 0.9, 2.2))
 	# a long wooden stair straight up the curtain wall: just keep running
 	_ramp(f, Vector3(-276.8, 0, 302), Vector3(0, 0, -1), 18.0)
-	_building(f, -278, -200, 30, 50, 18, Perf.surface("plaster", Color(0.7, 0.64, 0.55), 0.9), [])
+	_building(f, -278, -200, 30, 50, 18, _arch("plaster", Color(0.78, 0.72, 0.6), 0.88), [])
 	# zip lines: down the wall-walk, off the wall onto the bridge roof, across to the wing roof
 	_zip(f, Vector3(-280, 24, 262), Vector3(-280, 21.6, 176), 18.0, 18.0)
 	_zip(f, Vector3(-280, 24, 150), Vector3(-252, 21.6, 40), 18.0, 18.0)
@@ -2298,6 +2471,9 @@ func run_test(folder: String) -> void:
 	if cutaway:
 		await _cutaway_shots(folder)
 		return
+	if OS.get_environment("SOFO_ARCHSHOTS") != "":
+		await _arch_shots(folder)
+		return
 	if OS.get_environment("SOFO_PROPSHOTS") != "":
 		await _prop_shots(folder)
 		return
@@ -2330,7 +2506,9 @@ func run_test(folder: String) -> void:
 	print("C5 ROUTE wall+wing took %.0fs stuck=%d y=%.1f zips=%d top_speed=%.1f" % [(Time.get_ticks_msec() - t0) / 1000.0, stuck, main.player.global_position.y, t_zips, t_top_speed])
 	_t_kill_all("roofs")
 	_t_kill_all("bailey")
-	await _test_job("hedwig", "perch")
+	# Hedwig is switched to mid-route and sometimes slid off the glass before scouting; keep her on it
+	main.switch_to(main.toys.find(_toy("hedwig")))
+	await _test_use("perch", true)
 	# the wall-run over the courtyard
 	var t1 := Time.get_ticks_msec()
 	stuck += await _bot_route([Vector3(-120.2, 20, 0), Vector3(-120.2, 20, -8), Vector3(-120.2, 20, -26), Vector3(-60, 20, -40), Vector3(0, 20, -82)])
@@ -2536,6 +2714,33 @@ func _folk_shots(folder: String) -> void:
 		await _t_wait(1.2)
 		_t_shot(folder, "FOLK", s[0] + "_b")
 	print("C5 folk shots done")
+	get_tree().quit()
+
+
+## Pictures only (SOFO_ARCHSHOTS=1 SOFO_CHTEST=<folder>, in a window): the palace's buildings
+## from outside: the portico, the wings, the gallery, the barracks, the towers, a roof edge.
+func _arch_shots(folder: String) -> void:
+	AudioServer.set_bus_mute(0, true)
+	while stage == "convoy":
+		cine_skip = true
+		await _t_wait(0.5)
+	main.hud.visible = false
+	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 62.0
+	for s in [["portico", Vector3(0, 7, 150), Vector3(0, 13, 100)], ["wing_south", Vector3(150, 5, 135), Vector3(125, 10, 90)],
+			["wing_close", Vector3(118, 3, 104), Vector3(135, 9, 90)], ["study_wing", Vector3(-110, 6, 135), Vector3(-140, 10, 90)],
+			["gallery", Vector3(115, 6, -45), Vector3(80, 10, -60)], ["barracks", Vector3(-150, 6, 335), Vector3(-200, 7, 300)],
+			["tower", Vector3(-262, 30, 322), Vector3(-288, 27, 300)], ["inner_gate", Vector3(30, 6, 310), Vector3(0, 14, 260)],
+			["roof_edge", Vector3(150, 24, 70), Vector3(120, 20, 92)], ["overview", Vector3(60, 70, 280), Vector3(0, 10, 50)]]:
+		cam.make_current()
+		cam.global_position = s[1]
+		cam.look_at(s[2])
+		for k in 40:
+			await get_tree().process_frame
+		_t_shot(folder, "ARCH", s[0])
+	print("C5 arch shots done")
 	get_tree().quit()
 
 

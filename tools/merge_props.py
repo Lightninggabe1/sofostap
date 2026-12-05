@@ -4,7 +4,11 @@
 import json, struct, sys, os, math
 src, dst = sys.argv[1], sys.argv[2]
 names = sys.argv[3].split(",")
-LAYERS = {"Furniture": 0, "Metal": 1, "Props": 2, "Cloth": 3, "Banner": 3, "Page": 4}
+# texture-array layer per material (Fantasy Props MegaKit, then Medieval Village MegaKit); 15 = window glass (glows)
+LAYERS = {"MI_Trim_Furniture": 0, "MI_Trim_Metal": 1, "MI_Trim_Metal_Vertex": 1, "MI_Trim_Props": 2, "MI_Trim_Props_Vertex": 2,
+          "MI_Trim_Cloth": 3, "MI_Banner": 3, "MI_Page_Empty": 2,
+          "MI_WoodTrim": 4, "MI_WoodTrim_Wear": 4, "MI_Plaster": 5, "MI_RockTrim": 6, "MI_Brick": 7, "MI_RedBrick": 7,
+          "MI_RoundTiles": 8, "MI_UnevenBrick": 9, "MI_MetalOrnaments": 10, "MI_WindowGlass": 15}
 CT = {5126: ('f', 4), 5123: ('H', 2), 5121: ('B', 1), 5125: ('I', 4)}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 def qmat(q):
@@ -39,7 +43,7 @@ for name in names:
         if 'mesh' in node:
             for p in d['meshes'][node['mesh']]['primitives']:
                 mname = d['materials'][p['material']]['name']
-                layer = next((v for k, v in LAYERS.items() if k in mname), 0)
+                layer = LAYERS[mname]
                 use_vc = ('Vertex' in mname or 'Banner' in mname or 'Page' in mname)
                 base = len(P)
                 pos = acc(p['attributes']['POSITION']); nor = acc(p['attributes']['NORMAL']); uv = acc(p['attributes']['TEXCOORD_0'])
@@ -68,7 +72,7 @@ for name in names:
     ip = add(P, '3f', 'VEC3', 5126, 34962, True); inn = add(N, '3f', 'VEC3', 5126, 34962)
     iu = add(U, '2f', 'VEC2', 5126, 34962); il = add(L, '2f', 'VEC2', 5126, 34962); ic = add(C, '4f', 'VEC4', 5126, 34962)
     ii = add(I, 'I', 'SCALAR', 5125, 34963)
-    g = {"asset": {"version": "2.0", "generator": "merge_props (Quaternius Fantasy Props MegaKit, CC0)"},
+    g = {"asset": {"version": "2.0", "generator": "merge_props (Quaternius MegaKits, CC0)"},
          "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": name, "mesh": 0}],
          "meshes": [{"name": name, "primitives": [{"attributes": {"POSITION": ip, "NORMAL": inn, "TEXCOORD_0": iu, "TEXCOORD_1": il, "COLOR_0": ic}, "indices": ii, "material": 0}]}],
          "materials": [{"name": "prop", "pbrMetallicRoughness": {"metallicFactor": 0.0}}],

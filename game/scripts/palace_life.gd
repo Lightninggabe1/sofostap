@@ -754,8 +754,37 @@ func _flush() -> void:
 		mi.multimesh = mm
 		mi.material_override = _model_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var far := 130.0 if g["f"] in ["hall", "cellars"] else (140.0 if g["cell"] != "" else 220.0)
-		mi.visibility_range_end = minf(far, MODEL_NEAR.get(g["name"], far))
+		var far := 130.0 if g["f"] in ["hall", "cellars"] else 140.0
+		if g["cell"].begins_with("facade"):
+			far = 320.0  # windows and door frames: the palace's face, seen from across the grounds
+		mi.visibility_range_end = 400.0 if g["name"] == "Roof_Tower_RoundTiles" else minf(far, MODEL_NEAR.get(g["name"], far))
+		mi.set_meta("keep", true)
+		ch.floors[g["f"]].add_child(mi)
+		mi.global_transform = Transform3D.IDENTITY
+		all_mmis.append(mi)
+	for key in bake_groups:
+		var g: Dictionary = bake_groups[key]
+		var st := SurfaceTool.new()
+		var cols := PackedColorArray()
+		for it in g["items"]:
+			var m: Mesh = _model_mesh(it[0])
+			st.append_from(m, 0, it[1])
+			var c := PackedColorArray()
+			c.resize(m.surface_get_array_len(0))
+			c.fill(it[2])  # the instance's tint (the facade pieces' own vertex colours are plain white)
+			cols.append_array(c)
+		var arrays := st.commit_to_arrays()
+		if (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() != cols.size():
+			push_warning("facade bake: vertex count changed, tints dropped")
+		else:
+			arrays[Mesh.ARRAY_COLOR] = cols
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = _model_material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 220.0
 		mi.set_meta("keep", true)
 		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
@@ -1294,6 +1323,7 @@ func bit(f: String, kind: String, p: Vector3, col: Color, scl := Vector3.ONE, ya
 
 var _bits_mats := {}
 
+
 func _bits_mat(glow: float) -> ShaderMaterial:
 	if not _bits_mats.has(glow):
 		var m := ShaderMaterial.new()
@@ -1340,14 +1370,23 @@ func _bit_mesh(kind: String) -> Mesh:
 const MODEL_NEAR := {"Table_Plate": 45.0, "Mug": 45.0, "Bottle_1": 45.0, "Book_Stack_1": 55.0, "Book_Stack_2": 55.0, "Coin_Pile": 45.0, "Bucket_Wooden_1": 70.0, "Pot_1": 60.0}
 
 var model_groups := {}
+var bake_groups := {}  # "f|cell" -> {"f", "items": [[name, xform, colour]]}
 var _model_meshes := {}
 var _model_mat: ShaderMaterial
 
 ## Place a model from assets/props, standing on p. scl may stretch it (Vector3) or not (float).
 func model(f: String, name: String, p: Vector3, yaw := 0.0, scl = 1.0, col := Color.WHITE, roll := 0.0) -> void:
-	var cell := bit_cell
-	if cell == "clutter" or cell == "fill":  # bigger cells than the bits: many kinds, fewer of each
-		cell = "%s%d_%d" % [cell, floori(p.x / 150.0), floori(p.z / 150.0)]
+	# always in cells (bigger than the bits': many kinds, fewer of each): one batch spread over the
+	# whole map is judged by its middle, and would vanish near the edges
+	var size := 150.0 if bit_cell in ["fill", "clutter"] else 300.0  # the fill's many small things cull closer
+	var cell := "%s%d_%d" % [bit_cell if bit_cell != "" else "m", floori(p.x / size), floori(p.z / size)]
+	if bit_cell == "facade":  # never moves, many kinds: baked into one mesh per cell, one draw
+		var s3: Vector3 = scl if scl is Vector3 else Vector3.ONE * float(scl)
+		var bk := "%s|%s" % [f, cell]
+		if not bake_groups.has(bk):
+			bake_groups[bk] = {"f": f, "items": []}
+		bake_groups[bk]["items"].append([name, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), roll) * Basis.from_scale(s3), p), col])
+		return
 	var key := "%s|%s|%s" % [f, name, cell]
 	if not model_groups.has(key):
 		model_groups[key] = {"f": f, "name": name, "xf": [], "col": [], "cell": cell}
@@ -1982,11 +2021,13 @@ func _bailey() -> void:
 	for z in [370.0, 330.0, 290.0]:
 		for x in [-245.0, -175.0, 175.0, 245.0]:
 			chimney(f, Vector3(x, 12, z + 8))
-	# flags on every tower
+	# flags on every tower (in cells: one batch round the whole wall would be judged by its middle)
+	bit_cell = "fill"
 	for p in [Vector2(-288, 400), Vector2(288, 400), Vector2(-288, 300), Vector2(288, 300), Vector2(-288, 200), Vector2(288, 200),
 			Vector2(-288, 100), Vector2(288, 100), Vector2(-288, 0), Vector2(288, 0), Vector2(-16, 406), Vector2(16, 406)]:
 		ch._cy(f, 0.12, 6.0, Vector3(p.x, 37, p.y), ch._mat(Color(0.3, 0.25, 0.2)), 6, false)
 		bit(f, "box", Vector3(p.x + 1.6, 39, p.y), Color(0.15, 0.5, 0.32), Vector3(3.2, 2.0, 0.08))
+	bit_cell = ""
 
 
 # ---------- the Powder Road: guests arriving with the convoy ----------
@@ -2138,8 +2179,14 @@ void vertex() {
 	layer = UV2.x + 0.5;
 }
 void fragment() {
-	ALBEDO = texture(sheets, vec3(UV, floor(layer))).rgb * tint;
-	ROUGHNESS = 0.8;
+	if (layer > 14.0) {  // window glass: warm light inside, or dark (the instance's alpha says which)
+		ALBEDO = vec3(0.04, 0.05, 0.07);
+		EMISSION = vec3(1.0, 0.72, 0.38) * 1.8 * COLOR.a;
+		ROUGHNESS = 0.2;
+	} else {
+		ALBEDO = texture(sheets, vec3(UV, floor(layer))).rgb * tint;
+		ROUGHNESS = 0.8;
+	}
 }
 """
 
