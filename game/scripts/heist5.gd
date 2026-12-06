@@ -135,11 +135,12 @@ func _build_tower(f: String) -> void:
 		# the floor above (and the roof)
 		var top := y + h
 		ch._bx(f, Vector3(HALF * 2, 0.6, HALF * 2), Vector3(c.x, top - 0.3, c.z), wall if k == 2 else floor_mat)
-	ch._bx(f, Vector3(HALF * 2 - 1.6, 0.06, HALF * 2 - 1.6), Vector3(c.x, 0.03, c.z), floor_mat, false)
+	ch._bx(f, Vector3(HALF * 2 - 1.7, 0.1, HALF * 2 - 1.7), Vector3(c.x, 0.05, c.z), floor_mat, false)  # clear of the walls' faces and the ground
 	# a dark granite plinth, bands between the storeys, a deep cornice
-	ch._bx(f, Vector3(HALF * 2 + 0.3, 0.9, HALF * 2 + 0.3), Vector3(c.x, 0.45, c.z), base, false)
-	for y in [FLOOR_H, TOP]:
-		ch._bx(f, Vector3(HALF * 2 + 0.4, 0.5, HALF * 2 + 0.4), Vector3(c.x, y, c.z), base, false)
+	# (rings round the outside walls only: a full slab would cover the floor you walk on)
+	_trim_ring(f, 0.15, 0.0, 0.9, base, [["s", c.x, 3.6]])
+	_trim_ring(f, 0.2, FLOOR_H - 0.25, FLOOR_H + 0.25, base, [["e", c.z - 3.0, 2.4]])
+	_trim_ring(f, 0.2, TOP - 0.25, TOP + 0.25, base, [["e", z1 - 1.6, 2.2]])
 	ch._bx(f, Vector3(HALF * 2 + 1.0, 0.7, HALF * 2 + 1.0), Vector3(c.x, ROOF - 0.2, c.z), base, false)
 	_tower_windows(f)
 	_tower_stair(f)
@@ -151,6 +152,38 @@ func _build_tower(f: String) -> void:
 	for l in [[Vector3(c.x, 5.5, c.z), Color(0.85, 0.92, 1.0), 1.4], [Vector3(c.x, 12.5, c.z), Color(0.5, 0.8, 1.0), 1.2], [Vector3(c.x, 19.2, c.z), Color(0.7, 0.9, 1.0), 1.5]]:
 		var lt: OmniLight3D = ch._light(f, l[0] - ch.origin[f], l[1], l[2], 16.0)
 		lt.shadow_enabled = false
+
+
+## A band of trim round the tower's foot or a storey line: from `out` metres outside the walls to
+## the walls' inner face, from ya to yb, with gaps [side, centre, width] for the doors.
+func _trim_ring(f: String, out: float, ya: float, yb: float, mat: Material, gaps: Array) -> void:
+	var c := TOWER
+	var e := HALF + out
+	var t := out + 0.7  # stops 0.1 m inside the wall, so no face lies on the wall's inner face
+	for side in ["s", "n", "e", "w"]:
+		var along_x: bool = side in ["s", "n"]
+		var fixed: float = {"s": c.z + e - t * 0.5, "n": c.z - e + t * 0.5, "e": c.x + e - t * 0.5, "w": c.x - e + t * 0.5}[side]
+		# the south and north runs take the corners; east and west fit between them, a hair
+		# short so their ends don't sit face to face with the corner pieces
+		var trim := 0.0 if along_x else t + 0.02
+		var a0: float = (c.x if along_x else c.z) - e + trim
+		var a1: float = (c.x if along_x else c.z) + e - trim
+		var cur := a0
+		for g in gaps:
+			if g[0] != side:
+				continue
+			_trim_seg(f, along_x, fixed, cur, g[1] - g[2] * 0.5, ya, yb, mat, t)
+			cur = g[1] + g[2] * 0.5
+		_trim_seg(f, along_x, fixed, cur, a1, ya, yb, mat, t)
+
+
+func _trim_seg(f: String, along_x: bool, fixed: float, a: float, b: float, ya: float, yb: float, mat: Material, t: float) -> void:
+	if b - a < 0.05:
+		return
+	if along_x:
+		ch._bx(f, Vector3(b - a, yb - ya, t), Vector3((a + b) * 0.5, (ya + yb) * 0.5, fixed), mat, false)
+	else:
+		ch._bx(f, Vector3(t, yb - ya, b - a), Vector3(fixed, (ya + yb) * 0.5, (a + b) * 0.5), mat, false)
 
 
 ## Ribbon windows round the two concrete storeys (lit glass, painted on: the walls stay solid),
@@ -444,7 +477,6 @@ func _process(delta: float) -> void:
 	if ch.stage == "tower" or ch.stage == "gate":
 		ch._warnings_tick(delta)
 		ch._loud_tick()
-		ch._specks_tick(delta)
 
 
 func status() -> String:

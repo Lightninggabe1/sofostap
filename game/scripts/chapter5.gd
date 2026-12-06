@@ -78,7 +78,6 @@ var pieces := {}  # collapse-run pieces: id -> {node, drop, at, down}
 var chandeliers := {}  # spot id -> Node3D
 var zones: Array = []  # guards that spawn as you get near: {c, r, make, list, on, cleared}
 var zone_t := 0.0
-var specks: Array = []  # guiding powder
 var marks := 0  # mark and pounce
 var pouncing := false
 var warm: Prewarm = null
@@ -175,7 +174,6 @@ func build() -> void:
 		if (mi as GeometryInstance3D).material_override == life._folk_mat and mi.get_parent() != floors["cellars"]:
 			outdoor_static.append(mi)  # the folk up top: nobody down here sees them either
 	_make_fade()
-	_make_specks()
 	var order := ["sheepy", "snowy", "haneda", "rocket", "paddington", "edith", "hedwig", "ellen", "flopsy", "rudolph", "william", "chockles", "littlebright", "vanilia", "bruno", "snorlax"]
 	for i in order.size():
 		var t = main._add_toy(order[i], wagon.global_position + Vector3(0, 1.2, 0))
@@ -668,7 +666,6 @@ func _process(delta: float) -> void:
 			_disguise_tick()
 			_rekindle_tick(delta)
 			_follow_tick(delta)
-			_specks_tick(delta)
 		"duel":
 			brawl = true
 			_rekindle_tick(delta)
@@ -685,7 +682,6 @@ func _process(delta: float) -> void:
 			run_t += delta
 			_rekindle_tick(delta)
 			_follow_tick(delta)
-			_specks_tick(delta)
 			_run_tick(delta)
 	_prompt_tick(delta)
 
@@ -1397,23 +1393,10 @@ func _follow_tick(delta: float) -> void:
 			FX.puff(t.global_position + Vector3(0, 0.6, 0), Color(0.85, 0.85, 0.95), 6)
 
 
-# ---------- guiding powder (after Ghost of Tsushima's Guiding Wind) ----------
+# ---------- where you're going (the minimap's route) ----------
 
-func _make_specks() -> void:
-	var mat := _glow(Color(0.7, 1.0, 0.6), 3.0)
-	for i in 10:
-		var m := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.05
-		sm.height = 0.1
-		sm.radial_segments = 4
-		sm.rings = 2
-		m.mesh = sm
-		m.material_override = mat
-		m.set_meta("keep", true)
-		m.top_level = true
-		add_child(m)
-		specks.append(m)
+func minimap_goal() -> Variant:
+	return _goal()
 
 
 func _goal() -> Variant:
@@ -1433,24 +1416,6 @@ func _goal() -> Variant:
 		"killers":
 			return killers.goal()
 	return null
-
-
-func _specks_tick(_delta: float) -> void:
-	var g = _goal()
-	var p = main.player
-	var t := Time.get_ticks_msec() * 0.001
-	for i in specks.size():
-		var m: MeshInstance3D = specks[i]
-		m.visible = g != null
-		if g == null:
-			continue
-		var to: Vector3 = (g as Vector3) - p.global_position
-		var dist := to.length()
-		var dir := to / maxf(dist, 0.01)
-		var k := fmod(t * 0.45 + i / float(specks.size()), 1.0)
-		var reach := minf(dist, 7.0)
-		m.global_position = p.global_position + Vector3(0, 1.1 + sin(t * 3.0 + i) * 0.15, 0) + dir * (0.8 + k * reach) + Vector3(sin(t * 2.0 + i * 1.7), 0, cos(t * 2.3 + i)) * 0.25
-		m.scale = Vector3.ONE * (1.0 - k) * 1.6
 
 
 # ---------- the Powder Ball ----------

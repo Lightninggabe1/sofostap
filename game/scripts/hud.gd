@@ -39,6 +39,7 @@ var flash_t := 0.0
 var menu_items := []  # {rect, label, action}
 var life_t := 0.0  # seconds since this screen appeared (hints fade out)
 var _boxes := {}  # cached rounded StyleBoxes
+var minimap  # minimap.gd: the round map under the MENU button
 var codex  # the Moonlit Archives screen (codex.gd), opened from the menu
 # Chapter 1 mission
 var mission  # untyped: mission.gd
@@ -76,6 +77,9 @@ func _ready() -> void:
 	show_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("SOFO_TOUCH_UI") == "1"
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+	minimap = preload("res://scripts/minimap.gd").new()
+	minimap.hud = self
+	add_child(minimap)
 	codex = preload("res://scripts/codex.gd").new()
 	codex.hud = self
 	add_child(codex)
@@ -624,6 +628,14 @@ func _bar(rect: Rect2, ratio: float, col: Color, ghost := -1.0) -> void:
 		_panel(Rect2(rect.position, Vector2(maxf(rect.size.x * ghost, rect.size.y), rect.size.y)), Color(1, 1, 1, 0.35), Color(0, 0, 0, 0), -1.0, 0.0)
 	if ratio > 0.0:
 		_panel(Rect2(rect.position, Vector2(maxf(rect.size.x * clampf(ratio, 0.0, 1.0), rect.size.y), rect.size.y)), col, Color(0, 0, 0, 0), -1.0, 0.0)
+
+
+## The top of the free space in the right-hand column (under the minimap, or the MENU button).
+func right_top() -> float:
+	if minimap and minimap.visible:
+		var d: Dictionary = minimap.disc()
+		return d["c"].y + d["r"] + 30.0 * u
+	return _menu_rect().end.y + 12.0 * u
 
 
 func _menu_rect() -> Rect2:
@@ -1261,10 +1273,17 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 		var a := clampf(radio_t / 0.3, 0.0, 1.0) * clampf((radio_len - radio_t) / 0.15 + 0.3, 0.0, 1.0)
 		var fs3 := int(16 * u)
 		var maxw := minf(sz.x * 0.34, 470 * u)
+		var rx := sz.x - m  # right edge of the card
+		var ry := _menu_rect().end.y + 12 * u
+		if minimap and minimap.visible:
+			# beside the minimap, below the objective / hint / cover lines in the middle
+			var d: Dictionary = minimap.disc()
+			maxw = minf(sz.x * 0.27, 340 * u)
+			rx = d["c"].x - d["r"] - 12 * u
+			ry = 160 * u
 		var lines := _wrap_text(radio_text, maxw - 76 * u, fs3)
 		var h := 34 * u + lines.size() * fs3 * 1.3
-		var mr := _menu_rect()
-		var r3 := Rect2(Vector2(sz.x - m - maxw, mr.end.y + 12 * u), Vector2(maxw, h))
+		var r3 := Rect2(Vector2(rx - maxw, ry), Vector2(maxw, h))
 		_panel(r3, Color(0.05, 0.05, 0.12, 0.88 * a), Color(_speaker_col(radio_who), a), 12 * u, 1.5)
 		var badge := r3.position + Vector2(28 * u, h * 0.5)
 		draw_circle(badge, 17 * u, Color(_speaker_col(radio_who), a))

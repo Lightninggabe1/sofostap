@@ -201,7 +201,7 @@ func goal() -> Variant:
 ## The alarm level, small, top right under the menu (shown to every team).
 func draw_hud(h, sz: Vector2) -> void:
 	var u: float = h.u
-	var r := Rect2(Vector2(sz.x - 28 * u - 210 * u, sz.y * 0.36 - 34 * u), Vector2(210 * u, 26 * u))
+	var r := Rect2(Vector2(sz.x - 28 * u - 210 * u, maxf(sz.y * 0.36 - 34 * u, h.right_top() + 6 * u)), Vector2(210 * u, 26 * u))
 	h._panel(r, Color(0.04, 0.04, 0.08, 0.72), Color(1.0, 0.45, 0.35, 0.5 + 0.15 * alarm), 10 * u, 1.2)
 	h._text(r.position + Vector2(10 * u, 18 * u), "ALARM", int(12 * u), Color(1.0, 0.7, 0.6))
 	for i in 3:

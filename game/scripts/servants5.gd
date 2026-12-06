@@ -490,7 +490,7 @@ func draw_hud(h, sz: Vector2) -> void:
 	var bw := 210.0 * u
 	var rh := 21.0 * u
 	var x: float = sz.x - 28 * u - bw
-	var y: float = sz.y * 0.36
+	var y: float = maxf(sz.y * 0.36, h.right_top() + 40 * u)
 	var head := Rect2(Vector2(x, y), Vector2(bw, rh + 4 * u))
 	h._panel(Rect2(head.position, Vector2(bw, rh * (INTEL.size() + 1) + 10 * u)), Color(0.04, 0.04, 0.08, 0.72), Color(0.5, 0.85, 1.0, 0.5), 10 * u, 1.2)
 	h._text(head.position + Vector2(10 * u, 16 * u), "INTEL  %d/%d" % [intel.size(), INTEL.size()], int(12 * u), Color(0.6, 0.9, 1.0))

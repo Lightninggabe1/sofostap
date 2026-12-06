@@ -74,7 +74,7 @@ as with Chapter 1's atrium.
 | Reflex moment | Metal Gear Solid V | When a guard spots you, time slows for 1.5 s with a red edge on the screen. Knock him out in time and no alarm is raised. | `Engine.time_scale = 0.3` for 1.5 s of real time, from `on_spotted`; a cooldown so it can't be abused. |
 | Mark and pounce | Splinter Cell: Conviction, Arkham fear takedowns | A silent takedown earns a mark. Tap up to 3 guards to mark them, then POUNCE knocks them all out in a chain. Hedwig's marks show through walls. | Mark tokens on the toy, a tap-to-mark HUD, and the chain reuses the finisher code. |
 | Disguise zones | Hitman | Each room has its own rules: chefs belong in the kitchen, footmen and guests in the ball, and nobody in the cellars. Snowy shapeshifts at wardrobes. | Extends Snowy's existing `disguise_ok` to Area3D zones with allowed outfits. |
-| Guiding powder | Ghost of Tsushima (Guiding Wind) | Green and gold powder specks drift towards the current goal, instead of arrows. | One cheap GPUParticles3D whose drift points at the objective. |
+| Guiding powder (replaced by the minimap) | Ghost of Tsushima (Guiding Wind) | Removed: the minimap under the MENU button now shows the route to the current goal. | minimap.gd |
 | Standoff | Ghost of Tsushima | Opens the ballroom brawl: hold, then release when the guard moves. Win and 3 guards fall in a chain. | A timing prompt, then reuse of the chain finisher. |
 | Posture boss | Sekiro | Goldhorn has a posture bar. Parries fill it fast, and it refills if you back off. A break gives a finisher window. HP is locked per phase. | A posture value on `enemy.gd` plus the existing `hp_floor`. |
 | Hidden loading | AAA games (already in Ch1) | Convoy ride, cellar lift, roof hatch. | `prewarm.gd`. |

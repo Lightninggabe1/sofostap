@@ -479,7 +479,7 @@ func _retake() -> void:
 	ch._refresh_objective()
 
 
-## Where the speck trail leads: the nearest guard coming up, or back to the camera wall.
+## Where the minimap route leads: the nearest guard coming up, or back to the camera wall.
 func goal() -> Variant:
 	var p: Vector3 = ch.main.player.global_position
 	var best = null
