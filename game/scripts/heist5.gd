@@ -387,6 +387,9 @@ func _tower_control(f: String) -> void:
 		_k(f, "computerScreen", _cr(xr - 0.2, z + 0.4, 0.76), -PI * 0.5)
 		_k(f, "computerKeyboard", _cr(xr + 0.2, z, 0.76), -PI * 0.5)
 		_k(f, "chairDesk", _cr(xr + 1.3, z), PI * 0.5)
+		# what an operator keeps at hand: a mug and the shift's notes
+		L.bit(f, "cyl", _cr(xr + 0.35, z + 0.8, 0.86), [Color(0.95, 0.95, 0.95), Color(0.8, 0.3, 0.25)][i % 2], Vector3(0.16, 0.2, 0.16))
+		L.bit(f, "box", _cr(xr + 0.3, z - 0.85, 0.77), Color(0.96, 0.96, 0.92), Vector3(0.4, 0.02, 0.3), 0.2)
 	# the platform (a low dais, not a step you trip on), the rear row and the supervisor
 	L.bit(f, "box", _cr(0.6, 0.0, 0.06), Color(0.24, 0.27, 0.3), Vector3(8.4, 0.12, 14.4))
 	L.bit(f, "box", _cr(-3.55, 0.0, 0.125), Color(0.35, 0.8, 1.0), Vector3(0.06, 0.02, 14.4), 0.0, 1.2)  # a lit edge
