@@ -1094,10 +1094,11 @@ func _make_zones() -> void:
 	])
 	# the kitchens and servants' hall
 	_zone(Vector3(130, 0, 40), 80.0, func(): return [
-		_g("hall", Vector3(110, 0, 70), 0, PI * 0.5, [Vector2(80, 70), Vector2(150, 70)]),
-		_g("hall", Vector3(170, 0, 30), 1, -PI * 0.5),
-		_g("hall", Vector3(140, 0, 5), 0, 0.0, [Vector2(100, 5), Vector2(185, 5)]),
-		_g("hall", Vector3(90, 0, 40), 0, PI),
+		# the staff wing is rooms off corridors now: the beats keep to the corridors
+		_g("hall", Vector3(110, 0, 52), 0, PI * 0.5, [Vector2(66, 52), Vector2(150, 52)]),
+		_g("hall", Vector3(157, 0, 30), 1, 0.0),
+		_g("hall", Vector3(157, 0, 70), 0, 0.0, [Vector2(157, -4), Vector2(157, 84)]),
+		_g("hall", Vector3(86, 0, 42), 0, PI),
 	])
 	# the Hourglass Hall itself
 	_zone(Vector3(0, 0, 40), 90.0, func(): return [
@@ -2715,13 +2716,13 @@ func _build_hall() -> void:
 	dl.shadow_enabled = false
 	# inside: a marble floor, the dais, the hourglass vault, tables, chandeliers
 	_bx(f, Vector3(116, 0.06, 116), Vector3(0, 0.06, 40), Perf.surface("tiles", Color(0.85, 0.82, 0.76), 0.6), false)
-	_bx(f, Vector3(40, 0.08, 100), Vector3(0, 0.1, 45), Perf.surface("carpet", Color(0.12, 0.35, 0.22), 0.95), false)
+	# the red carpet: the processional axis from the doors to the dance floor, and on to the throne
+	var red := Perf.surface("carpet", Color(0.55, 0.08, 0.12), 0.95)
+	_bx(f, Vector3(6, 0.08, 41.6), Vector3(0, 0.1, 78.8), red, false)
+	_bx(f, Vector3(6, 0.08, 28), Vector3(0, 0.1, 8), red, false)
 	_bx(f, Vector3(30, 1.0, 10), Vector3(0, 0.5, -12), _mat(Color(0.45, 0.35, 0.2), 0.5, 0.3))
 	_bx(f, Vector3(4, 4, 2), Vector3(0, 3, -15.5), _mat(GOLD, 0.3, 0.8))  # the throne's back
 	hourglass = _hourglass_model(f, Vector3(0, 0, 40), 4.0)
-	for x in [-30.0, -20.0, 20.0, 30.0]:
-		for z in [20.0, 45.0, 70.0]:
-			_bx(f, Vector3(6, 1.0, 2.2), Vector3(x, 0.5, z), Plush.fabric(Color(0.95, 0.93, 0.88)), true)
 	for d in [["ch_w", Vector3(-30, 18, 30)], ["ch_e", Vector3(30, 18, 30)], ["ch_s", Vector3(0, 18, 85)]]:
 		var c := Node3D.new()
 		c.set_meta("keep", true)
@@ -2790,20 +2791,8 @@ func _build_wings() -> void:
 	var wall := _arch("plaster", Color(0.78, 0.72, 0.6), 0.88)
 	_building(f, 60, 200, -10, 90, 20, wall, [{"side": "w", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": 155.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
 	_building(f, -200, -60, -10, 90, 20, wall, [{"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": -130.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
-	# kitchen: long counters, stoves, the wardrobe and the fuse box
-	var counter := _mat(Color(0.55, 0.5, 0.45), 0.6, 0.2)
-	for z in [20.0, 40.0, 60.0]:
-		_bx(f, Vector3(50, 1.0, 2), Vector3(125, 0.5, z), counter)
-	for x in [80.0, 100.0, 140.0, 170.0]:
-		_bx(f, Vector3(4, 1.4, 3), Vector3(x, 0.7, 84), _mat(Color(0.2, 0.2, 0.22), 0.4, 0.6))
-		_bx(f, Vector3(3.4, 0.1, 2.4), Vector3(x, 1.45, 84), _glow(Color(1.0, 0.45, 0.15), 2.5), false)
-	_bx(f, Vector3(3, 4, 1.4), Vector3(188, 2, 12), _mat(Color(0.35, 0.22, 0.12)))  # wardrobe
-	_bx(f, Vector3(2, 2, 0.5), Vector3(197, 2, 75), _mat(Color(0.3, 0.32, 0.3), 0.4, 0.7))  # fuse box
+	# the staff wing's rooms are built by hand in rooms5.gd (east())
 	_sign(f, "KITCHENS", Vector3(155, 7, 91.2) - ORIGIN[f], 0.0, Color(1.0, 0.9, 0.7), 96)
-	var kl := _light(f, Vector3(130, 8, 50) - ORIGIN[f], Color(1.0, 0.7, 0.4), 2.5, 50.0)
-	kl.shadow_enabled = false
-	for i in 8:
-		_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(70 + i * 15, 0, 3) - ORIGIN[f], 0.0, 1.6)
 	# study and treasury: bookcases, the desk with the ledger, chests of gold
 	for z in range(0, 90, 10):
 		_prop(f, "office/bookcaseClosedWide.glb", Vector3(-197, 0, z) - ORIGIN[f], PI * 0.5, 2.0, true)
@@ -2998,6 +2987,9 @@ func run_test(folder: String) -> void:
 	if OS.get_environment("SOFO_FOLKSHOTS") != "":
 		await _folk_shots(folder)
 		return
+	if OS.get_environment("SOFO_ROOMSHOTS") != "":
+		await _room_shots(folder)
+		return
 	if OS.get_environment("SOFO_PERFROUTE") != "":
 		await _perf_route()
 		return
@@ -3180,7 +3172,7 @@ func _cams_test(folder: String, tag: String) -> void:
 	_t_shot(folder, tag, "06d_cams_visitors")
 	cams.close()
 	main.switch_to(main.toys.find(_toy("bruno")))
-	await _bot_route([Vector3(-238.0, 14, -117.0)])
+	await _bot_route([Vector3(-236.0, 14, -119.6)])
 	var t0 := Time.get_ticks_msec()
 	for e in cams.checkers.duplicate():
 		var w := 0.0
@@ -3204,10 +3196,14 @@ func _cams_test(folder: String, tag: String) -> void:
 			e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
 	await _t_wait(1.5)
 	print("C5 CAMS lost=%s retaken=%s checks=%d" % [was_lost, not cams.lost, cams.checks])
-	# back on the screens: loop the ballroom, for Hedwig
-	main.switch_to(0)
-	await _bot_route([heist.TOWER + Vector3(-2.8, heist.TOP, 0.2)])
+	# back on the screens from another toy: the button is there and hands over to Rocket
+	print("C5 CAMS reopen player=%s button=%s label=%s" % [main.player.kit_id, cams.can_open(), cams.button_label()])
 	cams.open()
+	print("C5 CAMS reopened=%s player=%s" % [cams.is_open, main.player.kit_id])
+	if not cams.is_open:
+		await _bot_route([heist.TOWER + Vector3(-4.8, heist.TOP, 0.0)])
+		cams.open()
+	# loop the ballroom, for Hedwig
 	cams.set_live(4)
 	cams.act("loop")
 	print("C5 CAMS ballroom looped=", cams.looped.has("ballroom"))
@@ -3338,6 +3334,44 @@ func _folk_shots(folder: String) -> void:
 		await _t_wait(1.2)
 		_t_shot(folder, "FOLK", s[0] + "_b")
 	print("C5 folk shots done")
+	get_tree().quit()
+
+
+## Pictures only (SOFO_ROOMSHOTS=1 SOFO_CHTEST=<folder>, in a window): the hand-designed rooms
+## (rooms5.gd, heist5 control room) from the angles in design/plans, for review.
+func _room_shots(folder: String) -> void:
+	AudioServer.set_bus_mute(0, true)
+	while stage == "convoy" or stage == "climb":
+		cine_skip = true
+		await _t_wait(0.5)
+	main.hud.visible = false
+	main.camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 62.0
+	var only := OS.get_environment("SOFO_ROOMONLY")
+	for s in [["hall_overview", Vector3(0, 26, 97), Vector3(0, 0, 30)], ["hall_dance", Vector3(16, 6, 72), Vector3(0, 1, 40)],
+			["hall_bar_buffet", Vector3(46, 5, 94), Vector3(54, 1, 55)], ["hall_orchestra", Vector3(-34, 5, 32), Vector3(-52, 1, 10)],
+			["hall_throne", Vector3(0, 5, 22), Vector3(0, 3, -14)], ["hall_tables", Vector3(38, 4, 94), Vector3(26, 0.5, 72)],
+			["wing_from_above", Vector3(132, 17, 58), Vector3(110, 0, 30)], ["wing_south_above", Vector3(182, 17, 72), Vector3(132, 0, 40)],
+			["kitchen", Vector3(124, 2.6, 46), Vector3(102, 1, 22)], ["servery", Vector3(64, 4, 46), Vector3(92, 1, 24)],
+			["canteen", Vector3(93, 4, 88), Vector3(70, 0.5, 62)], ["general", Vector3(150, 4.5, 87.5), Vector3(124, 1, 62)],
+			["changing", Vector3(196, 4, 28), Vector3(170, 1, 2)], ["laundry", Vector3(196, 4.5, 88), Vector3(170, 0.5, 64)],
+			["quarters", Vector3(150, 4, 16), Vector3(130, 0.5, -6)], ["corridor", Vector3(157, 2.2, 86), Vector3(157, 1.5, 20)],
+			["control_a", Vector3(-227.5, 17.2, -103.5), Vector3(-244, 15.0, -114)], ["control_b", Vector3(-245.5, 17.4, -121.5), Vector3(-233, 14.5, -108)],
+			["control_top", Vector3(-236, 19.6, -102.0), Vector3(-236, 14, -114)]]:
+		if only != "" and not str(s[0]).begins_with(only):
+			continue
+		cam.make_current()
+		cam.global_position = s[1]
+		cam.look_at(s[2])
+		main.camera_rig.global_position = s[1]
+		cull_eyes = [s[1]]
+		_show_floor("bailey" if str(s[0]).begins_with("control") else "hall")
+		for k in 50:
+			await get_tree().process_frame
+		_t_shot(folder, "ROOM", s[0])
+	print("C5 room shots done")
 	get_tree().quit()
 
 

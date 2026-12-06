@@ -25,7 +25,7 @@ const FEEDS := [
 	{"id": "barracks", "name": "BARRACKS", "at": Vector3(-150, 8, 335), "look": Vector3(-198, 1, 302), "c": Vector3(-190, 0, 315), "r": 50.0},
 	{"id": "courtyard", "name": "COURTYARD", "at": Vector3(0, 11, 165), "look": Vector3(0, 1, 112), "c": Vector3(0, 0, 130), "r": 45.0},
 	{"id": "ballroom", "name": "BALLROOM", "at": Vector3(45, 16, 88), "look": Vector3(0, 1, 40), "c": Vector3(0, 0, 40), "r": 62.0},
-	{"id": "kitchen", "name": "KITCHEN WING", "at": Vector3(192, 9, 84), "look": Vector3(150, 1, 48), "c": Vector3(140, 0, 45), "r": 56.0},
+	{"id": "kitchen", "name": "KITCHEN WING", "at": Vector3(125.2, 6.2, 47.0), "look": Vector3(103, 0.8, 22), "c": Vector3(140, 0, 45), "r": 56.0},
 	{"id": "gallery", "name": "NORTH GALLERY", "at": Vector3(62, 9, -28), "look": Vector3(0, 1, -60), "c": Vector3(-20, 0, -55), "r": 62.0},
 	{"id": "tower", "name": "SENTRY TOWER", "at": Vector3(-208, 9, -80), "look": Vector3(-229, 2, -103), "c": Vector3(-226, 0, -100), "r": 32.0},
 ]
@@ -36,7 +36,7 @@ const LOCK_SECS := 60.0
 ## The way up to the control room, for the guards who come to check on the tower.
 const CHECK_ROUTE := [Vector3(-218.5, 0, -78), Vector3(-218.5, 0, -97), Vector3(-223.6, 0, -97.5), Vector3(-223.6, 0, -102.6),
 	Vector3(-223.6, 7, -113.2), Vector3(-221.2, 7, -113.6), Vector3(-221.2, 14, -103.2), Vector3(-222.8, 14, -102.6),
-	Vector3(-228.5, 14, -102.8), Vector3(-236, 14, -108)]
+	Vector3(-228.5, 14, -102.6), Vector3(-230.8, 14, -108.0), Vector3(-230.8, 14, -120.4), Vector3(-244.0, 14, -120.4)]
 
 var ch  # chapter5.gd
 var heist  # heist5.gd
@@ -118,7 +118,7 @@ func rocket():
 func start() -> void:
 	active = true
 	check_t = 120.0
-	var spots := [[Vector3(-2.8, 0, 0.2), PI * 0.5], [Vector3(6.0, 0, 2.6), 0.0], [Vector3(-1.0, 0, -7.6), PI], [Vector3(9.6, 0, -4.0), -PI * 0.5]]
+	var spots := [[Vector3(-4.4, 0, 0.0), PI * 0.5], [Vector3(6.0, 0, 2.6), 0.0], [Vector3(-1.0, 0, -7.6), PI], [Vector3(9.6, 0, -4.0), -PI * 0.5]]
 	var ids := ["rocket", "rudolph", "snorlax", "bruno"]
 	for i in 4:
 		var t = ch._toy(ids[i])
@@ -130,14 +130,34 @@ func start() -> void:
 		t.process_mode = Node.PROCESS_MODE_INHERIT
 
 
+## The SCREENS button shows whenever you're on the cams team and the feed is shut, so there's
+## always a way back to it: anyone in the team can press it.
 func can_open() -> bool:
 	var r = rocket()
-	return active and not is_open and ch.stage == "infiltrate" and ch.main.player == r and r.global_position.distance_to(heist.TOWER + Vector3(0, heist.TOP, 0)) < 16.0
+	return active and not is_open and ch.stage == "infiltrate" and r != null and not r.is_down() and ch.main.player != null and ch.main.player.kit_id in heist.CAMS
+
+
+## Rocket at the control room (on its floor, inside the walls).
+func rocket_at_screens() -> bool:
+	var r = rocket()
+	var d: Vector3 = r.global_position - (heist.TOWER + Vector3(0, heist.TOP, 0))
+	return absf(d.x) < heist.HALF and absf(d.z) < heist.HALF and d.y > -1.5 and d.y < 5.0
+
+
+func button_label() -> String:
+	return "SCREENS" if rocket_at_screens() else "ROCKET: BACK TO SCREENS"
 
 
 func open() -> void:
 	if is_open:
 		return
+	var r0 = rocket()
+	if ch.main.player != r0:
+		ch.main.switch_to(ch.main.toys.find(r0))  # the button takes you to Rocket first
+	if not rocket_at_screens():
+		ch.main.hud.show_banner("BACK TO THE SCREENS", "Walk Rocket up to the camera wall", 2.5)
+		ch._refresh_objective()
+		return  # the minimap route leads him back; the button opens them once he's there
 	is_open = true
 	opened_once = true
 	var r = rocket()
@@ -490,7 +510,7 @@ func goal() -> Variant:
 		return best
 	if ch.main.player != rocket() or is_open:
 		return null
-	return heist.TOWER + Vector3(-2.8, heist.TOP, 0.2)
+	return heist.TOWER + Vector3(-4.8, heist.TOP, 0.0)
 
 
 func status() -> String:
@@ -498,6 +518,8 @@ func status() -> String:
 		return "The tower is lost: take the control room back"
 	if checking():
 		return "Guards are coming to check on the tower: take them down quietly"
+	if not is_open and not rocket_at_screens():
+		return "Rocket: back up to the camera wall in the control room (SCREENS)"
 	if ch.bell.in_vents and not ch.bell.planted and not looped.has("ballroom"):
 		return "Rocket: LOOP the BALLROOM camera so Hedwig can plant the bomb!"
 	if not ch.killers._alive().is_empty() and not ch.killers.known:

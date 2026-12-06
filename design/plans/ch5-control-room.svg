@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="960" viewBox="0 0 1220 960" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#fbf8f2"/>
+<text x="70" y="44" font-size="26" font-weight="bold" fill="#2b2a28">Sentry tower — control room</text>
+<text x="70" y="72" font-size="14" fill="#6a645c">Cold zone · floor 14 m · 22 × 22 m tower, 20 × 20 m inside · centre at world (-236, 14, -112)</text>
+<rect x="139.0" y="189.0" width="612.0" height="612.0" rx="0" fill="#d9e4ec" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<line x1="145.0" y1="189.0" x2="145.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="195.0" x2="751.0" y2="195.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="175.0" y1="189.0" x2="175.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="225.0" x2="751.0" y2="225.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="205.0" y1="189.0" x2="205.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="255.0" x2="751.0" y2="255.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="235.0" y1="189.0" x2="235.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="285.0" x2="751.0" y2="285.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="265.0" y1="189.0" x2="265.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="315.0" x2="751.0" y2="315.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="295.0" y1="189.0" x2="295.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="345.0" x2="751.0" y2="345.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="325.0" y1="189.0" x2="325.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="375.0" x2="751.0" y2="375.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="355.0" y1="189.0" x2="355.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="405.0" x2="751.0" y2="405.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="385.0" y1="189.0" x2="385.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="435.0" x2="751.0" y2="435.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="415.0" y1="189.0" x2="415.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="465.0" x2="751.0" y2="465.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="445.0" y1="189.0" x2="445.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="495.0" x2="751.0" y2="495.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="475.0" y1="189.0" x2="475.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="525.0" x2="751.0" y2="525.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="505.0" y1="189.0" x2="505.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="555.0" x2="751.0" y2="555.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="535.0" y1="189.0" x2="535.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="585.0" x2="751.0" y2="585.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="565.0" y1="189.0" x2="565.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="615.0" x2="751.0" y2="615.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="595.0" y1="189.0" x2="595.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="645.0" x2="751.0" y2="645.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="625.0" y1="189.0" x2="625.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="675.0" x2="751.0" y2="675.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="655.0" y1="189.0" x2="655.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="705.0" x2="751.0" y2="705.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="685.0" y1="189.0" x2="685.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="735.0" x2="751.0" y2="735.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="715.0" y1="189.0" x2="715.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="765.0" x2="751.0" y2="765.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="745.0" y1="189.0" x2="745.0" y2="801.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="139.0" y1="795.0" x2="751.0" y2="795.0" stroke="#c6d3dd" stroke-width="0.5" stroke-opacity="1.0" stroke-linecap="round"/>
+<rect x="139.0" y="243.0" width="24.0" height="444.0" rx="0" fill="#20262b" fill-opacity="1.0" stroke="#0e1114" stroke-width="1.0"/>
+<rect x="163.0" y="235.5" width="4.5" height="69.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="#1d6f95" stroke-width="0.6"/>
+<rect x="163.0" y="313.5" width="4.5" height="69.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="#1d6f95" stroke-width="0.6"/>
+<rect x="163.0" y="391.5" width="4.5" height="69.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="#1d6f95" stroke-width="0.6"/>
+<rect x="163.0" y="469.5" width="4.5" height="69.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="#1d6f95" stroke-width="0.6"/>
+<rect x="163.0" y="547.5" width="4.5" height="69.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="#1d6f95" stroke-width="0.6"/>
+<rect x="163.0" y="625.5" width="4.5" height="69.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="#1d6f95" stroke-width="0.6"/>
+<text x="187.0" y="465.0" font-size="11" fill="#1d6f95" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 187.0 465.0)">CAMERA WALL · 3 rows × 6 screens</text>
+<rect x="257.5" y="309.0" width="30.0" height="84.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="259.0" y="321.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="259.0" y="354.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="311.5" cy="351.0" r="13.5" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<rect x="247.0" y="405.0" width="30.0" height="84.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="248.5" y="417.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="248.5" y="450.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="301.0" cy="447.0" r="13.5" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<rect x="247.0" y="501.0" width="30.0" height="84.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="248.5" y="513.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="248.5" y="546.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="301.0" cy="543.0" r="13.5" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<rect x="257.5" y="597.0" width="30.0" height="84.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="259.0" y="609.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="259.0" y="642.0" width="6.0" height="27.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="311.5" cy="639.0" r="13.5" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<circle cx="301.0" cy="447.0" r="5.2" fill="#37474f" stroke="#fff" stroke-width="1.2"/>
+<text x="301.0" y="447.5" font-size="7" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle">S</text>
+<text x="283.0" y="711.0" font-size="10" fill="#20262b" font-weight="bold" text-anchor="middle" dominant-baseline="middle">FRONT CONSOLES</text>
+<rect x="337.0" y="279.0" width="252.0" height="432.0" rx="0" fill="#c3d0da" fill-opacity="1.0" stroke="#4f6170" stroke-width="1.2"/>
+<line x1="337.0" y1="279.0" x2="337.0" y2="711.0" stroke="#4f6170" stroke-width="2.0" stroke-opacity="1.0" stroke-linecap="round"/>
+<line x1="349.0" y1="279.0" x2="349.0" y2="711.0" stroke="#4f6170" stroke-width="0.8" stroke-opacity="1.0" stroke-linecap="round"/>
+<text x="463.0" y="297.0" font-size="9.5" fill="#33414d" font-weight="bold" text-anchor="middle" dominant-baseline="middle">LOW DAIS +0.12 m (no step to trip on)</text>
+<rect x="373.0" y="348.0" width="30.0" height="69.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="374.5" y="358.5" width="6.0" height="48.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="427.0" cy="382.5" r="12.6" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<rect x="373.0" y="423.0" width="30.0" height="69.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="374.5" y="433.5" width="6.0" height="48.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="427.0" cy="457.5" r="12.6" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<rect x="373.0" y="498.0" width="30.0" height="69.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="374.5" y="508.5" width="6.0" height="48.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="427.0" cy="532.5" r="12.6" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<rect x="373.0" y="573.0" width="30.0" height="69.0" rx="0" fill="#3a4249" fill-opacity="1.0" stroke="#14181b" stroke-width="0.9"/>
+<rect x="374.5" y="583.5" width="6.0" height="48.0" rx="0" fill="#5fd0ff" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<circle cx="427.0" cy="607.5" r="12.6" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<text x="388.0" y="663.0" font-size="9" fill="#20262b" font-weight="bold" text-anchor="middle" dominant-baseline="middle">REAR CONSOLES</text>
+<rect x="493.0" y="447.0" width="36.0" height="96.0" rx="0" fill="#4a3a2c" fill-opacity="1.0" stroke="#1e140c" stroke-width="0.9"/>
+<circle cx="553.0" cy="495.0" r="14.4" fill="#5b6670" fill-opacity="1.0" stroke="#20262b" stroke-width="0.8"/>
+<circle cx="553.0" cy="495.0" r="5.2" fill="#37474f" stroke="#fff" stroke-width="1.2"/>
+<text x="553.0" y="495.5" font-size="7" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle">S</text>
+<text x="511.0" y="567.0" font-size="9" fill="#33414d" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">supervisor</text>
+<polygon points="511.0,457.0 512.3,460.2 515.8,460.5 513.1,462.7 513.9,466.0 511.0,464.2 508.1,466.0 508.9,462.7 506.2,460.5 509.7,460.2" fill="#f2a516" stroke="#7a5200" stroke-width="0.6"/>
+<rect x="625.0" y="435.0" width="66.0" height="120.0" rx="0" fill="#1d3a55" fill-opacity="1.0" stroke="#0b1a28" stroke-width="0.9"/>
+<rect x="631.0" y="441.0" width="54.0" height="108.0" rx="0" fill="#2f87c9" fill-opacity="0.7" stroke="none" stroke-width="1.0"/>
+<text x="658.0" y="582.0" font-size="9.5" fill="#0b1a28" font-weight="bold" text-anchor="middle" dominant-baseline="middle">MAP TABLE</text>
+<rect x="613.0" y="189.0" width="138.0" height="126.0" rx="0" fill="#c4cdd5" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="625.0" y="195.0" width="120.0" height="30.0" rx="0" fill="#20262b" fill-opacity="1.0" stroke="#0e1114" stroke-width="0.9"/>
+<circle cx="643.0" cy="210.0" r="2.2" fill="#ff3b30" stroke="none" stroke-width="1"/>
+<circle cx="667.0" cy="210.0" r="2.2" fill="#ff3b30" stroke="none" stroke-width="1"/>
+<circle cx="691.0" cy="210.0" r="2.2" fill="#ff3b30" stroke="none" stroke-width="1"/>
+<circle cx="715.0" cy="210.0" r="2.2" fill="#ff3b30" stroke="none" stroke-width="1"/>
+<circle cx="733.0" cy="210.0" r="2.2" fill="#ff3b30" stroke="none" stroke-width="1"/>
+<text x="682.0" y="267.0" font-size="9.5" fill="#20262b" font-weight="bold" text-anchor="middle" dominant-baseline="middle">COMMS BAY · radio rack</text>
+<rect x="139.0" y="681.0" width="276.0" height="120.0" rx="0" fill="#e9dccb" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="139.0" y="675.0" width="126.0" height="9.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="139.0" y="708.0" width="24.0" height="90.0" rx="0" fill="#d8c7a8" fill-opacity="1.0" stroke="#6b4524" stroke-width="0.9"/>
+<text x="199.0" y="783.0" font-size="8.5" fill="#3b2a18" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">coffee · fridge</text>
+<rect x="157.0" y="693.0" width="96.0" height="36.0" rx="0" fill="#6e7d8a" fill-opacity="1.0" stroke="#2b343c" stroke-width="0.9"/>
+<text x="265.0" y="747.0" font-size="8.5" fill="#3b2a18" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">sofa → sea view</text>
+<circle cx="217.0" cy="723.0" r="5.2" fill="#37474f" stroke="#fff" stroke-width="1.2"/>
+<text x="217.0" y="723.5" font-size="7" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle">S</text>
+<polygon points="265.0,742.0 266.3,745.2 269.8,745.5 267.1,747.7 267.9,751.0 265.0,749.2 262.1,751.0 262.9,747.7 260.2,745.5 263.7,745.2" fill="#f2a516" stroke="#7a5200" stroke-width="0.6"/>
+<text x="241.0" y="702.0" font-size="8" fill="#2b2a28" font-weight="normal" text-anchor="middle" dominant-baseline="middle"></text>
+<rect x="625.0" y="675.0" width="126.0" height="126.0" rx="0" fill="#d1d9df" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<rect x="727.0" y="681.0" width="21.0" height="54.0" rx="0" fill="#8d969e" fill-opacity="1.0" stroke="#3d454c" stroke-width="0.9"/>
+<text x="694.0" y="693.0" font-size="8.5" fill="#33414d" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">lockers</text>
+<rect x="739.0" y="693.0" width="9.0" height="21.0" rx="0" fill="#2e7d32" fill-opacity="1.0" stroke="none" stroke-width="1.0"/>
+<text x="697.0" y="699.0" font-size="8.5" fill="#33414d" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">badge reader</text>
+<text x="688.0" y="723.0" font-size="10" fill="#20262b" font-weight="bold" text-anchor="middle" dominant-baseline="middle">ENTRY</text>
+<rect x="265.0" y="190.5" width="120.0" height="9.0" rx="0" fill="#ffffff" fill-opacity="1.0" stroke="#7b8a96" stroke-width="0.8"/>
+<text x="325.0" y="219.0" font-size="8.5" fill="#33414d" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">duty roster board</text>
+<rect x="715.0" y="615.0" width="30.0" height="30.0" rx="0" fill="#4c8a4a" fill-opacity="1.0" stroke="#24461f" stroke-width="0.9"/>
+<rect x="127.0" y="165.0" width="636.0" height="24.0" rx="0" fill="#3a3631" fill-opacity="1.0" stroke="#3a3631" stroke-width="0.5"/>
+<rect x="160.0" y="165.0" width="75.0" height="24.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="415.0" y="165.0" width="180.0" height="24.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="610.0" y="165.0" width="120.0" height="24.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="127.0" y="801.0" width="636.0" height="24.0" rx="0" fill="#3a3631" fill-opacity="1.0" stroke="#3a3631" stroke-width="0.5"/>
+<rect x="160.0" y="801.0" width="240.0" height="24.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="460.0" y="801.0" width="270.0" height="24.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="115.0" y="177.0" width="24.0" height="636.0" rx="0" fill="#3a3631" fill-opacity="1.0" stroke="#3a3631" stroke-width="0.5"/>
+<rect x="751.0" y="177.0" width="24.0" height="567.0" rx="0" fill="#3a3631" fill-opacity="1.0" stroke="#3a3631" stroke-width="0.5"/>
+<rect x="751.0" y="810.0" width="24.0" height="3.0" rx="0" fill="#3a3631" fill-opacity="1.0" stroke="#3a3631" stroke-width="0.5"/>
+<line x1="763.0" y1="744.0" x2="763.0" y2="810.0" stroke="#b07a3a" stroke-width="1.2" stroke-opacity="1.0" stroke-linecap="round" stroke-dasharray="3 3"/>
+<rect x="751.0" y="210.0" width="24.0" height="90.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="751.0" y="375.0" width="24.0" height="300.0" rx="0" fill="#9fd0ea" fill-opacity="1.0" stroke="#4a86a8" stroke-width="0.8"/>
+<rect x="763.0" y="723.0" width="60.0" height="144.0" rx="0" fill="#9aa3ab" fill-opacity="1.0" stroke="#3d454c" stroke-width="0.8"/>
+<text x="793.0" y="855.0" font-size="8.5" fill="#2b2a28" font-weight="normal" text-anchor="middle" dominant-baseline="middle" font-style="italic">stair</text>
+<line x1="295.0" y1="300.0" x2="295.0" y2="663.0" stroke="#2aa7d8" stroke-width="3.0" stroke-opacity="0.55" stroke-linecap="round" stroke-dasharray="1 0"/>
+<line x1="421.0" y1="300.0" x2="421.0" y2="663.0" stroke="#2aa7d8" stroke-width="3.0" stroke-opacity="0.55" stroke-linecap="round" stroke-dasharray="1 0"/>
+<polygon points="295.0,295.0 296.3,298.2 299.8,298.5 297.1,300.7 297.9,304.0 295.0,302.2 292.1,304.0 292.9,300.7 290.2,298.5 293.7,298.2" fill="#2aa7d8" stroke="#7a5200" stroke-width="0.6"/>
+<polygon points="421.0,295.0 422.3,298.2 425.8,298.5 423.1,300.7 423.9,304.0 421.0,302.2 418.1,304.0 418.9,300.7 416.2,298.5 419.7,298.2" fill="#2aa7d8" stroke="#7a5200" stroke-width="0.6"/>
+<polyline points="823.0,777.0 601.0,777.0 601.0,375.0" fill="none" stroke="#2f9e5b" stroke-width="4" stroke-opacity="0.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 5"/>
+<polyline points="601.0,777.0 433.0,747.0 325.0,747.0 205.0,711.0" fill="none" stroke="#2f9e5b" stroke-width="3" stroke-opacity="0.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 5"/>
+<polyline points="325.0,747.0 325.0,237.0 601.0,237.0 601.0,375.0" fill="none" stroke="#2f9e5b" stroke-width="3" stroke-opacity="0.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 6"/>
+<path d="M763.0,770.0 L770.0,777.0 L763.0,784.0 L756.0,777.0 Z" fill="#d23c3c" stroke="#fff" stroke-width="1.2"/>
+<text x="773.0" y="777.0" font-size="10" fill="#a02828" font-weight="bold" dominant-baseline="middle">door</text>
+<path d="M301.0,488.0 L308.0,495.0 L301.0,502.0 L294.0,495.0 Z" fill="#d23c3c" stroke="#fff" stroke-width="1.2"/>
+<text x="311.0" y="495.0" font-size="10" fill="#a02828" font-weight="bold" dominant-baseline="middle">Rocket at the screens</text>
+<rect x="70" y="910.0" width="60.0" height="6" fill="#2b2a28"/>
+<rect x="130.0" y="910.0" width="60.0" height="6" fill="#fff" stroke="#2b2a28"/>
+<text x="70" y="930.0" font-size="11" fill="#2b2a28">0</text>
+<text x="190.0" y="930.0" font-size="11" fill="#2b2a28" text-anchor="middle">4 m</text>
+<text x="210.0" y="916.0" font-size="11" fill="#6a645c">A toy is about 1.3 m tall</text>
+<path d="M865,114 L873,138 L865,133 L857,138 Z" fill="#2b2a28"/><text x="865" y="152" font-size="11" text-anchor="middle" fill="#2b2a28" font-weight="bold">N</text>
+<text x="890" y="160" font-size="15" font-weight="bold" fill="#2b2a28">Key</text>
+<rect x="890" y="175" width="16" height="14" fill="#d9e4ec" stroke="#9a9184"/>
+<text x="916" y="183" font-size="12" fill="#2b2a28" dominant-baseline="middle">Cold zone floor (raised tiles)</text>
+<line x1="890" y1="204" x2="906" y2="204" stroke="#2f9e5b" stroke-width="4" stroke-opacity="0.75" stroke-dasharray="6 4"/>
+<text x="916" y="205" font-size="12" fill="#2b2a28" dominant-baseline="middle">Walkway (kept clear)</text>
+<rect x="890" y="223" width="16" height="6" fill="#9fd0ea" stroke="#4a86a8"/>
+<text x="916" y="227" font-size="12" fill="#2b2a28" dominant-baseline="middle">Glass (the night outside)</text>
+<line x1="890" y1="248" x2="906" y2="248" stroke="#b07a3a" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="916" y="249" font-size="12" fill="#2b2a28" dominant-baseline="middle">Doorway</text>
+<path d="M898,263 L905,270 L898,277 L891,270 Z" fill="#d23c3c"/>
+<text x="916" y="271" font-size="12" fill="#2b2a28" dominant-baseline="middle">Gameplay spot (stays put)</text>
+<circle cx="898" cy="292" r="5" fill="#2aa7d8"/>
+<text x="916" y="293" font-size="12" fill="#2b2a28" dominant-baseline="middle">Cool light: strips, screens</text>
+<circle cx="898" cy="314" r="5" fill="#f2a516"/>
+<text x="916" y="315" font-size="12" fill="#2b2a28" dominant-baseline="middle">Warm accent: one desk lamp, the coffee</text>
+<circle cx="898" cy="336" r="6" fill="#37474f" stroke="#fff"/><text x="898" y="336.5" font-size="7.5" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle">S</text>
+<text x="916" y="337" font-size="12" fill="#2b2a28" dominant-baseline="middle">Guard / watchman (3, taken out)</text>
+<text x="890" y="372" font-size="15" font-weight="bold" fill="#2b2a28">Design notes</text>
+<text x="890" y="392" font-size="11.5" fill="#3d3a35">FOCAL POINT: the 18-screen camera wall.</text>
+<text x="890" y="407" font-size="11.5" fill="#3d3a35">Everything faces it, like a real ops centre.</text>
+<text x="890" y="428" font-size="11.5" fill="#3d3a35">TIERS: a front row of consoles on the floor,</text>
+<text x="890" y="443" font-size="11.5" fill="#3d3a35">then a low dais with the rear row and the</text>
+<text x="890" y="458" font-size="11.5" fill="#3d3a35">supervisor's desk. It is only 12 cm high, so</text>
+<text x="890" y="473" font-size="11.5" fill="#3d3a35">nobody trips on a step mid-fight.</text>
+<text x="890" y="494" font-size="11.5" fill="#3d3a35">THE CORNERS each do one job: comms (NE), break</text>
+<text x="890" y="509" font-size="11.5" fill="#3d3a35">nook behind glass (SW), the entry with lockers</text>
+<text x="890" y="524" font-size="11.5" fill="#3d3a35">and a badge reader (SE). The middle stays</text>
+<text x="890" y="539" font-size="11.5" fill="#3d3a35">clear for the fight when guards come up.</text>
+<text x="890" y="560" font-size="11.5" fill="#3d3a35">LIGHT: dim and cool, so the screens glow.</text>
+<text x="890" y="575" font-size="11.5" fill="#3d3a35">There is one warm desk lamp at the supervisor</text>
+<text x="890" y="590" font-size="11.5" fill="#3d3a35">and a warm glow over the coffee bar, plus red</text>
+<text x="890" y="605" font-size="11.5" fill="#3d3a35">standby LEDs on the radio rack and the</text>
+<text x="890" y="620" font-size="11.5" fill="#3d3a35">searchlight sweeping past the glass.</text>
+<text x="890" y="641" font-size="11.5" fill="#3d3a35">NPCs: one watchman at a front console, one at</text>
+<text x="890" y="656" font-size="11.5" fill="#3d3a35">the supervisor's desk, one getting coffee.</text>
+<text x="890" y="671" font-size="11.5" fill="#3d3a35">They are where the cams team takes them out.</text>
+</svg>

@@ -709,7 +709,8 @@ func _draw() -> void:
 			var cr := _cams_button_rect()
 			var pulse := 0.6 + 0.4 * sin(life_t * 4.0)
 			_panel(cr, Color(0.04, 0.16, 0.22, 0.9), Color(0.4, 0.95, 1.0, pulse), -1.0, 2.5)
-			_label(cr, "SCREENS" + ("" if show_touch else "  (C)"), int(17 * u), Color(0.85, 1.0, 1.0))
+			var cl: String = mission.cams.button_label() if mission.cams.has_method("button_label") else "SCREENS"
+			_label(cr, cl + ("" if show_touch else "  (C)"), int(17 * u if cl.length() < 10 else 14 * u), Color(0.85, 1.0, 1.0))
 	_draw_corner_buttons(sz)
 	if combo > 1:
 		var s := int((40 + 18 * combo_pop) * u)
@@ -1373,4 +1374,4 @@ func _cams_button_on() -> bool:
 
 func _cams_button_rect() -> Rect2:
 	var y: float = (squad_rows[-1] as Rect2).end.y if not squad_rows.is_empty() else 28.0 * u
-	return Rect2(Vector2(28.0 * u, y + 14.0 * u), Vector2(190.0 * u, 48.0 * u))
+	return Rect2(Vector2(28.0 * u, y + 14.0 * u), Vector2(250.0 * u, 48.0 * u))

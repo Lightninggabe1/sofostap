@@ -347,7 +347,10 @@ func _tower_servers(f: String) -> void:
 	L.bit_cell = ""
 
 
-## The control room: the camera wall, the consoles and the map table.
+## The control room (design/plans/ch5-control-room.svg): laid out like an ops centre round
+## the camera wall. A front row of consoles, a raised platform with the rear row and the
+## supervisor's desk, the map table behind; each corner does one job: comms (NE), a break nook
+## behind glass (SW), the entry with lockers (SE). The middle stays clear for the fights.
 func _tower_control(f: String) -> void:
 	var c := TOWER
 	var y := TOP
@@ -371,36 +374,73 @@ func _tower_control(f: String) -> void:
 			screens.append(s)
 	L.bit_cell = "fill"
 	L.bit(f, "box", Vector3(c.x - HALF + 0.82, y + 3.0, c.z - 1.0), Color(0.1, 0.1, 0.11), Vector3(0.04, 4.8, 16.0))
-	# two rows of consoles facing the wall
-	for xr in [c.x - 4.0, c.x + 1.5]:
-		for i in 5:
-			var z: float = c.z - 4.8 + i * 2.0
-			_k(f, "desk", Vector3(xr, y, z), -PI * 0.5)
-			_k(f, "computerScreen", Vector3(xr - 0.2, y + 0.76, z - 0.35), -PI * 0.5)
-			_k(f, "computerScreen", Vector3(xr - 0.2, y + 0.76, z + 0.38), -PI * 0.5)
-			_k(f, "computerKeyboard", Vector3(xr + 0.2, y + 0.76, z), -PI * 0.5)
-			_k(f, "chairDesk", Vector3(xr + 1.2, y, z), PI * 0.5)
+	L.bit(f, "box", _cr(-9.8, -1.0, 0.45), Color(0.13, 0.14, 0.16), Vector3(0.8, 0.9, 14.8))  # the equipment ledge
+	for i in 14:
+		L.bit(f, "box", _cr(-9.38, -7.8 + i * 1.05, 0.7), [Color(0.2, 1.0, 0.4), Color(1.0, 0.25, 0.2)][i % 2], Vector3(0.03, 0.05, 0.05), 0.0, 1.2)
+	# the front row: four consoles in a shallow curve, facing the wall
+	var front := [-4.8, -1.6, 1.6, 4.8]
+	for i in 4:
+		var z: float = front[i]
+		var xr: float = -6.1 + (0.35 if i in [0, 3] else 0.0)
+		_k(f, "desk", _cr(xr, z), -PI * 0.5)
+		_k(f, "computerScreen", _cr(xr - 0.2, z - 0.4, 0.76), -PI * 0.5)
+		_k(f, "computerScreen", _cr(xr - 0.2, z + 0.4, 0.76), -PI * 0.5)
+		_k(f, "computerKeyboard", _cr(xr + 0.2, z, 0.76), -PI * 0.5)
+		_k(f, "chairDesk", _cr(xr + 1.3, z), PI * 0.5)
+	# the platform (a low dais, not a step you trip on), the rear row and the supervisor
+	L.bit(f, "box", _cr(0.6, 0.0, 0.06), Color(0.24, 0.27, 0.3), Vector3(8.4, 0.12, 14.4))
+	L.bit(f, "box", _cr(-3.55, 0.0, 0.125), Color(0.35, 0.8, 1.0), Vector3(0.06, 0.02, 14.4), 0.0, 1.2)  # a lit edge
+	for z in [-3.75, -1.25, 1.25, 3.75]:
+		_k(f, "desk", _cr(-1.9, z, 0.12), -PI * 0.5)
+		_k(f, "computerScreen", _cr(-2.1, z, 0.88), -PI * 0.5)
+		_k(f, "computerKeyboard", _cr(-1.7, z, 0.88), -PI * 0.5)
+		_k(f, "chairDesk", _cr(-0.6, z, 0.12), PI * 0.5)
+	_k(f, "desk", _cr(2.2, 0.0, 0.12), -PI * 0.5)
+	_k(f, "laptop", _cr(2.2, -0.4, 0.88), -PI * 0.5)
+	_k(f, "chairDesk", _cr(3.5, 0.0, 0.12), PI * 0.5)
+	L.bit(f, "cyl", _cr(2.3, 0.9, 1.15), Color(0.2, 0.2, 0.2), Vector3(0.06, 0.5, 0.06))
+	L.bit(f, "ball", _cr(2.3, 0.9, 1.42), Color(1.0, 0.75, 0.4), Vector3(0.3, 0.2, 0.3), 0.0, 3.0)  # the one warm lamp
 	# the map table: the palace glowing on its top
-	L.bit(f, "box", Vector3(c.x + 6.0, y + 0.5, c.z), Color(0.15, 0.16, 0.18), Vector3(3.0, 1.0, 4.0))
-	L.bit(f, "box", Vector3(c.x + 6.0, y + 1.02, c.z), Color(0.2, 0.55, 0.9), Vector3(2.7, 0.04, 3.7), 0.0, 1.2)
-	for p in [Vector3(0.4, 0, -0.8), Vector3(-0.6, 0, 0.5), Vector3(0.7, 0, 1.2), Vector3(-0.3, 0, -1.4)]:
-		L.bit(f, "box", Vector3(c.x + 6.0, y + 1.1, c.z) + p, Color(0.6, 0.9, 1.0), Vector3(0.5, 0.12, 0.4), 0.0, 1.2)
-	L.bit(f, "ball", Vector3(c.x + 6.3, y + 1.15, c.z + 0.2), Color(1.0, 0.3, 0.2), Vector3(0.18, 0.18, 0.18), 0.0, 3.0)
-	# the radio rack, a fridge and the coffee, a sofa, a whiteboard
-	L.bit(f, "box", Vector3(c.x + 9.4, y + 1.3, c.z - 9.4), Color(0.12, 0.12, 0.13), Vector3(1.0, 2.6, 0.8))
+	L.bit(f, "box", _cr(7.1, 0.0, 0.5), Color(0.15, 0.16, 0.18), Vector3(2.2, 1.0, 4.0))
+	L.bit(f, "box", _cr(7.1, 0.0, 1.02), Color(0.2, 0.55, 0.9), Vector3(2.0, 0.04, 3.7), 0.0, 1.2)
+	for p in [Vector3(0.4, 0, -0.8), Vector3(-0.5, 0, 0.5), Vector3(0.5, 0, 1.2), Vector3(-0.3, 0, -1.4)]:
+		L.bit(f, "box", _cr(7.1 + p.x, p.z, 1.1), Color(0.6, 0.9, 1.0), Vector3(0.5, 0.12, 0.4), 0.0, 1.2)
+	L.bit(f, "ball", _cr(7.4, 0.2, 1.15), Color(1.0, 0.3, 0.2), Vector3(0.18, 0.18, 0.18), 0.0, 3.0)
+	# the comms bay (NE): the radio rack along the north wall, red standby lights
+	L.bit(f, "box", _cr(8.0, -9.6, 1.3), Color(0.12, 0.12, 0.13), Vector3(4.0, 2.6, 1.0))
 	for k in 5:
-		L.bit(f, "box", Vector3(c.x + 9.4, y + 0.6 + k * 0.45, c.z - 8.98), Color(1.0, 0.6, 0.2) if k % 2 == 0 else Color(0.3, 1.0, 0.5), Vector3(0.6, 0.05, 0.02), 0.0, 1.2)
-	_k(f, "radio", Vector3(c.x + 9.4, y + 2.6, c.z - 9.4), 0.0)
-	_k(f, "kitchenFridgeSmall", Vector3(c.x + 7.4, y, c.z - 9.6), 0.0)
-	_k(f, "sideTableDrawers", Vector3(c.x + 5.6, y, c.z - 9.6), 0.0)
-	_k(f, "kitchenCoffeeMachine", Vector3(c.x + 5.6, y + 1.0, c.z - 9.6), 0.0)
-	_k(f, "loungeSofa", Vector3(c.x - 1.0, y, c.z - 9.4), 0.0)
-	L.bit(f, "box", Vector3(c.x - 6.0, y + 2.4, c.z - HALF + 0.85), Color(0.95, 0.96, 0.97), Vector3(4.0, 2.0, 0.06))
-	_k(f, "pottedPlant", Vector3(c.x + 9.4, y, c.z + 9.4), 0.0, 2.4)
-	_k(f, "speaker", Vector3(c.x - HALF + 1.2, y, c.z - 9.2), PI * 0.5)
-	_k(f, "speaker", Vector3(c.x - HALF + 1.2, y, c.z + 8.2), PI * 0.5)
-	_ceiling_lights(f, ROOF - 0.6)
+		for j in 4:
+			L.bit(f, "box", _cr(6.5 + j * 1.0, -9.08, 0.6 + k * 0.45), Color(1.0, 0.25, 0.2) if (k + j) % 3 == 0 else Color(0.3, 1.0, 0.5), Vector3(0.5, 0.05, 0.02), 0.0, 1.2)
+	_k(f, "radio", _cr(7.0, -9.6, 2.6), 0.0)
+	_k(f, "speaker", _cr(9.6, -8.4), 0.0)
+	# the break nook (SW) behind a glass partition: a sofa looking out to sea, the coffee bar
+	L.bit(f, "box", _cr(-8.1, 6.15, 1.4), Color(0.55, 0.75, 0.85), Vector3(4.2, 2.8, 0.15))
+	L.bit(f, "box", _cr(-8.1, 6.15, 2.85), Color(0.3, 0.32, 0.34), Vector3(4.2, 0.1, 0.2))
+	_k(f, "loungeSofa", _cr(-8.0, 7.2), 0.0)
+	L.bit(f, "box", _cr(-9.8, 8.6, 0.5), Color(0.55, 0.45, 0.35), Vector3(0.8, 1.0, 3.0))
+	_k(f, "kitchenCoffeeMachine", _cr(-9.8, 8.0, 1.0), PI * 0.5)
+	_k(f, "kitchenFridgeSmall", _cr(-9.7, 9.7), PI * 0.5)
+	_k(f, "pottedPlant", _cr(-4.0, 9.6), 0.0, 2.4)
+	L.bit(f, "ball", _cr(-9.6, 9.0, 2.4), Color(1.0, 0.75, 0.4), Vector3(0.35, 0.35, 0.35), 0.0, 3.0)
+	# the entry (SE): lockers on the east wall, the badge reader by the door
+	for i in 3:
+		L.bit(f, "box", _cr(9.75, 6.5 + i * 0.6, 1.0), Color(0.45, 0.5, 0.56), Vector3(0.7, 2.0, 0.56))
+	L.bit(f, "box", _cr(10.15, 7.9, 1.3), Color(0.1, 0.1, 0.1), Vector3(0.05, 0.3, 0.2))
+	L.bit(f, "box", _cr(10.12, 7.9, 1.38), Color(0.2, 1.0, 0.4), Vector3(0.02, 0.05, 0.08), 0.0, 1.2)
+	# the duty roster on the north wall, a plant in the corner
+	L.bit(f, "box", _cr(-4.0, -HALF + 0.85, 2.4), Color(0.95, 0.96, 0.97), Vector3(4.0, 2.0, 0.06))
+	for i in 5:
+		L.bit(f, "box", _cr(-5.4 + i * 0.7, -HALF + 0.9, 2.6 - (i % 2) * 0.4), Color(0.2, 0.35, 0.8), Vector3(0.5, 0.06, 0.02))
+	_k(f, "pottedPlant", _cr(9.5, 4.5), 0.0, 2.4)
+	# cool light strips over the console rows (dim, so the screens glow)
+	for x in [-5.0, -0.8]:
+		L.bit(f, "box", _cr(x, -0.5, ROOF - TOP - 0.7), Color(0.85, 0.93, 1.0), Vector3(0.4, 0.08, 12.0), 0.0, 1.2)
 	L.bit_cell = ""
+
+
+## A point in the control room: metres from the tower's centre, on its floor.
+func _cr(lx: float, lz: float, ly := 0.0) -> Vector3:
+	return Vector3(TOWER.x + lx, TOP + ly, TOWER.z + lz)
 
 
 ## The roof: a parapet, the radar dome, two dishes, masts with red lights, a helipad and the
@@ -679,7 +719,7 @@ func _tower_taken() -> void:
 	await ch.get_tree().create_timer(1.2).timeout
 	await ch._fade(true)
 	# the cams team settles into the camera room
-	var spots := [[Vector3(-2.8, 0, 0.2), PI * 0.5], [Vector3(6.0, 0, 2.6), 0.0], [Vector3(-1.0, 0, -7.6), PI], [Vector3(9.6, 0, -4.0), -PI * 0.5]]
+	var spots := [[Vector3(-4.4, 0, 0.0), PI * 0.5], [Vector3(6.0, 0, 2.6), 0.0], [Vector3(-1.0, 0, -7.6), PI], [Vector3(9.6, 0, -4.0), -PI * 0.5]]
 	var ids := ["rocket", "rudolph", "snorlax", "bruno"]
 	for i in 4:
 		var t = ch._toy(ids[i])
@@ -854,7 +894,7 @@ func test(folder: String, tag: String) -> void:
 	ch._t_shot(folder, tag, "05_servers")
 	# and on up to the control room
 	await ch._bot_route([Vector3(-226.5, FLOOR_H, -115.0), Vector3(-223.0, FLOOR_H, -115.0), Vector3(-221.2, FLOOR_H, -113.6), Vector3(-221.2, TOP, -103.0),
-		Vector3(-222.8, TOP, -102.6), Vector3(-226.0, TOP, -102.6), Vector3(-228.5, TOP, -102.8), Vector3(-242.4, TOP, -103.2)])
+		Vector3(-222.8, TOP, -102.6), Vector3(-226.0, TOP, -102.6), Vector3(-228.5, TOP, -102.8), Vector3(-240.0, TOP, -104.0)])
 	await _sneak_takedown(watchmen[4], [])
 	ch._t_shot(folder, tag, "06_control")
 	print("C5 HEIST tower took %.0fs downed=%d loud=%s player=%s y=%.1f" % [_now() - t0, downed, ch.loud.get("bailey", false), p.kit_id, p.global_position.y])
