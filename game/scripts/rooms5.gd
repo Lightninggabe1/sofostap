@@ -8,7 +8,7 @@ extends RefCounted
 ## Everything is placed by hand from the plans (no dice), and the folk sit in real chairs, work
 ## at real counters, or walk drawn routes through the doors. Coordinates are world metres.
 
-const F := "hall"
+var F := "hall"  # the floor everything goes on; gallery() switches to "roofs"
 const WALL_H := 7.0  # the staff wing's inner walls (open above: the roof is a skylight)
 const DOOR_H := 3.4
 
@@ -1040,3 +1040,725 @@ func _extinguisher(x: float, z: float, yaw: float) -> void:
 	L.bit(F, "cyl", Vector3(x, 1.0, z), Color(0.85, 0.08, 0.06), Vector3(0.26, 0.7, 0.26))
 	L.bit(F, "box", Vector3(x, 1.42, z), Color(0.1, 0.1, 0.1), Vector3(0.12, 0.14, 0.12))
 	sign_text("FIRE", x, 1.9, z, yaw, Color(0.85, 0.08, 0.06))
+
+
+# =====================================================================================
+# The study wing (west wing, x -200..-60, z -10..90; inside faces x -198..-62, z -8..88).
+# The King's private side: nine rooms off the Portrait Corridor, two enfilades (z 10, z 70).
+# See design/ch5-room-programme-2.md and design/plans/ch5-west-wing.svg.
+# =====================================================================================
+
+const OAK := Color(0.3, 0.19, 0.11)
+const LEATHER := Color(0.45, 0.14, 0.12)
+const BOOKS := [Color(0.55, 0.12, 0.12), Color(0.15, 0.3, 0.2), Color(0.18, 0.22, 0.4), Color(0.6, 0.45, 0.2), Color(0.35, 0.2, 0.3), Color(0.75, 0.7, 0.6)]
+
+func west() -> void:
+	var plaster: Material = ch._arch("plaster", Color(0.93, 0.87, 0.76), 0.85)
+	_west_floors()
+	wall(false, -150, -8, 88, [[8, 12], [37, 43], [68, 72]], plaster)
+	wall(true, 30, -198, -150, [[-173, -167]], plaster)
+	wall(true, 56, -198, -150, [[-173, -167]], plaster)
+	wall(true, 32, -150, -62, [[-130, -126], [-85, -81]], plaster)
+	wall(true, 48, -150, -62, [[-132, -128], [-102, -98], [-74, -70]], plaster)
+	wall(false, -105, -8, 32, [[8, 12]], plaster)
+	wall(false, -115, 48, 88, [[68, 72]], plaster)
+	wall(false, -85, 48, 88, [[68, 72]], plaster)
+	# dark oak panelling to 1.4 m in the King's three rooms
+	clad(false, -197.9, -8, 88, 0.0, 1.4, OAK)
+	clad(false, -150.3, -8, 88, 0.0, 1.4, OAK)
+	for z in [29.7, 30.3, 55.7, 56.3]:
+		clad(true, z, -198, -150, 0.0, 1.4, OAK)
+	# name plates on the corridor side of each door
+	sign_text("ROYAL STUDY", -149.7, 4.0, 40.0, PI * 0.5, GOLD)
+	sign_text("QUEEN'S SALON", -128.0, 4.0, 32.3, 0.0)
+	sign_text("BILLIARDS", -83.0, 4.0, 32.3, 0.0)
+	sign_text("GARDEN ROOM", -130.0, 4.0, 47.7, PI)
+	sign_text("ARCHIVE", -100.0, 4.0, 47.7, PI)
+	sign_text("TREASURY", -72.0, 4.0, 47.7, PI)
+	_study_room()
+	_library()
+	_council()
+	_salon()
+	_billiards()
+	_portrait_corridor()
+	_garden_room()
+	_archive()
+	_treasury()
+
+
+func _west_floors() -> void:
+	var parquet := Perf.surface("planks", Color(0.5, 0.33, 0.2), 0.6)
+	var light_parquet := Perf.surface("planks", Color(0.68, 0.5, 0.34), 0.6)
+	var marble := Perf.surface("tiles", Color(0.88, 0.85, 0.78), 0.5)
+	var terracotta := Perf.surface("tiles", Color(0.7, 0.45, 0.32), 0.75)
+	var stone := Perf.surface("concrete", Color(0.5, 0.52, 0.55), 0.8)
+	floor_area(-198, -8, -150, 88, parquet)
+	floor_area(-150, -8, -62, 32, light_parquet)
+	floor_area(-150, 32, -62, 48, marble)
+	floor_area(-150, 48, -115, 88, terracotta)
+	floor_area(-115, 48, -85, 88, parquet)
+	floor_area(-85, 48, -62, 88, stone)
+
+
+## A run of bookcase against a wall: a dark carcass and rows of coloured spines.
+## along_x: the case runs along x at z = face, its books facing +dir (dir = +1 or -1 on z);
+## otherwise it runs along z at x = face, books facing dir on x.
+func _bookcase(along_x: bool, face: float, a: float, b: float, dir: float, h := 3.0, depth := 0.8) -> void:
+	var c := face + dir * depth * 0.5
+	if along_x:
+		box((a + b) * 0.5, c, Vector3(b - a, h, depth), OAK)
+	else:
+		box(c, (a + b) * 0.5, Vector3(depth, h, b - a), OAK)
+	var shelf := 0.45
+	var y := 0.35
+	while y + 0.3 < h:
+		var t := a + 0.15
+		while t < b - 0.3:
+			var w: float = rng.randf_range(0.6, 1.4)
+			w = minf(w, b - 0.15 - t)
+			var col: Color = BOOKS[rng.randi() % BOOKS.size()]
+			var fy: float = y + rng.randf_range(0.26, 0.34) * 0.5
+			if along_x:
+				L.bit(F, "box", Vector3(t + w * 0.5, fy, face + dir * (depth + 0.02)), col, Vector3(w - 0.05, rng.randf_range(0.26, 0.34), 0.04))
+			else:
+				L.bit(F, "box", Vector3(face + dir * (depth + 0.02), fy, t + w * 0.5), col, Vector3(0.04, rng.randf_range(0.26, 0.34), w - 0.05))
+			t += w
+		y += shelf
+
+
+func _armchair(x: float, z: float, yaw: float) -> void:
+	L.prop(F, "furniture/armchair.gltf", Vector3(x, 0, z), yaw, 2.0, true)
+
+
+func _rug(x: float, z: float, w: float, d: float, col: Color, border := GOLD) -> void:
+	L.bit(F, "box", Vector3(x, 0.1, z), col.darkened(0.3), Vector3(w, 0.02, d))
+	L.bit(F, "box", Vector3(x, 0.105, z), border, Vector3(w - 0.6, 0.02, d - 0.6))
+	L.bit(F, "box", Vector3(x, 0.11, z), col, Vector3(w - 1.0, 0.02, d - 1.0))
+
+
+func _chandelier(x: float, z: float, y: float, r := 1.6) -> void:
+	L.bit(F, "cyl", Vector3(x, y + 1.6, z), GOLD, Vector3(0.06, 3.2, 0.06))
+	L.bit(F, "ring", Vector3(x, y, z), GOLD, Vector3(r * 2.0, 0.12, r * 2.0))
+	for i in 8:
+		var a := i * TAU / 8
+		lamp(x + cos(a) * r, y + 0.25, z + sin(a) * r, Color(1.0, 0.84, 0.55))
+
+
+func _portrait(x: float, y: float, z: float, yaw: float, w := 2.4, h := 3.0) -> void:
+	var n := Vector3(sin(yaw), 0, cos(yaw))
+	L.painting(F, Vector3(x, y, z), n, w, h)
+
+
+func _green_lamp(x: float, y: float, z: float) -> void:
+	L.bit(F, "cyl", Vector3(x, y + 0.2, z), GOLD, Vector3(0.06, 0.4, 0.06))
+	L.bit(F, "box", Vector3(x, y + 0.45, z), Color(0.1, 0.45, 0.25), Vector3(0.5, 0.14, 0.24), 0.0, 0.6, Color(0.1, 0.4, 0.2))
+	L.bit(F, "box", Vector3(x, y + 0.36, z), Color(1.0, 0.85, 0.5), Vector3(0.4, 0.03, 0.16), 0.0, 2.0, Color(1.0, 0.8, 0.45))
+
+
+# ---- the King's study (x -198..-150, z 30..56): his desk under the flags, the steward's desk
+# with the ledger at his right hand (both built in chapter5), a fire, bookcases on the north wall
+func _study_room() -> void:
+	_rug(-174.0, 43.0, 30.0, 18.0, Color(0.45, 0.1, 0.12))
+	# the King's desk at the west end, facing the door down the room
+	slab(-194.0, 40.0, -190.6, 46.0, 0.95, OAK)
+	slab(-194.1, 39.9, -190.5, 46.1, 0.06, Color(0.15, 0.3, 0.2), 0.95)
+	_green_lamp(-192.2, 1.01, 44.8)
+	L.bit(F, "box", Vector3(-191.8, 1.03, 42.4), WHITE, Vector3(0.8, 0.03, 1.0), 0.2)
+	model("Book_Stack_2", -192.6, 41.0, 0.4, 1.0, Color.WHITE, 1.01)
+	box(-196.0, 43.0, Vector3(1.4, 3.0, 1.6), Color(0.55, 0.1, 0.14))  # the high-backed chair
+	box(-195.7, 43.0, Vector3(1.4, 0.9, 1.6), Color(0.6, 0.12, 0.16))
+	for z in [40.2, 45.8]:
+		L.bit(F, "box", Vector3(-197.85, 4.2, z), [RED, Color(0.15, 0.2, 0.45)][int(z) % 2], Vector3(0.06, 5.0, 2.2))
+		ch._cy(F, 0.06, 6.2, Vector3(-197.5, 3.1, z - 1.2), ch._mat(GOLD, 0.35, 0.7), 8, false)
+	L.bit(F, "ball", Vector3(-197.8, 4.6, 43.0), GOLD, Vector3(0.1, 1.6, 1.6), 0.0, 0.4, GOLD)
+	# the steward's chair behind his desk (the desk and ledger are chapter5's: x -188..-184, z 35.9..38.1)
+	k("chairDesk", -186.0, 34.6, PI, 2.0)
+	folk("scribe", -186.0, 34.3, PI, SIT, 3.0, 0.06)
+	L.bit(F, "box", Vector3(-185.0, 1.22, 37.3), WHITE, Vector3(0.6, 0.03, 0.8), -0.3)
+	_green_lamp(-187.4, 1.2, 36.4)
+	# bookcases along the north wall, the door to the library left open at x -170
+	_bookcase(true, 30.3, -197.6, -175.0, 1.0, 3.2)
+	_bookcase(true, 30.3, -165.0, -151.0, 1.0, 3.2)
+	folk("scribe", -180.0, 32.0, 0.0, WORK, REACH, 0.0)
+	# the fireplace on the south wall, a sofa facing it and two armchairs
+	slab(-190.0, 54.7, -182.0, 55.75, 3.4, Color(0.82, 0.78, 0.7))
+	slab(-190.4, 54.5, -181.6, 55.75, 0.15, Color(0.9, 0.86, 0.78), 3.2)
+	slab(-188.2, 54.65, -183.8, 54.75, 1.6, Color(0.08, 0.06, 0.05))
+	for i in 5:
+		L.bit(F, "ball", Vector3(-187.4 + i * 0.75, 0.4, 55.0), Color(1.0, 0.5, 0.15), Vector3(0.5, 0.5 + (i % 2) * 0.3, 0.3), 0.0, 3.0, Color(1.0, 0.45, 0.1))
+	light(-186.0, 1.5, 53.0, Color(1.0, 0.6, 0.3), 1.6, 12.0)
+	_portrait(-186.0, 5.2, 55.7, PI, 3.0, 2.2)
+	_rug(-186.0, 50.6, 9.0, 6.0, Color(0.2, 0.3, 0.4))
+	k("loungeSofa", -186.0, 48.6, 0.0, 2.0)
+	_armchair(-191.0, 51.8, mface(1, 0))
+	_armchair(-181.0, 51.8, mface(-1, 0))
+	slab(-187.4, 50.8, -184.6, 52.4, 0.45, OAK)
+	model("Mug", -186.0, 51.6, 0.0, 1.0, WHITE, 0.45)
+	# the globe by the window, a pair of palms either side of the door
+	L.bit(F, "cyl", Vector3(-158.0, 0.6, 50.0), OAK, Vector3(0.5, 1.2, 0.5))
+	L.bit(F, "ball", Vector3(-158.0, 1.8, 50.0), Color(0.3, 0.5, 0.68), Vector3(1.4, 1.4, 1.4))
+	L.bit(F, "ring", Vector3(-158.0, 1.8, 50.0), GOLD, Vector3(1.6, 0.06, 1.6), 0.4)
+	for z in [34.5, 45.5]:
+		k("pottedPlant", -151.6, z, 0.0, 2.6)
+	_chandelier(-174.0, 43.0, 5.6, 2.0)
+	light(-176.0, 5.0, 43.0, WARM, 1.5, 26.0)
+
+
+# ---- the royal library (x -198..-150, z -8..30): walls of books, four stacks, reading tables
+func _library() -> void:
+	_bookcase(true, -7.9, -197.6, -150.6, 1.0, 6.0)
+	_bookcase(false, -197.9, -7.0, 29.6, 1.0, 6.0)
+	for z in [-3.0, 3.0, 9.0, 15.0]:
+		box(-187.2, z, Vector3(18.4, 3.2, 1.2), OAK)
+		for s in [-1.0, 1.0]:
+			_bookcase(true, z + s * 0.6, -196.2, -178.2, s, 3.0, 0.0)
+	# the rolling ladder on the north wall: a brass rail and a ladder leaning on it
+	L.bit(F, "box", Vector3(-174.0, 5.2, -6.9), GOLD, Vector3(46.0, 0.06, 0.06))
+	for s in [-0.4, 0.4]:
+		L.bit(F, "box", Vector3(-168.0 + s, 2.7, -5.9), WOOD, Vector3(0.08, 5.4, 0.08), 0.0, 0.0, Color.BLACK)
+	for i in 10:
+		L.bit(F, "box", Vector3(-168.0, 0.5 + i * 0.5, -5.9 + i * -0.09), WOOD, Vector3(0.8, 0.05, 0.08))
+	# two reading tables, chairs down both sides, green lamps; clear of the enfilade at z 10
+	for zc in [-1.0, 21.0]:
+		_rug(-159.0, zc, 13.0, 7.0, Color(0.2, 0.32, 0.25))
+		slab(-164, zc - 1.3, -154, zc + 1.3, 0.85, OAK)
+		slab(-164.1, zc - 1.4, -153.9, zc + 1.4, 0.05, Color(0.15, 0.3, 0.2), 0.85)
+		for x in [-162.0, -159.0, -156.0]:
+			_green_lamp(x, 0.9, zc)
+			model("Chair_1", x, zc - 1.9, 0.0, 1.0, LEATHER)
+			model("Chair_1", x, zc + 1.9, PI, 1.0, LEATHER)
+		model("Book_Stack_1", -160.5, zc - 0.6, 0.3, 1.0, Color.WHITE, 0.9)
+	folk("scribe", -159.0, -2.9, PI, SIT, 1.0, 0.04)
+	folk("gown", -156.0, 22.9, 0.0, SIT, 1.0, 0.04)
+	folk("suit", -162.0, 19.1, PI, SIT, 1.0, 0.04)
+	folk("scribe", -183.0, 0.2, 0.0, WORK, REACH, 0.0)  # in the stacks
+	# a reading corner in the south-east: an armchair and a lamp
+	_armchair(-154.0, 26.6, mface(-1, -0.4))
+	k("lampSquareFloor", -152.4, 28.6, 0.0, 2.2)
+	lamp(-152.4, 3.0, 28.6)
+	_chandelier(-171.0, 10.0, 5.8, 2.0)
+	light(-170.0, 5.0, 10.0, WARM, 1.4, 28.0)
+
+
+# ---- the council chamber (x -198..-150, z 56..88): the long table for sixteen
+func _council() -> void:
+	_rug(-176.0, 73.0, 34.0, 12.0, Color(0.15, 0.22, 0.4))
+	slab(-190, 71, -162, 75, 0.95, OAK)
+	slab(-190.1, 70.9, -161.9, 75.1, 0.05, Color(0.18, 0.32, 0.22), 0.95)
+	for x in range(-188, -162, 4):
+		model("Chair_1", x, 69.8, 0.0, 1.0, LEATHER)
+		model("Chair_1", x, 76.2, PI, 1.0, LEATHER)
+		for zz in [72.0, 74.0]:
+			L.bit(F, "box", Vector3(x, 1.01, zz), WHITE, Vector3(0.6, 0.02, 0.8), rng.randf_range(-0.2, 0.2))
+	box(-192.0, 73.0, Vector3(1.2, 3.0, 1.4), Color(0.55, 0.1, 0.14))  # the King's chair at the head
+	box(-191.6, 73.0, Vector3(1.2, 0.9, 1.4), Color(0.6, 0.12, 0.16))
+	L.bit(F, "ball", Vector3(-192.4, 3.2, 73.0), GOLD, Vector3(0.1, 0.8, 0.8), 0.0, 0.4, GOLD)
+	model("Chair_1", -160.0, 73.0, mface(-1, 0), 1.0, LEATHER)
+	for x in [-182.0, -170.0]:
+		L.bit(F, "cyl", Vector3(x, 1.25, 73.0), GOLD, Vector3(0.12, 0.6, 0.12))
+		for i in 3:
+			lamp(x + (i - 1) * 0.3, 1.6, 73.0, Color(1.0, 0.85, 0.55))
+	folk("suit", -176.0, 69.8, PI, SIT, 3.0, 0.04)
+	folk("scribe", -172.0, 76.2, 0.0, SIT, 1.0, 0.04)
+	# the map of the realm on the west wall, portraits on the north wall, the sideboard
+	L.bit(F, "box", Vector3(-197.85, 3.4, 73.0), Color(0.82, 0.76, 0.58), Vector3(0.05, 4.0, 20.0))
+	L.bit(F, "box", Vector3(-197.9, 3.4, 73.0), OAK, Vector3(0.05, 4.4, 20.6))
+	for i in 6:
+		L.bit(F, "ball", Vector3(-197.8, 2.4 + (i % 3) * 0.9, 66.0 + i * 2.6), [Color(0.3, 0.55, 0.3), Color(0.35, 0.5, 0.75)][i % 2], Vector3(0.04, 1.0, 2.0))
+	for x in [-188.0, -160.0]:
+		_portrait(x, 3.6, 56.3, 0.0)
+	slab(-160, 86.2, -152, 87.75, 1.0, OAK)
+	for x in [-158.5, -156.0, -153.5]:
+		model("Bottle_1", x, 87.0, 0.0, 0.9, Color(0.8, 0.55, 0.25), 1.0)
+	_chandelier(-176.0, 73.0, 5.4, 2.2)
+	light(-176.0, 5.0, 72.0, WARM, 1.5, 24.0)
+
+
+# ---- the Queen's salon (x -150..-105, z -8..32): the fire, the piano, two card tables
+func _salon() -> void:
+	# the fireplace on the north (outer) wall with a sofa and two settees facing it
+	slab(-132.0, -8.0, -124.0, -7.0, 3.4, Color(0.92, 0.88, 0.8))
+	slab(-132.4, -8.0, -123.6, -6.8, 0.15, WHITE, 3.2)
+	slab(-130.2, -7.1, -125.8, -6.95, 1.6, Color(0.08, 0.06, 0.05))
+	for i in 5:
+		L.bit(F, "ball", Vector3(-129.4 + i * 0.75, 0.4, -7.4), Color(1.0, 0.5, 0.15), Vector3(0.5, 0.5 + (i % 2) * 0.3, 0.3), 0.0, 3.0, Color(1.0, 0.45, 0.1))
+	light(-128.0, 1.5, -5.0, Color(1.0, 0.6, 0.3), 1.6, 12.0)
+	L.bit(F, "box", Vector3(-128.0, 5.4, -7.85), GOLD, Vector3(3.6, 2.6, 0.1))
+	L.bit(F, "box", Vector3(-128.0, 5.4, -7.78), Color(0.7, 0.8, 0.88), Vector3(3.2, 2.2, 0.04), 0.0, 0.5, Color(0.5, 0.6, 0.7))
+	_rug(-128.0, 0.0, 11.0, 9.0, Color(0.55, 0.2, 0.3))
+	k("loungeSofa", -128.0, 4.2, PI, 2.0)
+	k("loungeSofa", -132.6, -0.4, mface(1, 0), 1.8)
+	k("loungeSofa", -123.4, -0.4, mface(-1, 0), 1.8)
+	k("tableCoffeeGlass", -128.0, -0.4, 0.0, 2.0)
+	folk("gown", -128.6, 4.0, 0.0, SIT, 2.0, 0.17)
+	folk("gown", -132.4, -0.4, face(1, 0), SIT, 0.0, 0.17)
+	folk("suit", -123.6, 0.2, face(-1, 0), SIT, 0.0, 0.17)
+	# the grand piano in the north-east corner, the pianist on his bench, two listening
+	slab(-116.0, -5.0, -110.4, -1.2, 0.45, Color(0.05, 0.05, 0.06), 0.55)
+	L.bit(F, "box", Vector3(-112.0, 1.5, -2.4), Color(0.05, 0.05, 0.06), Vector3(3.6, 0.05, 2.0), 0.0, 0.0, Color.BLACK, 0.5)  # the lid, propped open
+	for p in [Vector2(-115.6, -4.6), Vector2(-115.6, -1.6), Vector2(-110.8, -3.0)]:
+		box(p.x, p.y, Vector3(0.16, 0.55, 0.16), Color(0.05, 0.05, 0.06))
+	L.bit(F, "box", Vector3(-116.15, 0.92, -3.1), WHITE, Vector3(0.3, 0.06, 3.4))
+	slab(-117.6, -4.0, -116.9, -2.2, 0.5, Color(0.05, 0.05, 0.06))
+	folk("musician", -117.25, -3.1, face(1, 0), SIT, 0.0, 0.5, 2.0)
+	folk("gown", -112.0, 2.0, 0.0, CHAT, 0.0)
+	folk("suit", -110.8, 2.4, 0.0, CHAT, 0.0)
+	# two card tables in the south-west, clear of the enfilade (z 10) and the corridor door
+	for zc in [19.0, 26.0]:
+		L.bit(F, "cyl", Vector3(-141.0, 0.4, zc), Color(0.2, 0.35, 0.25), Vector3(2.0, 0.8, 2.0))
+		for i in 4:
+			var a := i * TAU / 4 + PI / 4
+			var cx: float = -141.0 + cos(a) * 1.6
+			var cz: float = zc + sin(a) * 1.6
+			model("Chair_1", cx, cz, mface(-141.0 - cx, zc - cz), 1.0, GOLD.lightened(0.3))
+			if i != 3:
+				L.folk(F, ["gown", "gown", "suit"][i], Vector3(cx, 0.04, cz), face(-141.0 - cx, zc - cz), SIT, 0.0, rng.randf_range(0.6, 1.0))
+			L.bit(F, "box", Vector3(-141.0 + cos(a) * 0.6, 0.82, zc + sin(a) * 0.6), WHITE, Vector3(0.24, 0.02, 0.34), a)
+	for p in [Vector2(-148.4, -6.4), Vector2(-106.6, 30.4), Vector2(-148.4, 30.4)]:
+		k("pottedPlant", p.x, p.y, 0.0, 2.6)
+	for x in [-140.0, -116.0]:
+		L.bit(F, "box", Vector3(x, 2.6, 31.7), GOLD, Vector3(0.3, 0.6, 0.1))
+		lamp(x, 3.0, 31.5)
+	_chandelier(-128.0, 10.0, 5.6, 2.0)
+	light(-128.0, 5.0, 12.0, WARM, 1.4, 26.0)
+
+
+# ---- the billiard room (x -105..-62, z -8..32): two tables under low lamps, the bar, club chairs
+func _billiards() -> void:
+	for x in [-95.0, -78.0]:
+		_rug(x, 17.5, 11.0, 12.0, Color(0.35, 0.15, 0.1), Color(0.6, 0.45, 0.25))
+		slab(x - 2.6, 14.0, x + 2.6, 21.0, 0.85, Color(0.3, 0.18, 0.1))
+		L.bit(F, "box", Vector3(x, 0.88, 17.5), Color(0.12, 0.45, 0.2), Vector3(4.6, 0.03, 6.4))
+		for b in 6:
+			L.bit(F, "ball", Vector3(x + rng.randf_range(-1.8, 1.8), 0.98, 17.5 + rng.randf_range(-2.6, 2.6)), [WHITE, RED, Color(0.95, 0.8, 0.2), Color(0.1, 0.1, 0.1)][b % 4], Vector3(0.16, 0.16, 0.16))
+		L.bit(F, "box", Vector3(x, 2.6, 17.5), Color(0.1, 0.35, 0.2), Vector3(1.2, 0.2, 5.0), 0.0, 0.4, Color(0.1, 0.3, 0.15))
+		L.bit(F, "box", Vector3(x, 2.48, 17.5), WARM, Vector3(1.0, 0.04, 4.6), 0.0, 2.0, WARM)
+		L.bit(F, "cyl", Vector3(x, 4.6, 17.5), Color(0.2, 0.2, 0.2), Vector3(0.04, 4.0, 0.04))
+	folk("suit", -92.0, 15.6, face(-1, 0.4), WORK, REACH, 0.0)
+	folk("suit", -98.4, 21.6, face(1, -0.6), CHAT, 0.0)
+	folk("suit", -74.6, 19.4, face(-1, 0), WORK, REACH, 0.0)
+	folk("gown", -81.4, 22.6, face(1, -1), CHAT, 0.0)
+	# the cue rack on the west wall, south of the enfilade door
+	L.bit(F, "box", Vector3(-104.7, 2.0, 22.0), OAK, Vector3(0.1, 2.6, 6.0))
+	for i in 10:
+		L.bit(F, "cyl", Vector3(-104.55, 1.6, 19.6 + i * 0.5), Color(0.7, 0.55, 0.35), Vector3(0.05, 2.8, 0.05))
+	# the bar against the east wall, a footman behind it
+	slab(-66.2, -6.0, -65.0, 8.0, 1.1, OAK)
+	slab(-66.3, -6.1, -64.9, 8.1, 0.06, Color(0.85, 0.8, 0.7), 1.1)
+	slab(-62.8, -6.0, -62.2, 8.0, 2.4, OAK)
+	for z in range(-5, 8, 1):
+		L.bit(F, "cyl", Vector3(-62.9, 1.3 + (z % 2) * 0.55, z + 0.4), [Color(0.75, 0.5, 0.2), Color(0.5, 0.7, 0.4), Color(0.9, 0.85, 0.7)][absi(z) % 3], Vector3(0.14, 0.42, 0.14), 0.0, 0.4, Color(0.4, 0.3, 0.2))
+	folk("footman", -63.8, 1.0, face(-1, 0), WORK, DRINK, 0.0)
+	folk("suit", -67.4, 3.0, face(1, 0), WORK, DRINK, 0.0)
+	# four club chairs round a low table in the north-west corner
+	_rug(-98.0, -2.0, 8.0, 7.0, Color(0.3, 0.2, 0.15), Color(0.5, 0.35, 0.2))
+	for p in [Vector2(-100.4, -4.0), Vector2(-95.6, -4.0), Vector2(-100.4, 0.0), Vector2(-95.6, 0.0)]:
+		_armchair(p.x, p.y, mface(-98.0 - p.x, -2.0 - p.y))
+	L.bit(F, "cyl", Vector3(-98.0, 0.25, -2.0), OAK, Vector3(1.4, 0.5, 1.4))
+	folk("suit", -100.2, 0.0, face(1, -1), SIT, 2.0, 0.3)
+	folk("suit", -95.8, -4.0, face(-1, 1), SIT, 1.0, 0.3)
+	_chandelier(-84.0, 6.0, 5.6, 1.6)
+	light(-86.0, 4.0, 12.0, WARM, 1.3, 24.0)
+
+
+# ---- the Portrait Corridor (x -150..-62, z 32..48): the runner, kings on both walls, busts
+func _portrait_corridor() -> void:
+	L.bit(F, "box", Vector3(-106.0, 0.1, 40.0), Color(0.45, 0.08, 0.12), Vector3(88.0, 0.02, 4.4))
+	L.bit(F, "box", Vector3(-106.0, 0.105, 40.0), GOLD, Vector3(88.0, 0.02, 3.8))
+	L.bit(F, "box", Vector3(-106.0, 0.11, 40.0), Color(0.55, 0.1, 0.14), Vector3(88.0, 0.02, 3.4))
+	for x in [-144.0, -120.0, -110.0, -92.0, -76.0, -66.0]:
+		_portrait(x, 3.6, 32.3, 0.0, 2.6, 3.4)
+	for x in [-142.0, -120.0, -112.0, -90.0, -80.0, -64.0]:
+		_portrait(x, 3.6, 47.7, PI, 2.6, 3.4)
+	for p in [Vector2(-137.0, 33.0), Vector2(-115.0, 33.0), Vector2(-101.0, 33.0), Vector2(-71.0, 33.0),
+			Vector2(-137.0, 47.0), Vector2(-116.0, 47.0), Vector2(-86.0, 47.0)]:
+		box(p.x, p.y, Vector3(0.9, 1.3, 0.9), Color(0.85, 0.82, 0.76))
+		L.bit(F, "ball", Vector3(p.x, 1.65, p.y), Color(0.92, 0.9, 0.86), Vector3(0.6, 0.7, 0.55))
+		L.bit(F, "box", Vector3(p.x, 1.4, p.y), Color(0.92, 0.9, 0.86), Vector3(0.8, 0.3, 0.5))
+	for x in [-126.0, -96.0]:
+		slab(x - 1.6, 46.4, x + 1.6, 47.2, 0.5, OAK)
+	folk("gown", -120.0, 45.0, face(0, 1), WORK, ADMIRE, 0.0)
+	folk("suit", -118.9, 45.2, face(0, 1), WORK, ADMIRE, 0.0)
+	folk("gown", -92.0, 35.0, face(0, -1), WORK, ADMIRE, 0.0)
+	for x in [-140.0, -118.0, -96.0, -74.0]:
+		_chandelier(x, 40.0, 5.6, 1.2)
+	light(-130.0, 5.0, 40.0, WARM, 1.2, 26.0)
+	light(-84.0, 5.0, 40.0, WARM, 1.2, 26.0)
+
+
+# ---- the garden room (x -150..-115, z 48..88): orange trees in four beds round the crossing of
+# the garden route (x -130) and the enfilade (z 70); wicker chairs
+func _garden_room() -> void:
+	for c in [Vector2(-140, 59), Vector2(-121, 59), Vector2(-140, 81), Vector2(-121, 81)]:
+		L.bit(F, "box", Vector3(c.x, 0.1, c.y), Color(0.55, 0.5, 0.42), Vector3(10.0, 0.04, 12.0))
+		for d in [Vector2(-2.5, -3), Vector2(2.5, -3), Vector2(-2.5, 3), Vector2(2.5, 3)]:
+			_orange_tree(c.x + d.x, c.y + d.y)
+	for c in [Vector2(-141.0, 66.6), Vector2(-121.0, 73.4)]:
+		L.bit(F, "cyl", Vector3(c.x, 0.35, c.y), Color(0.85, 0.75, 0.55), Vector3(1.0, 0.7, 1.0))
+		for i in 3:
+			var a := i * TAU / 3 + 0.3
+			var px: float = c.x + cos(a) * 1.4
+			var pz: float = c.y + sin(a) * 0.9
+			box(px, pz, Vector3(0.9, 0.5, 0.9), Color(0.8, 0.68, 0.45))
+			if i < 2:
+				L.folk(F, ["gown", "suit"][i], Vector3(px, 0.5, pz), face(c.x - px, c.y - pz), SIT, 2.0, 0.8)
+	model("Mug", -141.0, 66.6, 0.0, 1.0, WHITE, 0.7)
+	for x in [-146.0, -114.0 - 2.0]:
+		k("pottedPlant", x, 86.4, 0.0, 2.4)
+	light(-132.0, 5.0, 68.0, Color(1.0, 0.85, 0.65), 1.3, 26.0)
+	for z in [58.0, 80.0]:
+		lamp(-149.4, 3.0, z)
+		lamp(-115.6, 3.0, z)
+
+
+func _orange_tree(x: float, z: float) -> void:
+	L.bit(F, "box", Vector3(x, 0.4, z), Color(0.92, 0.9, 0.85), Vector3(1.0, 0.8, 1.0))
+	L.bit(F, "cyl", Vector3(x, 1.5, z), Color(0.4, 0.28, 0.18), Vector3(0.14, 1.6, 0.14))
+	L.bit(F, "ball", Vector3(x, 2.6, z), Color(0.2, 0.42, 0.2), Vector3(1.6, 1.4, 1.6))
+	for i in 5:
+		var a := i * TAU / 5 + x
+		L.bit(F, "ball", Vector3(x + cos(a) * 0.7, 2.5 + (i % 2) * 0.35, z + sin(a) * 0.7), Color(1.0, 0.55, 0.1), Vector3(0.2, 0.2, 0.2))
+
+
+# ---- the royal archive (x -115..-85, z 48..88): rows of tall shelving, an aisle each way
+func _archive() -> void:
+	for x in [-110.0, -105.0, -95.0, -90.0]:
+		for zz in [[54.0, 66.0], [74.0, 86.5]]:
+			box(x, (zz[0] + zz[1]) * 0.5, Vector3(1.2, 3.2, zz[1] - zz[0]), Color(0.45, 0.36, 0.26))
+			for s in [-1.0, 1.0]:
+				var z: float = zz[0] + 0.5
+				while z < zz[1] - 0.5:
+					for y in [0.5, 1.2, 1.9, 2.6]:
+						if rng.randf() < 0.85:
+							L.bit(F, "box", Vector3(x + s * 0.62, y, z), [Color(0.75, 0.65, 0.45), Color(0.55, 0.45, 0.3), Color(0.8, 0.78, 0.7)][rng.randi() % 3], Vector3(0.04, 0.4, 0.5))
+					z += 0.6
+	slab(-102.0, 80.0, -98.0, 84.0, 0.82, WOOD)
+	k("chairDesk", -100.0, 85.0, 0.0, 1.8)
+	folk("scribe", -100.0, 85.3, 0.0, SIT, 3.0, 0.06)
+	_green_lamp(-98.8, 0.82, 81.0)
+	model("Book_Stack_2", -101.0, 81.2, 0.2, 1.0, Color.WHITE, 0.82)
+	folk("scribe", -107.5, 60.0, face(1, 0), WORK, REACH, 0.0)
+	for z in [60.0, 80.0]:
+		L.bit(F, "box", Vector3(-100.0, 5.6, z), WARM, Vector3(0.5, 0.08, 10.0), 0.0, 1.2, WARM)
+	light(-100.0, 4.5, 70.0, WARM, 1.0, 22.0)
+
+
+# ---- the treasury (x -85..-62, z 48..88): chests in rows behind a steel cage, a counting table
+func _treasury() -> void:
+	# the cage: solid bars every 0.7 m, x -78..-63, z 54..86.5, a locked gate on the north side
+	var bar := Color(0.35, 0.37, 0.4)
+	var x := -78.0
+	while x <= -63.0:
+		L.bit(F, "cyl", Vector3(x, 1.8, 54.0), bar, Vector3(0.12, 3.6, 0.12))
+		L.bit(F, "cyl", Vector3(x, 1.8, 86.5), bar, Vector3(0.12, 3.6, 0.12))
+		x += 0.7
+	var z := 54.0
+	while z <= 86.5:
+		L.bit(F, "cyl", Vector3(-78.0, 1.8, z), bar, Vector3(0.12, 3.6, 0.12))
+		L.bit(F, "cyl", Vector3(-63.0, 1.8, z), bar, Vector3(0.12, 3.6, 0.12))
+		z += 0.7
+	L.bit(F, "box", Vector3(-70.5, 3.6, 54.0), bar, Vector3(15.0, 0.12, 0.12))
+	L.bit(F, "box", Vector3(-70.5, 3.6, 86.5), bar, Vector3(15.0, 0.12, 0.12))
+	L.bit(F, "box", Vector3(-78.0, 3.6, 70.25), bar, Vector3(0.12, 0.12, 32.5))
+	L.bit(F, "box", Vector3(-63.0, 3.6, 70.25), bar, Vector3(0.12, 0.12, 32.5))
+	L.bit(F, "box", Vector3(-71.0, 1.3, 53.9), GOLD, Vector3(0.3, 0.4, 0.12))  # the gate's lock
+	for zc in [58.0, 64.0, 76.0, 82.0]:
+		for xc in [-74.0, -67.0]:
+			L.prop(F, "dungeon/chest_gold.gltf", Vector3(xc, 0, zc), PI if xc > -70.0 else 0.0, 2.0)
+	for p in [Vector2(-70.5, 61.0), Vector2(-70.5, 79.0)]:
+		L.prop(F, "dungeon/coin_stack_large.gltf", Vector3(p.x, 0, p.y), 0.0, 2.2)
+	# the counting table by the west wall: scales and stacks of coins
+	slab(-84.4, 60.0, -80.6, 64.0, 0.9, WOOD)
+	for i in 6:
+		L.bit(F, "cyl", Vector3(-83.6 + (i % 3) * 0.6, 0.96 + (i / 3) * 0.08, 61.2 + (i / 3) * 1.4), GOLD, Vector3(0.3, 0.12 + i * 0.03, 0.3), 0.0, 0.6, GOLD)
+	L.bit(F, "cyl", Vector3(-82.0, 1.3, 63.0), GOLD, Vector3(0.06, 0.8, 0.06))
+	L.bit(F, "box", Vector3(-82.0, 1.7, 63.0), GOLD, Vector3(1.0, 0.04, 0.06))
+	k("chairDesk", -82.5, 58.8, PI, 1.8)
+	folk("scribe", -82.5, 58.6, PI, SIT, 3.0, 0.06)
+	folk("soldier", -67.0, 50.6, PI, STILL, 0.0)
+	for z2 in [60.0, 80.0]:
+		L.bit(F, "box", Vector3(-70.5, 5.6, z2), COOL, Vector3(4.0, 0.08, 0.5), 0.0, 1.2, COOL)
+	light(-72.0, 4.5, 70.0, COOL, 1.2, 22.0)
+
+
+# =====================================================================================
+# The north gallery (floor "roofs", x -200..80, z -88..-22; inside x -198..78, z -86..-24).
+# Seen mostly from above through the glass roof, so each bay is one strong shape on the floor.
+# =====================================================================================
+
+func gallery() -> void:
+	F = "roofs"
+	L.tag = ""
+	ch._bx(F, Vector3(276, 0.05, 62), Vector3(-60, 0.03, -55), Perf.surface("tiles", Color(0.88, 0.85, 0.78), 0.5), false)
+	# the carpet axis through all four bays
+	L.bit(F, "box", Vector3(-60, 0.08, -55), Color(0.4, 0.07, 0.1), Vector3(274, 0.02, 6.4))
+	L.bit(F, "box", Vector3(-60, 0.085, -55), GOLD, Vector3(274, 0.02, 5.8))
+	L.bit(F, "box", Vector3(-60, 0.09, -55), Color(0.55, 0.1, 0.14), Vector3(274, 0.02, 5.2))
+	# arched screens: three pairs of column groups, an entablature over each
+	var marble: Material = Perf.surface("plaster", Color(0.93, 0.89, 0.81), 0.55)
+	for x in [-130.0, -60.0, 10.0]:
+		for z in [-84.0, -76.0, -68.0, -42.0, -34.0, -26.0]:
+			ch._cy(F, 1.1, 14.0, Vector3(x, 7.0, z), marble, 12)
+			ch._cy(F, 1.5, 0.8, Vector3(x, 0.4, z), ch._mat(GOLD, 0.35, 0.7), 12, false)
+			ch._cy(F, 1.4, 0.8, Vector3(x, 14.2, z), ch._mat(GOLD, 0.35, 0.7), 12, false)
+		for zz in [-76.0, -34.0]:
+			L.bit(F, "box", Vector3(x, 15.2, zz), Color(0.93, 0.89, 0.81), Vector3(2.6, 1.4, 20.0))
+		L.bit(F, "box", Vector3(x, 16.4, -55.0), Color(0.93, 0.89, 0.81), Vector3(2.4, 1.0, 26.0))  # the arch over the axis
+		L.bit(F, "ring", Vector3(x, 16.4, -55.0), GOLD, Vector3(2.6, 1.2, 2.6), 0.0, 0.6, GOLD)
+	_sculpture_hall()
+	_gallery_of_kings()
+	_hall_of_maps()
+	_hall_of_gifts()
+	# chandeliers down the axis, two real lights
+	for x in range(-180, 76, 30):
+		for a in 10:
+			lamp(x + cos(a * TAU / 10) * 2.2, 15.0, -55.0 + sin(a * TAU / 10) * 2.2)
+		L.bit(F, "ring", Vector3(x, 15, -55), GOLD, Vector3(4.6, 0.2, 4.6))
+	light(-120.0, 12.0, -55.0, WARM, 1.6, 70.0)
+	light(0.0, 12.0, -55.0, WARM, 1.6, 70.0)
+	# guests in pairs walking the axis, stopping at each centrepiece; a few on the benches
+	for i in 4:
+		var x0: float = [-190.0, -120.0, -50.0, 20.0][i]
+		var x1: float = x0 + 60.0
+		route("gown", [[x0, -53.6, 4.0, ADMIRE], [x0 + 30.0, -53.6, 5.0, ADMIRE], [x1, -53.6, 4.0, ADMIRE]], 0.7, false, 1)
+		route("suit", [[x0, -56.4, 4.0, ADMIRE], [x0 + 30.0, -56.4, 5.0, ADMIRE], [x1, -56.4, 4.0, ADMIRE]], 0.7, false, 2)
+	F = "hall"
+
+
+func _bust(x: float, z: float) -> void:
+	box(x, z, Vector3(1.4, 1.6, 1.4), Color(0.85, 0.82, 0.76))
+	L.bit(F, "ball", Vector3(x, 2.1, z), Color(0.93, 0.9, 0.86), Vector3(0.8, 0.95, 0.75))
+	L.bit(F, "box", Vector3(x, 1.75, z), Color(0.93, 0.9, 0.86), Vector3(1.1, 0.4, 0.6))
+
+
+func _sculpture_hall() -> void:
+	var c := Vector3(-165, 0, -55)
+	L.bit(F, "cyl", c + Vector3(0, 0.06, 0), Color(0.96, 0.93, 0.86), Vector3(28, 0.02, 28))
+	L.bit(F, "ring", c + Vector3(0, 0.1, 0), GOLD, Vector3(28, 0.1, 28))
+	L.bit(F, "ring", c + Vector3(0, 0.1, 0), Color(0.78, 0.7, 0.55), Vector3(20, 0.1, 20))
+	for i in 8:
+		var a := i * TAU / 8 + PI / 8
+		var p := c + Vector3(cos(a), 0, sin(a)) * 11.0
+		ch._bx(F, Vector3(2.4, 1.5, 2.4), p + Vector3(0, 0.75, 0), ch._mat(Color(0.85, 0.83, 0.78)))
+		L.folk(F, "statue", p + Vector3(0, 1.5, 0), face(c.x - p.x, c.z - p.z), STILL, 0.0, 1.0, -1.0, 0, 2.2)
+	for x in range(-194, -134, 10):
+		_bust(x + 1.0, -85.0)
+		_bust(x + 1.0, -25.0)
+
+
+func _gallery_of_kings() -> void:
+	var c := Vector3(-95, 0.07, -55)
+	for i in 4:
+		L.bit(F, "box", c, Color(0.85, 0.7, 0.38), Vector3(24.0, 0.02, 1.6), i * PI / 4)
+		L.bit(F, "box", c + Vector3(0, 0.005, 0), Color(0.55, 0.12, 0.16), Vector3(14.0, 0.02, 0.8), i * PI / 4 + PI / 8)
+	L.bit(F, "cyl", c + Vector3(0, 0.02, 0), GOLD, Vector3(4.0, 0.02, 4.0), 0.0, 0.3, GOLD)
+	for x in range(-126, -62, 9):
+		L.painting(F, Vector3(x + 2.5, 5.0, -85.9), Vector3(0, 0, 1), 3.6, 6.0)
+		L.painting(F, Vector3(x + 2.5, 5.0, -24.1), Vector3(0, 0, -1), 3.6, 6.0)
+		box(x + 2.5, -82.0, Vector3(3.0, 0.5, 0.8), Color(0.4, 0.28, 0.18))
+		box(x + 2.5, -28.0, Vector3(3.0, 0.5, 0.8), Color(0.4, 0.28, 0.18))
+	folk("gown", -112.5, -81.8, 0.0, SIT, 0.0, 0.5)
+	folk("suit", -85.5, -28.2, PI, SIT, 0.0, 0.5)
+	folk("gown", -76.5, -81.8, 0.0, SIT, 1.0, 0.5)
+
+
+func _hall_of_maps() -> void:
+	# the palace model under glass: the hall and its dome, the wings, the courtyard, the tower
+	slab(-37, -63, -13, -47, 0.9, Color(0.3, 0.19, 0.11))
+	var y := 0.95
+	L.bit(F, "box", Vector3(-25, y + 0.02, -55), Color(0.3, 0.42, 0.28), Vector3(23.4, 0.04, 15.4))
+	L.bit(F, "box", Vector3(-25, y + 0.5, -56), Color(0.9, 0.85, 0.74), Vector3(4.0, 1.0, 4.0))  # the hall
+	L.bit(F, "ball", Vector3(-25, y + 1.1, -56), Color(1.0, 0.85, 0.5), Vector3(1.6, 1.0, 1.6), 0.0, 0.6, Color(1.0, 0.8, 0.4))
+	for s in [-1.0, 1.0]:
+		L.bit(F, "box", Vector3(-25 + s * 4.3, y + 0.33, -56), Color(0.85, 0.8, 0.68), Vector3(4.6, 0.66, 3.4))
+	L.bit(F, "box", Vector3(-25, y + 0.33, -59.2), Color(0.85, 0.8, 0.68), Vector3(9.4, 0.66, 2.2))  # this gallery
+	L.bit(F, "box", Vector3(-25, y + 0.05, -51.0), Color(0.45, 0.62, 0.4), Vector3(6.6, 0.06, 5.0))  # the courtyard
+	L.bit(F, "cyl", Vector3(-25, y + 0.9, -61.4), Color(0.6, 0.58, 0.55), Vector3(0.7, 1.8, 0.7))  # the bell tower
+	L.bit(F, "box", Vector3(-33.0, y + 0.8, -62.0), Color(0.5, 0.52, 0.55), Vector3(0.6, 1.6, 0.6))  # the sentry tower
+	# the glass case
+	for s in [-1.0, 1.0]:
+		L.bit(F, "box", Vector3(-25, y + 0.15, -55 + s * 7.9), Color(0.75, 0.88, 0.95), Vector3(23.8, 0.3, 0.04), 0.0, 0.25, Color(0.4, 0.5, 0.6))
+		L.bit(F, "box", Vector3(-25 + s * 11.9, y + 0.15, -55), Color(0.75, 0.88, 0.95), Vector3(0.04, 0.3, 15.8), 0.0, 0.25, Color(0.4, 0.5, 0.6))
+	for s in [-1.0, 1.0]:  # a low glass rim with a brass edge, so the model shows from the roof
+		L.bit(F, "box", Vector3(-25, y + 0.32, -55 + s * 7.9), GOLD, Vector3(23.8, 0.06, 0.08))
+		L.bit(F, "box", Vector3(-25 + s * 11.9, y + 0.32, -55), GOLD, Vector3(0.08, 0.06, 15.8))
+	light(-25.0, 6.0, -55.0, Color(1.0, 0.9, 0.7), 1.4, 16.0)
+	folk("suit", -25.0, -45.4, PI * 0.0, WORK, ADMIRE, 0.0)
+	folk("gown", -21.0, -45.6, 0.0, WORK, ADMIRE, 0.0)
+	# globes in the corners, map tapestries on the long walls
+	for x in [-56.0, 6.0]:
+		for z in [-83.0, -27.0]:
+			L.bit(F, "cyl", Vector3(x, 0.7, z), Color(0.3, 0.19, 0.11), Vector3(0.6, 1.4, 0.6))
+			L.bit(F, "ball", Vector3(x, 2.2, z), Color(0.3, 0.5, 0.68), Vector3(1.8, 1.8, 1.8))
+			L.bit(F, "ring", Vector3(x, 2.2, z), GOLD, Vector3(2.0, 0.08, 2.0), 0.5)
+	for x in range(-50, 4, 12):
+		for z in [-85.9, -24.1]:
+			L.bit(F, "box", Vector3(x + 4.5, 7.0, z), Color(0.3, 0.19, 0.11), Vector3(9.4, 8.4, 0.1))
+			L.bit(F, "box", Vector3(x + 4.5, 7.0, z + (0.08 if z < -50 else -0.08)), Color(0.84, 0.78, 0.6), Vector3(9.0, 8.0, 0.04))
+			for i in 4:
+				L.bit(F, "ball", Vector3(x + 2.5 + (i % 2) * 4.0, 5.8 + (i / 2) * 2.6, z + (0.1 if z < -50 else -0.1)), [Color(0.35, 0.55, 0.35), Color(0.4, 0.55, 0.75)][i % 2], Vector3(2.6, 1.6, 0.04))
+
+
+func _hall_of_gifts() -> void:
+	for p in [Vector2(32, -66), Vector2(58, -66), Vector2(32, -44), Vector2(58, -44)]:
+		box(p.x, p.y, Vector3(3.6, 1.2, 3.6), Color(0.9, 0.86, 0.78))
+		L.bit(F, "box", Vector3(p.x, 1.24, p.y), Color(0.45, 0.08, 0.14), Vector3(3.4, 0.08, 3.4))
+	model("Vase_4", 32.0, -66.0, 0.0, 2.2, Color(0.4, 0.55, 0.9), 1.28)
+	L.prop(F, "dungeon/chest_gold.gltf", Vector3(58, 1.28, -66), 0.0, 2.0)
+	model("Vase_2", 32.0, -44.0, 0.0, 2.4, Color(0.95, 0.85, 0.4), 1.28)
+	L.bit(F, "ball", Vector3(58.0, 2.2, -44.0), Color(0.6, 0.9, 1.0), Vector3(1.2, 1.2, 1.2), 0.0, 1.0, Color(0.4, 0.8, 1.0))  # a crystal orb
+	for x in range(14, 78, 10):
+		for z in [-86.0, -24.0]:
+			var zc: float = z + (0.8 if z < -50 else -0.8)
+			box(x + 3.0, zc, Vector3(6.0, 1.0, 1.6), Color(0.3, 0.19, 0.11))
+			L.bit(F, "box", Vector3(x + 3.0, 1.6, zc), Color(0.78, 0.9, 0.96), Vector3(5.8, 1.2, 1.4), 0.0, 0.3, Color(0.4, 0.5, 0.6))
+			L.bit(F, "ball", Vector3(x + 3.0, 1.4, zc), [GOLD, Color(0.85, 0.3, 0.3), Color(0.4, 0.7, 0.5)][(x / 10) % 3], Vector3(0.6, 0.6, 0.6))
+	folk("gown", 45.0, -61.0, face(-1, -1), WORK, ADMIRE, 0.0)
+	folk("suit", 46.2, -60.6, face(1, -1), WORK, ADMIRE, 0.0)
+
+
+# =====================================================================================
+# The courtyard garden (x -100..100, z 102..256): a formal garden read from the hall steps.
+# The avenue (x 0) is the killers' route; the powder lift (90, 130) keeps its corner clear.
+# =====================================================================================
+
+const HEDGE := Color(0.16, 0.36, 0.2)
+const GRAVEL := Color(0.78, 0.74, 0.64)
+
+func courtyard() -> void:
+	var hedge: Material = ch._mat(HEDGE)
+	L.tag = "ball"
+	# lawns between the paths, gravel for the avenue, the cross axis and the colonnade walks
+	for s in [-1.0, 1.0]:
+		for gx in range(4):
+			for gz in range(7):
+				L.bit(F, "box", Vector3(s * (19.25 + gx * 18.5), 0.08, 118.0 + gz * 20.0), Color(0.2, 0.36, 0.2), Vector3(18.5, 0.02, 20.0))
+		L.bit(F, "box", Vector3(s * 86.0, 0.09, 176.0), GRAVEL, Vector3(4.0, 0.02, 140.0))
+	L.bit(F, "box", Vector3(0, 0.09, 178.0), GRAVEL, Vector3(16.0, 0.02, 148.0))
+	L.bit(F, "box", Vector3(0, 0.095, 180.0), GRAVEL, Vector3(168.0, 0.02, 6.0))
+	L.bit(F, "cyl", Vector3(0, 0.1, 180.0), GRAVEL, Vector3(26.0, 0.02, 26.0))
+	# parterres: low box hedges round two flower beds and a topiary; a bench outside each long side
+	for x in [-65.0, -25.0, 25.0, 65.0]:
+		for zr in [[121.0, 139.0], [211.0, 229.0]]:
+			_parterre(hedge, x, zr[0], zr[1], true)
+	for x in [-25.0, 25.0]:
+		_parterre(hedge, x, 166.0, 175.0, false)
+		_parterre(hedge, x, 185.0, 194.0, false)
+	for x in [-65.0, 65.0]:
+		_parterre(hedge, x, 160.0, 172.0, false)
+		_parterre(hedge, x, 188.0, 200.0, false)
+	# the avenue: lamp posts with strings of lights, topiary between them
+	for z in range(112, 250, 12):
+		for x in [-9.0, 9.0]:
+			ch._cy(F, 0.15, 4.0, Vector3(x, 2, z), ch._mat(Color(0.15, 0.14, 0.13)), 6, false)
+			lamp(x, 4.3, z)
+		for i in 7:
+			lamp(-7.5 + i * 2.5, 5.2 - 0.6 * sin(PI * i / 6.0), z, [Color(1.0, 0.5, 0.5), Color(1.0, 0.85, 0.4), Color(0.5, 0.9, 0.6), Color(0.6, 0.7, 1.0)][i % 4])
+		if z + 6 < 246 and absf(z + 6.0 - 180.0) > 14.0:
+			for x in [-11.5, 11.5]:
+				_topiary(x, z + 6.0)
+	# the fountain and a ring of benches facing it
+	ch._cy(F, 7.0, 1.0, Vector3(0, 0.5, 180), Perf.surface("rock", Color(0.65, 0.65, 0.66), 0.8), 24)
+	L.bit(F, "cyl", Vector3(0, 1.0, 180), Color(0.3, 0.65, 0.85), Vector3(13, 0.1, 13), 0.0, 0.8, Color(0.25, 0.55, 0.75))
+	ch._cy(F, 0.8, 4.0, Vector3(0, 3.0, 180), Perf.surface("rock", Color(0.7, 0.7, 0.7), 0.8), 10)
+	L.folk(F, "statue", Vector3(0, 5.0, 180), 0.0, STILL, 0.0, 1.0, 0.0, 0, 2.4)
+	for a in 12:
+		L.bit(F, "ball", Vector3(0, 1.2, 180) + Vector3(cos(a * TAU / 12), 0, sin(a * TAU / 12)) * 6.4, Color(0.8, 0.92, 1.0), Vector3(0.35, 0.8, 0.35), 0.0, 1.0, Color(0.6, 0.8, 1.0))
+	for i in 8:
+		var a := i * TAU / 8 + PI / 8
+		var p := Vector3(cos(a) * 10.8, 0, 180.0 + sin(a) * 10.8)
+		box(p.x, p.z, Vector3(2.4, 0.5, 0.8), Color(0.4, 0.28, 0.18), -a + PI * 0.5)
+		if i % 3 == 0:
+			L.folk(F, ["gown", "suit"][i % 2], p + Vector3(0, 0.5, 0), face(-p.x, 180.0 - p.z), SIT, 0.0, 0.8)
+	# the pavilions on the cross axis: the band plays in the west one, drinks in the east one
+	for s in [-1.0, 1.0]:
+		_pavilion(s * 60.0, 180.0)
+	for i in 5:
+		var a := deg_to_rad(-70.0 + i * 35.0)
+		var px := -60.0 + cos(a) * 3.6
+		var pz := 180.0 + sin(a) * 3.6
+		L.folk(F, "musician", Vector3(px, 0.24, pz), face(1, 0), HOP, 0.0, 2.0, -1.0, i % 3)
+	folk("suit", -57.2, 180.0, face(-1, 0), HOP, 0.0, 0.24, 3.0)  # the bandmaster
+	slab(58.4, 177.0, 61.6, 183.0, 1.1, WHITE, 0.24)
+	for z in [178.0, 180.0, 182.0]:
+		model("Bottle_1", 60.0, z, 0.0, 0.9, Color(0.6, 0.95, 0.7), 1.4)
+	folk("waiter", 62.6, 179.0, face(-1, 0), WORK, DRINK, 0.24)
+	folk("waiter", 62.6, 181.6, face(-1, 0), WORK, REACH, 0.24)
+	for p in [Vector2(54.6, 178.4), Vector2(54.6, 181.6), Vector2(52.0, 180.0)]:
+		L.folk(F, ["gown", "suit", "gown"][int(p.x) % 3], Vector3(p.x, 0, p.y), face(60.0 - p.x, 180.0 - p.y), CHAT, 0.0, 0.8)
+	# the powder lift's service corner: a hedge screen with a gap facing the lift
+	for zz in [[118.0, 126.0], [134.0, 142.0]]:
+		ch._bx(F, Vector3(1.0, 1.6, zz[1] - zz[0]), Vector3(80.0, 0.8, (zz[0] + zz[1]) * 0.5), hedge)
+	ch._bx(F, Vector3(12.0, 1.6, 1.0), Vector3(86.0, 0.8, 142.0), hedge)
+	# the sentry box by the route-intel guard
+	slab(36.0, 147.0, 38.4, 149.4, 3.0, Color(0.25, 0.3, 0.32))
+	L.bit(F, "box", Vector3(37.2, 3.1, 148.2), RED, Vector3(2.8, 0.2, 2.8))
+	# the gate's giant statues; lanterns between the colonnade columns
+	for x in [-16.0, 16.0]:
+		ch._bx(F, Vector3(4, 3, 4), Vector3(x, 1.5, 248), ch._mat(Color(0.6, 0.6, 0.62)))
+		L.folk(F, "statue", Vector3(x, 3, 248), 0.0, STILL, 0.0, 1.0, 0.0, 0, 5.5)
+	for z in range(116, 250, 12):
+		for x in [-95.0, 95.0]:
+			lamp(x, 10.5, z)
+	# guests: couples on the walks between the beds, stopping at the flowers and the fountain
+	route("gown", [[-45.0, 116.0, 4.0, ADMIRE], [-45.0, 145.4, 0.0, IDLE], [-20.0, 145.4, 0.0, IDLE], [-20.0, 158.0, 5.0, ADMIRE]], 0.7, false, 1)
+	route("suit", [[-44.0, 116.6, 4.0, ADMIRE], [-44.0, 146.0, 0.0, IDLE], [-19.0, 146.0, 0.0, IDLE], [-19.0, 158.6, 5.0, ADMIRE]], 0.7, false, 2)
+	route("gown", [[45.0, 244.0, 4.0, ADMIRE], [45.0, 206.0, 0.0, IDLE], [20.0, 206.0, 0.0, IDLE], [20.0, 198.0, 5.0, ADMIRE]], 0.7, false, 1)
+	route("suit", [[45.6, 243.4, 4.0, ADMIRE], [45.6, 205.4, 0.0, IDLE], [19.0, 205.4, 0.0, IDLE], [19.0, 198.6, 5.0, ADMIRE]], 0.7, false, 2)
+	route("gown", [[-86.0, 112.0, 4.0, IDLE], [-86.0, 244.0, 4.0, IDLE]], 0.8, false, 1)
+	route("suit", [[86.0, 244.0, 4.0, IDLE], [86.0, 150.0, 4.0, IDLE]], 0.8, false, 2)
+	for c in [Vector3(-45, 0, 205), Vector3(45, 0, 152), Vector3(-30, 0, 113)]:
+		for i in 3:
+			var a := i * TAU / 3 + 0.4
+			var p: Vector3 = c + Vector3(cos(a), 0, sin(a)) * 1.0
+			L.folk(F, ["gown", "suit", "gown"][i], p, face(c.x - p.x, c.z - p.z), CHAT, 0.0, rng.randf_range(0.7, 1.0))
+	L.tag = ""
+	# birds on the lawns and the hedge tops only; flocks overhead
+	for i in 24:
+		var x: float = [-65.0, -25.0, 25.0, 65.0][i % 4] + rng.randf_range(-10.0, 10.0)
+		var z: float = [121.0, 139.0, 211.0, 229.0][(i / 4) % 4]
+		L.folk(F, "bird", Vector3(x, 0.9, z), rng.randf() * TAU, CHAT, 0.0, rng.randf_range(2.0, 3.5), -1.0, -1, 1.5)
+	for i in 14:
+		L.folk(F, "bird", Vector3([-1.0, 1.0][i % 2] * rng.randf_range(30.0, 50.0), 0.1, rng.randf_range(142.0, 158.0) if i < 7 else rng.randf_range(202.0, 208.0)), rng.randf() * TAU, CHAT, 0.0, rng.randf_range(2.0, 3.5), -1.0, -1, 1.5)
+	L.flock(F, Vector3(0, 30, 180), 24, 18.0)
+	L.flock(F, Vector3(-60, 26, 140), 16, 10.0)
+	L.flock(F, Vector3(60, 34, 220), 18, 14.0)
+
+
+## A parterre between z0 and z1 centred on x (22 m wide): a low hedge border with a gap in the
+## middle of each long side, two flower beds and a topiary; full ones get a bench at each gap.
+func _parterre(hedge: Material, x: float, z0: float, z1: float, full: bool) -> void:
+	var zc := (z0 + z1) * 0.5
+	for z in [z0, z1]:
+		ch._bx(F, Vector3(9.0, 0.9, 1.0), Vector3(x - 6.5, 0.45, z), hedge)
+		ch._bx(F, Vector3(9.0, 0.9, 1.0), Vector3(x + 6.5, 0.45, z), hedge)
+	for s in [-1.0, 1.0]:
+		ch._bx(F, Vector3(1.0, 0.9, z1 - z0), Vector3(x + s * 11.0, 0.45, zc), hedge)
+	var beds: Array = [-5.5, 5.5] if full else [-6.0, 0.0, 6.0]
+	for dx in beds:
+		L.flowers(F, Vector3(x + dx, 0, zc), 12 if full else 7, 2.6 if full else 1.8)
+	if full:
+		_topiary(x, zc)
+		for z in [z0 - 1.6, z1 + 1.6]:
+			box(x, z, Vector3(2.4, 0.5, 0.8), Color(0.4, 0.28, 0.18))
+
+
+func _topiary(x: float, z: float) -> void:
+	L.bit(F, "cyl", Vector3(x, 0.4, z), Color(0.55, 0.38, 0.28), Vector3(1.0, 0.8, 1.0))
+	L.bit(F, "ball", Vector3(x, 1.5, z), HEDGE.lightened(0.1), Vector3(1.6, 1.6, 1.6))
+	L.bit(F, "ball", Vector3(x, 2.6, z), HEDGE.lightened(0.1), Vector3(1.1, 1.1, 1.1))
+	L.bit(F, "ball", Vector3(x, 3.3, z), HEDGE.lightened(0.1), Vector3(0.6, 0.6, 0.6))
+
+
+func _pavilion(x: float, z: float) -> void:
+	L.bit(F, "cyl", Vector3(x, 0.12, z), Color(0.9, 0.86, 0.78), Vector3(14.0, 0.24, 14.0))  # low enough to step on
+	for i in 8:
+		var a := i * TAU / 8 + PI / 8
+		ch._cy(F, 0.3, 5.6, Vector3(x + cos(a) * 6.4, 3.1, z + sin(a) * 6.4), ch._mat(Color(0.95, 0.93, 0.88)), 8)
+	L.bit(F, "cyl", Vector3(x, 6.1, z), Color(0.95, 0.93, 0.88), Vector3(14.4, 0.4, 14.4))
+	L.bit(F, "ball", Vector3(x, 6.6, z), Color(0.3, 0.5, 0.4), Vector3(13.6, 4.0, 13.6))
+	L.bit(F, "ball", Vector3(x, 8.7, z), GOLD, Vector3(0.6, 0.6, 0.6))
+	for i in 8:
+		var a := i * TAU / 8
+		lamp(x + cos(a) * 6.4, 5.6, z + sin(a) * 6.4)
+	light(x, 4.5, z, WARM, 1.4, 16.0)

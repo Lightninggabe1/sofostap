@@ -2793,14 +2793,10 @@ func _build_wings() -> void:
 	_building(f, -200, -60, -10, 90, 20, wall, [{"side": "e", "at": 40.0, "w": 10.0, "h": 10.0}, {"side": "s", "at": -130.0, "w": 6.0, "h": 5.0}], 0.0, true, true, true)
 	# the staff wing's rooms are built by hand in rooms5.gd (east())
 	_sign(f, "KITCHENS", Vector3(155, 7, 91.2) - ORIGIN[f], 0.0, Color(1.0, 0.9, 0.7), 96)
-	# study and treasury: bookcases, the desk with the ledger, chests of gold
-	for z in range(0, 90, 10):
-		_prop(f, "office/bookcaseClosedWide.glb", Vector3(-197, 0, z) - ORIGIN[f], PI * 0.5, 2.0, true)
+	# the study wing's rooms are built by hand in rooms5.gd (west()); the steward's desk and its
+	# ledger stay here because the heist uses them
 	_bx(f, Vector3(4, 1.2, 2.2), Vector3(-186, 0.6, 37), _mat(Color(0.35, 0.2, 0.1), 0.5))
 	_bx(f, Vector3(0.6, 0.1, 0.8), Vector3(-186, 1.25, 37), _glow(GREEN, 1.5), false)  # the ledger
-	for i in 6:
-		_prop(f, "dungeon/chest_gold.gltf", Vector3(-110 + i * 8, 0, 80) - ORIGIN[f], 0.0, 2.0)
-	_prop(f, "dungeon/coin_stack_large.gltf", Vector3(-100, 0, 70) - ORIGIN[f], 0.0, 2.5)
 	_sign(f, "ROYAL STUDY", Vector3(-130, 7, 91.2) - ORIGIN[f], 0.0, Color(1.0, 0.9, 0.7), 96)
 	var sl := _light(f, Vector3(-170, 8, 40) - ORIGIN[f], Color(1.0, 0.75, 0.45), 2.5, 45.0)
 	sl.shadow_enabled = false
@@ -3359,7 +3355,15 @@ func _room_shots(folder: String) -> void:
 			["changing", Vector3(196, 4, 28), Vector3(170, 1, 2)], ["laundry", Vector3(196, 4.5, 88), Vector3(170, 0.5, 64)],
 			["quarters", Vector3(150, 4, 16), Vector3(130, 0.5, -6)], ["corridor", Vector3(157, 2.2, 86), Vector3(157, 1.5, 20)],
 			["control_a", Vector3(-227.5, 17.2, -103.5), Vector3(-244, 15.0, -114)], ["control_b", Vector3(-245.5, 17.4, -121.5), Vector3(-233, 14.5, -108)],
-			["control_top", Vector3(-236, 19.6, -102.0), Vector3(-236, 14, -114)]]:
+			["control_top", Vector3(-236, 19.6, -102.0), Vector3(-236, 14, -114)],
+			["w_study", Vector3(-152, 4.5, 52), Vector3(-192, 1, 38)], ["w_library", Vector3(-152, 5, 28), Vector3(-185, 1, 0)],
+			["w_council", Vector3(-152, 4.5, 86), Vector3(-180, 1, 70)], ["w_salon", Vector3(-107, 4.5, 30), Vector3(-130, 1, 0)],
+			["w_billiards", Vector3(-64, 4.5, 30), Vector3(-90, 1, 14)], ["w_corridor", Vector3(-64, 2.5, 40), Vector3(-150, 1.5, 40)],
+			["w_garden", Vector3(-116, 4.5, 86), Vector3(-140, 1, 56)], ["w_treasury", Vector3(-84, 4, 50), Vector3(-66, 1, 80)],
+			["w_above", Vector3(-100, 17, 80), Vector3(-150, 0, 30)],
+			["g_above", Vector3(-150, 19, -35), Vector3(-110, 0, -62)], ["g_maps", Vector3(-48, 7, -30), Vector3(-25, 1, -55)],
+			["c_steps", Vector3(0, 12, 106), Vector3(0, 0, 180)], ["c_bandstand", Vector3(-38, 4, 170), Vector3(-60, 2, 180)],
+			["c_parterre", Vector3(-48, 5, 112), Vector3(-65, 0, 130)]]:
 		if only != "" and not str(s[0]).begins_with(only):
 			continue
 		cam.make_current()
@@ -3367,7 +3371,7 @@ func _room_shots(folder: String) -> void:
 		cam.look_at(s[2])
 		main.camera_rig.global_position = s[1]
 		cull_eyes = [s[1]]
-		_show_floor("bailey" if str(s[0]).begins_with("control") else "hall")
+		_show_floor("bailey" if str(s[0]).begins_with("control") else ("roofs" if str(s[0]).begins_with("g_") else "hall"))
 		for k in 50:
 			await get_tree().process_frame
 		_t_shot(folder, "ROOM", s[0])

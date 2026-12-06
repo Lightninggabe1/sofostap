@@ -423,9 +423,9 @@ func build() -> void:
 	var rooms = preload("res://scripts/rooms5.gd").new(ch)  # the hall and the staff wing, by hand
 	rooms.hall()
 	rooms.east()
-	_study()
-	_gallery()
-	_courtyard()
+	rooms.west()  # the study wing, the north gallery and the courtyard garden, by hand too
+	rooms.gallery()
+	rooms.courtyard()
 	_grounds()
 	_bailey()
 	_road()

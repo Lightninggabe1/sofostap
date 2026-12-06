@@ -67,11 +67,8 @@ func build() -> void:
 	_map_bits()
 	L.bit_cell = "fill"
 	# indoors
-	_area("hall", Rect2(-198, -8, 136, 96), 0.0, "study", true)
-	_area("roofs", Rect2(-198, -86, 276, 62), 0.0, "gallery", true)
 	_area("cellars", Rect2(-58, -18, 116, 116), -16.0, "cellar", true)
 	# outdoors
-	_area("hall", Rect2(-95, 102, 190, 154), 0.0, "garden", false)
 	_area("hall", Rect2(-276, 94, 177, 162), 0.0, "orchard", false)
 	_area("hall", Rect2(99, 94, 177, 162), 0.0, "stable", false)
 	_area("hall", Rect2(84, -96, 192, 82), 0.0, "veg", false)

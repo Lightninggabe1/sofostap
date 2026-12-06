@@ -170,7 +170,7 @@ func _reached() -> void:
 	ch.main.hud.show_banner("ALARM LEVEL %d" % alarm, "A squad got through: more guards inside the palace", 3.0)
 	ch.radio("DRAGON", "A squad reached the hall. They're nervous now: more guards inside. Killers, the next one doesn't get through.", 4.0, true)
 	# more guards inside: by the dais, the kitchen door and the study door
-	var spots := [Vector3(-12, 0, -2), Vector3(52, 0, 44), Vector3(-52, 0, 36), Vector3(14, 0, 70), Vector3(157, 0, 64), Vector3(-150, 0, 50)]
+	var spots := [Vector3(-12, 0, -2), Vector3(52, 0, 44), Vector3(-52, 0, 36), Vector3(14, 0, 70), Vector3(157, 0, 64), Vector3(-140, 0, 44)]
 	for i in 2:
 		var at: Vector3 = spots[(alarm * 2 + i) % spots.size()]
 		ch._g("hall", at, 0, randf() * TAU, [Vector2(at.x - 6, at.z), Vector2(at.x + 6, at.z)])
