@@ -695,6 +695,46 @@ static func make_simple(spec: Dictionary) -> Node3D:
 					stem.rotation.z = side * -0.9
 					var palm := blob(head, horn_col, Vector3(side * hr * 1.45, hr * 1.35, 0), Vector3(hr * 0.6, hr * 0.12, hr * 0.45), 10)
 					palm.rotation.z = side * 0.35
+			"sweater":  # Lasagna's knitted jumper, with a white stripe
+				var knit := fabric(spec.get("sweater", Color(0.78, 0.22, 0.2)))
+				var jumper := blob(body, knit, Vector3(0, bs.y * 1.05, 0), Vector3(bs.x * 1.06, bs.y * 0.62, bs.z * 1.06), 16)
+				jumper.name = "Sweater"
+				var stripe := MeshInstance3D.new()
+				var st := TorusMesh.new()
+				st.inner_radius = bs.x * 0.98
+				st.outer_radius = bs.x * 1.1
+				stripe.mesh = st
+				stripe.material_override = fabric(Color(0.96, 0.94, 0.88))
+				stripe.position = Vector3(0, bs.y * 1.15, 0)
+				stripe.scale = Vector3(1.0, 0.5, bs.z / bs.x)
+				body.add_child(stripe)
+			"spines":  # Melon's prickles: soft felt spikes over the back and the top of the head
+				var spine := fabric(col.darkened(0.3))
+				for i in 18:
+					var a := (i % 6) / 5.0 * 2.4 - 1.2
+					var row := i / 6
+					var sp := MeshInstance3D.new()
+					var cm := CylinderMesh.new()
+					cm.top_radius = 0.0
+					cm.bottom_radius = 0.035
+					cm.height = 0.13
+					sp.mesh = cm
+					sp.material_override = spine
+					var up := 0.55 + row * 0.45
+					sp.position = Vector3(sin(a) * bs.x * 0.92, bs.y * up, bs.z * 0.55 + cos(a) * bs.z * 0.35)
+					sp.rotation = Vector3(0.9 - row * 0.25, 0, -sin(a) * 0.8)
+					body.add_child(sp)
+				for i in 5:
+					var sp2 := MeshInstance3D.new()
+					var cm2 := CylinderMesh.new()
+					cm2.top_radius = 0.0
+					cm2.bottom_radius = 0.03
+					cm2.height = 0.1
+					sp2.mesh = cm2
+					sp2.material_override = spine
+					sp2.position = Vector3((i - 2) * hr * 0.32, hr * 0.85, hr * 0.35)
+					sp2.rotation = Vector3(0.7, 0, -(i - 2) * 0.25)
+					head.add_child(sp2)
 			"mane":
 				var colours := [Color(1, 0.4, 0.5), Color(1, 0.75, 0.3), Color(0.5, 0.9, 0.5), Color(0.45, 0.7, 1), Color(0.75, 0.5, 1)]
 				for i in colours.size():

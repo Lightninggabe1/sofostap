@@ -380,10 +380,11 @@ func _draw_walls(at: Vector3, yaw: float, c: Vector2, r: float, k: float) -> voi
 			if v.distance_to(c) > r - 1.0:
 				outside += 1
 		if outside == 0:
-			draw_colored_polygon(q, col)
+			if not Geometry2D.triangulate_polygon(q).is_empty():  # a sliver can't be drawn
+				draw_colored_polygon(q, col)
 		else:
 			for part in Geometry2D.intersect_polygons(q, circle):  # cut off at the rim
-				if part.size() >= 3:
+				if part.size() >= 3 and not Geometry2D.triangulate_polygon(part).is_empty():
 					draw_colored_polygon(part, col)
 
 

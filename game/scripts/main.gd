@@ -15,6 +15,7 @@ const CHAPTERS := {
 	"chapter3": preload("res://scripts/chapter3.gd"),
 	"chapter4": preload("res://scripts/chapter4.gd"),
 	"chapter5": preload("res://scripts/chapter5.gd"),
+	"chapter6": preload("res://scripts/chapter6.gd"),
 }
 const WorldMapScript := preload("res://scripts/world_map.gd")
 const MoonlitMapScript := preload("res://scripts/moonlit_map.gd")
@@ -253,6 +254,10 @@ func _start_audio() -> void:
 			SFX.ambience("amb_field")
 			SFX.music("music_battle")
 			SFX.music_follows_intensity = false
+		"chapter6":
+			SFX.ambience("amb_storm")
+			SFX.music("music_battle")
+			SFX.music_follows_intensity = true
 		"minnashore", "mission", "chapter2", "chapter3", "chapter4", "chapter5":
 			SFX.ambience("amb_field")
 			SFX.music("music_fight")
@@ -528,6 +533,9 @@ func _on_toy_ko() -> void:
 	for t in toys:
 		if not t.is_down():
 			return
+	if mission and mission.has_method("on_wipe"):
+		mission.on_wipe()  # Chapter 6: everyone wakes at the last lantern they lit
+		return
 	# Tension without frustration: a full wipe costs a little time, never progress.
 	busy = true
 	hud.show_banner("SQUAD DOWN!", "Little Bright is on her way...", 2.6)

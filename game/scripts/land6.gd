@@ -1,0 +1,505 @@
+extends RefCounted
+## Chapter 6's map (design/chapter6-plan.md, section 2): one connected stretch of Glenwood, north
+## to south: the rebuilt palace, the village on the slope, the stream and its stone bridge, the
+## farm fields cut by three hedgerows, and Glenwood Forest with Wilden's camp in its edge.
+## Everything is in sight of everything else; the palace keep shows from the forest.
+## North is -Z. One area ("glenwood"), its origin at the world origin.
+
+const F := "glenwood"
+
+# where things are (world x, z)
+const PALACE := Vector3(0, 0, -165)
+const GATE_Z := -149.0  # the palace's south wall and gate
+const VILLAGE := Vector3(0, 0, -100)
+const GREEN := Vector3(-20, 0, -96)  # the village green and its well
+const CHAPEL := Vector3(30, 0, -112)
+const STREAM_Z := -42.0
+const BRIDGE_HALF := 5.0  # the bridge is 10 m wide, on the road
+const FORDS := [-72.0, 72.0]  # shallow crossings either side
+const HEDGES := [72.0, 36.0, 2.0]  # the three hedgerows, front (south) to back
+const HEDGE_GAPS := [0.0, -46.0, 46.0, -88.0, 88.0]  # gateways through each hedge
+const MILL := Vector3(-62, 0, 46)
+const MILL_TOP := 10.0  # the mill's gallery floor
+const FARM := Vector3(-84, 0, 18)
+const FIREBREAK := [Vector3(-82, 0, 54), Vector3(-30, 0, 54), Vector3(30, 0, 54), Vector3(82, 0, 54)]
+const FOREST_Z := 112.0  # the treeline
+const CAMP := Vector3(0, 0, 148)
+const TENT := Vector3(28, 0, 160)  # Hask's grand tent
+const DRUMS := Vector3(-26, 0, 150)  # the drum stage
+const COOKERY := Vector3(48, 0, 146)
+const PINE := Vector3(-56, 0, 120)  # Hedwig's lookout pine
+const CATAPULTS := [Vector3(-44, 0, 126), Vector3(12, 0, 130), Vector3(52, 0, 124)]
+const MUD_BANK := Vector3(-34, 0, 112)  # where Lasagna slides out of the forest
+const FOREST_HIDE := Vector3(-98, 0, 116)  # where the forest team starts, in the ferns
+const RAI := Vector3(0, 0, 62)  # Rai's banner behind the front hedge
+const THUMP_FIELD := Vector3(0, 0, -16)  # between the bridge and the back hedge
+const LANTERNS := {
+	"gate": Vector3(6, 0, -141),
+	"green": Vector3(-11, 0, -92),
+	"bridge": Vector3(9, 0, -50),
+	"mill": Vector3(-52, 0, 38),
+	"forest": Vector3(-88, 0, 106),
+}
+## Things Colonel Thump's beetle can slam into (centre, radius): haystacks, the cart, the
+## bridge piers and the old stone byre.
+const CRASH := [
+	[Vector3(-15, 0, -12), 2.2], [Vector3(16, 0, -20), 2.2], [Vector3(-8, 0, -26), 2.0],
+	[Vector3(22, 0, -4), 2.0], [Vector3(-26, 0, -2), 2.6], [Vector3(-6.5, 0, -34), 1.6],
+	[Vector3(6.5, 0, -34), 1.6], [Vector3(30, 0, -22), 3.0],
+]
+
+var ch  # chapter6.gd
+var mats := {}
+
+
+func _init(chapter) -> void:
+	ch = chapter
+
+
+func m(key: String) -> Material:
+	if mats.has(key):
+		return mats[key]
+	var out: Material
+	match key:
+		"grass":
+			out = Perf.surface("grass", Color(0.36, 0.44, 0.26), 0.95)
+		"mud":
+			out = Perf.surface("dirt", Color(0.36, 0.28, 0.2), 0.7)
+		"road":
+			out = Perf.surface("dirt", Color(0.48, 0.4, 0.3), 0.85)
+		"cobble":
+			out = Perf.surface("cobble", Color(0.55, 0.53, 0.5), 0.8)
+		"stone":
+			out = Perf.surface("rock", Color(0.66, 0.64, 0.6), 0.9)
+		"ashlar":
+			out = Perf.surface("ashlar", Color(0.74, 0.72, 0.68), 0.85)
+		"planks":
+			out = Perf.surface("planks", Color(0.46, 0.34, 0.24), 0.85)
+		"plaster":
+			out = Perf.surface("plaster", Color(0.88, 0.84, 0.76), 0.9)
+		"thatch":
+			out = Perf.surface("dirt", Color(0.62, 0.5, 0.3), 0.95)
+		"roof_blue":
+			out = Plush.fabric(Color(0.3, 0.36, 0.7))
+		"wheat":
+			out = Perf.mat(Color(0.78, 0.66, 0.36), 0.95)
+		"stubble":
+			out = Perf.mat(Color(0.5, 0.44, 0.28), 0.95)
+		"hedge":
+			out = Perf.mat(Color(0.2, 0.32, 0.16), 0.95)
+		"water":
+			var w := StandardMaterial3D.new()
+			w.albedo_color = Color(0.16, 0.22, 0.24)
+			w.roughness = 0.08
+			w.metallic = 0.3
+			out = w
+		"bark":
+			out = Perf.mat(Color(0.3, 0.22, 0.15), 0.95)
+		"moss":
+			out = Perf.mat(Color(0.28, 0.4, 0.18), 0.95)
+		"leaf":
+			out = Plush.fabric(Color(0.32, 0.5, 0.22))
+		"leaf_dark":
+			out = Plush.fabric(Color(0.2, 0.34, 0.16))
+		"reed":
+			out = Perf.mat(Color(0.66, 0.6, 0.38), 0.95)
+		"moon":
+			out = Plush.fabric(Color(0.3, 0.36, 0.78))
+		_:
+			out = Perf.mat(Color.MAGENTA)
+	mats[key] = out
+	return out
+
+
+## An invisible wall.
+func block(size: Vector3, at: Vector3, yaw := 0.0) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	ch.floors[F].add_child(sb)
+	sb.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	col.shape = sh
+	sb.add_child(col)
+	return sb
+
+
+## A box that can turn (ch._box only sits square to the world).
+func box(size: Vector3, at: Vector3, mat: Material, yaw := 0.0, solid := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = mat
+	ch.floors[F].add_child(mi)
+	mi.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	if solid:
+		block(size, at, yaw)
+	return mi
+
+
+func build() -> void:
+	_ground()
+	_palace()
+	_village()
+	_stream()
+	_fields()
+	_mill_and_farm()
+	_forest()
+	_camp()
+	_edges()
+
+
+# ---------- the land ----------
+
+func _ground() -> void:
+	ch._box(F, Vector3(300, 1, 440), Vector3(0, -0.5, 0), m("grass"))
+	# the road from the palace gate, through the village, over the bridge, through the fields
+	# and into the forest
+	ch._box(F, Vector3(6, 0.04, 80), Vector3(0, 0.02, -110), m("cobble"), false)
+	ch._box(F, Vector3(6, 0.04, 66), Vector3(0, 0.02, -5), m("road"), false)
+	ch._box(F, Vector3(6, 0.04, 110), Vector3(0, 0.02, 85), m("mud"), false)
+	# the lane across the village
+	ch._box(F, Vector3(90, 0.04, 4.5), Vector3(0, 0.025, -96), m("cobble"), false)
+
+
+## The world stops at the sea cliffs (west), the downs (east), behind the palace and deep in
+## the forest.
+func _edges() -> void:
+	block(Vector3(2, 10, 440), Vector3(-146, 5, 0))
+	block(Vector3(2, 10, 440), Vector3(146, 5, 0))
+	block(Vector3(300, 10, 2), Vector3(0, 5, -214))
+	block(Vector3(300, 10, 2), Vector3(0, 5, 196))
+
+
+# ---------- the palace (rebuilt after Chapter 4: whole again, and this time it holds) ----------
+
+func _palace() -> void:
+	const S := 4.0
+	var p := PALACE
+	ch._box(F, Vector3(34, 0.06, 34), p + Vector3(0, 0.03, 0), m("cobble"), false)
+	for i in 7:
+		ch._prop(F, "castle/wall.glb", p + Vector3(-12.0 + i * 4.0, 0, -16), 0.0, S)
+		ch._prop(F, "castle/wall.glb", p + Vector3(-16, 0, -12.0 + i * 4.0), PI * 0.5, S)
+		ch._prop(F, "castle/wall.glb", p + Vector3(16, 0, -12.0 + i * 4.0), PI * 0.5, S)
+	for x in [-14.0, -10.0, -6.0, 6.0, 10.0, 14.0]:
+		ch._prop(F, "castle/wall.glb", p + Vector3(x, 0, 16), 0.0, S)
+	block(Vector3(34, 6, 1.6), p + Vector3(0, 3, -16))
+	block(Vector3(1.6, 6, 34), p + Vector3(-16, 3, 0))
+	block(Vector3(1.6, 6, 34), p + Vector3(16, 3, 0))
+	block(Vector3(12, 6, 1.6), p + Vector3(-10, 3, 16))
+	block(Vector3(12, 6, 1.6), p + Vector3(10, 3, 16))
+	for c in [Vector3(-16, 0, -16), Vector3(16, 0, -16), Vector3(-16, 0, 16), Vector3(16, 0, 16)]:
+		ch._prop(F, "castle/tower-square-base.glb", p + c, 0.0, S, true)
+		ch._prop(F, "castle/tower-square-mid-windows.glb", p + c + Vector3(0, 1.01 * S, 0), 0.0, S)
+		ch._prop(F, "castle/tower-square-top-roof-high.glb", p + c + Vector3(0, 2.02 * S, 0), 0.0, S)
+	# the gatehouse
+	for x in [-4.0, 4.0]:
+		ch._prop(F, "castle/tower-square-base.glb", p + Vector3(x, 0, 16), 0.0, S, true)
+		ch._prop(F, "castle/tower-square-mid-windows.glb", p + Vector3(x, 1.01 * S, 16), 0.0, S)
+		ch._prop(F, "castle/tower-square-top-roof.glb", p + Vector3(x, 2.02 * S, 16), 0.0, S)
+	ch._box(F, Vector3(6.0, 1.6, 2.4), p + Vector3(0, 6.2, 16), m("ashlar"), false)
+	# the keep: tall, lit windows, blue roof, two spires: you see it from the forest
+	var keep := p + Vector3(0, 0, -9)
+	ch._box(F, Vector3(20, 10, 9), keep + Vector3(0, 5, 0), m("ashlar"))
+	var glass: Material = ch._glow(Color(1.0, 0.78, 0.45), 1.6)
+	for x in [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]:
+		ch._box(F, Vector3(1.0, 2.4, 0.1), keep + Vector3(x, 6.0, 4.55), glass, false)
+		if absf(x) > 2.0:
+			ch._box(F, Vector3(1.0, 1.6, 0.1), keep + Vector3(x, 2.2, 4.55), glass, false)
+	ch._box(F, Vector3(3.2, 4.0, 0.2), keep + Vector3(0, 2.0, 4.6), ch._mat(Color(0.3, 0.2, 0.14)), false)
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(21.0, 4.5, 10.0)
+	roof.mesh = pm
+	roof.material_override = m("moon")
+	ch.floors[F].add_child(roof)
+	roof.global_position = keep + Vector3(0, 12.25, 0)
+	for side in [-1.0, 1.0]:
+		var y := 0.0
+		for part in [["castle/tower-hexagon-base.glb", 1.31], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-roof.glb", 0.83]]:
+			ch._prop(F, part[0], keep + Vector3(side * 8.5, y, -2.0), 0.0, 5.0, y == 0.0)
+			y += part[1] * 5.0
+		ch._prop(F, "castle/flag-wide.glb", keep + Vector3(side * 8.5, y, -2.0), 0.0, 3.0)
+	# the wall-walk over the gate: home guard cannons pointing south
+	for x in [-11.0, 11.0]:
+		ch._cyl(F, 0.32, 0.38, 2.2, p + Vector3(x, 6.6, 16.8), ch._mat(Color(0.18, 0.18, 0.2), 0.5, 0.6), 10, false)
+	ch._prop(F, "dungeon/banner_green.gltf", p + Vector3(-9, 0.4, 17.0), PI, 1.2)
+	ch._prop(F, "dungeon/banner_green.gltf", p + Vector3(9, 0.4, 17.0), PI, 1.2)
+	ch._sign(F, "MOONLIT PALACE", keep + Vector3(0, 8.0, 4.7), 0.0, Color(0.85, 0.9, 1.0), 72)
+
+
+# ---------- the village ----------
+
+## Cottages you only see from outside (solid blocks) and four you go into: walls with a
+## doorway, a floor and a roof you can see under from the door.
+const COTTAGES := [
+	[Vector3(-12, 0, -122), 0.0], [Vector3(14, 0, -124), 0.0], [Vector3(-36, 0, -120), 0.0],
+	[Vector3(-48, 0, -84), PI], [Vector3(46, 0, -122), 0.0], [Vector3(36, 0, -80), PI],
+	[Vector3(-26, 0, -74), PI], [Vector3(52, 0, -86), PI], [Vector3(-56, 0, -110), 0.5],
+	[Vector3(60, 0, -104), -0.5],
+]
+const ENTER := {
+	"family": [Vector3(-14, 0, -108), 0.0, 8.0, 6.0],  # centre, yaw, width, depth (door on the +Z side)
+	"baker": [Vector3(16, 0, -84), PI, 8.0, 6.0],
+	"weaver": [Vector3(-38, 0, -104), 0.0, 8.0, 6.0],
+	"smithy": [Vector3(-30, 0, -80), PI, 9.0, 7.0],
+}
+
+func _village() -> void:
+	var walls := [m("plaster"), Plush.fabric(Color(0.92, 0.86, 0.74))]
+	var roofs := [Plush.fabric(Color(0.55, 0.42, 0.26)), Plush.fabric(Color(0.45, 0.36, 0.22)), Plush.fabric(Color(0.5, 0.3, 0.22))]
+	for i in COTTAGES.size():
+		var c: Array = COTTAGES[i]
+		ch._house(F, c[0], 7.0, 5.5, walls[i % 2], roofs[i % 3], c[1], 2 if i % 4 == 1 else 1)
+	for id in ENTER:
+		var e: Array = ENTER[id]
+		room(e[0], e[1], e[2], e[3], 3.2)
+	_chapel()
+	# the green: grass, the well, a notice board
+	ch._box(F, Vector3(18, 0.05, 12), GREEN + Vector3(0, 0.03, 0), Perf.surface("grass", Color(0.4, 0.5, 0.28), 0.95), false)
+	ch._cyl(F, 1.1, 1.2, 0.9, GREEN + Vector3(0, 0.45, 0), m("stone"), 12)
+	for x in [-1.0, 1.0]:
+		ch._box(F, Vector3(0.18, 2.0, 0.18), GREEN + Vector3(x, 1.0, 0), m("planks"), false)
+	ch._box(F, Vector3(2.4, 0.15, 0.6), GREEN + Vector3(0, 2.05, 0), m("planks"), false)
+	ch._sign(F, "GLENWOOD", Vector3(0, 3.2, -60), PI, Color(1.0, 0.9, 0.7), 64)
+
+
+## A room you can walk into: four walls (the +Z wall, before yaw, has a 1.8 m doorway), a
+## floor, and a pitched roof.
+func room(c: Vector3, yaw: float, w: float, d: float, h: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var t := 0.3
+	var wall: Material = m("plaster")
+	var parts := [
+		[Vector3(w, h, t), Vector3(0, h * 0.5, -d * 0.5)],
+		[Vector3(t, h, d), Vector3(-w * 0.5, h * 0.5, 0)],
+		[Vector3(t, h, d), Vector3(w * 0.5, h * 0.5, 0)],
+		[Vector3((w - 1.8) * 0.5, h, t), Vector3(-(w + 1.8) * 0.25, h * 0.5, d * 0.5)],
+		[Vector3((w - 1.8) * 0.5, h, t), Vector3((w + 1.8) * 0.25, h * 0.5, d * 0.5)],
+		[Vector3(1.8, h - 2.3, t), Vector3(0, 2.3 + (h - 2.3) * 0.5, d * 0.5)],
+	]
+	for pp in parts:
+		box(pp[0], c + b * pp[1], wall, yaw)
+	box(Vector3(w, 0.06, d), c + Vector3(0, 0.03, 0), m("planks"), yaw, false)
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(w + 0.8, 2.2, d + 0.8)
+	roof.mesh = pm
+	roof.material_override = m("thatch")
+	ch.floors[F].add_child(roof)
+	roof.global_transform = Transform3D(b, c + Vector3(0, h + 1.1, 0))
+
+
+func _chapel() -> void:
+	var c := CHAPEL
+	room(c, PI, 10.0, 16.0, 5.0)
+	# the bell tower over the door
+	ch._box(F, Vector3(3.2, 5.0, 3.2), c + Vector3(0, 7.5, -9.6), m("stone"), false)
+	block(Vector3(3.2, 10, 3.2), c + Vector3(0, 5, -9.6))
+	var spire := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 2.2
+	cm.height = 4.0
+	cm.radial_segments = 4
+	spire.mesh = cm
+	spire.material_override = m("thatch")
+	ch.floors[F].add_child(spire)
+	spire.global_position = c + Vector3(0, 12.0, -9.6)
+	spire.rotation.y = PI * 0.25
+
+
+# ---------- the stream and the bridge ----------
+
+func _stream() -> void:
+	var z := STREAM_Z
+	# water a little below the grass, with muddy banks
+	ch._box(F, Vector3(296, 0.1, 8), Vector3(0, 0.03, z), m("water"), false)
+	for side in [-1.0, 1.0]:
+		ch._box(F, Vector3(296, 0.06, 1.4), Vector3(0, 0.035, z + side * 4.6), m("mud"), false)
+	# you can't wade except at the bridge and the two fords
+	var xs := [-148.0]
+	for f in FORDS:
+		xs.append(f - 4.0)
+		xs.append(f + 4.0)
+	xs.append(-BRIDGE_HALF)
+	xs.append(BRIDGE_HALF)
+	xs.append(148.0)
+	xs.sort()
+	for i in range(0, xs.size(), 2):
+		var a: float = xs[i]
+		var b: float = xs[i + 1]
+		if b - a > 0.5:
+			block(Vector3(b - a, 4, 7), Vector3((a + b) * 0.5, 2, z))
+	# the fords: stepping stones
+	for f in FORDS:
+		for k in 5:
+			ch._cyl(F, 0.7, 0.8, 0.25, Vector3(f + (k - 2) * 1.6, 0.12, z + (k - 2) * 1.6), m("stone"), 8, false)
+	# the bridge: a stone deck, parapets and piers
+	ch._box(F, Vector3(BRIDGE_HALF * 2.0, 0.5, 14), Vector3(0, 0.25, z), m("ashlar"), false)
+	for x in [-BRIDGE_HALF - 0.3, BRIDGE_HALF + 0.3]:
+		ch._box(F, Vector3(0.6, 1.0, 14), Vector3(x, 1.0, z), m("ashlar"))
+	for p in [Vector3(-6.5, 0, -34), Vector3(6.5, 0, -34), Vector3(-6.5, 0, -50), Vector3(6.5, 0, -50)]:
+		ch._box(F, Vector3(2.2, 2.2, 2.2), p + Vector3(0, 1.1, 0), m("stone"))
+
+
+# ---------- the fields ----------
+
+func _fields() -> void:
+	# wheat between the hedges, with a stubble strip along each hedge and the road kept clear
+	for i in HEDGES.size():
+		var z: float = HEDGES[i]
+		var xs: Array = [-142.0]
+		for g in HEDGE_GAPS:
+			xs.append(g - 3.0)
+			xs.append(g + 3.0)
+		xs.append(142.0)
+		xs.sort()
+		for k in range(0, xs.size(), 2):
+			var a: float = xs[k]
+			var b: float = xs[k + 1]
+			if b - a < 0.5:
+				continue
+			box(Vector3(b - a, 1.7, 1.8), Vector3((a + b) * 0.5, 0.85, z), m("hedge"))
+		# a gate frame in each gap
+		for g in HEDGE_GAPS:
+			if g == 0.0:
+				continue
+			for s in [-1.0, 1.0]:
+				ch._box(F, Vector3(0.25, 1.5, 0.25), Vector3(g + s * 3.0, 0.75, z), m("planks"), false)
+	# wheat blocks: you wade through them (not solid), knee-high
+	var bands := [[78.0, 108.0], [42.0, 66.0], [8.0, 30.0]]
+	for bd in bands:
+		for side in [-1.0, 1.0]:
+			var w := 130.0
+			var cx: float = side * (4.0 + w * 0.5)
+			ch._box(F, Vector3(w, 0.7, bd[1] - bd[0]), Vector3(cx, 0.35, (bd[0] + bd[1]) * 0.5), m("wheat"), false)
+	# Rai's banner and the Moonlit army's camp behind the front hedge
+	ch._cyl(F, 0.1, 0.1, 6.0, RAI + Vector3(0, 3.0, 0), m("planks"), 6, false)
+	ch._box(F, Vector3(2.2, 1.6, 0.05), RAI + Vector3(1.1, 5.0, 0), m("moon"), false)
+	# haystacks, a cart and the old byre in the Thump field (things to crash his beetle into)
+	for c in CRASH:
+		var at: Vector3 = c[0]
+		var r: float = c[1]
+		if absf(at.z + 34.0) < 0.5:
+			continue  # the bridge piers are already there
+		if r >= 3.0:
+			ch._box(F, Vector3(6, 3.2, 4.5), at + Vector3(0, 1.6, 0), m("stone"))  # the byre
+		elif r >= 2.4:
+			ch._box(F, Vector3(3.6, 1.6, 2.0), at + Vector3(0, 0.8, 0), m("planks"))  # the cart
+		else:
+			ch._cyl(F, r * 0.8, r, 2.4, at + Vector3(0, 1.2, 0), m("thatch"), 10)
+
+
+func _mill_and_farm() -> void:
+	# the windmill: a stone tower, a gallery round the top, four sails. Thor climbs it.
+	var p := MILL
+	ch._cyl(F, 3.2, 4.2, MILL_TOP, p + Vector3(0, MILL_TOP * 0.5, 0), m("stone"), 14)
+	ch._cyl(F, 4.6, 4.6, 0.3, p + Vector3(0, MILL_TOP + 0.15, 0), m("planks"), 16)  # the gallery floor (solid: you stand on it)
+	ch._cyl(F, 2.4, 3.2, 3.4, p + Vector3(0, MILL_TOP + 2.0, 0), m("plaster"), 12, false)
+	var cap := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 2.8
+	cm.height = 2.6
+	cap.mesh = cm
+	cap.material_override = m("thatch")
+	ch.floors[F].add_child(cap)
+	cap.global_position = p + Vector3(0, MILL_TOP + 5.0, 0)
+	# the gallery rail, with a gap at the ladder
+	for k in 12:
+		var a := k * TAU / 12.0
+		if k == 3:
+			continue
+		ch._box(F, Vector3(0.12, 1.0, 2.3), p + Vector3(cos(a) * 4.5, MILL_TOP + 0.8, sin(a) * 4.5), m("planks"), false)
+	var sails := Node3D.new()
+	sails.name = "MillSails"
+	sails.set_meta("keep", true)
+	ch.floors[F].add_child(sails)
+	sails.global_position = p + Vector3(0, MILL_TOP + 2.4, 3.0)
+	for k in 4:
+		var s := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.6, 8.0, 0.1)
+		s.mesh = bm
+		s.material_override = m("reed")
+		sails.add_child(s)
+		s.position = Vector3(sin(k * PI * 0.5) * 4.0, cos(k * PI * 0.5) * 4.0, 0)
+		s.rotation.z = -k * PI * 0.5
+	ch.mill_sails = sails
+	# the farm: house, yard wall, pigsty, trough
+	ch._house(F, FARM + Vector3(-6, 0, -6), 9.0, 6.0, m("plaster"), Plush.fabric(Color(0.5, 0.4, 0.24)), 0.0, 2)
+	for x in [-2.0, 8.0]:
+		ch._box(F, Vector3(0.6, 1.0, 12), FARM + Vector3(x, 0.5, 4), m("stone"))
+	ch._box(F, Vector3(10.6, 1.0, 0.6), FARM + Vector3(3, 0.5, 10), m("stone"))
+	ch._box(F, Vector3(2.2, 0.6, 0.8), FARM + Vector3(5, 0.3, 2), m("planks"))
+
+
+# ---------- Glenwood Forest and the Wilden camp ----------
+
+func _forest() -> void:
+	var clear := func(p: Vector2) -> bool:
+		# keep the camp, the road and the forest team's path clear of trunks
+		if absf(p.x) < 6.0:
+			return true
+		if Vector2(p.x - CAMP.x, (p.y - CAMP.z) * 1.6).length() < 66.0:
+			return true
+		return Vector2(p.x - FOREST_HIDE.x, p.y - FOREST_HIDE.z).length() < 8.0
+	ch._scatter(F, "nature/Pine_1.gltf", Vector2(0, 175), Vector2(290, 50), 70, 1.2, 1.9, clear, 31)
+	ch._scatter(F, "nature/Pine_2.gltf", Vector2(-90, 140), Vector2(110, 60), 30, 1.1, 1.7, clear, 32)
+	ch._scatter(F, "nature/Pine_3.gltf", Vector2(90, 140), Vector2(110, 60), 30, 1.1, 1.7, clear, 33)
+	ch._scatter(F, "nature/CommonTree_2.gltf", Vector2(0, 118), Vector2(280, 12), 26, 1.1, 1.6, clear, 34)
+	ch._scatter(F, "nature/Fern_1.gltf", Vector2(0, 130), Vector2(280, 40), 90, 1.0, 1.6, Callable(), 35)
+	# Hedwig's lookout pine: the tallest tree on the edge
+	ch._prop(F, "nature/Pine_1.gltf", PINE, 0.0, 3.0)
+	ch._cyl(F, 0.7, 0.9, 8.0, PINE + Vector3(0, 4.0, 0), m("bark"), 8)  # only the trunk is solid
+	# the mud bank Lasagna slides down
+	var bank := box(Vector3(10, 0.4, 8), MUD_BANK + Vector3(0, 0.0, 2), m("mud"), 0.0, false)
+	bank.rotation.x = -0.12
+
+
+func _camp() -> void:
+	var c := CAMP
+	ch._box(F, Vector3(124, 0.05, 66), c + Vector3(0, 0.03, 0), m("mud"), false)
+	# Hask's grand tent: woven leaves on bent saplings, its door facing north to the fields
+	var t := TENT
+	room(t, 0.0, 12.0, 9.0, 3.4)
+	ch._box(F, Vector3(13, 0.3, 10), t + Vector3(0, 4.6, 0), m("leaf"), false)
+	for x in [-6.6, 6.6]:
+		ch._cyl(F, 0.18, 0.22, 6.0, t + Vector3(x, 3.0, 4.8), m("bark"), 6, false)
+	ch._box(F, Vector3(2.4, 0.9, 1.2), t + Vector3(0, 0.45, -2.0), m("bark"))  # his writing table
+	ch._cyl(F, 1.4, 1.4, 0.08, t + Vector3(-3.6, 0.05, 1.8), m("water"), 16, false)  # his mirror pool
+	# the drum stage: a raised platform of logs and four big drums
+	var d := DRUMS
+	ch._box(F, Vector3(11, 1.0, 7), d + Vector3(0, 0.5, 0), m("bark"))
+	for k in 4:
+		ch._cyl(F, 0.9, 0.8, 1.3, d + Vector3(-3.6 + k * 2.4, 1.65, 0.8), m("reed"), 12, false)
+	# the resin cookery: a fire pit and pots
+	ch._cyl(F, 1.6, 1.8, 0.4, COOKERY + Vector3(0, 0.2, 0), m("stone"), 12)
+	for k in 5:
+		var a := k * TAU / 5.0
+		ch._cyl(F, 0.4, 0.5, 0.8, COOKERY + Vector3(cos(a) * 3.0, 0.4, sin(a) * 3.0), m("bark"), 8)
+	# moss bedrolls in a row
+	for k in 8:
+		ch._box(F, Vector3(1.0, 0.2, 2.2), c + Vector3(-14 + k * 2.4, 0.1, 22), m("moss"), false)
+	# the catapults: bent saplings on log frames (stand-ins until the Wilden kit)
+	for i in CATAPULTS.size():
+		var at: Vector3 = CATAPULTS[i]
+		var holder := Node3D.new()
+		holder.name = "Catapult%d" % i
+		holder.set_meta("keep", true)
+		ch.floors[F].add_child(holder)
+		holder.global_position = at
+		holder.rotation.y = PI
+		ch._kit(holder, "castle/siege-catapult.glb", Vector3.ZERO, 0.0, 3.2)
+		var wreck := Node3D.new()
+		wreck.name = "CatapultWreck%d" % i
+		wreck.set_meta("keep", true)
+		ch.floors[F].add_child(wreck)
+		wreck.global_position = at
+		wreck.rotation.y = PI
+		ch._kit(wreck, "castle/siege-catapult-demolished.glb", Vector3.ZERO, 0.0, 3.2)
+		wreck.hide()
+		block(Vector3(4.5, 3, 5), at + Vector3(0, 1.5, 0))
+		ch.catapults.append({"node": holder, "wreck": wreck, "crew": [], "down": false, "at": at})

@@ -434,8 +434,41 @@ def battle_music():
     return reverb(x, 0.3, 0.1)[:int(SR * total)]
 
 
+def make_storm():
+    """Chapter 6: thunder, Wilden war drums, fire crackle and the storm-wind bed."""
+    # thunder: a sharp crack, then a long low roll
+    secs = 4.5
+    crack = hp(noise(secs), 1800) * env(secs, 0.002, curve=40) * 0.6
+    roll = lp(noise(secs), 160) * (env(secs, 0.25, curve=2.2) * (0.6 + 0.4 * np.sin(2 * np.pi * t(secs) * 1.3) ** 2))
+    save("thunder", reverb(mix(crack, roll * 1.4), 0.35, 0.12)[:int(SR * secs)], 0.95)
+    # a Wilden war drum: a big hollow log drum
+    d = 0.9
+    drum = mix(sine(glide(70, 48, d, 0.4), d) * env(d, 0.004, curve=2.2) * 1.3,
+               bp(noise(d), 120, 700) * env(d, 0.002, curve=7) * 0.5)
+    save("war_drum", reverb(drum, 0.3, 0.1)[:int(SR * d)], 0.9)
+    # fire: crackling pops over a soft roar (loops)
+    secs = 6.0
+    roar = lp(noise(secs), 400) * 0.5
+    pops = np.zeros(int(SR * secs))
+    for k in range(70):
+        p0 = rng.uniform(0, secs - 0.05)
+        pop = hp(noise(0.03), 2000) * env(0.03, 0.0005, curve=12) * rng.uniform(0.3, 1.0)
+        pops += at(pop, p0, secs)
+    save("amb_fire", crossfade_loop(mix(roar, pops)), 0.4, loop=True)
+    # storm wind: deeper and gustier than the field wind
+    secs = 12.0
+    n = noise(secs)
+    gust = 0.45 + 0.55 * (0.5 + 0.5 * np.sin(2 * np.pi * t(secs) / 3.0) * np.sin(2 * np.pi * t(secs) / 12.0))
+    wind = bp(n, 120, 650) * gust + bp(n, 900, 2200) * gust ** 3 * 0.25
+    save("amb_storm", crossfade_loop(wind), 0.36, loop=True)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "storm":
+        make_storm()  # only Chapter 6's new sounds; leaves every other file alone
+        raise SystemExit
     make_combat()
     make_elements()
     make_ui()
