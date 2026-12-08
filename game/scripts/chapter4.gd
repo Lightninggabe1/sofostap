@@ -1063,7 +1063,7 @@ func _build_land() -> void:
 	water.albedo_color = Color(0.12, 0.42, 0.58)
 	water.roughness = 0.15
 	water.metallic = 0.2
-	water.albedo_texture = Perf.surface("rock", Color.WHITE).albedo_texture
+	water.albedo_texture = Perf._surface_texture("rock")
 	water.uv1_scale = Vector3(30, 30, 1)
 	water_mats.append(water)
 	_box(f, Vector3(200, 0.4, 260), Vector3(-208, -0.3, 10), water, false)

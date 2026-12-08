@@ -113,6 +113,8 @@ func _init() -> void:
 # ---------- setup ----------
 
 func build() -> void:
+	Perf.pbr = true  # real texture sets (tools/make_pbr.py) on every surface
+	Perf.lite = main.lite
 	life = LifeScript.new(self)
 	_build_env()
 	_make_areas()
@@ -1889,12 +1891,16 @@ func _tower_top(f: String, top: Vector3, r: float, mat: Material) -> void:
 ## with bump maps), laid on in world space like Perf.surface.
 var _arch_mats := {}
 
-func _arch(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
+func _arch(kind: String, col: Color, rough := 0.9, real := true) -> Material:
 	# the palace is present-day (see design/chapter5-rework.md): cut limestone cladding, not
 	# brick; dark granite, not rubble; metal roofing, not clay tiles
 	kind = {"stone": "ashlar", "rubble": "granite", "tiles": "metal"}.get(kind, kind)
-	var key := "%s|%s|%.2f" % [kind, col.to_html(), rough]
+	var key := "%s|%s|%.2f|%s" % [kind, col.to_html(), rough, real]
 	if _arch_mats.has(key):
+		return _arch_mats[key]
+	if real and Perf.pbr and kind in ["plaster", "ashlar"]:
+		# real plaster and cut stone (tools/make_pbr.py); granite, metal and glass stay ours
+		_arch_mats[key] = Perf.real(kind, col, rough)
 		return _arch_mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
@@ -2368,7 +2374,7 @@ func _build_land() -> void:
 	water.albedo_color = Color(0.04, 0.12, 0.2)
 	water.roughness = 0.1
 	water.metallic = 0.3
-	water.albedo_texture = Perf.surface("rock", Color.WHITE).albedo_texture
+	water.albedo_texture = Perf._surface_texture("rock")
 	water.uv1_scale = Vector3(60, 60, 1)
 	water_mats.append(water)
 	_bx(f, Vector3(1600, 0.4, 800), Vector3(0, -40, -560), water, false)
@@ -2639,7 +2645,7 @@ func _build_hall() -> void:
 	dm.cap_top = false
 	dm.cap_bottom = false
 	drum.mesh = dm
-	var dmat := _arch("plaster", Color(0.9, 0.84, 0.7), 0.8).duplicate() as StandardMaterial3D
+	var dmat := _arch("plaster", Color(0.9, 0.84, 0.7), 0.8, false).duplicate() as StandardMaterial3D
 	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	drum.material_override = dmat
 	dome.add_child(drum)
@@ -2697,7 +2703,7 @@ func _build_hall() -> void:
 	var dl := _light(f, Vector3(0, 26, 40) - ORIGIN[f], Color(1.0, 0.8, 0.45), 3.5, 90.0)
 	dl.shadow_enabled = false
 	# inside: a marble floor, the dais, the hourglass vault, tables, chandeliers
-	_bx(f, Vector3(116, 0.06, 116), Vector3(0, 0.06, 40), Perf.surface("tiles", Color(0.85, 0.82, 0.76), 0.6), false)
+	_bx(f, Vector3(116, 0.06, 116), Vector3(0, 0.06, 40), Perf.surface("marble", Color(0.85, 0.82, 0.76), 0.6), false)
 	# the red carpet: the processional axis from the doors to the dance floor, and on to the throne
 	var red := Perf.surface("carpet", Color(0.55, 0.08, 0.12), 0.95)
 	_bx(f, Vector3(6, 0.08, 41.6), Vector3(0, 0.1, 78.8), red, false)
@@ -3338,8 +3344,13 @@ func _room_shots(folder: String) -> void:
 			["quarters", Vector3(150, 4, 16), Vector3(130, 0.5, -6)], ["corridor", Vector3(157, 2.2, 86), Vector3(157, 1.5, 20)],
 			["control_a", Vector3(-227.5, 17.2, -103.5), Vector3(-244, 15.0, -114)], ["control_b", Vector3(-245.5, 17.4, -121.5), Vector3(-233, 14.5, -108)],
 			["control_top", Vector3(-236, 19.6, -102.0), Vector3(-236, 14, -114)],
-			["w_study", Vector3(-152, 4.5, 52), Vector3(-192, 1, 38)], ["w_library", Vector3(-152, 5, 28), Vector3(-185, 1, 0)],
-			["w_council", Vector3(-152, 4.5, 86), Vector3(-180, 1, 70)], ["w_salon", Vector3(-107, 4.5, 30), Vector3(-130, 1, 0)],
+			["w_study", Vector3(-164.5, 4.5, 31.5), Vector3(-190, 1, 48)], ["w_library", Vector3(-152, 4.5, 28), Vector3(-190, 1, 18)],
+			["w_council", Vector3(-152, 4.5, 86), Vector3(-180, 1, 70)], ["w_salon", Vector3(-121.5, 4.5, 30), Vector3(-134, 1, 0)],
+			["w_secretary", Vector3(-151.5, 3.5, 32), Vector3(-160, 1, 55)], ["w_maproom", Vector3(-151, 4, 12), Vector3(-162, 1, -5)],
+			["w_cards", Vector3(-137, 4, 30), Vector3(-145, 1, -5)], ["w_music", Vector3(-106, 4, 13), Vector3(-117, 1, -5)],
+			["w_smoking", Vector3(-89, 4, 7), Vector3(-102, 1, -5)], ["w_gun", Vector3(-71, 4, 7), Vector3(-84, 1, -6)],
+			["w_stacks", Vector3(-167, 4.5, 13), Vector3(-190, 1, -5)], ["w_ante", Vector3(-151, 3.5, 62), Vector3(-196, 1, 58)],
+			["h_corner", Vector3(-46, 4, 88), Vector3(-58, 0.5, 97)], ["c_potting", Vector3(-84, 4, 244), Vector3(-96, 0.5, 254)],
 			["w_billiards", Vector3(-64, 4.5, 30), Vector3(-90, 1, 14)], ["w_corridor", Vector3(-64, 2.5, 40), Vector3(-150, 1.5, 40)],
 			["w_garden", Vector3(-116, 4.5, 86), Vector3(-140, 1, 56)], ["w_treasury", Vector3(-84, 4, 50), Vector3(-66, 1, 80)],
 			["w_above", Vector3(-100, 17, 80), Vector3(-150, 0, 30)],
@@ -3950,3 +3961,7 @@ func _t_hold(id: String, secs: float) -> void:
 			break
 	main.hud.use_held = false
 	print("held ", id, " %.1fs prompt='%s'" % [t, prompt_text])
+
+
+func _exit_tree() -> void:
+	Perf.pbr = false  # the other chapters keep their own surfaces until they get theirs

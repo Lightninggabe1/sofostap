@@ -28,7 +28,7 @@ func _init() -> void:
 	var model: Node3D = load(path).instantiate()
 	world.add_child(model)
 	if not raw:
-		ToyModel.plushify(model)
+		ToyModel.plushify(model, a[3] if a.size() > 3 else "fleece")
 	var cam := Camera3D.new()
 	world.add_child(cam)
 	cam.fov = 35

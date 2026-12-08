@@ -8,6 +8,10 @@ extends RefCounted
 const CELL := 16.0  # merged meshes stay this size so each still gets its own nearby lights
 
 static var _mats := {}
+## Real CC0 texture sets (tools/make_pbr.py) instead of the made-up surface patterns. A level
+## turns it on before it builds (Chapter 5 does; the other chapters come next).
+static var pbr := false
+static var lite := false  # phones and web: 512 px, no normal maps
 
 
 ## Godot's spheres default to 64 x 32 segments (4,000 triangles); a soft toy's nose doesn't
@@ -124,9 +128,12 @@ static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
 ## A shared textured material for big surfaces: "tiles", "carpet", "planks", "panels",
 ## "concrete", "asphalt", "rock", and outdoors "grass", "sand", "dirt", "cobble". The texture is mapped in world space, so merged and
 ## stretched boxes all get the same, correctly sized pattern. Don't change what this returns.
-static func surface(kind: String, col: Color, rough := 0.9) -> StandardMaterial3D:
-	var key := ["surface", kind, col, rough]
+static func surface(kind: String, col: Color, rough := 0.9) -> Material:
+	var key := ["surface", kind, col, rough, pbr]
 	if _mats.has(key):
+		return _mats[key]
+	if pbr and PBR_SCALE.has(kind):
+		_mats[key] = real(kind, col, rough)
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
@@ -308,3 +315,131 @@ static func _flat_add(flat: Dictionary, at: Vector2i, mesh: Mesh, xf: Transform3
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	st.append_from(am, 0, xf)
+
+
+# ---------- real materials ----------
+
+## How many metres one repeat of each set covers, how strongly its colour detail shows
+## (0 = flat tint, 1 = the photo's full contrast), and whether rain lies on it.
+const PBR_SCALE := {
+	"marble": [3.0, 0.7, false], "parquet": [2.0, 0.8, false], "planks": [2.6, 0.8, false],
+	"tiles": [2.4, 0.6, false], "concrete": [4.0, 0.7, false], "plaster": [3.0, 0.5, false],
+	"panels": [2.4, 0.7, false], "ashlar": [3.6, 0.6, false], "rock": [3.0, 0.8, true],
+	"cobble": [2.4, 0.8, true], "sand": [3.0, 0.7, true], "dirt": [3.0, 0.7, true],
+	"grass": [3.0, 0.7, false], "rooftiles": [2.2, 0.8, true], "bricks": [2.0, 0.7, true],
+	"carpet": [1.2, 0.6, false], "asphalt": [4.0, 0.6, true],
+}
+const PBR_SET := {"asphalt": "concrete"}  # kinds that borrow another kind's textures
+static var _surface_shader: Shader
+static var _puddles: Texture2D
+
+const SURFACE_CODE := """
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float rough = 0.8;
+uniform float inv_metres = 0.33;
+uniform float detail = 0.7;
+uniform float wet = 0.0;
+uniform bool use_normal = true;
+uniform sampler2D tex_a : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_n : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D puddles : filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying vec3 wnrm;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	// box projection: one texture read per map, along the face's main axis
+	vec3 an = abs(wnrm);
+	vec2 uv;
+	vec3 t;
+	vec3 b;
+	if (an.y >= an.x && an.y >= an.z) {
+		uv = wpos.xz;
+		t = vec3(1.0, 0.0, 0.0);
+		b = vec3(0.0, 0.0, -1.0);
+	} else if (an.x >= an.z) {
+		uv = vec2(wpos.z * sign(wnrm.x), -wpos.y);
+		t = vec3(0.0, 0.0, sign(wnrm.x));
+		b = vec3(0.0, 1.0, 0.0);
+	} else {
+		uv = vec2(-wpos.x * sign(wnrm.z), -wpos.y);
+		t = vec3(-sign(wnrm.z), 0.0, 0.0);
+		b = vec3(0.0, 1.0, 0.0);
+	}
+	uv *= inv_metres;
+	vec3 a = texture(tex_a, uv).rgb * 2.0;
+	vec3 col = tint.rgb * mix(vec3(1.0), a, detail);
+	float r = rough;
+	vec3 n = wnrm;
+	if (use_normal) {
+		vec3 nt = texture(tex_n, uv).rgb;
+		r = clamp(rough * mix(1.0, nt.b * 2.0, 0.45), 0.04, 1.0);  // the shine varies, but gently
+		vec2 d = nt.rg * 2.0 - 1.0;
+		n = normalize(wnrm + (t * d.x + b * d.y) * 0.55);
+	}
+	if (wet > 0.0) {
+		// rain on the ground: the whole surface a little darker and glossier, and puddles in
+		// the low spots that go dark, smooth and flat and mirror the moon and the lamps
+		float up = smoothstep(0.7, 0.95, wnrm.y);
+		float p = texture(puddles, wpos.xz * 0.035).r;
+		float pud = smoothstep(0.52, 0.6, p) * up * wet;
+		float damp = wet * (0.55 + 0.45 * up);
+		col *= mix(1.0, 0.62, damp);
+		col *= mix(1.0, 0.55, pud);
+		r = mix(r, r * 0.45, damp);
+		r = mix(r, 0.03, pud);
+		n = normalize(mix(n, wnrm, pud));
+	}
+	ALBEDO = col;
+	ROUGHNESS = r;
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+}
+"""
+
+
+## A material from a real texture set: the room's own colour, with the set's grain, veins,
+## grout and bumps on top, and its roughness (the shine) varying across the surface.
+static func real(kind: String, col: Color, rough := 0.8, wet := -1.0) -> ShaderMaterial:
+	if _surface_shader == null:
+		_surface_shader = Shader.new()
+		_surface_shader.code = SURFACE_CODE
+	var set_name: String = PBR_SET.get(kind, kind)
+	var spec: Array = PBR_SCALE.get(kind, [3.0, 0.7, false])
+	var folder := "512" if lite else "1k"
+	var m := ShaderMaterial.new()
+	m.shader = _surface_shader
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("inv_metres", 1.0 / spec[0])
+	m.set_shader_parameter("detail", spec[1])
+	m.set_shader_parameter("tex_a", load("res://assets/mat/%s/%s_a.jpg" % [folder, set_name]))
+	m.set_shader_parameter("tex_n", load("res://assets/mat/%s/%s_n.jpg" % [folder, set_name]))
+	m.set_shader_parameter("use_normal", not lite)
+	var w: float = wet if wet >= 0.0 else (0.8 if spec[2] else 0.0)
+	m.set_shader_parameter("wet", w)
+	if w > 0.0:
+		m.set_shader_parameter("puddles", _puddle_tex())
+	m.set_meta("tint", col)
+	return m
+
+
+static func _puddle_tex() -> Texture2D:
+	if _puddles == null:
+		var n := FastNoiseLite.new()
+		n.seed = 11
+		n.frequency = 0.012
+		n.fractal_octaves = 3
+		var t := NoiseTexture2D.new()
+		t.width = 256
+		t.height = 256
+		t.seamless = true
+		t.noise = n
+		t.generate_mipmaps = true
+		_puddles = t
+	return _puddles

@@ -426,6 +426,7 @@ func build() -> void:
 	rooms.west()  # the study wing, the north gallery and the courtyard garden, by hand too
 	rooms.gallery()
 	rooms.courtyard()
+	preload("res://scripts/dress5.gd").new(rooms).build()  # 5–10 props in every room and corner
 	_grounds()
 	_bailey()
 	_road()

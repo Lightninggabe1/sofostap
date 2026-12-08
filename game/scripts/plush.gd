@@ -27,7 +27,87 @@ static func fabric(color: Color, rim := 0.55) -> StandardMaterial3D:
 	m.uv1_scale = Vector3(3, 3, 3)
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	cloth(m, "fleece")
 	return m
+
+
+## Real fabric on a toy (tools/make_pbr.py): a weave or pile multiplied over the toy's own
+## colour and, off phones, the fabric's bumps, both mapped round the toy in its own space so
+## the pattern moves with it. A stronger edge sheen is what makes plush read as plush.
+## kinds: "fleece" (soft pile, the default), "fur" (long, fluffy), "felt", "knit".
+static func cloth(m: StandardMaterial3D, kind := "fleece", repeats := 7.0) -> void:
+	var folder := "512" if (OS.has_feature("web") or OS.has_feature("mobile")) else "1k"
+	m.detail_enabled = true
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_albedo = load("res://assets/mat/%s/%s_t.jpg" % [folder, kind])
+	if folder == "1k":
+		m.detail_normal = load("res://assets/mat/1k/%s_n.jpg" % kind)
+	m.uv2_triplanar = true
+	m.uv2_world_triplanar = false
+	m.uv2_scale = Vector3.ONE * repeats
+	m.rim_enabled = true
+	m.rim = maxf(m.rim, 0.7)
+	m.rim_tint = 0.5
+
+
+## A few shells of fuzz grown out over a toy's mesh (desktop only): each shell keeps fewer
+## and thinner strands, so the outline goes soft and woolly. For the long-pile toys (Sheepy).
+static func fur_shells(m: StandardMaterial3D, layers := 4, length := 0.028, strands := 140.0) -> void:
+	if OS.has_feature("web") or OS.has_feature("mobile") or OS.get_environment("SOFO_LITE") == "1":
+		return
+	if not _cache.has("fur_shader"):
+		var sh := Shader.new()
+		sh.code = FUR_CODE
+		_cache["fur_shader"] = sh
+	var last: Material = m
+	for i in layers:
+		var f := ShaderMaterial.new()
+		f.shader = _cache["fur_shader"]
+		var k := float(i + 1) / float(layers + 1)
+		f.set_shader_parameter("h", length * k)
+		f.set_shader_parameter("layer", k)
+		f.set_shader_parameter("strands", strands)
+		f.set_shader_parameter("tint", m.albedo_color)
+		if m.albedo_texture:
+			f.set_shader_parameter("albedo_tex", m.albedo_texture)
+		last.next_pass = f
+		last = f
+
+
+const FUR_CODE := """
+shader_type spatial;
+render_mode cull_back, diffuse_lambert_wrap, specular_disabled;
+uniform float h = 0.01;
+uniform float layer = 0.5;
+uniform float strands = 140.0;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform sampler2D albedo_tex : source_color, hint_default_white;
+varying vec3 p;
+
+float hash(vec3 q) {
+	q = fract(q * 0.3183099 + 0.1);
+	q *= 17.0;
+	return fract(q.x * q.y * q.z * (q.x + q.y + q.z));
+}
+
+void vertex() {
+	p = VERTEX;
+	VERTEX += NORMAL * h;
+}
+
+void fragment() {
+	vec3 g = p * strands;
+	float s = hash(floor(g));
+	float r = length(fract(g) - 0.5);
+	if (s < layer * 0.85 || r > 0.5 * (1.0 - layer * 0.8)) {
+		discard;
+	}
+	ALBEDO = texture(albedo_tex, UV).rgb * tint.rgb * mix(0.8, 1.05, layer);
+	RIM = 0.7;
+	RIM_TINT = 0.5;
+}
+"""
 
 
 ## A soft dark patch under a character so it sits on the ground (real shadows are off on phones).
@@ -252,6 +332,7 @@ static func make_sheep() -> Node3D:
 	var root := Node3D.new()
 	var body := _frame(root, 0.32)
 	var wool := fabric(Color(0.93, 0.91, 0.86), 0.7)
+	cloth(wool, "fur", 9.0)
 	var face := fabric(Color(0.74, 0.6, 0.45))  # tan face, ears and feet like the real Sheepy
 	var eye := gloss(Color(0.03, 0.03, 0.05))
 	var steel := StandardMaterial3D.new()

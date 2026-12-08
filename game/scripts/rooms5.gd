@@ -169,7 +169,7 @@ const COLZ := [-8.0, 4.0, 16.0, 28.0, 52.0, 64.0, 76.0, 88.0]
 
 func hall() -> void:
 	L.tag = "ball"
-	var marble := Perf.surface("plaster", Color(0.93, 0.89, 0.81), 0.55)
+	var marble := Perf.surface("marble", Color(0.93, 0.89, 0.81), 0.55)
 	# the colonnades: 2.4 m columns every 12 m, a gap at the cross axis, gold bases and capitals
 	for x in [-42.0, 42.0]:
 		for z in COLZ:
@@ -1068,6 +1068,19 @@ func west() -> void:
 	wall(false, -105, -8, 32, [[8, 12]], plaster)
 	wall(false, -115, 48, 88, [[68, 72]], plaster)
 	wall(false, -85, 48, 88, [[68, 72]], plaster)
+	# the big rooms split into rooms of a sensible size (design/ch5-fill-and-materials.md);
+	# every new wall keeps a door on the guards' lines (x -170, z 40, z 70) and the enfilade
+	wall(false, -163, 30, 56, [[37, 43]], plaster)  # study | secretary's office
+	wall(true, 14, -198, -150, [[-173, -167], [-158, -154]], plaster)  # stacks + map room | reading room
+	wall(false, -166, -8, 14, [[2, 6]], plaster)  # stacks | map room
+	wall(true, 63, -198, -150, [[-173, -167]], plaster)  # ministers' anteroom | council chamber
+	wall(false, -136, -8, 32, [[21, 24.5]], plaster)  # card room | salon
+	wall(false, -120, -8, 14, [[2, 6]], plaster)  # salon | music room
+	wall(true, 14, -120, -105, [[-114, -110]], plaster)
+	wall(true, 8, -105, -70, [[-100, -96], [-81, -77]], plaster)  # smoking room + gun room | billiards
+	wall(false, -88, -8, 8, [[-2, 2]], plaster)  # smoking room | gun room
+	wall(false, -70, -8, 8, [], plaster)  # gun room | the bar alcove
+	wall(true, 73.4, -115, -85, [[-102, -98]], plaster)  # archive stacks | muniment room
 	# dark oak panelling to 1.4 m in the King's three rooms
 	clad(false, -197.9, -8, 88, 0.0, 1.4, OAK)
 	clad(false, -150.3, -8, 88, 0.0, 1.4, OAK)
@@ -1092,9 +1105,9 @@ func west() -> void:
 
 
 func _west_floors() -> void:
-	var parquet := Perf.surface("planks", Color(0.5, 0.33, 0.2), 0.6)
-	var light_parquet := Perf.surface("planks", Color(0.68, 0.5, 0.34), 0.6)
-	var marble := Perf.surface("tiles", Color(0.88, 0.85, 0.78), 0.5)
+	var parquet := Perf.surface("parquet", Color(0.5, 0.33, 0.2), 0.6)
+	var light_parquet := Perf.surface("parquet", Color(0.68, 0.5, 0.34), 0.6)
+	var marble := Perf.surface("marble", Color(0.88, 0.85, 0.78), 0.5)
 	var terracotta := Perf.surface("tiles", Color(0.7, 0.45, 0.32), 0.75)
 	var stone := Perf.surface("concrete", Color(0.5, 0.52, 0.55), 0.8)
 	floor_area(-198, -8, -150, 88, parquet)
@@ -1163,7 +1176,7 @@ func _green_lamp(x: float, y: float, z: float) -> void:
 # ---- the King's study (x -198..-150, z 30..56): his desk under the flags, the steward's desk
 # with the ledger at his right hand (both built in chapter5), a fire, bookcases on the north wall
 func _study_room() -> void:
-	_rug(-174.0, 43.0, 30.0, 18.0, Color(0.45, 0.1, 0.12))
+	_rug(-177.0, 43.0, 24.0, 18.0, Color(0.45, 0.1, 0.12))
 	# the King's desk at the west end, facing the door down the room
 	slab(-194.0, 40.0, -190.6, 46.0, 0.95, OAK)
 	slab(-194.1, 39.9, -190.5, 46.1, 0.06, Color(0.15, 0.3, 0.2), 0.95)
@@ -1183,7 +1196,7 @@ func _study_room() -> void:
 	_green_lamp(-187.4, 1.2, 36.4)
 	# bookcases along the north wall, the door to the library left open at x -170
 	_bookcase(true, 30.3, -197.6, -175.0, 1.0, 3.2)
-	_bookcase(true, 30.3, -165.0, -151.0, 1.0, 3.2)
+	_bookcase(true, 30.3, -161.6, -151.0, 1.0, 3.2)
 	folk("scribe", -180.0, 32.0, 0.0, WORK, REACH, 0.0)
 	# the fireplace on the south wall, a sofa facing it and two armchairs
 	slab(-190.0, 54.7, -182.0, 55.75, 3.4, Color(0.82, 0.78, 0.7))
@@ -1205,7 +1218,7 @@ func _study_room() -> void:
 	L.bit(F, "ring", Vector3(-158.0, 1.8, 50.0), GOLD, Vector3(1.6, 0.06, 1.6), 0.4)
 	for z in [34.5, 45.5]:
 		k("pottedPlant", -151.6, z, 0.0, 2.6)
-	_chandelier(-174.0, 43.0, 5.6, 2.0)
+	_chandelier(-177.0, 43.0, 5.6, 2.0)
 	light(-176.0, 5.0, 43.0, WARM, 1.5, 26.0)
 
 
@@ -1213,7 +1226,7 @@ func _study_room() -> void:
 func _library() -> void:
 	_bookcase(true, -7.9, -197.6, -150.6, 1.0, 6.0)
 	_bookcase(false, -197.9, -7.0, 29.6, 1.0, 6.0)
-	for z in [-3.0, 3.0, 9.0, 15.0]:
+	for z in [-3.5, 1.5, 6.5]:  # the stacks, north of the reading room wall (z 14)
 		box(-187.2, z, Vector3(18.4, 3.2, 1.2), OAK)
 		for s in [-1.0, 1.0]:
 			_bookcase(true, z + s * 0.6, -196.2, -178.2, s, 3.0, 0.0)
@@ -1494,13 +1507,13 @@ func _treasury() -> void:
 func gallery() -> void:
 	F = "roofs"
 	L.tag = ""
-	ch._bx(F, Vector3(276, 0.05, 62), Vector3(-60, 0.03, -55), Perf.surface("tiles", Color(0.88, 0.85, 0.78), 0.5), false)
+	ch._bx(F, Vector3(276, 0.05, 62), Vector3(-60, 0.03, -55), Perf.surface("marble", Color(0.88, 0.85, 0.78), 0.5), false)
 	# the carpet axis through all four bays
 	L.bit(F, "box", Vector3(-60, 0.08, -55), Color(0.4, 0.07, 0.1), Vector3(274, 0.02, 6.4))
 	L.bit(F, "box", Vector3(-60, 0.085, -55), GOLD, Vector3(274, 0.02, 5.8))
 	L.bit(F, "box", Vector3(-60, 0.09, -55), Color(0.55, 0.1, 0.14), Vector3(274, 0.02, 5.2))
 	# arched screens: three pairs of column groups, an entablature over each
-	var marble: Material = Perf.surface("plaster", Color(0.93, 0.89, 0.81), 0.55)
+	var marble: Material = Perf.surface("marble", Color(0.93, 0.89, 0.81), 0.55)
 	for x in [-130.0, -60.0, 10.0]:
 		for z in [-84.0, -76.0, -68.0, -42.0, -34.0, -26.0]:
 			ch._cy(F, 1.1, 14.0, Vector3(x, 7.0, z), marble, 12)

@@ -9,7 +9,7 @@ extends RefCounted
 static var _plush_mats := {}
 
 
-static func plushify(node: Node) -> void:
+static func plushify(node: Node, fabric := "fleece") -> void:
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for s in mesh.get_surface_count():
@@ -29,6 +29,9 @@ static func plushify(node: Node) -> void:
 			m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 			m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			m.cull_mode = BaseMaterial3D.CULL_BACK
+			Plush.cloth(m, fabric, 9.0)
+			if fabric == "fur":
+				Plush.fur_shells(m)
 			mi.set_surface_override_material(s, m)
 
 
@@ -36,7 +39,7 @@ static func plushify(node: Node) -> void:
 ## leans, squash and spins all still work. Scans are one solid piece, so the
 ## arm and ear "bones" are empty placeholders.
 ## yaw turns the scan to face -Z (TRELLIS isn't consistent); props: "blades" adds swords to the arm joints.
-static func make_scanned(path: String, height: float, yaw := 0.0, props: Array = []) -> Node3D:
+static func make_scanned(path: String, height: float, yaw := 0.0, props: Array = [], fabric := "fleece") -> Node3D:
 	var root := Node3D.new()
 	var hip := height * 0.4
 	var pivot := Node3D.new()
@@ -53,7 +56,7 @@ static func make_scanned(path: String, height: float, yaw := 0.0, props: Array =
 		scan = load(lite_scene).instantiate()
 	else:
 		scan = load(path).instantiate()
-	plushify(scan)
+	plushify(scan, fabric)
 	# TRELLIS exports are 1 unit tall, centred on the origin, facing -Z
 	scan.scale = Vector3.ONE * height
 	scan.position.y = height * 0.5

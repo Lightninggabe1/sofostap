@@ -67,7 +67,7 @@ const KITS := {
 		"ult": {"name": "ERUPTION", "dur": 1.2, "anim": "slam", "fx": [{"t": "aoe", "at": 0.6, "radius": 4.5, "dmg": 55.0, "stagger": 90.0, "launch": 9.0, "color": PURPLE}]},
 	},
 	"sheepy": {
-		"name": "SHEEPY", "el": "gun", "hp": 110.0, "speed": 5.5, "scale": 1.0, "model": "scan", "scan": "res://models/sheepy.glb", "height": 1.0, "scan_yaw": PI, "props": ["blades"],
+		"name": "SHEEPY", "el": "gun", "hp": 110.0, "speed": 5.5, "scale": 1.0, "model": "scan", "scan": "res://models/sheepy.glb", "height": 1.0, "fabric": "fur", "scan_yaw": PI, "props": ["blades"],
 		"light": [
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 1},
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 0},
@@ -435,7 +435,7 @@ func _ready() -> void:
 		"simple":
 			model = Plush.make_simple(kit["spec"])
 		"scan":
-			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []))
+			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:
 			model = Plush.make_rabbit(kit.get("fur", Color(0.74, 0.62, 0.48)))
 	model.scale = Vector3.ONE * kit["scale"]
