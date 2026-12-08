@@ -2,8 +2,8 @@ extends Control
 ## The minimap: a round map under the MENU button that turns with the camera. Underneath is a
 ## live top-down view of the level, with everything higher than your head sliced off, so you
 ## see the rooms you're in, not the roof. It's redrawn a few times a second.
-## On top: the route to where you're going (a dashed line, with an arrow on the rim when it's
-## off the map), soldiers (with their view cones while they haven't seen you), your squad,
+## On top: the route to where you're going (a dashed line that walks round the walls and through
+## the doors, route_finder.gd, with an arrow on the rim where it leaves the map), soldiers (with their view cones while they haven't seen you), your squad,
 ## friendly soldiers, and every interactable (bright diamond = ready, hollow = locked).
 ## The level says where you're going with minimap_goal(); otherwise it's the nearest job your
 ## toy can do.
@@ -25,6 +25,12 @@ var shot_at := Vector3.ZERO  # where it is for the picture being drawn now
 var redraw_t := 0.0
 var live := false  # false: no picture (headless, phones), just the markers on a plain disc
 var tex_px := 256
+var rf := preload("res://scripts/route_finder.gd").new()
+var rf_root: Node = null
+var rf_wait := 0.0  # let the level finish building (and make its decorations solid) first
+var path := PackedVector3Array()
+var path_t := 0.0
+var path_goal = null
 
 
 func _ready() -> void:
@@ -91,6 +97,7 @@ func shown() -> bool:
 
 func _process(delta: float) -> void:
 	visible = shown()
+	_route_tick(delta)
 	if live:
 		if not visible:
 			view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -106,6 +113,41 @@ func _process(delta: float) -> void:
 				view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if visible:
 		queue_redraw()
+
+
+## Keeps the route fresh: the level's boxes are gathered a slice a frame, then the way is found
+## again every 0.8 s, or at once when the goal moves.
+func _route_tick(delta: float) -> void:
+	var main = hud.main if hud else null
+	var root: Node = main.mission if main and main.mission is Node else null
+	if root != rf_root:
+		rf_root = root
+		rf_wait = 3.0
+		path = PackedVector3Array()
+		rf.ready = false
+		rf.boxes.clear()
+	if root == null or main.player == null:
+		return
+	if rf_wait > 0.0:
+		rf_wait -= delta
+		if rf_wait <= 0.0:
+			rf.start(root)
+		return
+	if not rf.ready:
+		rf.step()
+		return
+	if not visible:
+		return
+	var g = _goal(main.mission, main.player)
+	path_t -= delta
+	var moved: bool = g != path_goal and (g == null or path_goal == null or (g as Vector3).distance_to(path_goal) > 1.0)
+	if g == null:
+		path = PackedVector3Array()
+		path_goal = null
+	elif moved or path_t <= 0.0:
+		path_t = 0.8
+		path_goal = g
+		path = rf.route(main.player.global_position, g)
 
 
 ## World point -> screen, for a map centred on `at` turned to the camera's yaw.
@@ -140,6 +182,8 @@ func _draw() -> void:
 			uvs.append(Vector2((at.x + v.x - cam_at.x) / span + 0.5, (at.z + v.y - cam_at.z) / span + 0.5))
 		draw_colored_polygon(pts, Color(1, 1, 1, 0.8), uvs, view.get_texture())
 		draw_circle(c, r, Color(0.04, 0.03, 0.08, 0.25))  # dim it a little so the markers pop
+	if not live and rf.ready:
+		_draw_walls(at, yaw, c, r, k)
 	var mission = main.mission
 	# interactables
 	if mission and "spots" in mission:
@@ -222,24 +266,23 @@ func _draw() -> void:
 	var dist_txt := ""
 	if g != null:
 		var gw: Vector3 = g
-		var gp := _to_screen(gw, at, yaw, c, k)
-		var to := gp - c
-		var inside := to.length() < r - 9.0 * u
-		var end := gp if inside else c + to.normalized() * (r - 9.0 * u)
-		var dir := (end - c).normalized()
-		var dash := 5.0 * u
-		var x := 9.0 * u
-		var run := (end - c).length()
-		while x < run - 2.0:
-			draw_line(c + dir * x, c + dir * minf(x + dash, run), Color(ROUTE, 0.9), 2.2 * u)
-			x += dash * 1.9
-		if inside:
-			_star(gp, 6.5 * u, ROUTE)
+		var pts: Array[Vector2] = []
+		if path.size() >= 2 and path_goal != null and (path_goal as Vector3).distance_to(gw) < 1.5:
+			pts.append(c)  # from you, wherever you've got to since
+			for i in range(1, path.size()):
+				pts.append(_to_screen(path[i], at, yaw, c, k))
 		else:
-			var tip := c + dir * (r - 3.0 * u)
-			var side := dir.orthogonal()
-			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 9.0 * u + side * 5.5 * u, tip - dir * 9.0 * u - side * 5.5 * u]), ROUTE)
-		var flat := Vector2(gw.x - at.x, gw.z - at.z).length()
+			pts = [c, _to_screen(gw, at, yaw, c, k)]
+		_draw_route(pts, c, r, u, _to_screen(gw, at, yaw, c, k))
+		var flat := 0.0
+		if pts.size() > 2:
+			var prev := Vector2(at.x, at.z)
+			for i in range(1, path.size()):
+				var q := Vector2(path[i].x, path[i].z)
+				flat += prev.distance_to(q)
+				prev = q
+		else:
+			flat = Vector2(gw.x - at.x, gw.z - at.z).length()
 		dist_txt = "%d m" % int(flat)
 		var dy := gw.y - at.y
 		if dy > 3.0:
@@ -265,6 +308,83 @@ func _draw() -> void:
 		sb.set_corner_radius_all(int(lr.size.y * 0.5))
 		draw_style_box(sb, lr)
 		_text(lr.get_center() + Vector2(0, fs * 0.36), dist_txt, fs, ROUTE)
+
+
+## The dashed way along the route's corners (screen points, the first is you). Where it leaves
+## the disc, an arrow on the rim; if the goal is on the map, a star on it.
+func _draw_route(pts: Array[Vector2], c: Vector2, r: float, u: float, goal_s: Vector2) -> void:
+	var rim := r - 9.0 * u
+	var dash := 5.0 * u
+	var gap := dash * 0.9
+	var on := true
+	var left := dash
+	var skip := 9.0 * u  # start clear of your own arrow
+	for i in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var seg := b - a
+		var n := seg.length()
+		if n < 0.01:
+			continue
+		var dir := seg / n
+		var t := 0.0
+		var leaving := false
+		# where this leg crosses the rim, if it does
+		if (b - c).length() > rim:
+			var f := a - c
+			var bq := f.dot(dir)
+			var cq := f.length_squared() - rim * rim
+			var disc_q := bq * bq - cq
+			n = maxf(-bq + sqrt(maxf(disc_q, 0.0)), 0.0) if disc_q >= 0.0 else 0.0
+			leaving = true
+		while t < n:
+			var step := minf(left, n - t)
+			if on and t + step > skip:
+				draw_line(a + dir * maxf(t, skip), a + dir * (t + step), Color(ROUTE, 0.95), 2.4 * u)
+			t += step
+			left -= step
+			if left <= 0.001:
+				on = not on
+				left = dash if on else gap
+		skip = 0.0
+		if i > 0 and not leaving:
+			draw_circle(a, 1.8 * u, Color(ROUTE, 0.9))  # a corner: turn here
+		if leaving:
+			var tip := c + (a + dir * n - c).normalized() * (r - 3.0 * u)
+			var od := (tip - c).normalized()
+			var side := od.orthogonal()
+			draw_colored_polygon(PackedVector2Array([tip, tip - od * 9.0 * u + side * 5.5 * u, tip - od * 9.0 * u - side * 5.5 * u]), ROUTE)
+			return
+	if goal_s.distance_to(c) < rim:
+		_star(goal_s, 6.5 * u, ROUTE)
+
+
+## Phones get no top-down picture: draw the walls and big furniture round you instead, the
+## same solid boxes the route walks round, so the way through the doors makes sense.
+func _draw_walls(at: Vector3, yaw: float, c: Vector2, r: float, k: float) -> void:
+	var reach := RANGE * 1.42
+	var col := Color(0.78, 0.74, 0.86, 0.42)
+	var circle := PackedVector2Array()
+	for i in 32:
+		circle.append(c + Vector2.from_angle(TAU * i / 32.0) * (r - 1.0))
+	for b in rf.near(Rect2(at.x - reach, at.z - reach, reach * 2.0, reach * 2.0)):
+		if not rf.blocks(b, at.y):
+			continue
+		var q := PackedVector2Array([
+			_to_screen(Vector3(b.position.x, 0, b.position.z), at, yaw, c, k),
+			_to_screen(Vector3(b.end.x, 0, b.position.z), at, yaw, c, k),
+			_to_screen(Vector3(b.end.x, 0, b.end.z), at, yaw, c, k),
+			_to_screen(Vector3(b.position.x, 0, b.end.z), at, yaw, c, k)])
+		var outside := 0
+		for v in q:
+			if v.distance_to(c) > r - 1.0:
+				outside += 1
+		if outside == 0:
+			draw_colored_polygon(q, col)
+		else:
+			for part in Geometry2D.intersect_polygons(q, circle):  # cut off at the rim
+				if part.size() >= 3:
+					draw_colored_polygon(part, col)
 
 
 ## Centred text (the HUD's own helpers draw on the HUD, not here).

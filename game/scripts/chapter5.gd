@@ -2074,6 +2074,7 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 	# past the top too and stand ~0.2 m proud of the landing, a lip you dropped off every time
 	var length := start.distance_to(top)
 	sb.global_transform = Transform3D(slope_b, (start + top) * 0.5 - nrm * 0.25 - fwd * 0.175)
+	sb.set_meta("ramp", [start, top])  # the minimap's routes go up and down floors by these
 	var col := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
 	sh.size = Vector3(width, 0.5, length + 0.35)
@@ -3003,6 +3004,9 @@ func run_test(folder: String) -> void:
 	if OS.get_environment("SOFO_ROOMSHOTS") != "":
 		await _room_shots(folder)
 		return
+	if OS.get_environment("SOFO_ROUTEPROBE") != "":
+		await _route_probe()
+		return
 	if OS.get_environment("SOFO_SHOULDERSHOTS") != "":
 		await _shoulder_shots(folder)
 		return
@@ -3350,6 +3354,30 @@ func _folk_shots(folder: String) -> void:
 		await _t_wait(1.2)
 		_t_shot(folder, "FOLK", s[0] + "_b")
 	print("C5 folk shots done")
+	get_tree().quit()
+
+
+## Minimap routes (SOFO_ROUTEPROBE=1, headless): a few walks through the palace, printed.
+func _route_probe() -> void:
+	var rf = main.hud.minimap.rf
+	var t := 0.0
+	while not rf.ready and t < 60.0:
+		await _t_wait(0.5)
+		t += 0.5
+	print("ROUTE boxes=%d ramps=%d ready=%s after %.1fs" % [rf.boxes.size(), rf.ramps.size(), rf.ready, t])
+	for pr in [["study->hall", Vector3(-175, 0, 45), Vector3(0, 0, 60)], ["kitchen->canteen", Vector3(110, 0, 30), Vector3(80, 0, 75)],
+			["salon->archive", Vector3(-128, 0, 20), Vector3(-100, 0, 70)], ["courtyard->hall", Vector3(0, 0, 200), Vector3(0, 0, 60)],
+			["map room->council", Vector3(-180, 0, 5), Vector3(-175, 0, 70)],
+			["tower ground->control", Vector3(-218.5, 0, -80), Vector3(-244, 14, -120)], ["tower 7->control", Vector3(-221.2, 7, -110), Vector3(-244, 14, -120)]]:
+		var t0 := Time.get_ticks_usec()
+		var path: PackedVector3Array = rf.route(pr[1], pr[2])
+		var length := 0.0
+		for i in range(1, path.size()):
+			length += path[i - 1].distance_to(path[i])
+		var pts := []
+		for q in path:
+			pts.append("(%d,%d)" % [roundi(q.x), roundi(q.z)])
+		print("ROUTE %s corners=%d len=%.0f straight=%.0f %d us: %s" % [pr[0], path.size(), length, pr[1].distance_to(pr[2]), Time.get_ticks_usec() - t0, " ".join(pts)])
 	get_tree().quit()
 
 
