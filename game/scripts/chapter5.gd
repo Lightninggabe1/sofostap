@@ -39,6 +39,7 @@ const START_YAW := {"roof": PI * 0.5, "ball": 0.0, "cellar": PI * 0.5, "cams": P
 const PILLARS := {"pillar_e1": Vector3(30, -16, 12), "pillar_e2": Vector3(30, -16, 70), "pillar_w1": Vector3(-30, -16, 12), "pillar_w2": Vector3(-30, -16, 70)}
 
 var sun: DirectionalLight3D
+var grade  # the lighting zones and post-processing (grade5.gd)
 var cutaway := OS.get_environment("SOFO_CUTAWAY") != ""  # pictures only: build without roofs
 var water_mats: Array = []
 var wagon: Node3D
@@ -51,6 +52,7 @@ const CamsScript := preload("res://scripts/cams5.gd")
 const ServantsScript := preload("res://scripts/servants5.gd")
 const BellScript := preload("res://scripts/bell5.gd")
 const KillersScript := preload("res://scripts/killers5.gd")
+const GradeScript := preload("res://scripts/grade5.gd")
 var servants  # the servants team (servants5.gd)
 var bell  # Hedwig's vents and bomb, Edith's shadow kit (bell5.gd)
 var killers  # the ambushes outside, the alarm level (killers5.gd)
@@ -1775,30 +1777,7 @@ func _do_dragon() -> void:
 # ---------- building the palace ----------
 
 func _build_env() -> void:
-	env = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var ps := ProceduralSkyMaterial.new()
-	ps.sky_top_color = Color(0.04, 0.07, 0.16)
-	ps.sky_horizon_color = Color(0.16, 0.22, 0.3)
-	ps.ground_horizon_color = Color(0.1, 0.14, 0.16)
-	ps.ground_bottom_color = Color(0.03, 0.05, 0.06)
-	ps.sun_angle_max = 8.0
-	sky.sky_material = ps
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.5, 0.58, 0.75)
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_hdr_threshold = 1.1
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.12, 0.17, 0.24)
-	env.fog_density = 0.0016
-	env.fog_sky_affect = 0.3
+	env = Environment.new()  # the sky, fog, glow and grade are set by grade5.gd, zone by zone
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -1811,6 +1790,9 @@ func _build_env() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS  # 4 splits drew every shadow caster 4 times
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-60, 120, -200), Vector3.ZERO)
+	grade = GradeScript.new()
+	add_child(grade)
+	grade.setup(self, env, sun)
 	var moon := MeshInstance3D.new()
 	var mm := SphereMesh.new()
 	mm.radius = 30.0

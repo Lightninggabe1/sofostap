@@ -78,7 +78,12 @@ func lamp(x: float, y: float, z: float, col := WARM) -> void:
 
 
 ## A real light (only a few per room: a phone draws every one).
+## Room lights hang at chandelier height (3.4 m), not under the ceiling, so the light pools on
+## the floor and the furniture instead of turning the ceiling orange. The gallery's high
+## lights (12 m, seen from the roof) stay where they are.
 func light(x: float, y: float, z: float, col: Color, energy: float, rng_m: float) -> void:
+	if y > 3.4 and y <= 6.5:
+		y = 3.4
 	var l: OmniLight3D = ch._light(F, Vector3(x, y, z) - ch.ORIGIN[F], col, energy, rng_m)
 	l.shadow_enabled = false
 
