@@ -11,7 +11,7 @@ const F := "glenwood"
 const PALACE := Vector3(0, 0, -165)
 const GATE_Z := -149.0  # the palace's south wall and gate
 const VILLAGE := Vector3(0, 0, -100)
-const GREEN := Vector3(-20, 0, -96)  # the village green and its well
+const GREEN := Vector3(-20, 0, -98.5)  # the village green and its well (north of the lane)
 const CHAPEL := Vector3(30, 0, -112)
 const STREAM_Z := -42.0
 const BRIDGE_HALF := 5.0  # the bridge is 10 m wide, on the road
@@ -35,7 +35,7 @@ const RAI := Vector3(0, 0, 62)  # Rai's banner behind the front hedge
 const THUMP_FIELD := Vector3(0, 0, -16)  # between the bridge and the back hedge
 const LANTERNS := {
 	"gate": Vector3(6, 0, -141),
-	"green": Vector3(-11, 0, -92),
+	"green": Vector3(-11, 0, -94),
 	"bridge": Vector3(9, 0, -50),
 	"mill": Vector3(-52, 0, 38),
 	"forest": Vector3(-88, 0, 106),
@@ -158,9 +158,10 @@ func _ground() -> void:
 	# and into the forest
 	ch._box(F, Vector3(6, 0.04, 80), Vector3(0, 0.02, -110), m("cobble"), false)
 	ch._box(F, Vector3(6, 0.04, 66), Vector3(0, 0.02, -5), m("road"), false)
+	ch._box(F, Vector3(6, 0.04, 34), Vector3(0, 0.02, -54), m("road"), false)  # village to the bridge
 	ch._box(F, Vector3(6, 0.04, 110), Vector3(0, 0.02, 85), m("mud"), false)
 	# the lane across the village
-	ch._box(F, Vector3(90, 0.04, 4.5), Vector3(0, 0.025, -96), m("cobble"), false)
+	ch._box(F, Vector3(100, 0.04, 4.5), Vector3(0, 0.025, LANE_Z), m("cobble"), false)
 
 
 ## The world stops at the sea cliffs (west), the downs (east), behind the palace and deep in
@@ -233,12 +234,15 @@ func _palace() -> void:
 
 ## Cottages you only see from outside (solid blocks) and four you go into: walls with a
 ## doorway, a floor and a roof you can see under from the door.
+## Closed cottages: [centre, yaw]. A cottage's door is on its -Z side at yaw 0, so the ones
+## north of the lane turn round (PI) to face it (design/ch6-village-plan.md).
 const COTTAGES := [
-	[Vector3(-12, 0, -122), 0.0], [Vector3(14, 0, -124), 0.0], [Vector3(-36, 0, -120), 0.0],
-	[Vector3(-48, 0, -84), PI], [Vector3(46, 0, -122), 0.0], [Vector3(36, 0, -80), PI],
-	[Vector3(-26, 0, -74), PI], [Vector3(52, 0, -86), PI], [Vector3(-56, 0, -110), 0.5],
-	[Vector3(60, 0, -104), -0.5],
+	[Vector3(-12, 0, -122), PI], [Vector3(14, 0, -124), PI], [Vector3(-36, 0, -120), PI],
+	[Vector3(-48, 0, -84), 0.0], [Vector3(46, 0, -122), PI], [Vector3(36, 0, -80), 0.0],
+	[Vector3(-16, 0, -72), 0.0], [Vector3(52, 0, -80), 0.0], [Vector3(-56, 0, -128), PI],
+	[Vector3(60, 0, -104), PI * 0.5],
 ]
+const LANE_Z := -90.0  # the lane across the village
 const ENTER := {
 	"family": [Vector3(-14, 0, -108), 0.0, 8.0, 6.0],  # centre, yaw, width, depth (door on the +Z side)
 	"baker": [Vector3(16, 0, -84), PI, 8.0, 6.0],
@@ -256,13 +260,17 @@ func _village() -> void:
 		var e: Array = ENTER[id]
 		room(e[0], e[1], e[2], e[3], 3.2)
 	_chapel()
-	# the green: grass, the well, a notice board
-	ch._box(F, Vector3(18, 0.05, 12), GREEN + Vector3(0, 0.03, 0), Perf.surface("grass", Color(0.4, 0.5, 0.28), 0.95), false)
+	# the green: grass and the well (village6.gd dresses it)
+	ch._box(F, Vector3(22, 0.05, 11), Vector3(-20, 0.03, -98.5), Perf.surface("grass", Color(0.4, 0.5, 0.28), 0.95), false)
 	ch._cyl(F, 1.1, 1.2, 0.9, GREEN + Vector3(0, 0.45, 0), m("stone"), 12)
 	for x in [-1.0, 1.0]:
 		ch._box(F, Vector3(0.18, 2.0, 0.18), GREEN + Vector3(x, 1.0, 0), m("planks"), false)
 	ch._box(F, Vector3(2.4, 0.15, 0.6), GREEN + Vector3(0, 2.05, 0), m("planks"), false)
-	ch._sign(F, "GLENWOOD", Vector3(0, 3.2, -60), PI, Color(1.0, 0.9, 0.7), 64)
+	# the village sign over the road, read as you come up from the bridge
+	for x in [-3.6, 3.6]:
+		box(Vector3(0.25, 4.0, 0.25), Vector3(x, 2.0, -60), m("planks"))
+	ch._box(F, Vector3(7.6, 0.9, 0.12), Vector3(0, 3.4, -60.05), m("planks"), false)
+	ch._sign(F, "GLENWOOD", Vector3(0, 3.4, -59.95), 0.0, Color(1.0, 0.9, 0.7), 64)
 
 
 ## A room you can walk into: four walls (the +Z wall, before yaw, has a 1.8 m doorway), a
@@ -291,23 +299,37 @@ func room(c: Vector3, yaw: float, w: float, d: float, h: float) -> void:
 	roof.global_transform = Transform3D(b, c + Vector3(0, h + 1.1, 0))
 
 
+## The chapel faces the high street (its door on the west), with a bell tower over the
+## doorway and a low churchyard wall round it.
 func _chapel() -> void:
 	var c := CHAPEL
-	room(c, PI, 10.0, 16.0, 5.0)
-	# the bell tower over the door
-	ch._box(F, Vector3(3.2, 5.0, 3.2), c + Vector3(0, 7.5, -9.6), m("stone"), false)
-	block(Vector3(3.2, 10, 3.2), c + Vector3(0, 5, -9.6))
+	room(c, -PI * 0.5, 10.0, 16.0, 5.0)
+	# the bell tower stands over the doorway on two legs, the way in between them
+	var t := c + Vector3(-9.2, 0, 0)
+	for side in [-1.0, 1.0]:
+		box(Vector3(2.4, 4.6, 0.7), t + Vector3(0, 2.3, side * 1.3), m("stone"))
+	ch._box(F, Vector3(2.6, 4.4, 3.4), t + Vector3(0, 6.8, 0), m("stone"), false)
+	ch._box(F, Vector3(2.0, 0.3, 1.9), t + Vector3(0, 4.45, 0), m("stone"), false)  # the arch's lintel
 	var spire := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.0
-	cm.bottom_radius = 2.2
+	cm.bottom_radius = 2.3
 	cm.height = 4.0
 	cm.radial_segments = 4
 	spire.mesh = cm
 	spire.material_override = m("thatch")
 	ch.floors[F].add_child(spire)
-	spire.global_position = c + Vector3(0, 12.0, -9.6)
+	spire.global_position = t + Vector3(0, 11.0, 0)
 	spire.rotation.y = PI * 0.25
+	# the churchyard wall, a gate on the west
+	var stone: Material = m("stone")
+	box(Vector3(24.0, 0.8, 0.45), Vector3(30, 0.4, -123), stone)
+	box(Vector3(24.0, 0.8, 0.45), Vector3(30, 0.4, -101), stone)
+	box(Vector3(0.45, 0.8, 22.0), Vector3(42, 0.4, -112), stone)
+	box(Vector3(0.45, 0.8, 9.5), Vector3(18, 0.4, -118.25), stone)
+	box(Vector3(0.45, 0.8, 9.5), Vector3(18, 0.4, -105.75), stone)
+	for z in [-113.6, -110.4]:
+		ch._cyl(F, 0.28, 0.3, 1.3, Vector3(18, 0.65, z), stone, 8)
 
 
 # ---------- the stream and the bridge ----------

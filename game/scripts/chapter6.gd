@@ -38,17 +38,24 @@ const TEAMS := [
 ]
 const TEAM_NAMES := {"line": "THE HEDGEROWS", "fire": "THE FIELDS", "village": "GLENWOOD VILLAGE", "forest": "GLENWOOD FOREST"}
 const LANTERN_NAMES := {"gate": "the palace gate", "green": "the village green", "bridge": "the bridge", "mill": "the windmill", "forest": "the forest edge"}
+## The villagers to lead out: [id, where they wait, colour, the way out to the lane or road].
+## They walk the road to the gate square and stay there (design/ch6-village-plan.md).
 const VILLAGERS := [
-	["family", Vector3(-15.5, 0, -107.5), Color(0.86, 0.7, 0.55)],
-	["baker", Vector3(17.5, 0, -85.0), Color(0.95, 0.92, 0.85)],
-	["weaver", Vector3(-39.0, 0, -103.0), Color(0.7, 0.6, 0.8)],
-	["chapel", Vector3(30.0, 0, -116.0), Color(0.9, 0.8, 0.6)],
-	["smith", Vector3(-31.0, 0, -77.5), Color(0.5, 0.45, 0.4)],
-	["green", Vector3(-24.0, 0, -92.0), Color(0.95, 0.75, 0.8)],
-	["lane", Vector3(40.0, 0, -96.0), Color(0.7, 0.85, 0.95)],
-	["orchard", Vector3(-52.0, 0, -96.0), Color(0.9, 0.85, 0.5)],
+	["family", Vector3(-15.5, 0, -107.5), Color(0.86, 0.7, 0.55), [Vector2(-14, -103.5), Vector2(-14, -90)]],
+	["baker", Vector3(17.5, 0, -83.0), Color(0.95, 0.92, 0.85), [Vector2(16, -86), Vector2(16, -90)]],
+	["weaver", Vector3(-39.0, 0, -103.0), Color(0.7, 0.6, 0.8), [Vector2(-38, -99.5), Vector2(-38, -90)]],
+	["chapel", Vector3(32.5, 0, -112.0), Color(0.9, 0.8, 0.6), [Vector2(20.5, -112), Vector2(16, -112), Vector2(-1.5, -112)]],
+	["smith", Vector3(-29.0, 0, -80.5), Color(0.5, 0.45, 0.4), [Vector2(-30, -82.5), Vector2(-30, -90)]],
+	["green", Vector3(-28.0, 0, -96.5), Color(0.95, 0.75, 0.8), [Vector2(-28, -90)]],
+	["lane", Vector3(36.0, 0, -84.5), Color(0.7, 0.85, 0.95), [Vector2(36, -90)]],
+	["orchard", Vector3(-52.0, 0, -100.0), Color(0.9, 0.85, 0.5), [Vector2(-52, -90)]],
 ]
-const WOUNDED := [Vector3(-26, 0, -100), Vector3(-17, 0, -101), Vector3(-25, 0, -91)]
+## Where the people you lead out wait, safe, in the gate square.
+const GATHER := [
+	Vector3(-10, 0, -140), Vector3(-8.5, 0, -138.5), Vector3(-11.5, 0, -137), Vector3(-7, 0, -141.5),
+	Vector3(8.6, 0, -138.6), Vector3(10.2, 0, -137.4), Vector3(11, 0, -140.5), Vector3(9.6, 0, -142.4),
+]
+const WOUNDED := [Vector3(-26, 0, -100), Vector3(-17, 0, -101), Vector3(-24, 0, -95)]
 
 var land  # land6.gd
 var storm  # storm6.gd
@@ -98,6 +105,7 @@ func build() -> void:
 	_make_areas()
 	land = Land.new(self)
 	land.build()
+	preload("res://scripts/village6.gd").new(self).build()  # the village, dressed by hand
 	stairs[F] = Vector3(0, 0, 106)
 	souls = SoulsScript.new(self)
 	add_child(souls)
@@ -137,7 +145,7 @@ func start() -> void:
 	main.hud.show_banner("CHAPTER 6", "Glenwood · The Green Storm", 3.0)
 	_objective("")
 	await get_tree().create_timer(0.5).timeout
-	if OS.get_environment("SOFO_AREASHOTS") == "1":
+	if OS.get_environment("SOFO_AREASHOTS") != "":
 		return  # pictures only: the cutscene camera would take over
 	await _opening()
 	_to_posts()
@@ -747,11 +755,26 @@ func _do_folk(id: String) -> void:
 	jobs[id] = true
 	saved += 1
 	var n: Node3D = villagers[id]
-	var gate := Vector3(randf_range(-3, 3), 0, Land.GATE_Z + 3.0)
+	# out of the door, along the lane, up the road, and into the gate square to wait
+	var way: Array = []
+	for v in VILLAGERS:
+		if "folk_" + v[0] == id:
+			for q in v[3]:
+				way.append(Vector3(q.x, 0, q.y))
+	if absf((way[-1] as Vector3).x) > 3.0:
+		way.append(Vector3(-1.5, 0, Land.LANE_Z))
+	way.append(Vector3(-1.5, 0, -134.0))
+	way.append(GATHER[(saved - 1) % GATHER.size()])
 	var tw := create_tween()
-	tw.tween_property(n, "global_position", Vector3(0, 0, n.global_position.z), absf(n.global_position.x) / 6.0 + 0.1)
-	tw.tween_property(n, "global_position", gate, absf(gate.z - n.global_position.z) / 6.0 + 0.1)
-	tw.tween_callback(n.hide)
+	var from: Vector3 = n.global_position
+	for q in way:
+		var d: Vector3 = q - from
+		if d.length() < 0.05:
+			continue
+		tw.tween_callback(func(): n.rotation = Vector3(0, atan2(d.x, d.z), 0))
+		tw.tween_property(n, "global_position", q, d.length() / 3.2)  # a quick walk, about a toy's pace
+		from = q
+	tw.tween_callback(func(): n.rotation = Vector3(0, PI * 0.5 if n.global_position.x < 0.0 else -PI * 0.5, 0))
 	radio("VILLAGER", ["Thank you! Up to the palace, quick as I can!", "My bread! ...No, you're right. Bread can wait.", "Is that a hedgehog? Bless you, love.", "Off I go! Mind the burning bits!"][saved % 4], 2.8, true)
 	if saved == 5 and village_raid == 1:
 		_village_raid(2)
@@ -1037,6 +1060,23 @@ func finale_won() -> void:
 func run_test(folder: String) -> void:
 	fight_test = OS.get_environment("SOFO_FIGHT") == "1"
 	var finale_only := OS.get_environment("SOFO_C6FINALE") == "1"  # quick: only the finale is fought
+	if OS.get_environment("SOFO_AREASHOTS") == "village":  # the village, at shoulder height
+		await _area_shots(folder, "C6", [
+			["v_gate", Vector3(0, 2.4, -127), Vector3(0, 1, -142)],
+			["v_street", Vector3(2, 2.2, -50), Vector3(-4, 1, -80)],
+			["v_family_out", Vector3(-6, 2.2, -92), Vector3(-15, 1, -106)],
+			["v_green", Vector3(-9, 2.4, -88), Vector3(-22, 0.8, -100)],
+			["v_family", Vector3(-11, 1.9, -105.8), Vector3(-16, 0.8, -109.5)],
+			["v_bakery", Vector3(16.5, 1.8, -86.4), Vector3(14, 0.9, -81.5)],
+			["v_smithy", Vector3(-28, 1.8, -83), Vector3(-32, 1, -78)],
+			["v_weaver", Vector3(-35.5, 1.8, -101.6), Vector3(-40, 1, -106)],
+			["v_chapel", Vector3(23, 1.9, -112), Vector3(37, 1, -112)],
+			["v_churchyard", Vector3(10, 3, -98), Vector3(30, 2, -114)],
+			["v_orchard", Vector3(-43, 2.4, -89), Vector3(-60, 1, -106)],
+			["v_barricade", Vector3(46, 2.2, -79), Vector3(46, 0.8, -64)],
+			["v_plots", Vector3(-19, 2.6, -50), Vector3(-34, 0.5, -64)],
+		])
+		return
 	if OS.get_environment("SOFO_AREASHOTS") == "1":
 		await _area_shots(folder, "C6", [
 			["c6_palace", Land.PALACE + Vector3(-18, 10, 40), Land.PALACE],
