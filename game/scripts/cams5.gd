@@ -22,7 +22,8 @@ extends Node
 const FEEDS := [
 	{"id": "gate", "name": "MAIN GATE", "at": Vector3(-14, 8, 410), "look": Vector3(4, 0.5, 410), "c": Vector3(0, 0, 405), "r": 32.0},
 	{"id": "bailey", "name": "OUTER BAILEY", "at": Vector3(-50, 9, 300), "look": Vector3(-22, 0.5, 334), "c": Vector3(-20, 0, 330), "r": 48.0},
-	{"id": "barracks", "name": "BARRACKS", "at": Vector3(-150, 8, 335), "look": Vector3(-198, 1, 302), "c": Vector3(-190, 0, 315), "r": 50.0},
+	# on a pole in the market, looking back west at the barracks door and the road the squads march
+	{"id": "barracks", "name": "BARRACKS", "at": Vector3(-95, 9, 345), "look": Vector3(-158, 0.5, 327), "c": Vector3(-135, 0, 327), "r": 44.0},
 	{"id": "courtyard", "name": "COURTYARD", "at": Vector3(0, 11, 165), "look": Vector3(0, 1, 112), "c": Vector3(0, 0, 130), "r": 45.0},
 	{"id": "ballroom", "name": "BALLROOM", "at": Vector3(45, 16, 88), "look": Vector3(0, 1, 40), "c": Vector3(0, 0, 40), "r": 62.0},
 	{"id": "kitchen", "name": "KITCHEN WING", "at": Vector3(125.2, 6.2, 47.0), "look": Vector3(103, 0.8, 22), "c": Vector3(140, 0, 45), "r": 56.0},
@@ -33,6 +34,7 @@ const THUMB := Vector2i(256, 144)
 const LOOP_SECS := 40.0
 const DARK_SECS := 20.0
 const LOCK_SECS := 60.0
+const TAG_SECS := 30.0  # a camera tag lasts this long, on every toy's screen
 ## The way up to the control room, for the guards who come to check on the tower.
 const CHECK_ROUTE := [Vector3(-218.5, 0, -78), Vector3(-218.5, 0, -97), Vector3(-223.6, 0, -97.5), Vector3(-223.6, 0, -102.6),
 	Vector3(-223.6, 7, -113.2), Vector3(-221.2, 7, -113.6), Vector3(-221.2, 14, -103.2), Vector3(-222.8, 14, -102.6),
@@ -337,12 +339,13 @@ func act(action: String) -> void:
 		"tag":
 			var n := 0
 			for e in guards_in_view():
-				if not e.marked:
-					e.set_marked(true)
-					n += 1
+				if not e.marked or e.mark_t > 0.0:
+					if not e.marked:
+						n += 1
+					e.set_marked(true, TAG_SECS)  # a fresh tag on an old one tops it back up
 			tags += n
 			cds["tag"] = 3.0
-			ch.radio("ROCKET", ["Nobody in shot to tag.", "Tagged him. Everyone can see him through the walls now.", "Tagged %d. Glowing like lanterns, the lot of them." % n][mini(n, 2)], 3.0, true)
+			ch.radio("ROCKET", ["Nobody in shot to tag.", "Tagged him. Everyone can see him through the walls for thirty seconds.", "Tagged %d. Glowing like lanterns for thirty seconds, the lot of them." % n][mini(n, 2)], 3.0, true)
 		"loop":
 			looped[id] = LOOP_SECS
 			cds["loop"] = 8.0
@@ -380,9 +383,9 @@ func guards_in_view() -> Array:
 
 
 func tag_one(e) -> void:
-	if e.marked or lost:
+	if lost or (e.marked and e.mark_t <= 0.0):
 		return
-	e.set_marked(true)
+	e.set_marked(true, TAG_SECS)
 	tags += 1
 	SFX.play("ui_order")
 	ch.radio("ROCKET", "Tagged.", 1.2)

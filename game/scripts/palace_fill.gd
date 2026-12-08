@@ -1691,7 +1691,8 @@ func _pending() -> int:
 		var look: String = w["look"]
 		L.tag = w["tag"]
 		if area < 0:
-			L.folk(w["f"], look, p, w["yaw"], L.STROLL, w["len"], w["spd"])
+			# no walking grid here: a straight stroll could go through a wall, so they stand and chat
+			L.folk(w["f"], look, p, w["yaw"], CHAT)
 			continue
 		var a2: Dictionary = areas_list[area]
 		var r: Rect2 = (a2["r"] as Rect2).grow(1.0)
@@ -1716,7 +1717,7 @@ func _pending() -> int:
 		var stops := [_stop(ends[0], rng.randf_range(2.0, 6.0), job, carry), _stop(ends[1], rng.randf_range(2.0, 6.0), job, false)]
 		var row := _route(w["f"], p.y, r, stops, w["spd"])
 		if row < 0:
-			L.folk(w["f"], look, p, w["yaw"], L.STROLL, w["len"], w["spd"])
+			L.folk(w["f"], look, p, w["yaw"], CHAT)  # no way round: standing beats walking through a wall
 			continue
 		if look in ["gown", "suit"] and rng.randf() < 0.4:
 			L.on_path(w["f"], look, row, p.y, -1.0, -1, -1.0, false, 1)

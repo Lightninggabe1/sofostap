@@ -687,6 +687,9 @@ func _process(delta: float) -> void:
 			_rekindle_tick(delta)
 			_follow_tick(delta)
 			_run_tick(delta)
+		"tower", "gate":
+			if not loud.get("bailey", false):  # not mid-fight: nobody gets yanked out of a brawl
+				_follow_tick(delta)
 	_prompt_tick(delta)
 
 
@@ -1382,18 +1385,29 @@ func _follow_tick(delta: float) -> void:
 	var p = main.player
 	if p == null or brawl:
 		return
-	if stage == "infiltrate" and (team_i < 0 or teams[team_i]["def"]["id"] != "killers"):
-		return  # servants spread out, Hedwig's in the vents, the cams team holds the tower
+	# anyone more than 10 m from their leader (stuck behind a wall, fallen off a roof, a floor
+	# away) is brought back. The leader is the toy you're playing, except the cams team's, which
+	# is Rocket at the screens: he never moves, the others come to him.
+	var lead = p
+	var cams_team: bool = stage == "infiltrate" and team_i >= 0 and teams[team_i]["def"]["id"] == "cams"
+	if cams_team:
+		var r = cams.rocket()
+		if r != null and not r.is_down():
+			lead = r
 	var k := 0
 	for t in main.toys:
-		if t == p or t.is_down():
+		if t == p or t == lead or t.is_down():
 			continue
+		if cams_team and t.kit_id == "rocket":
+			continue  # never pulled off the screens
 		k += 1
-		var d: Vector3 = t.global_position - p.global_position
-		if d.length() > 14.0 or absf(d.y) > 3.0:
-			var back := Vector3(sin(p.face_yaw), 0, cos(p.face_yaw))
+		var d: Vector3 = t.global_position - lead.global_position
+		if d.length() > 10.0 or absf(d.y) > 3.0:
+			var back := Vector3(sin(lead.face_yaw), 0, cos(lead.face_yaw))
 			var side := Vector3(back.z, 0, -back.x)
-			t.global_position = p.global_position + back * 1.6 + side * (k - 2) * 1.0 + Vector3(0, 0.3, 0)
+			if t.get_parent() != lead.get_parent():
+				t.reparent(lead.get_parent())
+			t.global_position = lead.global_position + back * 1.6 + side * (k - 2) * 1.0 + Vector3(0, 0.3, 0)
 			t.velocity = Vector3.ZERO
 			FX.puff(t.global_position + Vector3(0, 0.6, 0), Color(0.85, 0.85, 0.95), 6)
 
@@ -2055,18 +2069,24 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 	ramp_clear.append(clear.grow(width * 0.5 + 0.4))
 	var sb := StaticBody3D.new()
 	floors[f].add_child(sb)
-	sb.global_transform = Transform3D(Basis(side, nrm, side.cross(nrm)), (start + top) * 0.5 - nrm * 0.25)
+	var slope_b := Basis(side, nrm, side.cross(nrm))
+	# the slope runs on 0.35 m into the floor below, but stops dead at the top: it used to run on
+	# past the top too and stand ~0.2 m proud of the landing, a lip you dropped off every time
+	var length := start.distance_to(top)
+	sb.global_transform = Transform3D(slope_b, (start + top) * 0.5 - nrm * 0.25 - fwd * 0.175)
 	var col := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(width, 0.5, start.distance_to(top) + 0.7)
+	sh.size = Vector3(width, 0.5, length + 0.35)
 	col.shape = sh
 	sb.add_child(col)
 	var wood := Perf.surface("concrete", Color(0.64, 0.64, 0.62), 0.9)
 	var n := maxi(int(run / 0.75), 2)
+	# each tread's top sits on the slope at the tread's middle, so feet neither sink nor float
+	var sink: float = absf(rise) / float(n) * 0.5 - 0.04
 	for i in n:
 		var y: float = start.y + rise * (i + 1) / float(n)
 		var c: Vector3 = start + along * run * (i + 0.5) / float(n)
-		_bx(f, Vector3(width, y - ground, run / n) if absf(along.x) < 0.5 else Vector3(run / n, y - ground, width), Vector3(c.x, (y + ground) * 0.5 - 0.12, c.z), wood, false)
+		_bx(f, Vector3(width, y - ground, run / n) if absf(along.x) < 0.5 else Vector3(run / n, y - ground, width), Vector3(c.x, (y + ground) * 0.5 - sink, c.z), wood, false)
 	# the steps are filled down to `ground`, so the space under the slope is solid too (you
 	# could walk in under a stair before)
 	var k := 0
@@ -2079,10 +2099,19 @@ func _ramp(f: String, start: Vector3, along: Vector3, rise: float, ground := 0.0
 			var c: Vector3 = start + along * (k * 1.5 + seg * 0.5)
 			_block(f, Vector3(width, h, seg) if absf(along.x) < 0.5 else Vector3(seg, h, width), Vector3(c.x, ground + h * 0.5, c.z))
 		k += 1
-	# rails along the open side so you can see where it goes from far off
+	# rails along both sides, so you can see where it goes from far off, and solid, so you can't
+	# step off the side halfway up (they used to be paint: you walked straight through)
 	for s2 in [-1.0, 1.0]:
 		var off: Vector3 = side * width * 0.5 * s2
 		_rod(f, start + off + Vector3(0, 1.0, 0) - ORIGIN[f], top + off + Vector3(0, 1.0, 0) - ORIGIN[f], 0.05, _mat(Color(0.95, 0.78, 0.15), 0.4, 0.6))
+		var rail := StaticBody3D.new()
+		floors[f].add_child(rail)
+		rail.global_transform = Transform3D(slope_b, (start + top) * 0.5 + off + side * 0.06 * s2 + nrm * 0.6)
+		var rc := CollisionShape3D.new()
+		var rs := BoxShape3D.new()
+		rs.size = Vector3(0.12, 1.2, maxf(length - 0.6, 0.5))  # clear of each end, so you can step on and off
+		rc.shape = rs
+		rail.add_child(rc)
 	return top
 
 
@@ -2974,6 +3003,9 @@ func run_test(folder: String) -> void:
 	if OS.get_environment("SOFO_ROOMSHOTS") != "":
 		await _room_shots(folder)
 		return
+	if OS.get_environment("SOFO_SHOULDERSHOTS") != "":
+		await _shoulder_shots(folder)
+		return
 	if OS.get_environment("SOFO_PERFROUTE") != "":
 		await _perf_route()
 		return
@@ -3318,6 +3350,29 @@ func _folk_shots(folder: String) -> void:
 		await _t_wait(1.2)
 		_t_shot(folder, "FOLK", s[0] + "_b")
 	print("C5 folk shots done")
+	get_tree().quit()
+
+
+## Pictures only (SOFO_SHOULDERSHOTS=1 SOFO_CHTEST=<folder>, in a window): the real play camera
+## behind the toy in a handful of places, to judge how the shoulder view frames the game.
+func _shoulder_shots(folder: String) -> void:
+	AudioServer.set_bus_mute(0, true)
+	while stage == "convoy" or stage == "climb":
+		cine_skip = true
+		await _t_wait(0.5)
+	var p = main.player
+	var rig = main.camera_rig
+	for s in [["gate", Vector3(0, 2, 330), 0.0], ["courtyard", Vector3(0, 2, 220), 0.0], ["hall", Vector3(0, 2, 75), 0.0],
+			["hall_side", Vector3(40, 2, 60), PI * 0.5], ["wing_corridor", Vector3(-100, 2, -40), PI * 0.5],
+			["study", Vector3(-170, 2, 45), PI * 0.5], ["canteen", Vector3(80, 2, 75), PI * 0.5], ["kitchen", Vector3(115, 2, 35), 0.0]]:
+		p.global_position = s[1]
+		if "velocity" in p:
+			p.velocity = Vector3.ZERO
+		rig.yaw = s[2]
+		rig.pitch = rig.PITCH
+		rig.global_position = s[1] + Vector3(0, 1, 0)
+		await _t_wait(1.6)
+		_t_shot(folder, "C5", "sh_" + s[0])
 	get_tree().quit()
 
 

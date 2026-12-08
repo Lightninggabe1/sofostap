@@ -382,11 +382,13 @@ func _tower_control(f: String) -> void:
 	for i in 4:
 		var z: float = front[i]
 		var xr: float = -6.1 + (0.35 if i in [0, 3] else 0.0)
-		_k(f, "desk", _cr(xr, z), -PI * 0.5)
-		_k(f, "computerScreen", _cr(xr - 0.2, z - 0.4, 0.76), -PI * 0.5)
-		_k(f, "computerScreen", _cr(xr - 0.2, z + 0.4, 0.76), -PI * 0.5)
-		_k(f, "computerKeyboard", _cr(xr + 0.2, z, 0.76), -PI * 0.5)
-		_k(f, "chairDesk", _cr(xr + 1.3, z), PI * 0.5)
+		# Kenney pieces face +Z at yaw 0 (a desk chair's sitter too): the screens face east to the
+		# operator, the operator faces west to the camera wall
+		_k(f, "desk", _cr(xr, z), PI * 0.5)
+		_k(f, "computerScreen", _cr(xr - 0.2, z - 0.4, 0.76), PI * 0.5)
+		_k(f, "computerScreen", _cr(xr - 0.2, z + 0.4, 0.76), PI * 0.5)
+		_k(f, "computerKeyboard", _cr(xr + 0.2, z, 0.76), PI * 0.5)
+		_k(f, "chairDesk", _cr(xr + 1.3, z), -PI * 0.5)
 		# what an operator keeps at hand: a mug and the shift's notes
 		L.bit(f, "cyl", _cr(xr + 0.35, z + 0.8, 0.86), [Color(0.95, 0.95, 0.95), Color(0.8, 0.3, 0.25)][i % 2], Vector3(0.16, 0.2, 0.16))
 		L.bit(f, "box", _cr(xr + 0.3, z - 0.85, 0.77), Color(0.96, 0.96, 0.92), Vector3(0.4, 0.02, 0.3), 0.2)
@@ -394,13 +396,13 @@ func _tower_control(f: String) -> void:
 	L.bit(f, "box", _cr(0.6, 0.0, 0.06), Color(0.24, 0.27, 0.3), Vector3(8.4, 0.12, 14.4))
 	L.bit(f, "box", _cr(-3.55, 0.0, 0.125), Color(0.35, 0.8, 1.0), Vector3(0.06, 0.02, 14.4), 0.0, 1.2)  # a lit edge
 	for z in [-3.75, -1.25, 1.25, 3.75]:
-		_k(f, "desk", _cr(-1.9, z, 0.12), -PI * 0.5)
-		_k(f, "computerScreen", _cr(-2.1, z, 0.88), -PI * 0.5)
-		_k(f, "computerKeyboard", _cr(-1.7, z, 0.88), -PI * 0.5)
-		_k(f, "chairDesk", _cr(-0.6, z, 0.12), PI * 0.5)
-	_k(f, "desk", _cr(2.2, 0.0, 0.12), -PI * 0.5)
-	_k(f, "laptop", _cr(2.2, -0.4, 0.88), -PI * 0.5)
-	_k(f, "chairDesk", _cr(3.5, 0.0, 0.12), PI * 0.5)
+		_k(f, "desk", _cr(-1.9, z, 0.12), PI * 0.5)
+		_k(f, "computerScreen", _cr(-2.1, z, 0.88), PI * 0.5)
+		_k(f, "computerKeyboard", _cr(-1.7, z, 0.88), PI * 0.5)
+		_k(f, "chairDesk", _cr(-0.6, z, 0.12), -PI * 0.5)
+	_k(f, "desk", _cr(2.2, 0.0, 0.12), PI * 0.5)
+	_k(f, "laptop", _cr(2.2, -0.4, 0.88), PI * 0.5)
+	_k(f, "chairDesk", _cr(3.5, 0.0, 0.12), -PI * 0.5)
 	L.bit(f, "cyl", _cr(2.3, 0.9, 1.15), Color(0.2, 0.2, 0.2), Vector3(0.06, 0.5, 0.06))
 	L.bit(f, "ball", _cr(2.3, 0.9, 1.42), Color(1.0, 0.75, 0.4), Vector3(0.3, 0.2, 0.3), 0.0, 3.0)  # the one warm lamp
 	# the map table: the palace glowing on its top

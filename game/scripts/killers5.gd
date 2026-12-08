@@ -12,7 +12,8 @@ extends Node
 ## shut; the GUARDS' TEA (Haneda) makes squads come out slower.
 
 const START := Vector3(-110, 0, 322)  # the market, by the parked cars
-const ROUTE := [Vector3(-188, 0, 318), Vector3(-150, 0, 326), Vector3(-90, 0, 330), Vector3(-40, 0, 306), Vector3(0, 0, 272),
+# out of the middle barracks block's door (x -170, z 330), not out of its wall
+const ROUTE := [Vector3(-166, 0, 329), Vector3(-150, 0, 326), Vector3(-90, 0, 330), Vector3(-40, 0, 306), Vector3(0, 0, 272),
 	Vector3(0, 0, 230), Vector3(0, 0, 180), Vector3(0, 0, 124)]
 const AMBUSH := [Vector3(-90, 0, 330), Vector3(0, 0, 230)]
 const NEED := 3  # squads stopped to cut the road
@@ -85,15 +86,16 @@ func _process(delta: float) -> void:
 		return
 	# seen: by the barracks camera, or by any Killer within 35 m
 	if not known:
-		var seen: bool = ch.cams.is_open and ch.cams.FEEDS[ch.cams.live]["id"] == "barracks" and ch.cams.feed_at(alive[0].global_position) == "barracks"
+		# on Rocket's big screen, whichever camera it is (the barracks one watches their whole road)
+		var seen: bool = ch.cams.is_open and not ch.cams.lost and ch.cams.guards_in_view().has(alive[0])
 		for id in ["ellen", "william", "chockles", "flopsy"]:
 			if ch._toy(id).global_position.distance_to(alive[0].global_position) < 35.0:
 				seen = true
 		if seen:
 			known = true
 			for e in alive:
-				e.set_marked(true)
-			ch.radio("ROCKET" if ch.cams.is_open else "WILLIAM", "Squad out of the barracks, heading for the market. Killers, they're yours.", 3.5, true)
+				e.set_marked(true, ch.cams.TAG_SECS)
+			ch.radio("ROCKET" if ch.cams.is_open else "WILLIAM", "Squad out of the barracks, heading for the market. Tagged for thirty seconds. Killers, they're yours.", 3.5, true)
 	for e in alive:
 		_unstick(e, delta)
 		# at the hall doors: through, and the alarm goes up

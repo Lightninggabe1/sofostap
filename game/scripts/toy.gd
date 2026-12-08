@@ -422,6 +422,10 @@ func _ready() -> void:
 	# never boxes the player in, but still bump into the world (1) and enemies (2)
 	collision_layer = 4
 	collision_mask = 3
+	# stairs: stay stuck to the steps running down (the default 0.1 m snap launched toys off each
+	# flight in little hops) and keep full speed going up
+	floor_snap_length = 0.45
+	floor_constant_speed = true
 	# squadmates pass through each other, so the pack can never wall the player in
 	for t in get_tree().get_nodes_in_group("toys"):
 		if t != self:

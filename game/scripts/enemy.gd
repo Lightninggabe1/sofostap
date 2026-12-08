@@ -90,6 +90,8 @@ var cone: MeshInstance3D
 var cone_mat: StandardMaterial3D
 var cone_t := 0.0
 var marked := false
+var mark_t := 0.0  # seconds before a timed tag fades (0: for good)
+var mark_tag: Label3D
 var alarm_point = null  # scientists: where they run to raise the alarm
 var flee_done := false
 var life_t := 0.0
@@ -163,6 +165,8 @@ func setup(r: int, m, k := "melee") -> void:
 
 func _ready() -> void:
 	add_to_group("enemies")
+	floor_snap_length = 0.45  # down the stairs without hopping
+	floor_constant_speed = true
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.36 * size
@@ -222,7 +226,11 @@ func is_staggered() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if state == S.DEAD:
+		if mark_tag and mark_tag.visible:
+			mark_tag.visible = false
 		return
+	if marked:
+		_mark_tick(delta)
 	state_t += delta
 	if unaware:
 		_stealth(delta)
@@ -1115,9 +1123,35 @@ func can_takedown(by) -> bool:
 	return (by.global_position - global_position).length() < 1.9
 
 
-func set_marked(on: bool) -> void:
+## Marked guards wear a glowing tag every toy can see through walls. secs > 0: it fades after
+## that long (Rocket's camera tags last 30 s); 0: for good (Hedwig's roof marks, the scouts).
+func set_marked(on: bool, secs := 0.0) -> void:
 	marked = on
+	mark_t = secs if on else 0.0
 	warn.no_depth_test = true
+	if on and mark_tag == null:
+		mark_tag = Label3D.new()
+		mark_tag.text = "◆"  # a glyph the game font has (the signs use it)
+		mark_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		mark_tag.no_depth_test = true
+		mark_tag.fixed_size = true  # readable across the bailey
+		mark_tag.pixel_size = 0.0009
+		mark_tag.font_size = 48
+		mark_tag.outline_size = 10
+		mark_tag.outline_modulate = Color(0.1, 0.02, 0.0)
+		mark_tag.modulate = Color(1.0, 0.45, 0.15) * 1.4
+		mark_tag.render_priority = 10
+		mark_tag.position.y = 2.1 * size
+		add_child(mark_tag)
+	if mark_tag:
+		mark_tag.visible = on
+
+
+func _mark_tick(delta: float) -> void:
+	if mark_t > 0.0:
+		mark_t -= delta
+		if mark_t <= 0.0:
+			set_marked(false)
 
 
 func _exit_tree() -> void:

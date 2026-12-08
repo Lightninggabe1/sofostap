@@ -77,7 +77,7 @@ func reading_nook(o: Vector2, yaw: float, chair := LEATHER) -> void:
 ## A writing desk: desk, chair, lamp, papers, a book, a low bookcase, a waste basket.
 func writing_desk(o: Vector2, yaw: float) -> void:
 	kn("desk", o, yaw, 0.0, 0.65, 0.0, 2.0)
-	kn("chairDesk", o, yaw, 0.0, 1.75, 0.0, 1.8)
+	kn("chairDesk", o, yaw, 0.0, 1.75, PI, 1.8)  # the sitter faces the desk (Kenney seats face +Z)
 	kn("lampSquareTable", o, yaw, 0.55, 0.45, 0.0, 1.8, 0.76)
 	glow(o, yaw, 0.55, 0.45, 1.2, WARM, 0.14)
 	m("Scroll_1", o, yaw, -0.25, 0.7, 0.3, 1.2, Color.WHITE, 0.77)

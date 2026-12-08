@@ -4,15 +4,17 @@ extends Node3D
 ## Desktop: hold right mouse to look around. Phone: right-side drags look around,
 ## and the camera gently swings round to follow joystick steering.
 
-const SHOULDER := 0.5  # how far right of the toy the camera sits
-const DISTANCE := 1.6  # close, like Helldivers, while exploring
-const COMBAT_DISTANCE := 2.5  # eases back when soldiers are close, so a fight fits on screen
+const SHOULDER := 0.95  # how far right of the toy the camera sits: the toy fills the left third, the way ahead stays clear
+const DISTANCE := 2.4  # far enough back to see over the toy's head and where you're going
+const COMBAT_DISTANCE := 3.2  # eases back when soldiers are close, so a fight fits on screen
+const PIVOT_H := 1.15  # the arm swings round a point just above the toy's head (toys are 1 m tall)
+const PITCH := -0.22  # resting tilt: a little above, looking slightly down past the toy
 const FOLLOW_RATE := 0.8  # phones only: how quickly the camera swings round behind sideways movement
 const FOLLOW_PAUSE := 2.5  # seconds after a manual look before auto-follow resumes
 
 var target: Node3D
 var yaw := 0.0
-var pitch := -0.14
+var pitch := PITCH
 var trauma := 0.0
 var cam: Camera3D
 var arm: SpringArm3D
@@ -44,6 +46,16 @@ func _ready() -> void:
 	cam.near = 0.05
 	cam.far = 200.0
 	add_child(cam)
+	# a soft light just behind the lens, so the toy's back isn't a dark blob with the lamps ahead of it
+	if OS.get_environment("SOFO_LITE") == "" and not OS.has_feature("web"):
+		var fill := OmniLight3D.new()
+		fill.light_color = Color(1.0, 0.95, 0.88)
+		fill.light_energy = 0.55
+		fill.omni_range = 4.5
+		fill.omni_attenuation = 1.6
+		fill.light_specular = 0.1
+		fill.position = Vector3(-0.4, 0.3, 0.2)
+		cam.add_child(fill)
 	cam.make_current()
 	FX.camera_rig = self
 
@@ -87,7 +99,7 @@ func _process(delta: float) -> void:
 	speed_fx = lerpf(speed_fx, fl, 1.0 - exp(-3.0 * delta))
 	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx
 	if target:
-		var goal := target.global_position + Vector3(0, 1.0, 0)
+		var goal := target.global_position + Vector3(0, PIVOT_H, 0)
 		if target.get("wallrun_t") != null and float(target.get("wallrun_t")) > 0.0:
 			goal += (target.get("wall_n") as Vector3) * 1.2  # wall-running: stand off the wall, not squashed into it
 		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
@@ -99,7 +111,7 @@ func _process(delta: float) -> void:
 	cam.global_transform = Transform3D(want.basis, cam.global_position.lerp(want.origin, k)) if cam.global_position.distance_to(want.origin) < 6.0 else want
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
-	cam.fov = 64.0 + 4.0 * combat + 12.0 * speed_fx - fov_kick
+	cam.fov = 62.0 + 4.0 * combat + 12.0 * speed_fx - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
 	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s

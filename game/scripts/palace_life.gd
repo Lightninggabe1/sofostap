@@ -133,14 +133,16 @@ void work(int st, float t, inout vec4 arms, inout vec4 body, inout float lift) {
 }
 
 void vertex() {
+	// the web (WebGL) keeps custom data as half floats, which hold whole numbers exactly only up
+	// to 2048: so the code stays under that, and the bits ride in the phase's whole part
 	vec4 c = INSTANCE_CUSTOM;
+	int bits = int(c.x);
+	c.x = fract(c.x);
 	int code = int(c.y + 0.5);
 	int m = code % 16;
 	code /= 16;
 	int accent = code % 8;
 	code /= 8;
-	int bits = code % 16;
-	code /= 16;
 	int fur = code % 5;
 	bool carrier = code >= 5;
 	int role = int(COLOR.a * 31.0 + 0.5);
@@ -520,13 +522,15 @@ func folk(f: String, look: String, p: Vector3, yaw: float, mode: int, size := 0.
 		scl = rng.randf_range(0.9, 1.12)
 	if bits < 0:
 		bits = _pick_bits(look)
-	var code := mode + 16 * (rng.randi() % 8 + 8 * (bits + 16 * (rng.randi() % 5 + 5 * int(carry))))
+	# mode | accent | fur, carry: at most 1279, exact in a half float (the web build); the bits go
+	# in front of the phase (0..15 + a fraction keeps 1/128 of precision)
+	var code := mode + 16 * (rng.randi() % 8 + 8 * (rng.randi() % 5 + 5 * int(carry)))
 	var cell := "%d_%d" % [floori(p.x / 120.0), floori(p.z / 120.0)]
 	var key := "%s|%s|%s|%s|%s" % [f, look, tag, cell, "r" if radius > 0.0 else ""]
 	if not groups.has(key):
 		groups[key] = {"f": f, "look": look, "xf": [], "cd": [], "col": [], "tag": tag, "margin": 24.0}
 	groups[key]["xf"].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scl), p))
-	groups[key]["cd"].append(Color(phase, float(code), size, spd + 10.0 * form))
+	groups[key]["cd"].append(Color(float(bits) + fposmod(phase, 1.0) * 0.98, float(code), size, spd + 10.0 * form))
 	groups[key]["margin"] = maxf(groups[key]["margin"], radius + 4.0)
 	col.a = 1.0
 	groups[key]["col"].append(col)

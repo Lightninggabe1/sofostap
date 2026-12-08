@@ -124,6 +124,7 @@ func route(look: String, stops: Array, spd := 1.1, carry := false, form := 0) ->
 func wall(along_x: bool, fixed: float, a: float, b: float, gaps: Array, mat: Material, t := 0.5, h := WALL_H) -> void:
 	var cur := a
 	for g in gaps:
+		door_gaps.append([along_x, fixed, g[0], g[1]])
 		ch._wall_seg(F, along_x, fixed, cur, g[0], 0.0, h, mat, t)
 		ch._wall_seg(F, along_x, fixed, g[0], g[1], DOOR_H, h, mat, t)
 		# the frame: two posts and a head, a little proud of the wall
@@ -149,12 +150,29 @@ func wall(along_x: bool, fixed: float, a: float, b: float, gaps: Array, mat: Mat
 			c = g[1]
 
 
-## Cladding on one face of a wall (tiles, panelling): thin, so it never gets a collider.
+## Every doorway so far: [along_x, fixed, from, to]. Cladding stops at them.
+var door_gaps: Array = []
+
+
+## Cladding on one face of a wall (tiles, panelling): thin, so it never gets a collider. It
+## stops at every doorway in the wall it lines (it used to run straight across them: a
+## panel you could walk through, standing in the door).
 func clad(along_x: bool, fixed: float, a: float, b: float, y0: float, y1: float, col: Color) -> void:
-	if along_x:
-		L.bit(F, "box", Vector3((a + b) * 0.5, (y0 + y1) * 0.5, fixed), col, Vector3(b - a, y1 - y0, 0.06))
-	else:
-		L.bit(F, "box", Vector3(fixed, (y0 + y1) * 0.5, (a + b) * 0.5), col, Vector3(0.06, y1 - y0, b - a))
+	var cuts: Array = []
+	for g in door_gaps:
+		if g[0] == along_x and absf(g[1] - fixed) < 1.3 and g[3] > a and g[2] < b:
+			cuts.append([g[2], g[3]])
+	cuts.sort_custom(func(p, q): return p[0] < q[0])
+	cuts.append([b, b])
+	var c := a
+	for cut in cuts:
+		var e: float = minf(cut[0], b)
+		if e - c > 0.05:
+			if along_x:
+				L.bit(F, "box", Vector3((c + e) * 0.5, (y0 + y1) * 0.5, fixed), col, Vector3(e - c, y1 - y0, 0.06))
+			else:
+				L.bit(F, "box", Vector3(fixed, (y0 + y1) * 0.5, (c + e) * 0.5), col, Vector3(0.06, y1 - y0, e - c))
+		c = maxf(c, cut[1])
 
 
 func sign_text(text: String, x: float, y: float, z: float, yaw: float, col := Color(0.25, 0.22, 0.2)) -> void:
@@ -189,6 +207,7 @@ func hall() -> void:
 	# the balconies, a cornice at 24 m; drapes above the balconies
 	for s in [-1.0, 1.0]:
 		var wx: float = s * 58.96
+		door_gaps.append([false, wx, 35.0, 45.0])  # the doors into the wings (chapter5 builds that wall)
 		clad(false, wx, -18, 98, 0.0, 1.2, Color(0.78, 0.72, 0.64))
 		for z in COLZ:
 			box(s * 58.5, z, Vector3(0.9, 9.0, 1.6), Color(0.95, 0.92, 0.85))
@@ -685,8 +704,8 @@ func _bunk(x: float, z: float, yaw: float) -> void:
 # ---- the head chef's office and the washroom
 func _chef_office() -> void:
 	slab(140, 22, 148, 25, 0.82, WOOD)
-	k("computerScreen", 144.0, 23.0, PI, 1.6, 0.82)
-	k("chairDesk", 144.0, 26.2, 0.0, 1.8)
+	k("computerScreen", 144.0, 23.0, 0.0, 1.6, 0.82)
+	k("chairDesk", 144.0, 26.2, PI, 1.8)
 	L.bit(F, "box", Vector3(151.6, 2.0, 25.0), Color(0.95, 0.92, 0.82), Vector3(0.04, 1.6, 8.0))
 	for z in range(21, 30, 1):
 		L.bit(F, "box", Vector3(151.55, 1.6 + (z % 3) * 0.45, z + 0.5), WHITE, Vector3(0.03, 0.35, 0.25))
@@ -740,8 +759,8 @@ func _canteen() -> void:
 func _anteroom() -> void:
 	slab(100, 63, 110, 66, 0.82, WOOD_DK)
 	# the aide sits facing the door, so whoever comes in meets him first
-	k("computerScreen", 105.0, 65.0, PI, 1.6, 0.82)
-	k("chairDesk", 105.0, 67.6, 0.0, 1.8)
+	k("computerScreen", 105.0, 65.0, 0.0, 1.6, 0.82)
+	k("chairDesk", 105.0, 67.6, PI, 1.8)
 	folk("scribe", 105.0, 68.0, 0.0, SIT, 3.0, 0.06)
 	for z in [74.0, 78.0, 82.0]:
 		model("Chair_1", 98.0, z, PI * 0.5, 1.0, Color(0.55, 0.25, 0.3))
@@ -759,7 +778,7 @@ func _general() -> void:
 	# the desk faces the door; the flag and the crest behind it on the south wall
 	slab(126, 77, 142, 80.6, 0.95, Color(0.3, 0.18, 0.1))
 	slab(125.9, 76.9, 142.1, 80.7, 0.06, Color(0.2, 0.12, 0.07), 0.95)
-	k("laptop", 134.0, 78.4, PI, 1.6, 1.01)
+	k("laptop", 134.0, 78.4, 0.0, 1.6, 1.01)
 	model("Book_Stack_2", 128.0, 78.6, 0.3, 1.0, Color.WHITE, 1.01)
 	L.bit(F, "cyl", Vector3(140.0, 1.4, 78.4), GOLD, Vector3(0.12, 0.8, 0.12))
 	lamp(140.0, 1.9, 78.4)
@@ -819,8 +838,8 @@ func _changing() -> void:
 # ---- the housekeeper's office (x 162–200, z 30–60): the desk, the key cabinet, filing
 func _housekeeper() -> void:
 	slab(172, 40, 184, 43.4, 0.82, WOOD)
-	k("computerScreen", 178.0, 41.2, PI, 1.6, 0.82)
-	k("chairDesk", 178.0, 44.8, 0.0, 2.0)
+	k("computerScreen", 178.0, 41.2, 0.0, 1.6, 0.82)
+	k("chairDesk", 178.0, 44.8, PI, 2.0)
 	folk("maid", 178.0, 45.0, 0.0, SIT, 3.0, 0.06)
 	# the key cabinet: a steel board on a stand, hooks and keys, the spot in front of it
 	slab(191.0, 52.0, 197.0, 53.0, 2.4, Color(0.4, 0.42, 0.44))
@@ -1000,8 +1019,8 @@ func _east_details() -> void:
 	for i in 18:
 		L.bit(F, "box", Vector3(198.85, 1.8 + (i / 6) * 0.45, 42.6 + (i % 6) * 0.95), [Color(1.0, 0.6, 0.6), Color(0.6, 0.85, 0.6), Color(0.6, 0.75, 1.0)][i % 3], Vector3(0.02, 0.3, 0.7))
 	slab(166.0, 52.2, 171.4, 54.0, 0.82, WOOD)
-	k("laptop", 168.7, 53.0, PI, 1.4, 0.82)
-	k("chairDesk", 168.7, 55.4, 0.0, 1.8)
+	k("laptop", 168.7, 53.0, 0.0, 1.4, 0.82)
+	k("chairDesk", 168.7, 55.4, PI, 1.8)
 	folk("maid", 168.7, 55.8, 0.0, SIT, 3.0, 0.06)
 	L.bit(F, "cyl", Vector3(186.4, 0.35, 39.5), WOOD_DK, Vector3(1.0, 0.7, 1.0))
 	model("Pot_1", 186.4, 39.5, 0.0, 0.5, WHITE, 0.7)
@@ -1190,7 +1209,7 @@ func _study_room() -> void:
 		ch._cy(F, 0.06, 6.2, Vector3(-197.5, 3.1, z - 1.2), ch._mat(GOLD, 0.35, 0.7), 8, false)
 	L.bit(F, "ball", Vector3(-197.8, 4.6, 43.0), GOLD, Vector3(0.1, 1.6, 1.6), 0.0, 0.4, GOLD)
 	# the steward's chair behind his desk (the desk and ledger are chapter5's: x -188..-184, z 35.9..38.1)
-	k("chairDesk", -186.0, 34.6, PI, 2.0)
+	k("chairDesk", -186.0, 34.6, 0.0, 2.0)
 	folk("scribe", -186.0, 34.3, PI, SIT, 3.0, 0.06)
 	L.bit(F, "box", Vector3(-185.0, 1.22, 37.3), WHITE, Vector3(0.6, 0.03, 0.8), -0.3)
 	_green_lamp(-187.4, 1.2, 36.4)
@@ -1451,7 +1470,7 @@ func _archive() -> void:
 							L.bit(F, "box", Vector3(x + s * 0.62, y, z), [Color(0.75, 0.65, 0.45), Color(0.55, 0.45, 0.3), Color(0.8, 0.78, 0.7)][rng.randi() % 3], Vector3(0.04, 0.4, 0.5))
 					z += 0.6
 	slab(-102.0, 80.0, -98.0, 84.0, 0.82, WOOD)
-	k("chairDesk", -100.0, 85.0, 0.0, 1.8)
+	k("chairDesk", -100.0, 85.0, PI, 1.8)
 	folk("scribe", -100.0, 85.3, 0.0, SIT, 3.0, 0.06)
 	_green_lamp(-98.8, 0.82, 81.0)
 	model("Book_Stack_2", -101.0, 81.2, 0.2, 1.0, Color.WHITE, 0.82)
@@ -1491,7 +1510,7 @@ func _treasury() -> void:
 		L.bit(F, "cyl", Vector3(-83.6 + (i % 3) * 0.6, 0.96 + (i / 3) * 0.08, 61.2 + (i / 3) * 1.4), GOLD, Vector3(0.3, 0.12 + i * 0.03, 0.3), 0.0, 0.6, GOLD)
 	L.bit(F, "cyl", Vector3(-82.0, 1.3, 63.0), GOLD, Vector3(0.06, 0.8, 0.06))
 	L.bit(F, "box", Vector3(-82.0, 1.7, 63.0), GOLD, Vector3(1.0, 0.04, 0.06))
-	k("chairDesk", -82.5, 58.8, PI, 1.8)
+	k("chairDesk", -82.5, 58.8, 0.0, 1.8)
 	folk("scribe", -82.5, 58.6, PI, SIT, 3.0, 0.06)
 	folk("soldier", -67.0, 50.6, PI, STILL, 0.0)
 	for z2 in [60.0, 80.0]:

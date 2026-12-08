@@ -486,6 +486,23 @@ func draw_hud(h, sz: Vector2) -> void:
 			h._text(r.position + Vector2(10 * u, 18 * u), txt, int(12 * u), col if watched else Color(0.8, 0.85, 0.9))
 		if carrying.has(id):
 			h._text(r.position + Vector2(0, r.size.y + 16 * u), "Carrying " + ("a tray: go anywhere" if carrying[id] == "tray" else "linen: go anywhere"), int(13 * u), Color(0.85, 0.95, 1.0), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	# phones: the right side is the ability buttons, so a compact, bigger board goes on the left
+	# under the squad cards: the count, then what's still to find
+	if h.show_touch:
+		var k := 1.35
+		var top: float = 28 * u + ch.main.toys.size() * 54.0 * u + 10 * u
+		var missing: Array = []
+		for it in INTEL:
+			if not intel.has(it[0]):
+				missing.append(it[1])
+		var lines := 1 + mini(missing.size(), 2)
+		var br := Rect2(Vector2(28 * u, top), Vector2(250 * u, (16 + 18 * lines) * k * u))
+		h._panel(br, Color(0.04, 0.04, 0.08, 0.8), Color(0.5, 0.85, 1.0, 0.6), 10 * u, 1.5)
+		h._text(br.position + Vector2(10 * u, 20 * k * u), "INTEL  %d/%d" % [intel.size(), INTEL.size()], int(14 * k * u), Color(0.6, 0.9, 1.0))
+		for i in lines - 1:
+			var more := " +%d" % (missing.size() - 2) if i == 1 and missing.size() > 2 else ""
+			h._text(br.position + Vector2(10 * u, (20 + 18 * (i + 1)) * k * u), "· " + missing[i] + more, int(12 * k * u), Color(0.78, 0.8, 0.86))
+		return
 	# the board: small, on the right, under the radio card
 	var bw := 210.0 * u
 	var rh := 21.0 * u
