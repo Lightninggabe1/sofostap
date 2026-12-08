@@ -1385,7 +1385,7 @@ func _follow_tick(delta: float) -> void:
 	var p = main.player
 	if p == null or brawl:
 		return
-	# anyone more than 10 m from their leader (stuck behind a wall, fallen off a roof, a floor
+	# anyone more than 14 m from their leader (stuck behind a wall, fallen off a roof, a floor
 	# away) is brought back. The leader is the toy you're playing, except the cams team's, which
 	# is Rocket at the screens: he never moves, the others come to him.
 	var lead = p
@@ -1402,7 +1402,7 @@ func _follow_tick(delta: float) -> void:
 			continue  # never pulled off the screens
 		k += 1
 		var d: Vector3 = t.global_position - lead.global_position
-		if d.length() > 10.0 or absf(d.y) > 3.0:
+		if d.length() > 14.0 or absf(d.y) > 3.0:
 			var back := Vector3(sin(lead.face_yaw), 0, cos(lead.face_yaw))
 			var side := Vector3(back.z, 0, -back.x)
 			if t.get_parent() != lead.get_parent():
