@@ -16,6 +16,7 @@ const CHAPTERS := {
 	"chapter4": preload("res://scripts/chapter4.gd"),
 	"chapter5": preload("res://scripts/chapter5.gd"),
 	"chapter6": preload("res://scripts/chapter6.gd"),
+	"chapter7": preload("res://scripts/chapter7.gd"),
 }
 const WorldMapScript := preload("res://scripts/world_map.gd")
 const MoonlitMapScript := preload("res://scripts/moonlit_map.gd")
@@ -256,6 +257,10 @@ func _start_audio() -> void:
 			SFX.ambience("amb_field")
 			SFX.music("music_battle")
 			SFX.music_follows_intensity = false
+		"chapter7":
+			SFX.ambience("amb_shore")
+			SFX.music("music_fight")
+			SFX.music_follows_intensity = true
 		"chapter6":
 			SFX.ambience("amb_storm")
 			SFX.music("music_battle")

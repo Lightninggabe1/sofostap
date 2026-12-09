@@ -296,6 +296,68 @@ const KITS := {
 		],
 		"ult": {"name": "MUDSLIDE", "dur": 1.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 12.0, "dmg": 26.0, "stagger": 60.0, "launch": 8.0}, {"t": "dash", "at": 0.8, "dist": 12.0, "dmg": 26.0, "stagger": 60.0, "launch": 8.0}]},
 	},
+	# ---- Chapter 7: Into Orlov Forest ----
+	"fizz": {
+		"name": "FIZZ", "el": "magic", "hp": 100.0, "speed": 5.0, "scale": 1.2, "model": "simple", "double_jump": true,
+		"spec": {"col": Color(0.42, 0.55, 0.3), "head": Color(0.46, 0.6, 0.32), "belly": Color(0.86, 0.84, 0.6), "feet": Color(0.42, 0.55, 0.3), "body": Vector3(0.22, 0.22, 0.21), "head_r": 0.16, "ears": "round", "extras": ["xmas_tree"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "TINSEL WHIP", "cd": 4.0, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.4, "dmg": 12.0, "stagger": 22.0, "ticks": 2, "interval": 0.12, "color": Color(0.95, 0.85, 0.4)}]},
+			{"name": "BAUBLE BOMB", "cd": 5.0, "dur": 0.45, "anim": "raise", "fx": [{"t": "proj", "at": 0.15, "dmg": 20.0, "stagger": 30.0, "speed": 16.0, "radius": 2.0, "color": Color(0.95, 0.25, 0.2), "size": 0.12}]},
+		],
+		"ult": {"name": "STAR TOPPER", "dur": 1.1, "anim": "raise", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.0, "dmg": 36.0, "stagger": 70.0, "launch": 6.0, "color": Color(1.0, 0.9, 0.4)}]},
+	},
+	# Dragon on foot: under Orlov's leaves there's no room to fly
+	"dragon": {
+		"name": "DRAGON", "el": "fire", "hp": 150.0, "speed": 4.8, "scale": 1.5, "model": "simple",
+		"spec": {"col": Color(0.3, 0.6, 0.35), "belly": Color(0.9, 0.82, 0.5), "body": Vector3(0.3, 0.32, 0.28), "head_r": 0.2, "ears": "pointy"},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "FIRE BREATH", "cd": 3.5, "dur": 0.6, "anim": "raise", "fx": [{"t": "proj", "at": 0.1, "dmg": 18.0, "stagger": 24.0, "speed": 14.0, "radius": 2.2, "color": Color(1.0, 0.5, 0.15), "size": 0.2}, {"t": "proj", "at": 0.3, "dmg": 18.0, "stagger": 24.0, "speed": 14.0, "radius": 2.2, "color": Color(1.0, 0.5, 0.15), "size": 0.2}]},
+			{"name": "WING BUFFET", "cd": 6.0, "dur": 0.6, "anim": "slam", "fx": [{"t": "aoe", "at": 0.3, "radius": 3.0, "dmg": 16.0, "stagger": 40.0, "launch": 7.0, "color": Color(0.9, 0.8, 0.5)}]},
+		],
+		"ult": {"name": "INFERNO", "dur": 1.2, "anim": "slam", "fx": [{"t": "aoe", "at": 0.5, "radius": 5.0, "dmg": 48.0, "stagger": 80.0, "launch": 7.0, "color": Color(1.0, 0.45, 0.1)}]},
+	},
+	# the night watch (Chapter 7): Gabriel and Hannah's shift lists
+	"pretzy": {
+		"name": "PRETZY", "el": "dust", "hp": 105.0, "speed": 4.9, "scale": 1.15, "model": "simple",
+		"spec": {"col": Color(0.5, 0.36, 0.24), "belly": Color(0.75, 0.62, 0.46), "feet": Color(0.22, 0.2, 0.2), "body": Vector3(0.24, 0.22, 0.24), "head_r": 0.15, "ears": "round", "extras": ["bill"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "TAIL SLAP", "cd": 4.0, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.2, "radius": 2.2, "dmg": 16.0, "stagger": 30.0, "launch": 4.0, "color": Color(0.7, 0.55, 0.4)}]},
+			{"name": "WARM WELCOME", "cd": 10.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "dr": 0.4, "dur": 6.0, "allies": 6.0, "color": Color(1.0, 0.8, 0.5)}]},
+		],
+		"ult": {"name": "RIVER RUSH", "dur": 1.2, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 11.0, "dmg": 30.0, "stagger": 60.0, "launch": 7.0}]},
+	},
+	"timmy": {
+		"name": "TIMMY", "el": "dust", "hp": 140.0, "speed": 4.2, "scale": 1.2, "model": "simple",
+		"spec": {"col": Color(0.55, 0.62, 0.4), "belly": Color(0.85, 0.82, 0.62), "body": Vector3(0.26, 0.2, 0.26), "head_r": 0.14, "ears": "round", "extras": ["shell"], "shell": Color(0.34, 0.4, 0.22)},
+		"light": L_HEAVY, "heavy": H_SLAM,
+		"abilities": [
+			{"name": "TOP SPIN", "cd": 4.5, "dur": 1.0, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.4, "dmg": 9.0, "stagger": 16.0, "ticks": 5, "interval": 0.16, "color": Color(0.7, 0.8, 0.5)}]},
+			{"name": "SHELL UP", "cd": 9.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "dr": 0.6, "dur": 5.0, "color": Color(0.6, 0.75, 0.45)}]},
+		],
+		"ult": {"name": "GRUMPY TORNADO", "dur": 1.8, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 3.6, "dmg": 12.0, "stagger": 26.0, "launch": 5.0, "ticks": 8, "interval": 0.2, "color": Color(0.7, 0.8, 0.5)}]},
+	},
+	"boubou": {
+		"name": "BOUBOU", "el": "karate", "hp": 90.0, "speed": 5.4, "scale": 1.2, "model": "simple",
+		"spec": {"col": Color(0.97, 0.96, 0.93), "body": Vector3(0.21, 0.24, 0.2), "head_r": 0.16, "ears": "long", "extras": ["stripe"]},
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "RAINBOW KICK", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 16.0, "stagger": 30.0, "launch": 5.0}]},
+			{"name": "EAR SPIN", "cd": 6.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.2, "dmg": 8.0, "stagger": 14.0, "ticks": 3, "interval": 0.14, "color": PINK}]},
+		],
+		"ult": {"name": "RAINBOW HOP", "dur": 1.3, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.6, "radius": 3.4, "dmg": 30.0, "stagger": 60.0, "launch": 7.0, "color": Color(1, 0.8, 0.4)}]},
+	},
+	"doudou": {
+		"name": "DOUDOU", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "rabbit", "fur": Color(0.78, 0.66, 0.56), "double_jump": true,
+		"light": L_FAST, "heavy": H_MELEE,
+		"abilities": [
+			{"name": "SKY KICK", "cd": 4.5, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.0, "dmg": 22.0, "stagger": 40.0, "launch": 5.0, "color": PINK}]},
+			{"name": "EAR SPIN", "cd": 6.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.3, "dmg": 8.0, "stagger": 14.0, "ticks": 3, "interval": 0.14, "color": PINK}]},
+		],
+		"ult": {"name": "MOON HOP", "dur": 1.4, "anim": "leap", "fx": [{"t": "aoe", "at": 0.2, "radius": 3.0, "dmg": 14.0, "stagger": 30.0, "launch": 7.0, "color": PINK}, {"t": "aoe", "at": 1.2, "radius": 3.6, "dmg": 30.0, "stagger": 70.0, "launch": 8.0, "color": Color(1, 0.9, 0.5)}]},
+	},
 	"melon": {
 		"name": "MELON", "el": "dust", "hp": 125.0, "speed": 4.8, "scale": 1.15, "model": "simple",
 		"spec": {"col": Color(0.45, 0.33, 0.24), "head": Color(0.86, 0.74, 0.6), "belly": Color(0.9, 0.8, 0.66), "feet": Color(0.86, 0.74, 0.6), "body": Vector3(0.26, 0.24, 0.24), "head_r": 0.15, "ears": "round", "extras": ["spines"]},

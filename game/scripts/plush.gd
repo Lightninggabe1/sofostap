@@ -650,6 +650,17 @@ static func make_simple(spec: Dictionary) -> Node3D:
 				body.add_child(scarf)
 			"beak":
 				blob(head, fabric(spec.get("beak", Color(1.0, 0.6, 0.15))), Vector3(0, -hr * 0.2, -hr * 0.95), Vector3(hr * 0.35, hr * 0.15, hr * 0.35), 12)
+			"shell":  # Timmy's turtle shell: a wide dome over the back with a paler rim
+				var sh_col := fabric(spec.get("shell", Color(0.36, 0.42, 0.24)))
+				blob(body, sh_col, Vector3(0, bs.y * 1.05, bs.z * 0.25), Vector3(bs.x * 1.25, bs.y * 0.75, bs.z * 1.1), 16)
+				blob(body, fabric(spec.get("shell", Color(0.36, 0.42, 0.24)).lightened(0.3)), Vector3(0, bs.y * 0.62, bs.z * 0.25), Vector3(bs.x * 1.32, bs.y * 0.12, bs.z * 1.16), 16)
+			"bill":  # Pretzy's platypus bill and flat tail
+				blob(head, fabric(Color(0.22, 0.2, 0.2)), Vector3(0, -hr * 0.25, -hr * 1.05), Vector3(hr * 0.55, hr * 0.12, hr * 0.5), 12)
+				blob(body, fabric(col.darkened(0.15)), Vector3(0, bs.y * 0.3, bs.z * 1.25), Vector3(bs.x * 0.7, bs.y * 0.08, bs.z * 0.6), 12)
+			"stripe":  # Boubou's rainbow stripe across her tummy
+				var bands := [Color(1, 0.4, 0.45), Color(1, 0.75, 0.3), Color(0.5, 0.85, 0.5), Color(0.45, 0.65, 1)]
+				for i in bands.size():
+					blob(body, fabric(bands[i]), Vector3(0, bs.y * (1.15 - i * 0.14), -bs.z * 0.93), Vector3(bs.x * 0.7, bs.y * 0.07, bs.z * 0.12), 10)
 			"horn":
 				var horn := MeshInstance3D.new()
 				var hm2 := CylinderMesh.new()
@@ -735,6 +746,45 @@ static func make_simple(spec: Dictionary) -> Node3D:
 					sp2.position = Vector3((i - 2) * hr * 0.32, hr * 0.85, hr * 0.35)
 					sp2.rotation = Vector3(0.7, 0, -(i - 2) * 0.25)
 					head.add_child(sp2)
+			"xmas_tree":  # Fizz: a frog in a Christmas-tree costume, three tiers of felt branches,
+				# a star on top and baubles that turn black when enemies are near (chapter7.gd)
+				var pine := fabric(Color(0.14, 0.42, 0.22))
+				for tier in 3:
+					var cone := MeshInstance3D.new()
+					var cm := CylinderMesh.new()
+					cm.top_radius = 0.02
+					cm.bottom_radius = bs.x * (1.55 - tier * 0.32)
+					cm.height = bs.y * 0.9
+					cm.radial_segments = 10
+					cone.mesh = cm
+					cone.material_override = pine
+					cone.position = Vector3(0, bs.y * (0.75 + tier * 0.62), 0)
+					body.add_child(cone)
+				var hood := MeshInstance3D.new()  # the costume's hood, over the frog's head
+				var hood_m := CylinderMesh.new()
+				hood_m.top_radius = 0.0
+				hood_m.bottom_radius = hr * 1.15
+				hood_m.height = hr * 1.6
+				hood_m.radial_segments = 10
+				hood.mesh = hood_m
+				hood.material_override = pine
+				hood.position = Vector3(0, hr * 1.1, 0.02)
+				head.add_child(hood)
+				var star := blob(head, fabric(Color(1.0, 0.85, 0.25)), Vector3(0, hr * 2.0, 0.02), Vector3(0.05, 0.05, 0.02), 6)
+				star.name = "TreeStar"
+				var bauble := StandardMaterial3D.new()  # one shared material: chapter7 recolours it
+				bauble.albedo_color = Color(0.95, 0.2, 0.2)
+				bauble.roughness = 0.25
+				bauble.metallic = 0.3
+				bauble.emission_enabled = true
+				bauble.emission = Color(0.95, 0.3, 0.2)
+				bauble.emission_energy_multiplier = 0.6
+				for i in 9:
+					var a := i * 2.39996
+					var tier2 := i % 3
+					var r := bs.x * (1.5 - tier2 * 0.32)
+					var orn := blob(body, bauble, Vector3(sin(a) * r, bs.y * (0.5 + tier2 * 0.62), cos(a) * r), Vector3.ONE * 0.035, 8)
+					orn.name = "Ornament%d" % i
 			"mane":
 				var colours := [Color(1, 0.4, 0.5), Color(1, 0.75, 0.3), Color(0.5, 0.9, 0.5), Color(0.45, 0.7, 1), Color(0.75, 0.5, 1)]
 				for i in colours.size():

@@ -488,6 +488,9 @@ func _release_token() -> void:
 func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}) -> void:
 	if not is_alive():
 		return
+	# Chapter 7: a ghost in the dark has nothing to hit (chapter7.gd hit_passes)
+	if mission != null and mission.has_method("hit_passes") and mission.hit_passes(self):
+		return
 	if unaware:
 		var src = extra.get("source")
 		if src != null and is_instance_valid(src) and src.get("controlled") == false:
