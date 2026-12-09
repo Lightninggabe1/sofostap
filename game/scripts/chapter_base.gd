@@ -612,6 +612,61 @@ func _box(f: String, size: Vector3, local: Vector3, mat: Material, solid := true
 	mi.global_position = origin[f] + local
 	return mi
 
+## A far hill or mountain for the horizon (no collision): a dome of rings, its outline and
+## slopes broken up by noise into ridges and gullies, so it doesn't read as a cone. `flat`
+## takes the top off (a headland); the material is mapped in world space, so real rock and
+## grass sets sit on it at the right size. Shared meshes are cached by seed.
+static var _peak_meshes := {}
+
+func _peak(f: String, local: Vector3, rad: float, h: float, mat: Material, seed := 0, flat := 0.0) -> MeshInstance3D:
+	var key := [seed % 6, flat > 0.0]
+	var mesh: ArrayMesh = _peak_meshes.get(key)
+	if mesh == null:
+		var n := FastNoiseLite.new()
+		n.seed = 31 + key[0]
+		n.frequency = 1.6
+		n.fractal_octaves = 4
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		const RINGS := 9
+		const SEGS := 26
+		var pts := []
+		for i in RINGS + 1:
+			var t := float(i) / RINGS  # 0 = the foot, 1 = the top
+			var row := []
+			for j in SEGS:
+				var a := float(j) / SEGS * TAU
+				var d := Vector2(cos(a), sin(a))
+				var wob := n.get_noise_2d(d.x * 0.6, d.y * 0.6)
+				var r := (1.0 - t) * (1.0 + 0.28 * wob)
+				var y := pow(t, 0.8) * (1.0 + 0.18 * n.get_noise_2d(d.x * r * 2.0 + 5.0, d.y * r * 2.0))
+				y += 0.07 * n.get_noise_2d(d.x * 3.0 * (1.0 - t) + 9.0, d.y * 3.0 * (1.0 - t))  # gullies
+				if key[1]:
+					y = minf(y, 0.82)
+				row.append(Vector3(d.x * r, maxf(y, 0.0) if i > 0 else -0.05, d.y * r))
+			pts.append(row)
+		for i in RINGS:
+			for j in SEGS:
+				var a: Vector3 = pts[i][j]
+				var b: Vector3 = pts[i][(j + 1) % SEGS]
+				var c: Vector3 = pts[i + 1][j]
+				var d: Vector3 = pts[i + 1][(j + 1) % SEGS]
+				for v in [a, b, c, b, d, c]:  # clockwise from outside = the front face
+					st.add_vertex(v)
+		st.generate_normals()
+		mesh = st.commit()
+		_peak_meshes[key] = mesh
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.scale = Vector3(rad, h, rad)
+	mi.rotation.y = float(seed) * 1.7
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floors[f].add_child(mi)
+	mi.global_position = origin[f] + local
+	return mi
+
+
 func _cyl(f: String, r_top: float, r_bot: float, h: float, local: Vector3, mat: Material, sides := 12, solid := true) -> Node3D:
 	var mi := MeshInstance3D.new()
 	var c := CylinderMesh.new()
@@ -861,12 +916,14 @@ func _prop(f: String, path: String, local: Vector3, yaw := 0.0, scl := 1.0, soli
 			out.material_override = m.get_active_material(0)
 		if path.begins_with("nature/"):
 			out.set_meta("keep", true)  # trees keep their distance LODs instead of merging
+		Perf.stone_kit(out, path)
 		floors[f].add_child(out)
 		out.global_transform = m.global_transform
 	if not keep:
 		holder.queue_free()
 	else:
 		holder.set_meta("keep", true)
+		Perf.stone_kit(inst, path)
 	if solid and not first:
 		var sb := StaticBody3D.new()
 		(holder if keep else floors[f]).add_child(sb)
@@ -895,6 +952,7 @@ func _kit(parent: Node3D, path: String, pos: Vector3, yaw := 0.0, scl := 1.0, fl
 	inst.rotation.y = yaw
 	inst.scale = Vector3.ONE * scl
 	if not flat:
+		Perf.stone_kit(inst, path)
 		return inst
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m: MeshInstance3D = mi
@@ -902,6 +960,7 @@ func _kit(parent: Node3D, path: String, pos: Vector3, yaw := 0.0, scl := 1.0, fl
 		out.mesh = m.mesh
 		if m.mesh.get_surface_count() == 1:
 			out.material_override = m.get_active_material(0)
+		Perf.stone_kit(out, path)
 		parent.add_child(out)
 		out.global_transform = m.global_transform
 	parent.remove_child(inst)

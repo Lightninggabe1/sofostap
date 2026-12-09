@@ -97,6 +97,9 @@ func _init() -> void:
 # ---------- setup ----------
 
 func build() -> void:
+	Perf.pbr = true  # real texture sets (tools/make_pbr.py) on every surface
+	Perf.lite = main.lite
+	Perf.dry = true  # a sunny day: dry stone
 	_build_env()
 	_make_areas()
 	_build_land()
@@ -1136,7 +1139,7 @@ func _piece(id: String, local: Vector3, drop: float) -> Node3D:
 func _build_palace() -> void:
 	var f := "palace"
 	const S := 4.0
-	var stone := Perf.surface("rock", Color(0.86, 0.84, 0.8), 0.9)
+	var stone := Perf.surface("ashlar", Color(0.86, 0.84, 0.8), 0.9)
 	var roof := Plush.fabric(MOON)
 	_box(f, Vector3(32, 0.06, 32), Vector3(0, 0.03, 0), Perf.surface("cobble", Color(0.74, 0.72, 0.68), 0.9), false)
 	# north and west walls (they stand to the end)
@@ -1202,7 +1205,7 @@ func _build_palace() -> void:
 	# battlements along the top, pilasters, a balcony over the door, and long blue banners
 	for i in 11:
 		add.call(Vector3(1.0, 0.9, 0.8), Vector3(-9.5 + i * 1.9, 9.45, 4.2), stone)
-	var trim := Perf.surface("rock", Color(0.72, 0.7, 0.66), 0.9)
+	var trim := Perf.surface("ashlar", Color(0.72, 0.7, 0.66), 0.9)
 	for x in [-10.0, -6.0, -3.0, 3.0, 6.0, 10.0]:
 		add.call(Vector3(0.9, 9.0, 0.5), Vector3(x, 4.5, 4.6), trim)
 	add.call(Vector3(5.0, 0.35, 1.6), Vector3(0, 4.4, 5.3), trim)
@@ -1709,3 +1712,8 @@ func _fight_finale(folder: String) -> void:
 	for k in 8:
 		_t_kill_all("palace")
 		await _t_wait(1.0)
+
+
+func _exit_tree() -> void:
+	Perf.pbr = false  # the next level picks its own surfaces
+	Perf.dry = false

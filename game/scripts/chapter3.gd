@@ -80,6 +80,9 @@ func _init() -> void:
 # ---------- setup ----------
 
 func build() -> void:
+	Perf.pbr = true  # real texture sets (tools/make_pbr.py) on every surface
+	Perf.lite = main.lite
+	Perf.dry = true  # a sunny day: dry stone
 	_build_env()
 	_make_areas()
 	_water("ship", Vector2(520, 520), Vector3(0, -0.6, -40))
@@ -824,7 +827,7 @@ func _build_bay() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var cliff := Perf.surface("rock", Color(0.5, 0.48, 0.45), 0.95)
-	var green := Plush.fabric(Color(0.3, 0.5, 0.28))
+	var green := Perf.surface("grass", Color(0.36, 0.55, 0.3), 0.95)
 	for i in 22:
 		var a := float(i) / 22.0 * TAU
 		var r := rng.randf_range(175.0, 210.0)
@@ -833,8 +836,8 @@ func _build_bay() -> void:
 			continue  # the open sea to the south, where the fleet will come from
 		var h := rng.randf_range(14.0, 34.0)
 		var rad := rng.randf_range(22.0, 34.0)
-		_cyl(f, rad * 0.45, rad, h, at - ORIGIN[f] + Vector3(0, h * 0.5 - 1.0, 0), cliff, 9, false)
-		_cyl(f, rad * 0.3, rad * 0.47, 2.0, at - ORIGIN[f] + Vector3(0, h, 0), green, 9, false)
+		_peak(f, at - ORIGIN[f] + Vector3(0, -1.0, 0), rad, h, cliff, i, 1.0)  # flat-topped headlands
+		_peak(f, at - ORIGIN[f] + Vector3(0, h * 0.78 - 1.0, 0), rad * 0.26, 1.6, green, i, 1.0)
 	# little islands scattered about the bay, with trees
 	for p in [Vector3(-30, 0, 40), Vector3(40, 0, 30), Vector3(-100, 0, -10), Vector3(100, 0, -20), Vector3(0, 0, -120), Vector3(-40, 0, -130)]:
 		var s := rng.randf_range(5.0, 9.0)
@@ -1461,3 +1464,8 @@ func run_test(folder: String) -> void:
 	shot.call("12_fleet")
 	print("C3 done stage=", stage, " unlocked=", FX.unlocked("chapter3"), " kills=", main.kills)
 	get_tree().quit()
+
+
+func _exit_tree() -> void:
+	Perf.pbr = false  # the next level picks its own surfaces
+	Perf.dry = false

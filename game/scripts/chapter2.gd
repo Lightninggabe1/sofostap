@@ -104,6 +104,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	Perf.pbr = true  # real texture sets (tools/make_pbr.py) on every surface
+	Perf.lite = main.lite
+	Perf.dry = true  # a sunny day: dry stone
 	_build_env()
 	_make_areas()
 	_build_valley()
@@ -1315,7 +1318,7 @@ func _tower(f: String, at: Vector2, r: float, h: float, stone: Material, roof: M
 
 func _build_castle() -> void:
 	var f := "castle"
-	var stone := Perf.surface("rock", Color(0.66, 0.6, 0.52), 0.9)
+	var stone := Perf.surface("ashlar", Color(0.66, 0.6, 0.52), 0.9)
 	var roof := Plush.fabric(Color(0.55, 0.22, 0.18))
 	_box(f, Vector3(40, 0.04, 40), Vector3(0, 0.02, 0), Perf.surface("cobble", Color(0.68, 0.63, 0.56), 0.9), false)
 	# curtain walls, a gap for the gate in the north wall
@@ -1590,9 +1593,12 @@ func _build_valley() -> void:
 		var at := Vector3(sin(a) * r * 0.85, 0, -80 + cos(a) * r)
 		var h := rng.randf_range(25.0, 55.0) * (1.4 if at.z < -150 else 1.0)
 		var rad := rng.randf_range(28.0, 42.0)
-		_cyl(f, 0.0, rad, h, at + Vector3(0, h * 0.5 - 1.0, 0), Plush.fabric(hill_cols[i % 3]), 9, false)
-		if at.z < -150:
-			_cyl(f, 0.0, rad * 0.3, h * 0.25, at + Vector3(0, h - h * 0.125 - 1.0, 0), Plush.fabric(Color(0.95, 0.95, 0.97)), 9, false)
+		# the near hills are grassy; the big range to the north is bare rock with snow on top
+		var far := at.z < -150
+		var look := Perf.surface("rock", Color(0.52, 0.5, 0.48), 0.95) if far else Perf.surface("grass", hill_cols[i % 3] * 1.25, 0.95)
+		_peak(f, at + Vector3(0, -1.0, 0), rad, h, look, i)
+		if far:
+			_peak(f, at + Vector3(0, h * 0.7 - 1.0, 0), rad * 0.36, h * 0.32, Perf.surface("plaster", Color(0.95, 0.95, 0.97), 0.6), i)
 	# woods along both sides
 	var trunk := _mat(Color(0.4, 0.28, 0.18))
 	var leaves := [Plush.fabric(Color(0.2, 0.4, 0.2)), Plush.fabric(Color(0.26, 0.46, 0.22))]
@@ -2331,3 +2337,8 @@ func run_test(folder: String) -> void:
 	shot.call("10_complete")
 	print("C2 done stage=", stage, " unlocked=", FX.unlocked("chapter2"), " kills=", main.kills)
 	get_tree().quit()
+
+
+func _exit_tree() -> void:
+	Perf.pbr = false  # the next level picks its own surfaces
+	Perf.dry = false

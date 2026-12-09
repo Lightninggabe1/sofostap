@@ -147,6 +147,8 @@ func _ready() -> void:
 		add_child(mission)
 		mission.build()
 	elif level in MAP_LEVELS:
+		if env("SOFO_LOOKSHOTS") != "":
+			_look_shots.call_deferred(env("SOFO_LOOKSHOTS"))
 		world_map = (MoonlitMapScript if level == "moonlitmap" else WorldMapScript).new()
 		world_map.main = self
 		add_child(world_map)
@@ -1985,6 +1987,49 @@ func _save_shot(path: String) -> void:
 	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
 		return
 	get_viewport().get_texture().get_image().save_png(path)
+
+## Pictures only (SOFO_LOOKSHOTS=<folder>, in a window, any chapter): what the models look like
+## where you play. The shoulder view four ways round, then close-ups of your toy and the
+## nearest enemy, the HUD hidden. Then quit.
+func _look_shots(folder: String) -> void:
+	await get_tree().create_timer(9.0).timeout
+	if mission and "cine_skip" in mission:
+		mission.cine_skip = true
+	await get_tree().create_timer(2.0).timeout
+	hud.visible = false
+	var tag: String = level
+	for i in 4:
+		camera_rig.yaw = player.face_yaw + i * PI * 0.5
+		await get_tree().create_timer(1.2).timeout
+		_save_shot("%s/%s_look_%d.png" % [folder, tag, i])
+	camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	add_child(cam)
+	cam.make_current()
+	var p: Vector3 = player.global_position
+	var front := Vector3(-sin(player.face_yaw), 0, -cos(player.face_yaw))
+	cam.look_at_from_position(p + front * 2.2 + Vector3(0.6, 1.0, 0), p + Vector3(0, 0.55, 0))
+	await get_tree().create_timer(0.6).timeout
+	_save_shot("%s/%s_toy.png" % [folder, tag])
+	var best = null
+	var best_d := 1e9
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: float = (e.global_position - p).length()
+		if e.is_alive() and d < best_d:
+			best_d = d
+			best = e
+	if best:
+		var ep: Vector3 = best.global_position
+		var to := (p - ep)
+		to.y = 0.0
+		to = to.normalized() if to.length() > 0.1 else Vector3.BACK
+		cam.look_at_from_position(ep + to * 3.2 + Vector3(0.8, 1.6, 0), ep + Vector3(0, 0.9, 0))
+		await get_tree().create_timer(0.6).timeout
+		_save_shot("%s/%s_enemy.png" % [folder, tag])
+	print("LOOKSHOTS done ", tag)
+	get_tree().quit()
+
 
 
 # ---------- two-thumb touch test (SOFO_TOUCHTEST=1, headless) ----------

@@ -94,6 +94,9 @@ var _glass_mat: StandardMaterial3D
 # ---------- setup ----------
 
 func build() -> void:
+	Perf.pbr = true  # real texture sets (tools/make_pbr.py) on every surface
+	Perf.lite = main.lite
+	Perf.dry = false  # Minnashore at night: the streets shine wet
 	_build_env()
 	for f in ORIGIN:
 		var n := Node3D.new()
@@ -1739,6 +1742,14 @@ func _desk(f: String, local: Vector3, with_screen := true) -> void:
 
 # ---------- the city ----------
 
+## A city facade: concrete grain under the lit-window texture.
+func _facade(m: StandardMaterial3D) -> void:
+	var folder := "512" if main.lite else "1k"
+	m.albedo_color = Color(0.42, 0.38, 0.5)
+	m.albedo_texture = load("res://assets/mat/%s/concrete_a.jpg" % folder)
+	m.roughness = 0.75
+
+
 func _build_city() -> void:
 	var f := "city"
 	_box(f, Vector3(70, 1, 120), Vector3(0, -0.5, -20), Perf.surface("tiles", Color(0.3, 0.29, 0.33), 0.9))
@@ -1763,15 +1774,17 @@ func _build_city() -> void:
 				m.emission = Color.BLACK
 				m.emission_texture = main._window_texture()
 				m.uv1_scale = uv
+				_facade(m)
 				tower_mats[uv] = m
 			var gap: bool = side == 1 and z > -61.0 and z - depth < -44.0  # leave the alley open
 			if not gap:
 				_box(f, Vector3(10, h, depth), Vector3(side * 13.0, h / 2.0, z - depth / 2.0), m)
 			z -= depth + 0.4
 	# the alley on the right, and the boarded-up tunnel at its end
-	_box(f, Vector3(16, 6, 1), Vector3(16, 3, -45), _mat(Color(0.18, 0.15, 0.2)))
-	_box(f, Vector3(16, 6, 1), Vector3(16, 3, -60), _mat(Color(0.18, 0.15, 0.2)))
-	_box(f, Vector3(1, 6, 16), Vector3(24, 3, -52.5), _mat(Color(0.2, 0.17, 0.22)))
+	var alley := Perf.surface("bricks", Color(0.36, 0.3, 0.34), 0.85)
+	_box(f, Vector3(16, 6, 1), Vector3(16, 3, -45), alley)
+	_box(f, Vector3(16, 6, 1), Vector3(16, 3, -60), alley)
+	_box(f, Vector3(1, 6, 16), Vector3(24, 3, -52.5), alley)
 	_box(f, Vector3(3.4, 3.2, 0.3), Vector3(23.3, 1.6, -52.5), _mat(Color(0.06, 0.05, 0.06)), false)
 	for i in 4:
 		var plank := _box(f, Vector3(0.12, 0.25, 3.4), Vector3(23.1, 0.6 + i * 0.7, -52.5), _mat(Color(0.42, 0.3, 0.18)), false)
@@ -1853,6 +1866,7 @@ func _build_square() -> void:
 	win.emission = Color.BLACK
 	win.emission_texture = main._window_texture()
 	win.uv1_scale = Vector3(2, 2, 1)
+	_facade(win)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for side in [-1.0, 1.0]:
@@ -2446,3 +2460,8 @@ func run_test(folder: String) -> void:
 	shot.call("18_complete")
 	print("C1 done stage=", stage, " unlocked=", FX.unlocked("chapter1"), " kills=", main.kills)
 	get_tree().quit()
+
+
+func _exit_tree() -> void:
+	Perf.pbr = false  # the next level picks its own surfaces
+	Perf.dry = false

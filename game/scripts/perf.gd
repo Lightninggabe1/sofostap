@@ -12,6 +12,7 @@ static var _mats := {}
 ## turns it on before it builds (Chapter 5 does; the other chapters come next).
 static var pbr := false
 static var lite := false  # phones and web: 512 px, no normal maps
+static var dry := false  # a sunny chapter: no wet sheen or puddles on the stone and the paths
 
 
 ## Godot's spheres default to 64 x 32 segments (4,000 triangles); a soft toy's nose doesn't
@@ -129,7 +130,7 @@ static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
 ## "concrete", "asphalt", "rock", and outdoors "grass", "sand", "dirt", "cobble". The texture is mapped in world space, so merged and
 ## stretched boxes all get the same, correctly sized pattern. Don't change what this returns.
 static func surface(kind: String, col: Color, rough := 0.9) -> Material:
-	var key := ["surface", kind, col, rough, pbr]
+	var key := ["surface", kind, col, rough, pbr, dry]
 	if _mats.has(key):
 		return _mats[key]
 	if pbr and PBR_SCALE.has(kind):
@@ -421,12 +422,81 @@ static func real(kind: String, col: Color, rough := 0.8, wet := -1.0) -> ShaderM
 	m.set_shader_parameter("tex_a", load("res://assets/mat/%s/%s_a.jpg" % [folder, set_name]))
 	m.set_shader_parameter("tex_n", load("res://assets/mat/%s/%s_n.jpg" % [folder, set_name]))
 	m.set_shader_parameter("use_normal", not lite)
-	var w: float = wet if wet >= 0.0 else (0.8 if spec[2] else 0.0)
+	var w: float = wet if wet >= 0.0 else (0.8 if spec[2] and not dry else 0.0)
 	m.set_shader_parameter("wet", w)
 	if w > 0.0:
 		m.set_shader_parameter("puddles", _puddle_tex())
 	m.set_meta("tint", col)
 	return m
+
+
+## Kenney's castle kit paints every piece from one small palette. This keeps those colours
+## (blue roofs, red flags) but lays real cut-stone grain over the stony ones, in world space,
+## and tones their toy-pink sand down towards real stone.
+const KIT_STONE_CODE := """
+shader_type spatial;
+render_mode cull_back, diffuse_burley;
+uniform sampler2D colormap : source_color, filter_linear_mipmap;
+uniform sampler2D detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float inv_metres = 0.28;
+varying vec3 wpos;
+varying vec3 wnrm;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 c = texture(colormap, UV).rgb;
+	vec3 w = abs(wnrm);
+	w /= (w.x + w.y + w.z);
+	vec3 p = wpos * inv_metres;
+	float d = dot(texture(detail_tex, p.zy).rgb, vec3(0.333)) * w.x
+		+ dot(texture(detail_tex, p.xz).rgb, vec3(0.333)) * w.y
+		+ dot(texture(detail_tex, p.xy).rgb, vec3(0.333)) * w.z;
+	vec3 g = pow(c, vec3(1.0 / 2.2));  // judge the colour as it looks (renderers differ on linear)
+	float hi = max(g.r, max(g.g, g.b));
+	float sat = hi - min(g.r, min(g.g, g.b));
+	float stone = (g.r >= g.g && g.g >= g.b && sat < 0.45 && hi > 0.4) ? 1.0 : 0.0;
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	c = mix(c, vec3(l) * vec3(1.05, 1.0, 0.92), 0.75 * stone);
+	c *= mix(1.0, d / 0.5, mix(0.25, 0.85, stone));
+	ALBEDO = c;
+	ROUGHNESS = 0.9;
+}
+"""
+static var _kit_shader: Shader
+
+
+## The stone version of a castle-kit material (cached per original).
+static func kit_stone(base: Material) -> Material:
+	var key := ["kit_stone", base, lite]
+	if _mats.has(key):
+		return _mats[key]
+	var out := base
+	if base is BaseMaterial3D and (base as BaseMaterial3D).albedo_texture:
+		if _kit_shader == null:
+			_kit_shader = Shader.new()
+			_kit_shader.code = KIT_STONE_CODE
+		var m := ShaderMaterial.new()
+		m.shader = _kit_shader
+		m.set_shader_parameter("colormap", (base as BaseMaterial3D).albedo_texture)
+		m.set_shader_parameter("detail_tex", load("res://assets/mat/%s/ashlar_a.jpg" % ("512" if lite else "1k")))
+		out = m
+	_mats[key] = out
+	return out
+
+
+## Give every mesh under root that came from the castle kit its stone material.
+static func stone_kit(root: Node, path: String) -> void:
+	if not pbr or not path.begins_with("castle/"):
+		return
+	var list: Array = root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:
+		list.append(root)
+	for mi in list:
+		var m: MeshInstance3D = mi
+		if m.mesh and m.mesh.get_surface_count() == 1:
+			m.material_override = kit_stone(m.material_override if m.material_override else m.get_active_material(0))
 
 
 static func _puddle_tex() -> Texture2D:
