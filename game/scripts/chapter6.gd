@@ -109,6 +109,7 @@ func build() -> void:
 	preload("res://scripts/camp6.gd").new(self).build()  # the Wilden camp, dressed by hand
 	preload("res://scripts/fields6.gd").new(self).build()  # the bridge and the fields, dressed by hand
 	preload("res://scripts/mill6.gd").new(self).build()  # the windmill and the farm, dressed by hand
+	preload("res://scripts/palace6.gd").new(self).build()  # the palace, dressed by hand
 	stairs[F] = Vector3(0, 0, 106)
 	souls = SoulsScript.new(self)
 	add_child(souls)
@@ -1077,6 +1078,22 @@ func run_test(folder: String) -> void:
 			["v_orchard", Vector3(-43, 2.4, -89), Vector3(-60, 1, -106)],
 			["v_barricade", Vector3(46, 2.2, -79), Vector3(46, 0.8, -64)],
 			["v_plots", Vector3(-19, 2.6, -50), Vector3(-34, 0.5, -64)],
+		])
+		return
+	if OS.get_environment("SOFO_AREASHOTS") == "palace":  # the palace, at shoulder height
+		await _area_shots(folder, "C6", [
+			["p_gate", Vector3(0, 2.2, -138), Vector3(0, 2.5, -151)],
+			["p_gate_in", Vector3(4, 2.2, -156), Vector3(0, 3, -148)],
+			["p_walk", Vector3(-12, 7.8, -152.5), Vector3(4, 6.5, -151)],
+			["p_view", Vector3(-9, 8.0, -152.5), Vector3(-9, 1, -105)],
+			["p_stairs", Vector3(8, 2.2, -162), Vector3(13.6, 3, -157)],
+			["p_courtyard", Vector3(0, 2.2, -155), Vector3(0, 2.4, -169)],
+			["p_kitchen", Vector3(-4, 2.0, -160), Vector3(-9, 0.8, -163)],
+			["p_muster", Vector3(4, 2.0, -162), Vector3(10, 1, -163)],
+			["p_keep", Vector3(0, 2.0, -162), Vector3(0, 2.5, -170)],
+			["p_builders", Vector3(-11.5, 2.4, -164.5), Vector3(-12, 2, -174)],
+			["p_stable", Vector3(11.5, 2.4, -164.5), Vector3(13, 1, -175)],
+			["p_high", Vector3(-22, 18, -135), Vector3(0, 2, -165)],
 		])
 		return
 	if OS.get_environment("SOFO_AREASHOTS") == "mill":  # the windmill and the farm, at shoulder height

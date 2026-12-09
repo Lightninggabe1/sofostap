@@ -228,8 +228,7 @@ func _palace() -> void:
 			y += part[1] * 5.0
 		ch._prop(F, "castle/flag-wide.glb", keep + Vector3(side * 8.5, y, -2.0), 0.0, 3.0)
 	# the wall-walk over the gate: home guard cannons pointing south
-	for x in [-11.0, 11.0]:
-		ch._cyl(F, 0.32, 0.38, 2.2, p + Vector3(x, 6.6, 16.8), ch._mat(Color(0.18, 0.18, 0.2), 0.5, 0.6), 10, false)
+	# (the cannons themselves are palace6.gd's)
 	ch._prop(F, "dungeon/banner_green.gltf", p + Vector3(-9, 0.4, 17.0), PI, 1.2)
 	ch._prop(F, "dungeon/banner_green.gltf", p + Vector3(9, 0.4, 17.0), PI, 1.2)
 	ch._sign(F, "MOONLIT PALACE", keep + Vector3(0, 8.0, 4.7), 0.0, Color(0.85, 0.9, 1.0), 72)
