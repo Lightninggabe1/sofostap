@@ -104,6 +104,7 @@ func build() -> void:
 	add_child(night)
 	night.build()
 	land.build()
+	preload("res://scripts/dress7.gd").new(self).build()  # the four areas dressed by hand (approved plans)
 	foes = FoesScript.new(self)
 	add_child(foes)
 	bloom = CastleScript.new(self)

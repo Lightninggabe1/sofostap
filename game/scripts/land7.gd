@@ -290,11 +290,10 @@ func _forest() -> void:
 func _plot() -> void:
 	var p := PLOT
 	# the factory fence across the south, with the gatehouse
-	ch._box(F, Vector3(144, 3.0, 0.2), Vector3(0, 1.5, FENCE_Z), m("fence"))
+	for side in [-1.0, 1.0]:  # the fence either side of the open gateway (7 m)
+		ch._box(F, Vector3(68.5, 3.0, 0.2), Vector3(side * (3.5 + 34.25), 1.5, FENCE_Z), m("fence"))
 	ch._box(F, Vector3(4.0, 3.4, 4.0), Vector3(-6, 1.7, FENCE_Z + 2.5), m("concrete"))  # gatehouse
 	ch._box(F, Vector3(50, 0.06, 18), Vector3(0, 0.03, p.z + 1.0), m("concrete"), false)  # the loading yard
-	for k in 4:
-		ch._box(F, Vector3(1.4, 1.4, 1.4), Vector3(-18 + k * 1.6, 0.7, 136), m("planks"))
 	# the magical gate: a tall arch of brass with rune stones, facing north into the forest
 	var g := MAGIC_GATE
 	ch._box(F, Vector3(0.7, 5.5, 0.9), g + Vector3(-2.2, 2.75, 0), m("brass"))
@@ -339,15 +338,13 @@ func _shack() -> void:
 	roof.material_override = m("roof")
 	ch.floors[F].add_child(roof)
 	roof.global_position = c + Vector3(0, h + 1.0, 0.4)
+	block(Vector3(w + 1.2, 1.0, d + 2.4), c + Vector3(0, h + 0.5, 0.4))  # the roof is solid: toys stand on it, not in it
 	# the hearth (stone, against the west wall of the front room), a table, the bunks
 	ch._box(F, Vector3(1.0, 1.2, 1.6), HEARTH + Vector3(-0.9, 0.6, 0), m("stone"))
-	ch._box(F, Vector3(1.6, 0.8, 0.9), c + Vector3(1.5, 0.4, 2.2), m("planks"))
 	for b in BUNKS:
 		ch._box(F, Vector3(0.9, 0.4, 1.9), (b as Vector3) + Vector3(0, 0.2, 0), m("planks"))
 	# the porch and the yard: woodpile, chopping block, well
 	ch._box(F, Vector3(w, 0.15, 2.2), c + Vector3(0, 0.075, d * 0.5 + 1.1), m("planks"), false)
-	ch._box(F, Vector3(3.0, 1.2, 1.0), c + Vector3(-9.0, 0.6, 3.0), m("logs"))
-	ch._cyl(F, 0.4, 0.45, 0.6, c + Vector3(-7.5, 0.3, 6.0), m("logs"), 8)
 	ch._cyl(F, 0.9, 1.0, 0.9, c + Vector3(10.0, 0.45, -6.0), m("stone"), 12)
 	# the three windows' planks: shown when boarded, gone when torn off
 	for i in WINDOWS.size():
@@ -381,13 +378,13 @@ func _deep_wood() -> void:
 	ch._cyl(F, 1.0, 1.3, 0.8, GLADE + Vector3(2, 0.4, -2), m("stone"), 8)
 	# the Wilden post: a ring of reed fences round the sealed stone, a lean-to and a fire pit
 	ch._box(F, Vector3(2.2, 2.2, 2.2), POST + Vector3(0, 1.1, 0), m("wilden_stone"))
+	# its thorn fence is dressed in dress7.gd; a solid ring behind it, open to the east
 	for k in 8:
 		var ang := k * TAU / 8.0
-		if k == 2:
-			continue  # the way in, facing the clearing
-		box(Vector3(4.0, 1.4, 0.2), POST + Vector3(cos(ang) * 7.0, 0.7, sin(ang) * 7.0), m("reed"), -ang + PI * 0.5)
+		if k == 0:
+			continue  # the way in, facing the track
+		block(Vector3(5.6, 1.4, 0.6), POST + Vector3(cos(ang) * 7.5, 0.7, sin(ang) * 7.5), -ang + PI * 0.5)
 	ch._box(F, Vector3(3.0, 0.1, 2.0), POST + Vector3(-4, 1.8, -3), m("leaf_dark"), false)
-	ch._cyl(F, 0.9, 1.0, 0.3, POST + Vector3(3, 0.15, 3), m("stone"), 10)
 
 
 # ---------- the Beasts' castle ----------
@@ -445,10 +442,6 @@ func _castle() -> void:
 	# under it: a low crawl 1.6 m high)
 	_hollow()
 	# the yard: fire pits, gnawed logs, the bone barricades
-	for k in 2:
-		ch._cyl(F, 1.2, 1.4, 0.4, Vector3(-18 + k * 36, 0.2, -128), m("darkstone"), 10)
-	ch._box(F, Vector3(4.0, 0.9, 0.9), Vector3(-20, 0.45, -138), m("logs"))
-	ch._box(F, Vector3(4.0, 0.9, 0.9), Vector3(20, 0.45, -122), m("logs"))
 	for b in BARRICADES:
 		var bm := box(Vector3(7.0, 2.0, 1.0), (b as Vector3) + Vector3(0, 1.0, 0), bone, 0.0, false)
 		bm.set_meta("keep", true)

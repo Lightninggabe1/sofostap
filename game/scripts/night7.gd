@@ -14,6 +14,7 @@ var env: Environment
 var moon: DirectionalLight3D
 var lamps := {}  # id -> {at, r, on, head, light, col}
 var fires := {}  # id -> {root, light, on, size, at}  (storm6's shape)
+var glow_spots := {}  # id -> {at, r}: always-lit places with no light of their own (the yard's fire pits)
 var lights_used := 0
 var max_lights := 8
 var phase := "dusk"
@@ -384,10 +385,18 @@ func lit_at(p: Vector3) -> bool:
 	for id in fires:
 		if fires[id]["on"] and (p - fires[id]["at"]).length() < fires[id]["size"] * 3.0:
 			return true
+	for id in glow_spots:
+		if Vector2(p.x - glow_spots[id]["at"].x, p.z - glow_spots[id]["at"].z).length() < glow_spots[id]["r"]:
+			return true
 	for t in ch.main.toys:
 		if is_instance_valid(t) and t.visible and t.has_meta("glows") and not t.is_down() and (t.global_position - p).length() < 6.0:
 			return true
 	return false
+
+
+## A place that is always lit (a glowing fire pit): ghosts are solid there.
+func glow_spot(id: String, at: Vector3, r: float) -> void:
+	glow_spots[id] = {"at": at, "r": r}
 
 
 # ---------- fires (storm6's API, for souls6's thorn walls and the castle) ----------
