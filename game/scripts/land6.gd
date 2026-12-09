@@ -161,6 +161,10 @@ func _ground() -> void:
 	ch._box(F, Vector3(6, 0.04, 66), Vector3(0, 0.02, -5), m("road"), false)
 	ch._box(F, Vector3(6, 0.04, 34), Vector3(0, 0.02, -54), m("road"), false)  # village to the bridge
 	ch._box(F, Vector3(6, 0.04, 110), Vector3(0, 0.02, 85), m("mud"), false)
+	# the farm tracks: the headland behind the back hedge, the farm track to the mill and on to the road
+	ch._box(F, Vector3(84.5, 0.04, 2.7), Vector3(-46.25, 0.022, 4.25), m("road"), false)
+	ch._box(F, Vector3(3.0, 0.04, 11.0), Vector3(-88.0, 0.022, 33.5), m("road"), false)
+	ch._box(F, Vector3(85.5, 0.04, 2.8), Vector3(-46.75, 0.022, 39.0), m("road"), false)
 	# the lane across the village
 	ch._box(F, Vector3(100, 0.04, 4.5), Vector3(0, 0.025, LANE_Z), m("cobble"), false)
 
@@ -402,7 +406,9 @@ func _fields() -> void:
 	# wheat blocks: you wade through them (not solid), knee-high
 	# [z from, z to, x gaps]: the firebreak strip cuts the middle band at z 54 (ploughed), and
 	# Wilden's marching lanes cut the front band at x ±46 (design/ch6-fields-plan.md)
-	var bands := [[78.0, 108.0, [-46.0, 46.0]], [42.0, 53.4, []], [54.6, 66.0, []], [8.0, 30.0, []]]
+	# the 4th list: x ranges cut out of the west side round the farmstead and the mill yard
+	# (design/ch6-mill-plan.md)
+	var bands := [[78.0, 108.0, [-46.0, 46.0], []], [42.0, 53.4, [], [[-76.0, -48.0]]], [54.6, 66.0, [], []], [8.0, 30.0, [], [[-116.0, -62.0]]]]
 	wheat_boxes.clear()
 	for bd in bands:
 		var xs: Array = [4.0, 134.0]
@@ -414,9 +420,23 @@ func _fields() -> void:
 			for k in range(0, xs.size(), 2):
 				var a: float = side * xs[k]
 				var c: float = side * xs[k + 1]
-				var r := Rect2(minf(a, c), bd[0], absf(c - a), bd[1] - bd[0])
-				ch._box(F, Vector3(r.size.x, 0.7, r.size.y), Vector3(r.get_center().x, 0.35, r.get_center().y), m("wheat"), false)
-				wheat_boxes.append(r)
+				var pieces: Array = [Rect2(minf(a, c), bd[0], absf(c - a), bd[1] - bd[0])]
+				for cut in bd[3]:
+					var next: Array = []
+					for pc in pieces:
+						var q: Rect2 = pc
+						if cut[1] <= q.position.x or cut[0] >= q.end.x:
+							next.append(q)
+							continue
+						if cut[0] > q.position.x:
+							next.append(Rect2(q.position.x, q.position.y, cut[0] - q.position.x, q.size.y))
+						if cut[1] < q.end.x:
+							next.append(Rect2(cut[1], q.position.y, q.end.x - cut[1], q.size.y))
+					pieces = next
+				for pc in pieces:
+					var r: Rect2 = pc
+					ch._box(F, Vector3(r.size.x, 0.7, r.size.y), Vector3(r.get_center().x, 0.35, r.get_center().y), m("wheat"), false)
+					wheat_boxes.append(r)
 	# Rai's banner and the Moonlit army's camp behind the front hedge
 	ch._cyl(F, 0.1, 0.1, 6.0, RAI + Vector3(0, 3.0, 0), m("planks"), 6, false)
 	ch._box(F, Vector3(2.2, 1.6, 0.05), RAI + Vector3(1.1, 5.0, 0), m("moon"), false)
@@ -461,21 +481,40 @@ func _mill_and_farm() -> void:
 	sails.set_meta("keep", true)
 	ch.floors[F].add_child(sails)
 	sails.global_position = p + Vector3(0, MILL_TOP + 2.4, 3.0)
-	for k in 4:
-		var s := MeshInstance3D.new()
+	# lattice sails: a spar, two rails, cross-bars and a canvas on each, baked into two meshes
+	# (the frame and the canvas) so they still turn as one node
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cloth := SurfaceTool.new()
+	cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add := func(st: SurfaceTool, size: Vector3, at: Vector3, k: int) -> void:
 		var bm := BoxMesh.new()
-		bm.size = Vector3(1.6, 8.0, 0.1)
-		s.mesh = bm
-		s.material_override = m("reed")
-		sails.add_child(s)
-		s.position = Vector3(sin(k * PI * 0.5) * 4.0, cos(k * PI * 0.5) * 4.0, 0)
-		s.rotation.z = -k * PI * 0.5
+		bm.size = size
+		st.append_from(bm, 0, Transform3D(Basis(Vector3(0, 0, 1), -k * PI * 0.5), Vector3.ZERO) * Transform3D(Basis(), at))
+	for k in 4:
+		add.call(frame, Vector3(0.24, 8.6, 0.24), Vector3(0, 4.7, 0), k)
+		for x in [0.25, 1.75]:
+			add.call(frame, Vector3(0.08, 7.2, 0.08), Vector3(x, 5.0, 0.06), k)
+		for j in 10:
+			add.call(frame, Vector3(1.6, 0.07, 0.07), Vector3(1.0, 1.6 + j * 0.76, 0.06), k)
+		add.call(cloth, Vector3(1.42, 6.8, 0.03), Vector3(1.0, 5.0, -0.06), k)
+	var hub := CylinderMesh.new()
+	hub.top_radius = 0.45
+	hub.bottom_radius = 0.55
+	hub.height = 0.9
+	frame.append_from(hub, 0, Transform3D(Basis(Vector3(1, 0, 0), PI * 0.5), Vector3(0, 0, 0.2)))
+	for pair in [[frame, m("planks")], [cloth, m("reed")]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (pair[0] as SurfaceTool).commit()
+		mi.material_override = pair[1]
+		sails.add_child(mi)
 	ch.mill_sails = sails
 	# the farm: house, yard wall, pigsty, trough
 	ch._house(F, FARM + Vector3(-6, 0, -6), 9.0, 6.0, m("plaster"), Plush.fabric(Color(0.5, 0.4, 0.24)), 0.0, 2)
 	for x in [-2.0, 8.0]:
 		ch._box(F, Vector3(0.6, 1.0, 12), FARM + Vector3(x, 0.5, 4), m("stone"))
-	ch._box(F, Vector3(10.6, 1.0, 0.6), FARM + Vector3(3, 0.5, 10), m("stone"))
+	ch._box(F, Vector3(3.0, 1.0, 0.6), FARM + Vector3(-0.8, 0.5, 10), m("stone"))  # a gap the pigs went through
+	ch._box(F, Vector3(4.6, 1.0, 0.6), FARM + Vector3(6.0, 0.5, 10), m("stone"))
 	ch._box(F, Vector3(2.2, 0.6, 0.8), FARM + Vector3(5, 0.3, 2), m("planks"))
 
 

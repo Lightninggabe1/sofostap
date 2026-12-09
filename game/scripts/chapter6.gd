@@ -108,6 +108,7 @@ func build() -> void:
 	preload("res://scripts/village6.gd").new(self).build()  # the village, dressed by hand
 	preload("res://scripts/camp6.gd").new(self).build()  # the Wilden camp, dressed by hand
 	preload("res://scripts/fields6.gd").new(self).build()  # the bridge and the fields, dressed by hand
+	preload("res://scripts/mill6.gd").new(self).build()  # the windmill and the farm, dressed by hand
 	stairs[F] = Vector3(0, 0, 106)
 	souls = SoulsScript.new(self)
 	add_child(souls)
@@ -1076,6 +1077,22 @@ func run_test(folder: String) -> void:
 			["v_orchard", Vector3(-43, 2.4, -89), Vector3(-60, 1, -106)],
 			["v_barricade", Vector3(46, 2.2, -79), Vector3(46, 0.8, -64)],
 			["v_plots", Vector3(-19, 2.6, -50), Vector3(-34, 0.5, -64)],
+		])
+		return
+	if OS.get_environment("SOFO_AREASHOTS") == "mill":  # the windmill and the farm, at shoulder height
+		await _area_shots(folder, "C6", [
+			["m_mill", Vector3(-54, 2.4, 60), Vector3(-62, 4, 47)],
+			["m_mill_door", Vector3(-58, 1.9, 55.5), Vector3(-62, 1.2, 50)],
+			["m_gallery", Vector3(-58, 12.0, 53.5), Vector3(-61.4, 10.4, 49)],
+			["m_sails", Vector3(-62, 9, 68), Vector3(-62, 12, 49)],
+			["m_farmhouse", Vector3(-88, 2.2, -4), Vector3(-90, 2.5, 11)],
+			["m_garden", Vector3(-92, 1.9, 1.5), Vector3(-90, 0.5, 7)],
+			["m_yard", Vector3(-82, 2.4, 13), Vector3(-80, 0.6, 25)],
+			["m_barn", Vector3(-92, 2.2, 18), Vector3(-108, 1.2, 18)],
+			["m_ricks", Vector3(-100, 2.2, 33), Vector3(-108, 1.5, 27)],
+			["m_pond", Vector3(-72, 2.0, 15), Vector3(-68, 0.2, 22)],
+			["m_track", Vector3(-88, 2.2, 26), Vector3(-80, 0.5, 40)],
+			["m_wide", Vector3(-40, 16, -8), Vector3(-80, 0, 30)],
 		])
 		return
 	if OS.get_environment("SOFO_AREASHOTS") == "fields":  # the bridge and fields, at shoulder height

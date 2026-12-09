@@ -449,7 +449,5 @@ func _wheat_fringe() -> void:
 			var n := int(a.distance_to(c) / step)
 			for k in n:
 				var q := a.lerp(c, (k + randf()) / n)
-				if in_mill_area(q.x, q.y):
-					continue
 				var h := randf_range(0.8, 1.05)
 				b("cone", Vector3(q.x, h * 0.5, q.y), WHEAT.lightened(randf() * 0.12), Vector3(0.16, h, 0.16), randf() * TAU, 0.0, randf_range(-0.15, 0.15))
