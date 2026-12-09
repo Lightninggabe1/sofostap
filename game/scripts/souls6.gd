@@ -1,37 +1,13 @@
 extends Node
-## Chapter 6's soulslike layer (design/chapter6-plan.md, section 4b). Mechanics learned from
-## that kind of game, not copied from any one of them:
+## Chapter 6's lanterns and boss fights (design/chapter6-plan.md, section 4b; trimmed by Gabriel
+## to the lanterns, the Thornknights and what the boss fights need):
 ##   LANTERNS   Moonlit lanterns are the checkpoints. Hold USE to light one; at a lit lantern,
-##              REST heals the team, refills flasks and stamina, and makes it your team's
-##              waking place. It's also a quiet moment: the music drops away.
-##   KNOCKED OUT  when the whole team is down, a card comes up and everyone wakes at the last
-##              lantern that team lit. Nothing is lost (toys are never lost); the enemies stay
-##              as hurt as you left them.
-##   STAMINA    attacks, dodges and blocked hits spend it (toy.gd `stamina_on`).
-##   FLASKS     3 honey flasks each, refilled at a lantern (toy.gd `flasks`, the FLASK button).
-##   NOTES      8 letters, lists and diaries in the world; each goes into the Archives.
+##              REST heals the team and makes it your team's waking place. It's also a quiet
+##              moment: the music drops away.
+##   KNOCKED OUT  when the whole team is down, everyone wakes at the last lantern that team lit.
 ##   THORNS     boss arenas close behind you with a wall of burning thorns.
-##   BOSS BAR   a long bar with the boss's name along the bottom of the screen.
+##   BOSS BAR   the boss's name and health along the bottom of the screen.
 
-const FLASKS := 3
-const NOTES := [
-	{"id": "letter", "at": Vector3(-42, 0, 168), "title": "A soldier's letter home",
-		"text": "Dear Mum. The Governor says we march at dawn and that Glenwood has the best parade road in the south. I don't know what a parade road is. My bark is itching. Please send moss. Your son, Fern."},
-	{"id": "seating", "at": Vector3(30.5, 0, 158.5), "title": "Hask's seating plan",
-		"text": "VICTORY PARADE, GLENWOOD. Front row: the Governor. Second row: the Governor's mirror. Third row: the Governor's portrait. Musicians to play only songs about the Governor."},
-	{"id": "diary", "at": Vector3(-15.5, 0, -109.5), "title": "A villager's diary",
-		"text": "They rebuilt the palace in a hundred days. Thistle says it's stronger now. I hope she's right. This morning the forest looked closer than yesterday. Probably the fog."},
-	{"id": "orders", "at": Vector3(-30, 0, 147), "title": "Drum orders",
-		"text": "While the drums play, nobody runs. If the drums stop, keep marching anyway. (The Governor says the drums will not stop.)"},
-	{"id": "recipe", "at": Vector3(45, 0, 141), "title": "Resin cookery",
-		"text": "Pine resin, boiled. Pour into gourds. Light the fuse. Throw. Do NOT throw at the Governor's tent again."},
-	{"id": "rai", "at": Vector3(3, 0, 60), "title": "Rai's order of battle",
-		"text": "Front hedge: hold as long as you can, then fall back by the gates in good order. Back hedge: nobody passes. The bridge: nobody, ever. - Rai"},
-	{"id": "miller", "at": Vector3(-59, 0, 40), "title": "The miller's note",
-		"text": "Gone to the palace with the flour. Wind's from the south-west today, strong. If anyone needs the sails turned, the brake lever's up top."},
-	{"id": "orlov", "at": Vector3(-86, 0, 122), "title": "A muddy page",
-		"text": "...the beasts of Orlov will not come out by day. The Governor promised them something for the night. Nobody told us what..."},
-]
 
 var ch  # chapter6.gd
 var lit := {}  # lantern id -> true
@@ -46,7 +22,6 @@ var boss_sub := ""
 var boss_ratio := -1.0  # -1: no bar
 var boss_shown := 1.0
 var thorns := {}  # id -> [Node3D]
-var notes_read := 0
 var waking := false
 
 
@@ -75,31 +50,9 @@ func build() -> void:
 		ch._spot(lid, ch.F, at + Vector3(0.9, 0, 0), "LIGHT THE LANTERN", "Hold to light the lantern (you'll wake here if the team goes down)", "", 1.0,
 			func(): return not lit.has(id),
 			func(): _light(id), Color(1.0, 0.82, 0.45))
-		ch._spot("rest_" + id, ch.F, at + Vector3(-0.9, 0, 0), "REST", "Hold to rest: heals the team and refills flasks", "", 1.2,
+		ch._spot("rest_" + id, ch.F, at + Vector3(-0.9, 0, 0), "REST", "Hold to rest: heals the team", "", 1.2,
 			func(): return lit.has(id) and ch.can_rest(),
 			func(): _rest(id), Color(1.0, 0.9, 0.6))
-	for n in NOTES:
-		var at: Vector3 = n["at"]
-		var paper := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.32, 0.02, 0.24)
-		paper.mesh = pm
-		paper.material_override = ch._glow(Color(0.95, 0.9, 0.75), 0.5)
-		paper.set_meta("keep", true)
-		ch.floors[ch.F].add_child(paper)
-		paper.global_position = at + Vector3(0, 0.95, 0)
-		paper.rotation.y = randf() * TAU
-		var nid: String = "note_" + n["id"]
-		ch._spot(nid, ch.F, at, "READ", "Hold to read", "", 0.5,
-			func(): return true,
-			func(): _read(n, paper), Color(0.95, 0.9, 0.75))
-
-
-## Every playable toy gets stamina and flasks for this chapter.
-func equip(t) -> void:
-	t.stamina_on = true
-	t.stamina = 100.0
-	t.flasks = FLASKS
 
 
 # ---------- lanterns ----------
@@ -141,11 +94,9 @@ func _rest(id: String) -> void:
 			t.revive(1.0)
 		t.hp = t.max_hp
 		t.health_changed.emit(t.hp, t.max_hp)
-		t.flasks = FLASKS
-		t.stamina = 100.0
 		FX.puff(t.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.85, 0.5), 10)
 	rest_t = 4.0
-	ch.main.hud.show_banner("RESTED", "Health and flasks refilled · you'll wake here", 2.4)
+	ch.main.hud.show_banner("RESTED", "Health restored · you'll wake here", 2.4)
 	# the spot comes back so you can rest again later
 	await get_tree().create_timer(3.0).timeout
 	ch._rearm("rest_" + id)
@@ -179,8 +130,6 @@ func on_wipe() -> void:
 		t.revive(1.0)
 		t.global_position = where + Vector3((k % 3) * 1.4 - 1.4, 0.2, 2.0 + (k / 3) * 1.4)
 		t.velocity = Vector3.ZERO
-		t.flasks = FLASKS
-		t.stamina = 100.0
 		k += 1
 	ch.main.switch_to(maxi(ch.main.controlled, 0))
 	ch.main.camera_rig.global_position = ch.main.player.global_position + Vector3(0, 1, 0)
@@ -190,16 +139,6 @@ func on_wipe() -> void:
 			e.knock = (e.global_position - where).normalized() * 10.0
 	await ch._fade(false)
 	waking = false
-
-
-# ---------- notes ----------
-
-func _read(n: Dictionary, paper: Node3D) -> void:
-	paper.hide()
-	notes_read += 1
-	FX.unlock("ch6_note_" + n["id"])
-	ch.main.hud.show_banner(n["title"], "Added to the Archives (%d/%d)" % [notes_read, NOTES.size()], 2.5)
-	ch.radio("NOTE", n["text"], 7.0)
 
 
 # ---------- thorns: boss arenas close behind you ----------
@@ -270,15 +209,6 @@ func _process(delta: float) -> void:
 func draw(hud, sz: Vector2) -> void:
 	var u: float = hud.u
 	var p = ch.main.player
-	# stamina: a thin bar under the card of the toy you're playing
-	if p != null and p.stamina_on:
-		var idx: int = ch.main.toys.find(p)
-		if idx >= 0 and idx < hud.squad_rows.size():
-			var row: Rect2 = hud.squad_rows[idx]
-			var r := Rect2(row.position + Vector2(38 * u, row.size.y - 7 * u), Vector2(row.size.x - 52 * u, 4 * u))
-			hud.draw_rect(r, Color(0, 0, 0, 0.45))
-			var s: float = p.stamina / 100.0
-			hud.draw_rect(Rect2(r.position, Vector2(r.size.x * s, r.size.y)), Color(0.95, 0.85, 0.35) if s > 0.25 else Color(1.0, 0.5, 0.3))
 	# the boss bar
 	if boss_ratio >= 0.0:
 		var w := sz.x * 0.56

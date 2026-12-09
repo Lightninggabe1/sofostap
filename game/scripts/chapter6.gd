@@ -16,7 +16,7 @@ extends "res://scripts/chapter_base.gd"
 ##           catapults, Edith takes Hask's Victory Parade plan, Haneda cuts the drumskins,
 ##           Lasagna slides the plan out to Rai
 ## Then the Grand Bloom, Governor Hask's walking parade-tree (bloom6.gd).
-## Soulslike layer (souls6.gd): lanterns, stamina, flasks, notes, thorn arenas, boss bars.
+## Lanterns and boss fights (souls6.gd): checkpoint lanterns, thorn arenas, boss bars.
 ## Weather and fire: storm6.gd. Nothing can fail for good.
 
 const Land := preload("res://scripts/land6.gd")
@@ -106,6 +106,7 @@ func build() -> void:
 	land = Land.new(self)
 	land.build()
 	preload("res://scripts/village6.gd").new(self).build()  # the village, dressed by hand
+	preload("res://scripts/camp6.gd").new(self).build()  # the Wilden camp, dressed by hand
 	stairs[F] = Vector3(0, 0, 106)
 	souls = SoulsScript.new(self)
 	add_child(souls)
@@ -125,7 +126,6 @@ func build() -> void:
 		for id in d["toys"]:
 			var t = main._add_toy(id, Land.PALACE + Vector3((k % 9) * 1.5 - 6.0, 0.1, 20.0 + (k / 9) * 1.5))
 			t.reparent(floors[F])
-			souls.equip(t)
 			everyone.append(t)
 			k += 1
 	_toy("edith").set_meta("shadow", true)  # guards can't see her from behind
@@ -158,7 +158,7 @@ func start() -> void:
 	_line_wave(1)
 	_village_raid(1)
 	radio("RAI", "Line team, with me! Hold this hedge as long as you can!", 3.5, true)
-	main.hud.show_hint("Tabs switch teams · light lanterns (you wake there) · FLASK heals · watch your stamina")
+	main.hud.show_hint("Tabs switch teams · light lanterns (you wake there)")
 
 
 ## Look round the whole map once while the loading cover is up, so nothing stutters later.
@@ -841,16 +841,16 @@ func _build_forest_jobs() -> void:
 		[Vector3(-14, 0, 158), [Vector2(-14, 158), Vector2(-14, 174)]],
 		[Vector3(14, 0, 150), [Vector2(14, 150), Vector2(14, 168), Vector2(40, 168)]],
 		[Vector3(40, 0, 156), [Vector2(40, 156), Vector2(40, 136)]],
-		[Vector3(20, 0, 154), [Vector2(20, 154), Vector2(36, 154)]],
+		[Vector3(20, 0, 151.5), [Vector2(20, 151.5), Vector2(36, 151.5)]],  # clear of the tent's door guard
 	]
 	for b in beats:
 		var e = _guard(F, b[0], 0 if beats.find(b) % 2 == 0 else 1, PI, b[1])
 		e.view_range = 9.0
-	_guard(F, Land.TENT + Vector3(-2.5, 0, 5.4), 2, 0.0, [])  # the tent's door guard looks north
+	_guard(F, Land.TENT + Vector3(-2.0, 0, -5.8), 2, 0.0, [])  # the tent's front-door guard looks north
 	_spot("pine", F, Land.PINE + Vector3(2.4, 0, -1.4), "SCOUT FROM THE PINE", "Hold to fly up the pine and mark the catapults (30 s)", "hedwig", 1.6,
 		func(): return stage == "infiltrate",
 		func(): _do_pine())
-	_spot("plan", F, Land.TENT + Vector3(0, 0, -0.8), "TAKE THE PARADE PLAN", "Hold to slip Hask's Victory Parade plan off the table", "edith", 1.6,
+	_spot("plan", F, Land.TENT + Vector3(0, 0, 0.4), "TAKE THE PARADE PLAN", "Hold to slip Hask's Victory Parade plan off the table", "edith", 1.6,
 		func(): return stage == "infiltrate",
 		func(): _do_plan())
 	_spot("drumskins", F, Land.DRUMS + Vector3(0, 0, -4.2), "CUT THE DRUMSKINS", "Hold to slit the drumskins (they'll sound weak later)", "haneda", 1.6,
@@ -1077,6 +1077,23 @@ func run_test(folder: String) -> void:
 			["v_plots", Vector3(-19, 2.6, -50), Vector3(-34, 0.5, -64)],
 		])
 		return
+	if OS.get_environment("SOFO_AREASHOTS") == "camp":  # the Wilden camp, at shoulder height
+		await _area_shots(folder, "C6", [
+			["k_arch", Vector3(0, 2.4, 106), Vector3(0, 3, 120)],
+			["k_parade", Vector3(-14, 3.0, 128), Vector3(2, 0.5, 140)],
+			["k_catapult", Vector3(4, 2.4, 136), Vector3(14, 1, 130)],
+			["k_drums", Vector3(-22, 2.6, 140), Vector3(-27, 1.5, 150)],
+			["k_tent_front", Vector3(26, 2.2, 146), Vector3(28, 1.5, 156)],
+			["k_tent_in", Vector3(28, 1.9, 156.6), Vector3(29, 0.8, 163)],
+			["k_tent_back", Vector3(36, 2.2, 174), Vector3(31, 1.2, 165)],
+			["k_cookery", Vector3(42, 2.4, 152), Vector3(49, 1.2, 144)],
+			["k_sleepers", Vector3(-6, 2.6, 179), Vector3(0, 0.6, 168)],
+			["k_lone_tent", Vector3(-42, 1.8, 174), Vector3(-42, 0.8, 167)],
+			["k_fern_hide", Vector3(-108, 2.2, 116), Vector3(-92, 0.8, 117)],
+			["k_mud_bank", Vector3(-34, 2.4, 124), Vector3(-34, 0.2, 110)],
+			["k_cover", Vector3(-58, 2.0, 132), Vector3(-40, 0.8, 142)],
+		])
+		return
 	if OS.get_environment("SOFO_AREASHOTS") == "1":
 		await _area_shots(folder, "C6", [
 			["c6_palace", Land.PALACE + Vector3(-18, 10, 40), Land.PALACE],
@@ -1162,5 +1179,5 @@ func run_test(folder: String) -> void:
 	if finale_only:
 		fight_test = true
 	await bloom.test_finale(folder)
-	print("C6TEST done stage=%s total=%.1fs notes=%d kills=%d" % [stage, Time.get_ticks_msec() / 1000.0 - tstart, souls.notes_read, main.kills])
+	print("C6TEST done stage=%s total=%.1fs kills=%d" % [stage, Time.get_ticks_msec() / 1000.0 - tstart, main.kills])
 	get_tree().quit()

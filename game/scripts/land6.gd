@@ -275,18 +275,26 @@ func _village() -> void:
 
 ## A room you can walk into: four walls (the +Z wall, before yaw, has a 1.8 m doorway), a
 ## floor, and a pitched roof.
-func room(c: Vector3, yaw: float, w: float, d: float, h: float) -> void:
+func room(c: Vector3, yaw: float, w: float, d: float, h: float, wall_key := "plaster", roof_key := "thatch", back_gap := INF) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var t := 0.3
-	var wall: Material = m("plaster")
-	var parts := [
-		[Vector3(w, h, t), Vector3(0, h * 0.5, -d * 0.5)],
+	var wall: Material = m(wall_key)
+	var parts := []
+	if back_gap == INF:
+		parts.append([Vector3(w, h, t), Vector3(0, h * 0.5, -d * 0.5)])
+	else:  # a second, narrower way in through the back wall, centred at x = back_gap
+		var l0 := (back_gap - 0.9) + w * 0.5
+		var l1 := w * 0.5 - (back_gap + 0.9)
+		parts.append([Vector3(l0, h, t), Vector3(-w * 0.5 + l0 * 0.5, h * 0.5, -d * 0.5)])
+		parts.append([Vector3(l1, h, t), Vector3(w * 0.5 - l1 * 0.5, h * 0.5, -d * 0.5)])
+		parts.append([Vector3(1.8, h - 2.1, t), Vector3(back_gap, 2.1 + (h - 2.1) * 0.5, -d * 0.5)])
+	parts.append_array([
 		[Vector3(t, h, d), Vector3(-w * 0.5, h * 0.5, 0)],
 		[Vector3(t, h, d), Vector3(w * 0.5, h * 0.5, 0)],
 		[Vector3((w - 1.8) * 0.5, h, t), Vector3(-(w + 1.8) * 0.25, h * 0.5, d * 0.5)],
 		[Vector3((w - 1.8) * 0.5, h, t), Vector3((w + 1.8) * 0.25, h * 0.5, d * 0.5)],
 		[Vector3(1.8, h - 2.3, t), Vector3(0, 2.3 + (h - 2.3) * 0.5, d * 0.5)],
-	]
+	])
 	for pp in parts:
 		box(pp[0], c + b * pp[1], wall, yaw)
 	box(Vector3(w, 0.06, d), c + Vector3(0, 0.03, 0), m("planks"), yaw, false)
@@ -294,7 +302,7 @@ func room(c: Vector3, yaw: float, w: float, d: float, h: float) -> void:
 	var pm := PrismMesh.new()
 	pm.size = Vector3(w + 0.8, 2.2, d + 0.8)
 	roof.mesh = pm
-	roof.material_override = m("thatch")
+	roof.material_override = m(roof_key)
 	ch.floors[F].add_child(roof)
 	roof.global_transform = Transform3D(b, c + Vector3(0, h + 1.1, 0))
 
@@ -472,7 +480,7 @@ func _forest() -> void:
 	ch._scatter(F, "nature/Pine_2.gltf", Vector2(-90, 140), Vector2(110, 60), 30, 1.1, 1.7, clear, 32)
 	ch._scatter(F, "nature/Pine_3.gltf", Vector2(90, 140), Vector2(110, 60), 30, 1.1, 1.7, clear, 33)
 	ch._scatter(F, "nature/CommonTree_2.gltf", Vector2(0, 118), Vector2(280, 12), 26, 1.1, 1.6, clear, 34)
-	ch._scatter(F, "nature/Fern_1.gltf", Vector2(0, 130), Vector2(280, 40), 90, 1.0, 1.6, Callable(), 35)
+	ch._scatter(F, "nature/Fern_1.gltf", Vector2(0, 130), Vector2(280, 40), 90, 1.0, 1.6, clear, 35)  # none inside the camp (camp6 places its own)
 	# Hedwig's lookout pine: the tallest tree on the edge
 	ch._prop(F, "nature/Pine_1.gltf", PINE, 0.0, 3.0)
 	ch._cyl(F, 0.7, 0.9, 8.0, PINE + Vector3(0, 4.0, 0), m("bark"), 8)  # only the trunk is solid
@@ -484,14 +492,12 @@ func _forest() -> void:
 func _camp() -> void:
 	var c := CAMP
 	ch._box(F, Vector3(124, 0.05, 66), c + Vector3(0, 0.03, 0), m("mud"), false)
-	# Hask's grand tent: woven leaves on bent saplings, its door facing north to the fields
+	# Hask's grand tent: woven leaves on bent saplings. Its front door faces north onto the
+	# parade ground (guarded); a back flap on the south side isn't (design/ch6-camp-plan.md)
 	var t := TENT
-	room(t, 0.0, 12.0, 9.0, 3.4)
-	ch._box(F, Vector3(13, 0.3, 10), t + Vector3(0, 4.6, 0), m("leaf"), false)
-	for x in [-6.6, 6.6]:
-		ch._cyl(F, 0.18, 0.22, 6.0, t + Vector3(x, 3.0, 4.8), m("bark"), 6, false)
-	ch._box(F, Vector3(2.4, 0.9, 1.2), t + Vector3(0, 0.45, -2.0), m("bark"))  # his writing table
-	ch._cyl(F, 1.4, 1.4, 0.08, t + Vector3(-3.6, 0.05, 1.8), m("water"), 16, false)  # his mirror pool
+	room(t, PI, 12.0, 9.0, 3.4, "leaf_dark", "leaf_dark", -4.0)  # yaw PI: local x -4 is world x 32
+	ch._box(F, Vector3(2.4, 0.9, 1.2), t + Vector3(0, 0.45, 1.8), m("bark"))  # his writing table
+	ch._cyl(F, 1.4, 1.4, 0.08, Vector3(24.6, 0.05, 158.4), m("water"), 16, false)  # his mirror pool
 	# the drum stage: a raised platform of logs and four big drums
 	var d := DRUMS
 	ch._box(F, Vector3(11, 1.0, 7), d + Vector3(0, 0.5, 0), m("bark"))
@@ -502,9 +508,6 @@ func _camp() -> void:
 	for k in 5:
 		var a := k * TAU / 5.0
 		ch._cyl(F, 0.4, 0.5, 0.8, COOKERY + Vector3(cos(a) * 3.0, 0.4, sin(a) * 3.0), m("bark"), 8)
-	# moss bedrolls in a row
-	for k in 8:
-		ch._box(F, Vector3(1.0, 0.2, 2.2), c + Vector3(-14 + k * 2.4, 0.1, 22), m("moss"), false)
 	# the catapults: bent saplings on log frames (stand-ins until the Wilden kit)
 	for i in CATAPULTS.size():
 		var at: Vector3 = CATAPULTS[i]

@@ -123,7 +123,6 @@ func _layout() -> void:
 		"finisher": {"c": ring.call(150, 128), "r": 30 * bs, "label": "FINISH"},
 		"jump": {"c": ring.call(272, 318), "r": 42 * bs, "label": "JUMP"},  # only where a level has parkour
 		"pounce": {"c": ring.call(292, 230), "r": 38 * bs, "label": "POUNCE"},  # only when a chain of marked guards is ready
-		"flask": {"c": ring.call(158, 250), "r": 32 * bs, "label": "FLASK"},  # only in levels with flasks (Chapter 6)
 	}
 	# free-running levels: JUMP takes DODGE's spot right by the thumb, and grows
 	laid_parkour = player != null and player.parkour
@@ -471,8 +470,6 @@ func _touch_down(i: int, p: Vector2) -> void:
 	for role in buttons:
 		if role == "jump" and not (player and player.parkour):
 			continue
-		if role == "flask" and not (player and player.flasks >= 0):
-			continue
 		if role == "pounce" and not _pounce_ready():
 			continue
 		if role == "pounce":
@@ -737,8 +734,6 @@ func _draw() -> void:
 				continue
 			if role == "jump" and not (player and player.parkour):
 				continue
-			if role == "flask" and not (player and player.flasks >= 0):
-				continue
 			if role == "pounce" and not _pounce_ready():
 				continue
 			_draw_button(role, buttons[role])
@@ -968,13 +963,6 @@ func _draw_button(role: String, b: Dictionary) -> void:
 			_plush_circle(c0, r0, Color(0.35, 0.72, 1.0, 0.95))
 			_cooldown_pie(c0, r0, 1.0 - k if k > 0.0 else 0.0)
 			Icons.draw(self, "hold", c0, r0 * 0.6, Color.WHITE)
-		return
-	if role == "flask" and player:
-		var have: int = player.flasks
-		var ok: bool = player.can_drink()
-		_plush_circle(c0, r0, Color(1.0, 0.72, 0.25, 0.92) if have > 0 else Color(0.35, 0.28, 0.2, 0.8))
-		Icons.draw(self, "heal", c0 - Vector2(0, r0 * 0.12), r0 * 0.45, Color(1, 1, 1, 0.97 if ok else 0.4))
-		_text(c0 + Vector2(-r0, r0 * 0.66), "%d" % have, int(r0 * 0.55), TEXT, HORIZONTAL_ALIGNMENT_CENTER, r0 * 2.0)
 		return
 	if role == "light" and takedown_ready:
 		# the attack button turns into the silent takedown while a guard's in reach

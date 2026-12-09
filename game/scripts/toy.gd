@@ -403,14 +403,6 @@ var last_dir := Vector3.ZERO  # the stick, in the world, this frame (attacks aim
 const FLOW_BOOST := 0.3  # top speed from flow: +30% (was +75%, far too fast to take anything in)
 const WALLRUN_TIME := 2.0
 var down_t := 0.0  # how long this toy has been knocked out (Rekindle)
-## Soulslike stamina and flasks (Chapter 6 only; off everywhere else). Only the toy you play
-## spends stamina: attacks, dodges and blocked hits cost it, and it comes back fast when you
-## stop. Flasks heal, take a second to drink (a hit spills it), and refill at lanterns.
-var stamina_on := false
-var stamina := 100.0
-var stam_rest := 0.0
-var flasks := -1  # -1: no flasks in this level
-var drink_t := 0.0
 var spark := false  # Rekindle: a little star waiting for Little Bright's beacon
 
 var model: Node3D
@@ -538,8 +530,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		block_time = 0.0
 	if parkour and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
 		press("jump")
-	if flasks >= 0 and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
-		drink()  # Chapter 6's honey flask
 
 
 func is_blocking() -> bool:
@@ -595,10 +585,6 @@ func _physics_process(delta: float) -> void:
 		if combo_timer <= 0.0 and combo > 0:
 			combo = 0
 			combo_changed.emit(0)
-	if stamina_on:
-		_stamina_tick(delta)
-	if drink_t > 0.0:
-		_drink_tick(delta)
 	if not controlled and state != S.KO:
 		_ai(delta)
 
@@ -669,9 +655,6 @@ func _state_free(delta: float, dir: Vector3) -> void:
 			_start_attack(kit["heavy"])
 		"dodge":
 			_start_dodge(dir)
-		"flask":
-			queued = ""
-			drink()
 		"finisher":
 			if finisher_target and finisher_target.is_staggered():  # takedowns are on the attack button
 				_start_finisher()
@@ -1094,7 +1077,6 @@ func _nearest_downed_ally(max_dist: float):
 # ---------- attacks ----------
 
 func _start_attack(a: Dictionary, running := false) -> void:
-	_spend(STAM_HEAVY if _is_heavy(a) else STAM_LIGHT)
 	attack = a
 	state = S.ATTACK
 	state_t = 0.0
@@ -1506,69 +1488,10 @@ func _aoe_tick(fx: Dictionary, ab: Dictionary = {}) -> void:
 			FX.hitstop(0.04)
 
 
-# ---------- stamina and flasks (Chapter 6) ----------
-
-const STAM_LIGHT := 11.0
-const STAM_HEAVY := 24.0
-const STAM_DODGE := 20.0
-const STAM_BLOCK := 14.0
-const STAM_REGEN := 42.0  # per second, once you've stopped for STAM_WAIT
-const STAM_WAIT := 0.55
-const DRINK_TIME := 1.0
-
-
-## Spends stamina. Anything is allowed while there's some left (it just runs out); a dodge
-## (strict) needs the full cost, or the toy stumbles instead.
-func _spend(cost: float, strict := false) -> bool:
-	if not stamina_on or not controlled:
-		return true
-	if stamina <= 0.0 or (strict and stamina < cost):
-		FX.number(global_position + Vector3(0, 1.4, 0), "TIRED", Color(1.0, 0.7, 0.35))
-		return false
-	stamina = maxf(stamina - cost, 0.0)
-	stam_rest = 0.0
-	return true
-
-
-func _stamina_tick(delta: float) -> void:
-	stam_rest += delta
-	if state == S.ATTACK or state == S.DODGE or state == S.ABILITY:
-		stam_rest = 0.0
-	if stam_rest >= STAM_WAIT:
-		stamina = minf(stamina + delta * STAM_REGEN * (0.35 if is_blocking() else 1.0), 100.0)
-
-
-func can_drink() -> bool:
-	return flasks > 0 and drink_t <= 0.0 and state == S.FREE and hp < max_hp
-
-
-## The flask: a second of drinking (you walk slowly), then 45% of your health back.
-func drink() -> void:
-	if not can_drink():
-		return
-	flasks -= 1
-	drink_t = DRINK_TIME
-	SFX.at("revive", global_position + Vector3(0, 1, 0), -6.0)
-	FX.number(global_position + Vector3(0, 1.6, 0), "HONEY FLASK", Color(1.0, 0.8, 0.35))
-
-
-func _drink_tick(delta: float) -> void:
-	velocity.x *= 0.6
-	velocity.z *= 0.6
-	drink_t -= delta
-	if drink_t <= 0.0:
-		drink_t = 0.0
-		hp = minf(hp + max_hp * 0.45, max_hp)
-		health_changed.emit(hp, max_hp)
-		FX.puff(global_position + Vector3(0, 0.8, 0), Color(1.0, 0.85, 0.4), 14)
-
-
 # ---------- dodge ----------
 
 func _start_dodge(dir: Vector3) -> void:
 	queued = ""
-	if not _spend(STAM_DODGE, true):
-		return
 	if dir == Vector3.ZERO:
 		dir = -_forward()
 	dodge_dir = dir.normalized()
@@ -1615,16 +1538,9 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 			if attacker:
 				attacker.parried()
 			return "parry"
-		if stamina_on and controlled and stamina < STAM_BLOCK:
-			stamina = 0.0
-			stam_rest = 0.0
-			FX.number(head, "GUARD BROKEN", Color(1.0, 0.5, 0.3), true)
-			blocking = false  # falls through as a full hit
-		else:
-			_spend(STAM_BLOCK)
-			dmg *= 0.2
-			FX.number(head, "BLOCK", Color(0.8, 0.85, 1.0))
-			SFX.at("block", head, -3.0)
+		dmg *= 0.2
+		FX.number(head, "BLOCK", Color(0.8, 0.85, 1.0))
+		SFX.at("block", head, -3.0)
 	# Tension without frustration: hits hurt less once a toy is low,
 	# and squadmates the player isn't controlling take less damage.
 	if hp < max_hp * 0.35:
@@ -1632,9 +1548,6 @@ func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 	if not controlled:
 		dmg *= 0.6
 	dmg *= 1.0 - buff_dr
-	if drink_t > 0.0:
-		drink_t = 0.0
-		FX.number(head, "SPILLED", Color(1.0, 0.8, 0.4))
 	hp = maxf(hp - dmg, 0.0)
 	health_changed.emit(hp, max_hp)
 	FX.puff(global_position + Vector3(0, 0.6, 0), Color(1, 1, 1), 10)

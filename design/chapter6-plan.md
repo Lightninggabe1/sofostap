@@ -174,16 +174,18 @@ Both get stand-in models until Blender.
 Mechanics only: nothing copied from those games (no names, places or look). Combat already has
 wind-ups, yellow and red (unblockable) warnings, parry, stagger and finishers. Chapter 6 adds:
 
+**Trimmed by Gabriel (2026-12-09):** "only lanterns … should exist. no limited healing and no
+stamina. but the Thornknights can be kept." Stamina, honey flasks and the 8 collectable notes are
+gone (removed from toy.gd and hud.gd too). Kept: lanterns, Thornknights, and the thorn walls and
+boss bar the boss fights need.
+
 | Soulslike idea | In Chapter 6 | Where in code |
 |---|---|---|
-| **Checkpoints** (bonfires) | **Moonlit lanterns** at the palace gate, the village green, the bridge, the windmill and the forest camp's edge. Hold Use to light one. Lit lanterns are where knocked-out toys wake up, and they refill flasks. | `souls6.gd` |
+| **Checkpoints** (bonfires) | **Moonlit lanterns** at the palace gate, the village green, the bridge, the windmill and the forest camp's edge. Hold Use to light one. Lit lanterns are where knocked-out toys wake up; resting heals the team. | `souls6.gd` |
 | **No game over, but it still matters** | Knocked out → "KNOCKED OUT" card → you wake at the last lantern after a few seconds, with your team. Nothing is lost for good (canon: toys are never lost). Enemies that were nearly dead stay hurt. | `souls6.gd` |
-| **Stamina** | A thin stamina bar under the health bar: attacks, dodges and blocking cost it; it refills fast when you stop. Empty means slow swings and a broken guard. **Only on in Chapter 6** (a `stamina` flag in toy.gd, off by default). | `toy.gd` |
-| **Limited healing** (flasks) | **3 honey flasks** per toy, in the gear wheel. Drinking one takes a second you can be hit in. Refilled at lanterns. | `gear_wheel.gd`, `souls6.gd` |
 | **Shortcuts** that loop back | The mill's back gate, the palace wall ladder and the chapel's side door open only from the far side, then link straight back to a lantern. | `chapter6.gd` |
 | **Readable elites** | **Thornknights**: big Wilden elites in bark plate with slow, heavy, delayed swings (a pause before the hit), so you learn their timing and punish the recovery. 6 on the map, each guarding something worth having. | `enemy.gd` move set |
 | **Boss arenas** | A wall of burning thorns closes behind you; the boss's name and a long bar appear at the bottom of the screen; each phase has 3–4 telegraphed moves with clear punish windows; a phase change at half health (the Grand Bloom catches fire). | `bloom6.gd`, `hud.gd` |
-| **Story in the world** | 8 **notes** to find (a Wilden soldier's letter home, Hask's parade seating chart, a villager's diary…). Each goes into the codex. | `codex_data.gd` |
 | **Earned rest** | Lighting a lantern brings a quiet moment: the music drops, the rain hisses, the toys sit down for a second. | `souls6.gd` |
 
 The time budget below already includes learning the Thornknights and the boss.
