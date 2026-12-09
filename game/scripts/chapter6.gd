@@ -107,6 +107,7 @@ func build() -> void:
 	land.build()
 	preload("res://scripts/village6.gd").new(self).build()  # the village, dressed by hand
 	preload("res://scripts/camp6.gd").new(self).build()  # the Wilden camp, dressed by hand
+	preload("res://scripts/fields6.gd").new(self).build()  # the bridge and the fields, dressed by hand
 	stairs[F] = Vector3(0, 0, 106)
 	souls = SoulsScript.new(self)
 	add_child(souls)
@@ -1075,6 +1076,24 @@ func run_test(folder: String) -> void:
 			["v_orchard", Vector3(-43, 2.4, -89), Vector3(-60, 1, -106)],
 			["v_barricade", Vector3(46, 2.2, -79), Vector3(46, 0.8, -64)],
 			["v_plots", Vector3(-19, 2.6, -50), Vector3(-34, 0.5, -64)],
+		])
+		return
+	if OS.get_environment("SOFO_AREASHOTS") == "fields":  # the bridge and fields, at shoulder height
+		await _area_shots(folder, "C6", [
+			["f_bridge", Vector3(0, 2.4, -60), Vector3(0, 1, -42)],
+			["f_bridge_south", Vector3(6, 2.4, -26), Vector3(0, 1.2, -44)],
+			["f_ford", Vector3(-60, 2.4, -30), Vector3(-72, 0.5, -44)],
+			["f_jetty", Vector3(30, 2.2, -54), Vector3(22, 0.4, -46)],
+			["f_crash", Vector3(-30, 3.0, -30), Vector3(0, 1, -12)],
+			["f_byre", Vector3(22, 2.2, -12), Vector3(30, 1.5, -22)],
+			["f_aid", Vector3(52, 2.2, -1), Vector3(52, 0.8, -12)],
+			["f_back_hedge", Vector3(-16, 2.0, -6), Vector3(-30, 0.8, 4)],
+			["f_middle", Vector3(30, 2.4, 6), Vector3(40, 2, 20)],
+			["f_firebreak", Vector3(-20, 2.4, 46), Vector3(-30, 0.5, 56)],
+			["f_rai", Vector3(2, 2.2, 50), Vector3(11, 1, 60)],
+			["f_front_hedge", Vector3(20, 2.0, 82), Vector3(0, 1.5, 70)],
+			["f_approach", Vector3(46, 2.6, 110), Vector3(46, 0.6, 80)],
+			["f_wide", Vector3(0, 18, -66), Vector3(0, 0, 10)],
 		])
 		return
 	if OS.get_environment("SOFO_AREASHOTS") == "camp":  # the Wilden camp, at shoulder height

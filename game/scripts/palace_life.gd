@@ -514,8 +514,11 @@ func _pick_bits(look: String) -> int:
 
 ## One person (or bird, or cart): goes in the MultiMesh for its area, look and palette.
 ## bits picks its costume pieces (-1: at random), carry: whether it carries something about.
+## Set to a colour to dress the next folk in it (Chapter 6's Moonlit-blue soldiers); alpha 0: off.
+var dress_override := Color(0, 0, 0, 0)
+
 func folk(f: String, look: String, p: Vector3, yaw: float, mode: int, size := 0.0, spd := 1.0, phase := -1.0, pal := -1, scl := -1.0, bits := -1, carry := false, form := 0, radius := 0.0) -> void:
-	var col := _dress(look, pal)
+	var col := _dress(look, pal) if dress_override.a <= 0.0 else dress_override
 	if phase < 0.0:
 		phase = rng.randf()
 	if scl < 0.0:

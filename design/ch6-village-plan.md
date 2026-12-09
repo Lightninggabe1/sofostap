@@ -32,7 +32,7 @@ All gameplay spots stay; the ones on the green shift by the lane's move.
 | 6 | Bakery | Shop and oven | **The glowing oven** (real light) | Oven, counter, bread racks, flour sacks, barrels | The baker |
 | 7 | Smithy | Forge | **The forge** (real light) | Forge, anvil, quench barrel, weapon stand, tool peg rack, workbench | The smith |
 | 8 | Chapel and churchyard | The bucket chain's target | Bell tower and burning roof | 8 pews, altar, candles; outside: wall, gate, 3 yews, gravestones | One villager sheltering inside |
-| 9 | Orchard and beehives | Edge of the village | The hives (where the honey flasks come from) | 9 apple trees in rows, 2 hives, fence, apple crates | The orchard keeper |
+| 9 | Orchard and beehives | Edge of the village | The hives | 9 apple trees in rows, 2 hives, fence, apple crates | The orchard keeper |
 | 10 | East barricade | Where the raiders come up from the ford | A line of carts and crates | 3 cart and crate barricades with gaps | 2 home guard (the healed guards join them) |
 | 11 | Vegetable plots | Gardens behind the cottages | Scarecrow | 3 crop rows, washing lines, a wheelbarrow | — |
 

@@ -321,7 +321,7 @@ func _orchard() -> void:
 			land.block(Vector3(0.7, 3.0, 0.7), p + Vector3(0, 1.5, 0))
 			for k in 3:  # windfalls under each tree
 				b("ball", p + Vector3(randf_range(-1.5, 1.5), 0.08, randf_range(-1.5, 1.5)), Color(0.78, 0.18, 0.14), Vector3.ONE * 0.15)
-	# the hives where the honey for the flasks comes from
+	# the beehives at the orchard edge
 	for p in [Vector3(-48.0, 0, -108.0), Vector3(-48.0, 0, -105.4)]:
 		b("box", p + Vector3(0, 0.25, 0), WOOD_DK, Vector3(0.7, 0.5, 0.7))
 		for k in 3:

@@ -50,6 +50,7 @@ const CRASH := [
 
 var ch  # chapter6.gd
 var mats := {}
+var wheat_boxes: Array = []  # Rect2 (x, z) of every wheat block, for the stalk fringe
 
 
 func _init(chapter) -> void:
@@ -399,12 +400,23 @@ func _fields() -> void:
 			for s in [-1.0, 1.0]:
 				ch._box(F, Vector3(0.25, 1.5, 0.25), Vector3(g + s * 3.0, 0.75, z), m("planks"), false)
 	# wheat blocks: you wade through them (not solid), knee-high
-	var bands := [[78.0, 108.0], [42.0, 66.0], [8.0, 30.0]]
+	# [z from, z to, x gaps]: the firebreak strip cuts the middle band at z 54 (ploughed), and
+	# Wilden's marching lanes cut the front band at x ±46 (design/ch6-fields-plan.md)
+	var bands := [[78.0, 108.0, [-46.0, 46.0]], [42.0, 53.4, []], [54.6, 66.0, []], [8.0, 30.0, []]]
+	wheat_boxes.clear()
 	for bd in bands:
+		var xs: Array = [4.0, 134.0]
+		for g in bd[2]:
+			if g > 0.0:
+				xs.insert(1, g - 1.6)
+				xs.insert(2, g + 1.6)
 		for side in [-1.0, 1.0]:
-			var w := 130.0
-			var cx: float = side * (4.0 + w * 0.5)
-			ch._box(F, Vector3(w, 0.7, bd[1] - bd[0]), Vector3(cx, 0.35, (bd[0] + bd[1]) * 0.5), m("wheat"), false)
+			for k in range(0, xs.size(), 2):
+				var a: float = side * xs[k]
+				var c: float = side * xs[k + 1]
+				var r := Rect2(minf(a, c), bd[0], absf(c - a), bd[1] - bd[0])
+				ch._box(F, Vector3(r.size.x, 0.7, r.size.y), Vector3(r.get_center().x, 0.35, r.get_center().y), m("wheat"), false)
+				wheat_boxes.append(r)
 	# Rai's banner and the Moonlit army's camp behind the front hedge
 	ch._cyl(F, 0.1, 0.1, 6.0, RAI + Vector3(0, 3.0, 0), m("planks"), 6, false)
 	ch._box(F, Vector3(2.2, 1.6, 0.05), RAI + Vector3(1.1, 5.0, 0), m("moon"), false)
@@ -414,12 +426,13 @@ func _fields() -> void:
 		var r: float = c[1]
 		if absf(at.z + 34.0) < 0.5:
 			continue  # the bridge piers are already there
+		# only the colliders here: fields6.gd draws the byre, the hay cart and the haystacks
 		if r >= 3.0:
-			ch._box(F, Vector3(6, 3.2, 4.5), at + Vector3(0, 1.6, 0), m("stone"))  # the byre
+			block(Vector3(6, 3.2, 4.5), at + Vector3(0, 1.6, 0))  # the byre
 		elif r >= 2.4:
-			ch._box(F, Vector3(3.6, 1.6, 2.0), at + Vector3(0, 0.8, 0), m("planks"))  # the cart
+			block(Vector3(3.6, 1.6, 2.0), at + Vector3(0, 0.8, 0))  # the cart
 		else:
-			ch._cyl(F, r * 0.8, r, 2.4, at + Vector3(0, 1.2, 0), m("thatch"), 10)
+			block(Vector3(r * 1.5, 2.4, r * 1.5), at + Vector3(0, 1.2, 0))  # a haystack
 
 
 func _mill_and_farm() -> void:
