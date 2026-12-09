@@ -776,6 +776,7 @@ func _area_shots(folder: String, tag: String, shots: Array) -> void:
 		for k in 20:
 			await get_tree().process_frame
 		_t_shot(folder, tag, s[0])
+		print("AREASHOT %s draw_calls=%d objects=%d" % [s[0], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
 	get_tree().quit()
 
 

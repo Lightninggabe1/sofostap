@@ -159,7 +159,7 @@ func _ground() -> void:
 	# and into the forest
 	ch._box(F, Vector3(6, 0.04, 80), Vector3(0, 0.02, -110), m("cobble"), false)
 	ch._box(F, Vector3(6, 0.04, 66), Vector3(0, 0.02, -5), m("road"), false)
-	ch._box(F, Vector3(6, 0.04, 34), Vector3(0, 0.02, -54), m("road"), false)  # village to the bridge
+	ch._box(F, Vector3(6, 0.04, 33), Vector3(0, 0.02, -53.5), m("road"), false)  # village to the bridge (meets the cobbles at -70)
 	ch._box(F, Vector3(6, 0.04, 110), Vector3(0, 0.02, 85), m("mud"), false)
 	# the farm tracks: the headland behind the back hedge, the farm track to the mill and on to the road
 	ch._box(F, Vector3(84.5, 0.04, 2.7), Vector3(-46.25, 0.022, 4.25), m("road"), false)
@@ -553,7 +553,7 @@ func _camp() -> void:
 	var d := DRUMS
 	ch._box(F, Vector3(11, 1.0, 7), d + Vector3(0, 0.5, 0), m("bark"))
 	for k in 4:
-		ch._cyl(F, 0.9, 0.8, 1.3, d + Vector3(-3.6 + k * 2.4, 1.65, 0.8), m("reed"), 12, false)
+		ch._cyl(F, 0.9, 0.8, 1.3, d + Vector3(-3.6 + k * 2.4, 1.65, 0.8), m("reed"), 12)
 	# the resin cookery: a fire pit and pots
 	ch._cyl(F, 1.6, 1.8, 0.4, COOKERY + Vector3(0, 0.2, 0), m("stone"), 12)
 	for k in 5:

@@ -9,7 +9,7 @@ extends RefCounted
 ## Moves every mesh under holder into `into`, keeping where it is, and frees the holder.
 ## holder must already be in the tree and placed.
 static func flatten(holder: Node3D, into: Node3D) -> void:
-	for mi in holder.find_children("*", "MeshInstance3D", true, false):
+	for mi in holder.find_children("*", "MeshInstance3D", true, false) + holder.find_children("*", "StaticBody3D", true, false):
 		var xf: Transform3D = mi.global_transform
 		mi.get_parent().remove_child(mi)
 		into.add_child(mi)
@@ -168,6 +168,15 @@ static func cottage(w: float, d: float, wall: Material, roof: Material, storeys 
 		for y in [0.18, 0.66]:
 			_cyl(root, 0.35, 0.35, 0.05, bp + Vector3(0, y, 0), iron, 10)
 		_cyl(root, 0.3, 0.3, 0.02, bp + Vector3(0, 0.84, 0), _m(Color(0.12, 0.2, 0.24), 0.1), 10)
+		var sb := StaticBody3D.new()  # solid, so nobody walks through it
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = 0.34
+		sh.height = 0.85
+		cs.shape = sh
+		sb.add_child(cs)
+		root.add_child(sb)
+		sb.position = bp + Vector3(0, 0.425, 0)
 	if rng.randf() < 0.6:
 		var lp := Vector3(-sx2 * (w * 0.5 + 0.45), 0, -d * 0.1)
 		var log_mat := _m(Color(0.5, 0.36, 0.22), 0.9)

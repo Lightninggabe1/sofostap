@@ -787,8 +787,6 @@ func test_finale(folder: String) -> void:
 							e.take_hit(999.0, 0.0, Vector3.ZERO, true, {"quiet": true})
 			"hask":
 				if hask != null and is_instance_valid(hask):
-					if int(t * 10.0) % 100 == 0:
-						print("C6DBG hask state=%d hp=%.0f floor=%.0f stagger=%.0f/%.0f dist=%.1f target=%s player=%s pos=%s php=%.0f" % [hask.state, hask.hp, hask.hp_floor, hask.stagger, hask.stagger_max, (hask.global_position - p.global_position).length(), hask.player.kit_id if hask.player else "none", p.kit_id, p.global_position, p.hp])
 					if ch.fight_test:
 						# a decent player: block just before his swing lands (a parry), otherwise fight
 						var near: bool = p != null and (hask.global_position - p.global_position).length() < 2.8

@@ -105,7 +105,7 @@ func _rest(id: String) -> void:
 ## Where a team wakes: its last lantern, else its own start.
 func wake_point(team: String) -> Vector3:
 	if last.has(team):
-		return ch.Land.LANTERNS[last[team]]
+		return ch.Land.LANTERNS[last[team]] + Vector3(0.9, 0, 0.9)  # beside the post, not in it
 	return ch.team_start(team)
 
 

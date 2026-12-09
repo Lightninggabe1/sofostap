@@ -30,6 +30,7 @@ const FLOOR_NAMES := {"glenwood": "GLENWOOD"}
 const MOON := Color(0.3, 0.36, 0.78)
 const WILDEN := Color(0.42, 0.62, 0.3)  # moss-green creature skin
 const PUFF := Color(0.55, 0.7, 0.4)  # leaves, not dust, when a Wilden soldier turns up
+const Scans := preload("res://scripts/scans.gd")
 const TEAMS := [
 	{"id": "line", "name": "LINE", "toys": ["ellen", "william", "sheepy", "snorlax", "chockles"], "col": Color(0.6, 0.7, 1.0), "yaw": PI},
 	{"id": "fire", "name": "FIRE", "toys": ["rocket", "thor", "rudolph", "vanilia"], "col": Color(1.0, 0.6, 0.3), "yaw": PI},
@@ -121,7 +122,10 @@ func build() -> void:
 	_build_fire_jobs()
 	_build_forest_jobs()
 	_starting_fires()
-	Perf.merge_static(floors[F], 64.0)
+	if OS.get_environment("SOFO_ZFIGHT") != "":
+		Scans.zfights(floors)
+	if OS.get_environment("SOFO_SOLIDAUDIT") == "":
+		Perf.merge_static(floors[F], 128.0, true)  # big cells, plain colours baked together: fewer draw calls on a phone
 	_make_fade()
 	# everyone starts on the palace wall-walk and in the gate for the opening
 	var k := 0
@@ -150,6 +154,13 @@ func start() -> void:
 	await get_tree().create_timer(0.5).timeout
 	if OS.get_environment("SOFO_AREASHOTS") != "":
 		return  # pictures only: the cutscene camera would take over
+	if OS.get_environment("SOFO_SOLIDAUDIT") != "":
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		await Scans.solid_audit(floors[F])
+		_spawn_check()
+		get_tree().quit()
+		return
 	await _opening()
 	_to_posts()
 	stage = "infiltrate"
@@ -325,6 +336,22 @@ func on_wipe() -> void:
 	souls.on_wipe()
 
 
+## Every point a toy or a villager is put at, checked against solid things (SOFO_SOLIDAUDIT=1).
+func _spawn_check() -> void:
+	var pts := {}
+	for d in TEAMS:
+		pts["start_" + d["id"]] = team_start(d["id"])
+	for id in Land.LANTERNS:
+		pts["lantern_" + id] = Land.LANTERNS[id] + Vector3(0.9, 0, 0.9)  # souls6.wake_point
+	for i in GATHER.size():
+		pts["gather_%d" % i] = GATHER[i]
+	for i in WOUNDED.size():
+		pts["wounded_%d" % i] = WOUNDED[i]
+	for s in spots:
+		pts["spot_" + s["id"]] = s["pos"]
+	Scans.spawn_check(floors[F], pts)
+
+
 func _spot_pos(id: String) -> Variant:
 	for s in spots:
 		if s["id"] == id:
@@ -376,6 +403,34 @@ func _reinforcement(_f: String, i: int) -> void:
 
 func _wilden(at: Vector3, rank: int, kind := "melee"):
 	return _soldier(F, rank, at, kind, PUFF)
+
+
+## Hask's herald for the opening: a Wilden in a leaf cape with his long scroll and Hask's banner.
+## Scenery only, gone after his proclamation.
+func _herald(at: Vector3) -> Node3D:
+	var mdl: Node3D = Plush.make_guard(0)
+	var skin := (mdl.get_meta("skin") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	skin.albedo_color = Color(0.42, 0.62, 0.3)
+	var old = mdl.get_meta("skin")
+	for mi in mdl.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).material_override == old:
+			(mi as MeshInstance3D).material_override = skin
+	var head: Node3D = mdl.get_meta("head") if mdl.has_meta("head") else null
+	if head:
+		for side in [-1.0, 1.0]:
+			var ear := Plush.blob(head, land.m("leaf"), Vector3(side * 0.17, 0.12, 0.02), Vector3(0.05, 0.13, 0.03), 8)
+			ear.rotation.z = side * -0.6
+	Plush.blob(mdl, land.m("leaf_dark"), Vector3(0, 0.62, 0.16), Vector3(0.36, 0.42, 0.08), 10)  # the cape
+	var scroll := Plush.blob(mdl, _mat(Color(0.95, 0.92, 0.8)), Vector3(0, 0.85, -0.32), Vector3(0.3, 0.38, 0.02), 8)  # unrolled, read aloud
+	scroll.rotation.x = -0.4
+	var flag := Plush.blob(mdl, _mat(Color(0.86, 0.7, 0.2)), Vector3(0.75, 2.25, 0), Vector3(0.3, 0.26, 0.02), 6)  # Hask's gold
+	flag.rotation.y = PI * 0.5
+	floors[F].add_child(mdl)
+	mdl.global_position = at
+	mdl.rotation.y = 0.0  # facing the fields and the palace
+	var pole := _cyl(F, 0.03, 0.03, 2.6, at + Vector3(0.45, 1.3, 0), _mat(Color(0.3, 0.2, 0.12)), 6, false)
+	pole.reparent(mdl)
+	return mdl
 
 
 ## A Thornknight: a big Wilden elite in bark plate whose heavy swings pause before they land.
@@ -447,9 +502,11 @@ func _opening() -> void:
 	SFX.play("war_drum", -2.0)
 	await _say("HEDWIG", "The trees are WALKING. And there are soldiers between them. Green ones.", 3.6)
 	# 3: the herald on the road, his proclamation
+	var herald := _herald(Vector3(0, 0, 106))
 	_shot(Vector3(4, 1.6, 98), Vector3(0, 1.4, 106), 38.0)
 	await _say("WILDEN HERALD", "Hear ye! His Magnificence Governor Bolko Hask, first and finest of the Wilden State, will hold his VICTORY PARADE through Glenwood at noon!", 5.0)
 	await _say("WILDEN HERALD", "Please clear the road. Bunting is encouraged.", 3.0)
+	herald.queue_free()  # he goes back to the treeline
 	# 4: the first resin balls arc over and set the wheat alight
 	_shot(Vector3(-20, 8, 20), Vector3(0, 0, 60), 48.0, Vector3(0, 2, -6), 6.0)
 	for k in 3:
@@ -612,7 +669,7 @@ func _build_fire_jobs() -> void:
 	for i in Land.FIREBREAK.size():
 		var id := "fb_%d" % i
 		var at: Vector3 = Land.FIREBREAK[i]
-		_cyl(F, 0.35, 0.4, 0.9, at + Vector3(0, 0.45, 0), _mat(Color(0.35, 0.25, 0.15)), 8, false)  # an oil keg
+		_cyl(F, 0.35, 0.4, 0.9, at + Vector3(0, 0.45, 0), _mat(Color(0.35, 0.25, 0.15)), 8)  # an oil keg
 		_spot(id, F, at + Vector3(1.0, 0, 0), "RIG THE FIREBREAK", "Hold to pour oil and lay a fuse across the wheat", "rocket", 1.6,
 			func(): return stage == "infiltrate",
 			func(): _do_firebreak(id))
@@ -850,7 +907,7 @@ func _build_forest_jobs() -> void:
 		var e = _guard(F, b[0], 0 if beats.find(b) % 2 == 0 else 1, PI, b[1])
 		e.view_range = 9.0
 	_guard(F, Land.TENT + Vector3(-2.0, 0, -5.8), 2, 0.0, [])  # the tent's front-door guard looks north
-	_spot("pine", F, Land.PINE + Vector3(2.4, 0, -1.4), "SCOUT FROM THE PINE", "Hold to fly up the pine and mark the catapults (30 s)", "hedwig", 1.6,
+	_spot("pine", F, Land.PINE + Vector3(2.4, 0, 1.6), "SCOUT FROM THE PINE", "Hold to fly up the pine and mark the catapults (30 s)", "hedwig", 1.6,
 		func(): return stage == "infiltrate",
 		func(): _do_pine())
 	_spot("plan", F, Land.TENT + Vector3(0, 0, 0.4), "TAKE THE PARADE PLAN", "Hold to slip Hask's Victory Parade plan off the table", "edith", 1.6,
@@ -1079,6 +1136,10 @@ func run_test(folder: String) -> void:
 			["v_barricade", Vector3(46, 2.2, -79), Vector3(46, 0.8, -64)],
 			["v_plots", Vector3(-19, 2.6, -50), Vector3(-34, 0.5, -64)],
 		])
+		return
+	if OS.get_environment("SOFO_AREASHOTS") == "herald":  # the opening's herald, as the cutscene frames him
+		_herald(Vector3(0, 0, 106))
+		await _area_shots(folder, "C6", [["o_herald", Vector3(4, 1.6, 98), Vector3(0, 1.4, 106)]])
 		return
 	if OS.get_environment("SOFO_AREASHOTS") == "palace":  # the palace, at shoulder height
 		await _area_shots(folder, "C6", [
