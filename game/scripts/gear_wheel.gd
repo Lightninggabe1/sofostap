@@ -48,6 +48,8 @@ func _ready() -> void:
 
 
 func _show_touch() -> bool:
+	if main != null and main.hud != null:
+		return main.hud.show_touch  # same answer as the rest of the touch HUD
 	return DisplayServer.is_touchscreen_available() or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("SOFO_TOUCH_UI") == "1"
 
 
@@ -67,9 +69,11 @@ func _can_open() -> bool:
 
 
 func _gear_button() -> Rect2:
-	var s := size
+	# a patch in the top-right corner, beside MENU (the HUD owns the layout)
+	if main != null and main.hud != null and main.hud.has_method("gear_rect"):
+		return main.hud.gear_rect()
 	var r := 46.0 * u
-	return Rect2(Vector2(s.x - 2.0 * r - 26.0 * u, s.y * 0.42), Vector2(2.0 * r, 2.0 * r))
+	return Rect2(Vector2(size.x - 2.0 * r - 26.0 * u, size.y * 0.42), Vector2(2.0 * r, 2.0 * r))
 
 
 # ---------- opening and closing ----------
@@ -297,8 +301,10 @@ func _draw() -> void:
 		if _show_touch() and _can_open():
 			var r := _gear_button()
 			var c := r.get_center()
-			draw_circle(c, r.size.x * 0.5, Color(0.1, 0.07, 0.16, 0.66))
-			_gear(c, r.size.x * 0.26, TEXT)
+			var pk: float = main.hud.pk if main != null and main.hud != null else u
+			UIPatch.patch(self, c, r.size.x * 0.5, Color(0.79, 0.72, 0.91), pk)
+			if not UIPatch.glyph(self, "gear", c, r.size.x * 0.48, Color(0.79, 0.72, 0.91).lightened(0.25)):
+				_gear(c, r.size.x * 0.26, TEXT)
 		return
 	var c := _center()
 	draw_rect(Rect2(Vector2.ZERO, size), DIM)

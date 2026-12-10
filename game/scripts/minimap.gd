@@ -77,10 +77,10 @@ func _hide_label(n: Node) -> void:
 
 ## Where the map sits on screen: right under the MENU button.
 func disc() -> Dictionary:
-	var u: float = hud.u
+	var pk: float = hud.pk
 	var mr: Rect2 = hud._menu_rect()
-	var r := 78.0 * u
-	var c := Vector2(mr.end.x - r, mr.end.y + 12.0 * u + r)
+	var r := 36.0 * pk  # 72 pt across, its right edge in line with MENU's
+	var c := Vector2(mr.end.x - r, mr.end.y + 8.0 * pk + r)
 	return {"c": c, "r": r}
 
 

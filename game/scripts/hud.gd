@@ -28,6 +28,8 @@ var stick_active := false
 var u := 1.0
 var ts := 1.0  # touch scale for menus and the battle screen
 var bs := 1.0  # fighting-button scale (the size option: S / M / L)
+var pk := 1.0  # pixels per iPhone point: the touch layout is placed in points (see _layout)
+var stick_r := 85.0  # move stick reach, in pixels
 const BUTTON_SIZES := {"S": 0.85, "M": 1.0, "L": 1.18}
 var button_size := "M"
 var font: Font
@@ -105,33 +107,38 @@ func _layout() -> void:
 	# Gamepad diamond (layout C): LIGHT / HEAVY / DODGE / BLOCK like A B X Y, abilities and ULT
 	# stacked up the left of it, and a small TAKEDOWN / HOLD button tucked in the corner by LIGHT.
 	# Positions are measured from the bottom-right corner so every move sits inside the thumb's reach.
-	var corner := Vector2(sz.x, sz.y)
-	var at := func(x: float, y: float) -> Vector2: return corner - Vector2(x, y) * bs
-	# Arc layout (the pattern most mobile brawlers use): the main attack is the biggest button,
-	# right under the thumb; the other moves sit in a quarter-ring around it, so the thumb rolls
-	# to each one without stretching. Ultimate and block sit on an outer ring.
-	var home: Vector2 = at.call(124, 128)
-	var ring := func(deg: float, dist: float) -> Vector2: return home + Vector2.from_angle(deg_to_rad(deg)) * dist * bs
+	# Placed in iPhone points (the iPhone 12 Pro Max is 926 x 428 pt sideways, with 47 pt kept
+	# for the notch on each side and 21 pt for the home bar); `pk` turns points into pixels.
+	# Nothing sits closer than 8 pt to that safe area, so the notch can be on either side.
+	# See design/hud-layout.md for the whole plan.
+	pk = sz.y / 428.0
+	var sf: float = BUTTON_SIZES.get(button_size, 1.0) if show_touch else 1.0
+	# LIGHT is the big button under the right thumb (120 pt in from the right, 85 pt up);
+	# every other move has its own fixed slot round it, never sharing, never overlapping.
+	var home := Vector2(sz.x - 120.0 * pk, sz.y - 85.0 * pk)
+	var at := func(dx: float, dy: float) -> Vector2: return home + Vector2(dx, dy) * pk * sf
+	var rr := func(r_pt: float) -> float: return r_pt * pk * sf
 	buttons = {
-		"light": {"c": home, "r": 62 * bs, "label": "LIGHT"},
-		"heavy": {"c": ring.call(180, 186), "r": 44 * bs, "label": "HEAVY"},
-		"ability_1": {"c": ring.call(210, 186), "r": 42 * bs, "label": "1"},
-		"ability_2": {"c": ring.call(240, 186), "r": 42 * bs, "label": "2"},
-		"dodge": {"c": ring.call(270, 186), "r": 44 * bs, "label": "DODGE"},
-		"ultimate": {"c": ring.call(200, 316), "r": 48 * bs, "label": "ULT"},
-		"block": {"c": ring.call(246, 310), "r": 40 * bs, "label": "BLOCK"},
-		"finisher": {"c": ring.call(150, 128), "r": 30 * bs, "label": "FINISH"},
-		"jump": {"c": ring.call(272, 318), "r": 42 * bs, "label": "JUMP"},  # only where a level has parkour
-		"pounce": {"c": ring.call(292, 230), "r": 38 * bs, "label": "POUNCE"},  # only when a chain of marked guards is ready
+		"light": {"c": home, "r": rr.call(38), "label": "LIGHT"},
+		"heavy": {"c": at.call(-100, 0), "r": rr.call(25), "label": "HEAVY"},
+		"ability_1": {"c": at.call(-83, -56), "r": rr.call(25), "label": "1"},
+		"ability_2": {"c": at.call(-37, -93), "r": rr.call(25), "label": "2"},
+		"dodge": {"c": at.call(21, -98), "r": rr.call(25), "label": "DODGE"},
+		"ultimate": {"c": at.call(-160, -58), "r": rr.call(30), "label": "ULT"},
+		"block": {"c": at.call(-72, -154), "r": rr.call(25), "label": "BLOCK"},
+		"finisher": {"c": at.call(-156, 17), "r": rr.call(24), "label": "FINISH"},
+		"jump": {"c": at.call(30, -167), "r": rr.call(23), "label": "JUMP"},  # only where a level has parkour
+		"pounce": {"c": at.call(-160, -140), "r": rr.call(24), "label": "POUNCE"},  # only when a chain of marked guards is ready
 	}
-	# free-running levels: JUMP takes DODGE's spot right by the thumb, and grows
+	# free-running levels: JUMP swaps places with DODGE, right by the thumb, and grows a little
 	laid_parkour = player != null and player.parkour
 	if laid_parkour:
-		buttons["jump"]["c"] = ring.call(270, 186)
-		buttons["jump"]["r"] = 54 * bs
-		buttons["dodge"]["c"] = ring.call(272, 318)
-		buttons["dodge"]["r"] = 40 * bs
-	stick_home = Vector2(m + 140 * bs, sz.y - m - 130 * bs)
+		buttons["jump"]["c"] = at.call(21, -98)
+		buttons["jump"]["r"] = rr.call(27)
+		buttons["dodge"]["c"] = at.call(30, -167)
+		buttons["dodge"]["r"] = rr.call(23)
+	stick_r = rr.call(58)
+	stick_home = Vector2(152.0 * pk, sz.y - 110.0 * pk)
 	if not stick_active:
 		stick_center = stick_home
 		stick_pos = stick_home
@@ -467,41 +474,47 @@ func _touch_down(i: int, p: Vector2) -> void:
 			main.switch_to(idx)
 			touches[i] = "squad"
 			return
+	# the buttons sit close in the thumb ring, so a touch goes to the nearest one it reaches
+	# (measured against each button's size), never just the first in the list
+	var hit := ""
+	var hit_k := 1.22
 	for role in buttons:
 		if role == "jump" and not (player and player.parkour):
 			continue
 		if role == "pounce" and not _pounce_ready():
 			continue
-		if role == "pounce":
-			if p.distance_to(buttons[role]["c"]) <= buttons[role]["r"] * 1.2:
-				touches[i] = role
-				mission.do_pounce()
-				return
-			continue
-		if role == "finisher" and not finisher_ready:
-			if _use_ready() and p.distance_to(buttons[role]["c"]) <= buttons[role]["r"] * 1.2:
-				touches[i] = "use"
-				use_held = true
-				return
+		if role == "finisher" and not finisher_ready and not _use_ready():
 			continue
 		if role == "command" and not main.battle:
 			continue
-		var b: Dictionary = buttons[role]
-		if p.distance_to(b["c"]) <= b["r"] * 1.2:
+		var kk: float = p.distance_to(buttons[role]["c"]) / buttons[role]["r"]
+		if kk <= hit_k:
+			hit = role
+			hit_k = kk
+	if hit != "":
+		var role := hit
+		if role == "pounce":
 			touches[i] = role
-			if role == "block":
-				player.set_touch_block(true)
-			elif role == "menu":
-				toggle_menu()
-			elif role == "command":
-				if main.battle:
-					main.battle.back_to_command()
-			elif role == "heavy":
-				player.set_touch_heavy(true)
-				player.press("heavy")
-			else:
-				player.press(role)
+			mission.do_pounce()
 			return
+		if role == "finisher" and not finisher_ready:
+			touches[i] = "use"
+			use_held = true
+			return
+		touches[i] = role
+		if role == "block":
+			player.set_touch_block(true)
+		elif role == "menu":
+			toggle_menu()
+		elif role == "command":
+			if main.battle:
+				main.battle.back_to_command()
+		elif role == "heavy":
+			player.set_touch_heavy(true)
+			player.press("heavy")
+		else:
+			player.press(role)
+		return
 	if p.x < get_viewport_rect().size.x * 0.42:
 		# a new finger on the left always gets the stick, even if an old stick finger was
 		# never seen lifting (iOS swallows some releases) - otherwise you could get stuck
@@ -521,7 +534,7 @@ func _touch_move(i: int, p: Vector2, rel: Vector2) -> void:
 	var role: String = touches.get(i, "")
 	if role == "stick":
 		stick_pos = p
-		var v := (stick_pos - stick_center) / (85.0 * bs)
+		var v := (stick_pos - stick_center) / stick_r
 		if v.length() > 1.0:
 			v = v.normalized()
 		player.move_input = v
@@ -640,14 +653,27 @@ func right_top() -> float:
 
 func _menu_rect() -> Rect2:
 	var sz := get_viewport_rect().size
-	var m := 28.0 * u
-	var k := ts if mode == "rts" else bs * 1.1
-	return Rect2(Vector2(sz.x - m - 104 * k, m), Vector2(104 * k, 46 * k))
+	if mode == "rts":
+		var m := 28.0 * u
+		return Rect2(Vector2(sz.x - m - 104 * ts, m), Vector2(104 * ts, 46 * ts))
+	# a 40 pt patch in the top-right corner, 55 pt in from the edge (clear of the notch)
+	return Rect2(Vector2(sz.x - 95.0 * pk, 12.0 * pk), Vector2(40.0 * pk, 40.0 * pk))
+
+
+## The gear-wheel button: a patch just left of MENU (gear_wheel.gd asks for it here).
+func gear_rect() -> Rect2:
+	var mr := _menu_rect()
+	return Rect2(mr.position - Vector2(48.0 * pk, 0), mr.size)
+
+
+## Left edge for cards and panels: clear of the notch on touch screens.
+func _left_edge(m: float) -> float:
+	return maxf(m, 59.0 * pk) if show_touch else m
 
 
 func _command_rect() -> Rect2:
-	var mr := _menu_rect()
-	return Rect2(mr.position - Vector2(150 * ts + 10 * ts, 0), Vector2(150 * ts, mr.size.y))
+	var mr := _menu_rect() if mode == "rts" else gear_rect()
+	return Rect2(mr.position - Vector2(150 * ts + 8 * pk, 0), Vector2(150 * ts, mr.size.y))
 
 
 func _el_color_of(t) -> Color:
@@ -714,8 +740,8 @@ func _draw() -> void:
 	_draw_corner_buttons(sz)
 	if combo > 1:
 		var s := int((40 + 18 * combo_pop) * u)
-		var cx := sz.x - m
-		var cy := sz.y * 0.42  # right edge, mid-height: clear of the radio card
+		var cx := sz.x - 144.0 * pk + 26.0 * u  # left of the minimap, under the gear button
+		var cy := 106.0 * pk
 		_text(Vector2(cx - 300 * u, cy), "%d" % combo, s, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 300 * u - 70 * u)
 		_text(Vector2(cx - 66 * u, cy - 4 * u), "HITS", int(16 * u), SUB)
 	_draw_banner(sz, sz.y * (0.3 if mission else 0.2))
@@ -766,7 +792,7 @@ func _draw_squad(m: float) -> void:
 		var active: bool = t == player
 		var w := (270.0 if active else 210.0) * u
 		var h := 46.0 * u
-		var row := Rect2(Vector2(m, m + idx * (h + 8 * u)), Vector2(w, h))
+		var row := Rect2(Vector2(_left_edge(m), m + idx * (h + 8 * u)), Vector2(w, h))
 		squad_rows.append(row)
 		_panel(row, PANEL if active else Color(PANEL, 0.55), GOLD if active else EDGE, 12 * u, 2.0 if active else 1.5)
 		var dot := row.position + Vector2(20 * u, h * 0.5)
@@ -780,10 +806,15 @@ func _draw_squad(m: float) -> void:
 
 func _draw_corner_buttons(sz: Vector2) -> void:
 	var mr := _menu_rect()
-	_panel(mr, PANEL)
-	var ms := mr.size.y * 0.5
-	Icons.draw(self, "menu", mr.position + Vector2(ms, ms), ms * 0.6, TEXT)
-	_label(Rect2(mr.position + Vector2(ms * 1.4, 0), mr.size - Vector2(ms * 1.4, 0)), "MENU", int(14 * (ts if mode == "rts" else bs * 1.1)), TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	if mode == "rts":
+		_panel(mr, PANEL)
+		var ms := mr.size.y * 0.5
+		Icons.draw(self, "menu", mr.position + Vector2(ms, ms), ms * 0.6, TEXT)
+		_label(Rect2(mr.position + Vector2(ms * 1.4, 0), mr.size - Vector2(ms * 1.4, 0)), "MENU", int(14 * ts), TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	else:
+		_patch_button(mr.get_center(), mr.size.x * 0.5, PATCH_COL["ui"], "menu", menu_open)
+		if not show_touch:
+			_text(mr.position + Vector2(0, mr.size.y + 13.0 * u), "M", int(11 * u), SUB, HORIZONTAL_ALIGNMENT_CENTER, mr.size.x)
 	if main and main.battle:
 		var cr := _command_rect()
 		_panel(cr, Color(0.18, 0.3, 0.7, 0.85), BLUE)
@@ -812,9 +843,11 @@ func _draw_banner(sz: Vector2, y: float, max_w := -1.0) -> void:
 
 
 func _draw_stick() -> void:
-	draw_circle(stick_center, 85 * bs, Color(INK, 0.5 if stick_active else 0.22))
-	var knob := stick_center + (stick_pos - stick_center).limit_length(85 * bs)
-	_plush_circle(knob, 36 * bs, Color(1.0, 0.95, 0.9, 0.85 if stick_active else 0.35))
+	# a felt ring with running stitches, and a cream knob
+	draw_circle(stick_center, stick_r, Color(INK, 0.5 if stick_active else 0.28))
+	_stitch_ring(stick_center, stick_r - 4.0 * pk, Color(EDGE, 0.7))
+	var knob := stick_center + (stick_pos - stick_center).limit_length(stick_r)
+	_plush_circle(knob, stick_r * 0.42, Color(1.0, 0.95, 0.9, 0.85 if stick_active else 0.45))
 
 
 func _ability_label(role: String) -> String:
@@ -932,49 +965,78 @@ func _cooldown_pie(c: Vector2, r: float, left: float) -> void:
 	draw_colored_polygon(pts, Color(0.05, 0.02, 0.1, 0.6))
 
 
+## Set B "Embroidered Patch" colours: one per move, matching the gear wheel's U / I / O slots.
+const PATCH_COL := {
+	"light": Color(1.0, 0.48, 0.66), "heavy": Color(1.0, 0.4, 0.33), "ability_1": Color(1.0, 0.62, 0.3),
+	"ability_2": Color(0.72, 0.5, 1.0), "dodge": Color(0.25, 0.78, 0.7), "block": Color(0.42, 0.56, 1.0),
+	"ultimate": Color(1.0, 0.8, 0.3), "finisher": Color(1.0, 0.76, 0.3), "jump": Color(0.55, 0.85, 0.45),
+	"pounce": Color(1.0, 0.45, 0.4), "use": Color(0.5, 0.85, 1.0), "takedown": Color(0.55, 0.85, 1.0),
+	"ui": Color(0.79, 0.72, 0.91),
+}
+const PATCH_GLYPH := {
+	"light": "light", "heavy": "heavy", "ability_1": "move", "ability_2": "power", "dodge": "dodge",
+	"block": "block", "ultimate": "ult", "finisher": "finish", "jump": "jump", "pounce": "pounce",
+}
+
+
+## One touch button as a sewn patch, with its glyph; dim = not ready.
+func _patch_button(c: Vector2, r: float, col: Color, glyph: String, held := false, dim := false) -> void:
+	var rr := r * (0.94 if held else 1.0)
+	var edge := Color(col.darkened(0.45), 0.9) if dim else col
+	var fill := Color(UIPatch.FELT.lightened(0.12), 0.95) if held else UIPatch.FELT
+	UIPatch.patch(self, c, rr, edge, pk, fill)
+	var gcol := Color(col.lightened(0.25), 0.35) if dim else col.lightened(0.25)
+	if not UIPatch.glyph(self, glyph, c, rr * 0.95, gcol):
+		Icons.draw(self, glyph, c, rr * 0.5, gcol)
+
+
 func _draw_button(role: String, b: Dictionary) -> void:
-	var held0: bool = touches.values().has(role)
-	var c0: Vector2 = b["c"]
-	var r0: float = b["r"] * (0.94 if held0 else 1.0)
-	if role in ["ability_1", "ability_2", "ultimate"] and player:
+	var held: bool = touches.values().has(role)
+	var c: Vector2 = b["c"]
+	var r: float = b["r"]
+	if role in ["ability_1", "ability_2"] and player:
 		var wait := _ability_wait(role)
-		var col: Color = ROLE_COL["ultimate"] if role == "ultimate" else _ability_color(role)
 		var ready := wait <= 0.0
-		var pulse := 1.0 + (0.04 * sin(Time.get_ticks_msec() / 160.0) if ready else 0.0)
-		_plush_circle(c0, r0 * pulse, col if ready else Color(col.darkened(0.45), 0.9))
-		_cooldown_pie(c0, r0, wait)
-		var icon: String = "ult" if role == "ultimate" else _ability_icon(role)
-		if ready:
-			Icons.draw(self, icon, c0, r0 * 0.55, Color(1, 1, 1, 0.97), col)
-		else:
-			Icons.draw(self, icon, c0, r0 * 0.55, Color(1, 1, 1, 0.22), col)
+		_patch_button(c, r, PATCH_COL[role], PATCH_GLYPH[role], held, not ready)
 		if not ready:
-			var tag := "%d%%" % int((1.0 - wait) * 100.0) if role == "ultimate" else "%.0f" % ceilf(_ability_seconds(role))
-			var fsz := int(r0 * 0.5)
-			_text(c0 + Vector2(-r0, fsz * 0.36), tag, fsz, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r0 * 2.0)
+			# the cooldown left is shaded, following the patch's own shape
+			UIPatch.shade_from(self, c, r, 1.0 - wait)
+			var fsz := int(r * 0.62)
+			_text(c + Vector2(-r, fsz * 0.36), "%.0f" % ceilf(_ability_seconds(role)), fsz, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+		return
+	if role == "ultimate" and player:
+		var charge := clampf(player.ult / 100.0, 0.0, 1.0)
+		var col: Color = PATCH_COL["ultimate"]
+		if charge >= 1.0:
+			var pulse := 1.0 + 0.04 * sin(Time.get_ticks_msec() / 160.0)
+			_patch_button(c, r * pulse, col, "ult", held)
+			return
+		# not charged: the patch is dim and the uncharged part is shaded; the charge runs
+		# round the patch's border from the top, clockwise, like the cooldowns
+		_patch_button(c, r, col, "ult", held, true)
+		UIPatch.shade_from(self, c, r, charge)
+		UIPatch.edge_meter(self, c, r, charge, col, pk)
+		var tag := Rect2(c + Vector2(-16.0 * pk, r + 3.0 * pk), Vector2(32.0 * pk, 12.0 * pk))
+		_panel(tag, PANEL)
+		_label(tag, "%d%%" % int(charge * 100.0), int(8.5 * pk), col)
 		return
 	if role == "finisher":
 		if finisher_ready:
 			var pulse2 := 1.0 + 0.06 * sin(Time.get_ticks_msec() / 120.0)
-			_plush_circle(c0, r0 * pulse2, ROLE_COL["finisher"])
-			Icons.draw(self, "finish", c0, r0 * 0.6, Color(0.25, 0.1, 0.0))
+			_patch_button(c, r * pulse2, PATCH_COL["finisher"], "finish", held)
 		elif _use_ready():
 			var k: float = mission.hold_ratio()
-			_plush_circle(c0, r0, Color(0.35, 0.72, 1.0, 0.95))
-			_cooldown_pie(c0, r0, 1.0 - k if k > 0.0 else 0.0)
-			Icons.draw(self, "hold", c0, r0 * 0.6, Color.WHITE)
+			_patch_button(c, r, PATCH_COL["use"], "hold", use_held)
+			if k > 0.0:
+				UIPatch.edge_meter(self, c, r, k, Color.WHITE, pk)
 		return
 	if role == "light" and takedown_ready:
 		# the attack button turns into the silent takedown while a guard's in reach
 		var pulse3 := 1.0 + 0.06 * sin(Time.get_ticks_msec() / 120.0)
-		_plush_circle(c0, r0 * pulse3, Color(0.55, 0.85, 1.0, 0.95))
-		Icons.draw(self, "finish", c0 - Vector2(0, r0 * 0.12), r0 * 0.45, Color(0.05, 0.12, 0.25))
-		var fs3 := int(12 * bs)
-		_text(c0 + Vector2(-r0, r0 * 0.62), "TAKEDOWN", fs3, Color(0.05, 0.12, 0.25), HORIZONTAL_ALIGNMENT_CENTER, r0 * 2.0)
+		_patch_button(c, r * pulse3, PATCH_COL["takedown"], "finish", held)
 		return
-	if ROLE_COL.has(role):
-		_plush_circle(c0, r0, Color(ROLE_COL[role], 0.92 if held0 else 0.8))
-		Icons.draw(self, ROLE_ICON[role], c0, r0 * 0.55, Color(1, 1, 1, 0.95), ROLE_COL[role])
+	if PATCH_COL.has(role):
+		_patch_button(c, r, PATCH_COL[role], PATCH_GLYPH.get(role, role), held)
 		return
 	_draw_button_old(role, b)
 
@@ -1274,14 +1336,10 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 		var a := clampf(radio_t / 0.3, 0.0, 1.0) * clampf((radio_len - radio_t) / 0.15 + 0.3, 0.0, 1.0)
 		var fs3 := int(16 * u)
 		var maxw := minf(sz.x * 0.34, 470 * u)
-		var rx := sz.x - m  # right edge of the card
-		var ry := _menu_rect().end.y + 12 * u
-		if minimap and minimap.visible:
-			# beside the minimap, below the objective / hint / cover lines in the middle
-			var d: Dictionary = minimap.disc()
-			maxw = minf(sz.x * 0.27, 340 * u)
-			rx = d["c"].x - d["r"] - 12 * u
-			ry = 160 * u
+		# centred under the objective (and hint), between the squad cards and the minimap
+		maxw = minf(sz.x * 0.3, 420 * u)
+		var rx := sz.x * 0.5 + maxw * 0.5  # right edge of the card
+		var ry := y
 		var lines := _wrap_text(radio_text, maxw - 76 * u, fs3)
 		var h := 34 * u + lines.size() * fs3 * 1.3
 		var r3 := Rect2(Vector2(rx - maxw, ry), Vector2(maxw, h))
@@ -1374,4 +1432,4 @@ func _cams_button_on() -> bool:
 
 func _cams_button_rect() -> Rect2:
 	var y: float = (squad_rows[-1] as Rect2).end.y if not squad_rows.is_empty() else 28.0 * u
-	return Rect2(Vector2(28.0 * u, y + 14.0 * u), Vector2(250.0 * u, 48.0 * u))
+	return Rect2(Vector2(_left_edge(28.0 * u), y + 14.0 * u), Vector2(250.0 * u, 48.0 * u))

@@ -2045,6 +2045,9 @@ func _look_shots(folder: String) -> void:
 
 func _touch_test() -> void:
 	await get_tree().create_timer(1.0).timeout
+	# an iPhone 12 Pro Max held sideways (926 x 428 pt), whatever size the headless window is
+	get_window().size = Vector2i(1389, 642)
+	await get_tree().process_frame
 	hud.show_touch = true
 	hud._layout()
 	var send := func(ev: InputEvent) -> void:
@@ -2096,4 +2099,39 @@ func _touch_test() -> void:
 	var moved2: Vector2 = player.move_input
 	var ok := after_menu == Vector2.ZERO and moved1.y < -0.3 and moved2.x > 0.3
 	print("TOUCHTEST stuck after_menu=%s moved_after_menu=%s moved_after_lost_release=%s %s" % [after_menu, moved1, moved2, "OK" if ok else "FAIL"])
+	# the touch layout: every button inside the iPhone safe area (47 pt each side, 21 pt at the
+	# bottom), and no two buttons touching; checked in points, with JUMP in both of its places
+	var pk: float = hud.pk
+	var bad := []
+	for parkour in [false, true]:
+		player.parkour = parkour
+		hud._layout()
+		var shown := ["light", "heavy", "ability_1", "ability_2", "dodge", "ultimate", "block", "finisher", "jump", "pounce"]
+		for a_i in shown.size():
+			var ba: Dictionary = hud.buttons[shown[a_i]]
+			var ca: Vector2 = ba["c"] / pk
+			var ra: float = ba["r"] / pk
+			if ca.x - ra < 55.0 or ca.x + ra > sz.x / pk - 55.0 or ca.y + ra > sz.y / pk - 29.0 or ca.y - ra < 0.0:
+				bad.append("%s outside safe area" % shown[a_i])
+			for b_i in range(a_i + 1, shown.size()):
+				var bb: Dictionary = hud.buttons[shown[b_i]]
+				var gap: float = (ca - bb["c"] / pk).length() - ra - bb["r"] / pk
+				if gap < 6.0:
+					bad.append("%s/%s gap %.1f pt" % [shown[a_i], shown[b_i], gap])
+		for rect in [hud._menu_rect(), hud.gear_rect()]:
+			for role in shown:
+				var bc: Vector2 = hud.buttons[role]["c"]
+				if (rect as Rect2).grow(hud.buttons[role]["r"]).has_point(bc):
+					bad.append("%s under the top-right buttons" % role)
+	player.parkour = false
+	hud._layout()
+	print("TOUCHTEST layout %.0fx%.0f pt %s %s" % [sz.x / pk, sz.y / pk, "OK" if bad.is_empty() else "FAIL", bad])
+	# SOFO_TOUCHSHOT=<file.png>: a picture of the touch HUD mid-fight (needs a window)
+	if env("SOFO_TOUCHSHOT") != "":
+		SFX.muted = true
+		player.ult = 70.0
+		player.cooldowns[1] = player.kit["abilities"][1]["cd"] * 0.6
+		hud.set_combo(12)
+		await get_tree().create_timer(0.3).timeout
+		_save_shot(env("SOFO_TOUCHSHOT"))
 	get_tree().quit()
