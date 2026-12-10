@@ -723,7 +723,7 @@ func _draw() -> void:
 		_draw_ability_strip(sz, m)
 		if life_t < 14.0:
 			var a := clampf((14.0 - life_t) / 2.0, 0.0, 1.0)
-			var hint := "WASD move · J light · K heavy (hold) · Space dodge · Q jump (Ch 5) · L block/parry · U I abilities · O ult · E finisher · Tab switch · M menu · right-drag look"
+			var hint := "WASD move · J light · K heavy (hold) · Space dodge · Q jump (Ch 5) · L block/parry · U move · I power · O ult · R gear wheel · E finisher · Tab switch · M menu · right-drag look"
 			var hr := Rect2(Vector2(m, sz.y - m - 30 * u), Vector2(sz.x - 2.0 * m, 30 * u))
 			_panel(hr, Color(PANEL, PANEL.a * a), Color(EDGE, EDGE.a * a))
 			_label(hr, hint, int(13 * u), Color(SUB, a))

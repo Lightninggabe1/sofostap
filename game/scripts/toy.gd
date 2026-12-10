@@ -419,7 +419,8 @@ var cooldowns := [0.0, 0.0]
 var ability: Dictionary = {}
 var ability_done: Array = []
 var bag_i := [0, 0]  # which move comes out of each ability slot's bag next (gadgets.gd)
-var weapon_i := 0  # which of this toy's weapons is in its hands (gadgets.gd WEAPONS)
+var weapon_i := 0
+var ult_i := 0  # which ultimate is on O (gadgets.gd LOADOUTS "o")  # which of this toy's weapons is in its hands (gadgets.gd WEAPONS)
 var dash_dir := Vector3.ZERO
 var dash_speed := 0.0
 var dash_t := 0.0
@@ -485,11 +486,14 @@ func setup(id: String, m) -> void:
 func _ready() -> void:
 	kit = KITS[kit_id]
 	if Gadgets.has_bag(kit_id):
-		kit = kit.duplicate(true)  # our own copy: the bag swaps what's in the ability slots
+		kit = kit.duplicate(true)  # our own copy: the gear wheel swaps what's on each key
 		for i in 2:
 			var b := bag_moves(i)
 			if not b.is_empty():
 				kit["abilities"][i] = b[0]
+		var us := ult_moves()
+		if not us.is_empty():
+			kit["ult"] = us[0]
 	max_hp = kit["hp"]
 	hp = max_hp
 	speed = kit["speed"]
@@ -731,6 +735,10 @@ func _state_free(delta: float, dir: Vector3) -> void:
 				if controlled:
 					FX.big_moment(FX.el_color(_el(kit["ult"]["fx"][0])))
 				FX.number(global_position + Vector3(0, 1.9, 0), kit["ult"]["name"] + "!", Color(1.0, 0.85, 0.3), true)
+				if not controlled:  # squadmates take turns with their ultimates
+					var us := ult_moves()
+					if us.size() > 1:
+						equip_ult((ult_i + 1) % us.size())
 
 
 # ---------- squad AI ----------
@@ -1347,18 +1355,55 @@ func equip_weapon(k: int) -> void:
 	weapon_i = k
 	kit["light"] = KITS[kit_id]["light"] if w["light"] is String else w["light"]
 	kit["heavy"] = KITS[kit_id]["heavy"] if w["heavy"] is String else w["heavy"]
-	kit["abilities"][0] = w["ability"]
+	if _picked_u() == "weapon":
+		kit["abilities"][0] = w["ability"]  # its special is on U while that's what U holds
 	combo_step = 0
 	if arms.size() >= 2:
 		Gadgets.dress_weapon(arms, w["look"], kit.get("height", 1.0))
 
 
-## Everything in slot i's bag ("own" there is this toy's own move for that slot).
+## Everything this toy can put on slot i (0 = U moves, 1 = I powers): gadgets.gd LOADOUTS.
 func bag_moves(i: int) -> Array:
 	var out: Array = []
 	for m in Gadgets.bag(kit_id, i):
-		out.append(KITS[kit_id]["abilities"][i] if m is String else m)
+		out.append(_resolve(m))
 	return out
+
+
+## The ultimates it can put on O.
+func ult_moves() -> Array:
+	var out: Array = []
+	for m in Gadgets.loadout(kit_id, "o"):
+		out.append(_resolve(m))
+	return out
+
+
+func equip_ult(k: int) -> void:
+	var us := ult_moves()
+	if k >= 0 and k < us.size():
+		ult_i = k
+		kit["ult"] = us[k]
+
+
+func _picked_u() -> String:
+	var raw := Gadgets.bag(kit_id, 0)
+	return str(raw[bag_i[0]]) if bag_i[0] < raw.size() else ""
+
+
+func _resolve(m) -> Dictionary:
+	if m is Dictionary:
+		return m
+	match str(m):
+		"own0":
+			return KITS[kit_id]["abilities"][0]
+		"own1":
+			return KITS[kit_id]["abilities"][1]
+		"ult":
+			return KITS[kit_id]["ult"]
+		"weapon":
+			var ws := Gadgets.weapons(kit_id)
+			return ws[clampi(weapon_i, 0, ws.size() - 1)]["ability"]
+	return Gadgets.MOVES[m]
 
 
 ## The gear wheel puts move k of slot i's bag into that slot's button.

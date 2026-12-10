@@ -1585,12 +1585,12 @@ func _gadget_test(folder: String) -> void:
 	var G := preload("res://scripts/gadgets.gd")
 	await get_tree().create_timer(1.0).timeout
 	var only := env("SOFO_ONLY")
-	for id in G.BAGS:
+	for id in G.LOADOUTS:
 		if only != "" and id != only:
 			continue
 		replace_toy(id)
-		for slot in 2:
-			var b: Array = player.bag_moves(slot)
+		for slot in 3:
+			var b: Array = player.ult_moves() if slot == 2 else player.bag_moves(slot)
 			if b.size() < 2:
 				continue
 			for k in b.size():
@@ -1614,10 +1614,14 @@ func _gadget_test(folder: String) -> void:
 				var toy_hp0 := 0.0
 				for t in toys:
 					toy_hp0 += t.hp
-				player.bag_i[slot] = k
-				player.kit["abilities"][slot] = b[k]
 				player.cooldowns = [0.0, 0.0]
-				player.press("ability_%d" % (slot + 1))
+				if slot == 2:
+					player.equip_ult(k)
+					player.ult = 100.0
+					player.press("ultimate")
+				else:
+					player.equip_from_bag(slot, k)
+					player.press("ability_%d" % (slot + 1))
 				await get_tree().create_timer(0.6).timeout
 				_save_shot("%s/%s_%s.png" % [folder, id, str(b[k]["name"]).to_lower().replace(" ", "_")])
 				await get_tree().create_timer(2.4).timeout
@@ -1632,7 +1636,7 @@ func _gadget_test(folder: String) -> void:
 				for t in toys:
 					toy_hp1 += t.hp
 				print("GADGET %s slot%d %-16s dmg=%.0f frozen=%d healed=%.0f next=%s" % [id, slot + 1, b[k]["name"], hp0 - hp1, frozen,
-					toy_hp1 - toy_hp0, player.kit["abilities"][slot]["name"]])
+					toy_hp1 - toy_hp0, (player.kit["ult"] if slot == 2 else player.kit["abilities"][slot])["name"]])
 	await _weapon_test(folder)
 	await _wheel_test(folder)
 	get_tree().quit()
@@ -1681,7 +1685,7 @@ func _weapon_test(folder: String) -> void:
 
 ## The gear wheel: opens and freezes time, swiping lights a slice, clicking equips it.
 func _wheel_test(folder: String) -> void:
-	for id in ["rocket", "littlebright", "smanbow", "sheepy", "rudolph", "ellen"]:
+	for id in ["rocket", "littlebright", "smanbow", "sheepy", "rudolph", "ellen", "william", "chockles"]:
 		clear_enemies()
 		replace_toy(id)
 		for j in 3:

@@ -1,9 +1,9 @@
 extends RefCounted
 ## Gadgets, potions and spells: the moves that need more than a dash, a burst or a shot.
 ##
-## Rocket rummages in his trash can, Little Bright mixes potions and Smanbow leafs through her
-## spellbook: one of their ability slots is a BAG of moves. Each use takes the next one out, and
-## the button shows what's coming. toy.gd hands any effect type it doesn't know to run() here.
+## Every toy has a choice on each key, picked on the gear wheel (gear_wheel.gd): MOVES is the
+## library, LOADOUTS says who can pick what, WEAPONS what Sheepy holds. Squadmates the AI plays
+## work through their whole list. toy.gd hands any effect type it doesn't know to run() here.
 ##
 ## Effect types (an ability's "fx" entries):
 ##   beam    a straight line from the chest: hits everything along it (laser arms, frost lance)
@@ -26,122 +26,373 @@ const PURPLE := Color(0.7, 0.3, 1.0)
 const ICE := Color(0.6, 0.88, 1.0)
 const VIOLET := Color(0.55, 0.35, 1.0)
 
-## What's in each bag, by slot (null keeps the kit's own ability). All the moves in one bag
-## share a cooldown, so the button's timer reads the same whichever comes next.
-const BAGS := {
-	"rocket": [[
-		{"name": "LASER ARMS", "desc": "A red laser beam from his robot arms. Burns through every soldier in a line.", "cd": 4.0, "dur": 0.55, "anim": "throw", "fx": [
+## Every move a toy can pick on the gear wheel, by name. LOADOUTS says who gets what.
+const MOVES := {
+	"LASER ARMS": {"name": "LASER ARMS", "desc": "A red laser beam from his robot arms. Burns through every soldier in a line.", "cd": 4.0, "dur": 0.55, "anim": "throw", "fx": [
 			{"t": "beam", "at": 0.15, "length": 13.0, "width": 0.9, "dmg": 26.0, "stagger": 30.0, "color": RED, "ticks": 3, "interval": 0.08}]},
-		{"name": "CHAINSAW", "desc": "Revs up and charges in, grinding everyone he reaches.", "cd": 4.0, "dur": 0.75, "anim": "lunge", "fx": [
+	"CHAINSAW": {"name": "CHAINSAW", "desc": "Revs up and charges in, grinding everyone he reaches.", "cd": 4.0, "dur": 0.75, "anim": "lunge", "fx": [
 			{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 10.0, "stagger": 16.0},
 			{"t": "aoe", "at": 0.1, "radius": 1.8, "dmg": 7.0, "stagger": 10.0, "ticks": 6, "interval": 0.09, "color": STEEL}]},
-		{"name": "BEAR TRAP", "desc": "Sets a trap. The first soldier to step on it is caught and held.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
+	"BEAR TRAP": {"name": "BEAR TRAP", "desc": "Sets a trap. The first soldier to step on it is caught and held.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
 			{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 1.6, "dmg": 30.0, "stagger": 50.0, "freeze": 3.0, "life": 14.0, "color": STEEL}]},
-		{"name": "SENTRY BOT", "desc": "A little trash-can robot that shoots the nearest soldier for 7 seconds.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
+	"SENTRY BOT": {"name": "SENTRY BOT", "desc": "A little trash-can robot that shoots the nearest soldier for 7 seconds.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [
 			{"t": "turret", "at": 0.15, "life": 7.0, "interval": 0.45, "range": 13.0, "dmg": 9.0, "stagger": 10.0, "color": CYAN}]},
-	], [
-		{"name": "ROBO ARMS", "desc": "Grabs everyone nearby and yanks them in, then spins.", "cd": 5.0, "dur": 0.7, "anim": "spin", "fx": [
+	"ROBO ARMS": {"name": "ROBO ARMS", "desc": "Grabs everyone nearby and yanks them in, then spins.", "cd": 5.0, "dur": 0.7, "anim": "spin", "fx": [
 			{"t": "pull", "at": 0.08, "radius": 6.5, "dmg": 6.0, "stagger": 20.0, "color": STEEL},
 			{"t": "aoe", "at": 0.35, "radius": 2.4, "dmg": 14.0, "stagger": 22.0, "ticks": 2, "interval": 0.15, "color": Color(0.7, 0.75, 0.8)}]},
-	]],
-	"littlebright": [null, [
-		{"name": "HEALING DRAUGHT", "desc": "Thrown at the friend who's hurt most. Leaves a pool that heals.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
+	"HEALING DRAUGHT": {"name": "HEALING DRAUGHT", "desc": "Thrown at the friend who's hurt most. Leaves a pool that heals.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "ally", "radius": 3.2, "life": 5.0, "interval": 0.5, "heal": 7.0, "color": GREEN}]},
-		{"name": "SLEEP MIST", "desc": "Thrown at the soldiers. A pink mist puts them to sleep.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
+	"SLEEP MIST": {"name": "SLEEP MIST", "desc": "Thrown at the soldiers. A pink mist puts them to sleep.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 4.0, "interval": 0.5, "sleep": 2.5, "color": PINK}]},
-		{"name": "SWIFT TONIC", "desc": "Everyone near her runs faster and hits harder for 7 seconds.", "cd": 5.0, "dur": 0.5, "anim": "raise", "fx": [
+	"SWIFT TONIC": {"name": "SWIFT TONIC", "desc": "Everyone near her runs faster and hits harder for 7 seconds.", "cd": 5.0, "dur": 0.5, "anim": "raise", "fx": [
 			{"t": "buff", "at": 0.2, "heal": 10.0, "speed": 1.4, "dmg_mult": 1.2, "dur": 7.0, "allies": 7.0, "color": GOLD}]},
-		{"name": "FIZZ BOMB", "desc": "Bursts on the soldiers, then fizzes and burns. They panic.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
+	"FIZZ BOMB": {"name": "FIZZ BOMB", "desc": "Bursts on the soldiers, then fizzes and burns. They panic.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 2.5, "interval": 0.4, "dmg": 9.0, "stagger": 14.0, "burst": 22.0, "panic": 2.0, "color": Color(1.0, 0.6, 0.2)}]},
-	]],
-	"smanbow": [[
-		{"name": "BLAST", "desc": "A big pink magic shot that explodes.", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
+	"BLAST": {"name": "BLAST", "desc": "A big pink magic shot that explodes.", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
 			{"t": "proj", "at": 0.15, "dmg": 22.0, "stagger": 28.0, "speed": 20.0, "radius": 1.6, "color": Color(1.0, 0.45, 0.7), "size": 0.14}]},
-		{"name": "CHAIN BOLT", "desc": "Lightning that jumps from soldier to soldier, up to five.", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
+	"CHAIN BOLT": {"name": "CHAIN BOLT", "desc": "Lightning that jumps from soldier to soldier, up to five.", "cd": 3.5, "dur": 0.45, "anim": "raise", "fx": [
 			{"t": "chain", "at": 0.15, "range": 11.0, "hop": 6.0, "hops": 5, "dmg": 18.0, "stagger": 22.0, "color": Color(0.75, 0.6, 1.0)}]},
-		{"name": "FROST LANCE", "desc": "A freezing beam. Everyone it touches turns to ice.", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
+	"FROST LANCE": {"name": "FROST LANCE", "desc": "A freezing beam. Everyone it touches turns to ice.", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
 			{"t": "beam", "at": 0.15, "length": 14.0, "width": 1.0, "dmg": 20.0, "stagger": 25.0, "freeze": 2.0, "color": ICE}]},
-		{"name": "GRAVITY WELL", "desc": "A dark orb that sucks soldiers into the middle and crushes them.", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
+	"GRAVITY WELL": {"name": "GRAVITY WELL", "desc": "A dark orb that sucks soldiers into the middle and crushes them.", "cd": 3.5, "dur": 0.5, "anim": "raise", "fx": [
 			{"t": "flask", "at": 0.15, "aim": "enemy", "orb": true, "radius": 4.0, "life": 3.0, "interval": 0.25, "dmg": 4.0, "stagger": 6.0, "pull": 7.0, "burst": 20.0, "color": PURPLE}]},
-		{"name": "BLINK", "desc": "Teleports a few steps forward, blasting both where she left and where she lands.", "cd": 3.5, "dur": 0.4, "anim": "raise", "fx": [
+	"BLINK": {"name": "BLINK", "desc": "Teleports a few steps forward, blasting both where she left and where she lands.", "cd": 3.5, "dur": 0.4, "anim": "raise", "fx": [
 			{"t": "blink", "at": 0.05, "dist": 7.0, "radius": 2.4, "dmg": 16.0, "stagger": 30.0, "launch": 4.0, "color": VIOLET}]},
-	], null],
-	# ---- everyone else: each keeps their own move ("own") and gains a few that fit them ----
-	"ellen": [["own",
-		{"name": "FLYING KNEE", "desc": "Leaps onto the nearest soldier knee-first.", "cd": 5.0, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.42, "radius": 1.8, "dmg": 26.0, "stagger": 45.0, "launch": 6.0, "color": PINK}]},
-		{"name": "PALM STRIKE", "desc": "One step and a flat palm that sends a soldier flying.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 30.0, "stagger": 70.0, "launch": 10.0}]},
-		{"name": "CRESCENT KICK", "desc": "A wide spinning kick that knocks back everyone round her.", "cd": 5.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.8, "dmg": 18.0, "stagger": 35.0, "launch": 5.0, "color": Color(1.0, 0.45, 0.7)}]},
-	], null],
-	"william": [["own",
-		{"name": "SHADOW GRAB", "desc": "Dark hands drag every soldier nearby in to his fists.", "cd": 4.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "pull", "at": 0.1, "radius": 7.0, "dmg": 10.0, "stagger": 25.0, "color": Color(0.7, 0.3, 1.0)}]},
-		{"name": "DARK WAVE", "desc": "A wall of dark magic rolls out in a straight line.", "cd": 4.0, "dur": 0.55, "anim": "slam", "fx": [{"t": "beam", "at": 0.2, "length": 11.0, "width": 1.5, "dmg": 30.0, "stagger": 45.0, "color": Color(0.7, 0.3, 1.0)}]},
-		{"name": "CURSE", "desc": "Soldiers round him freeze in fear and panic.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 4.0, "dmg": 8.0, "stagger": 20.0, "freeze": 1.2, "panic": 3.0, "color": Color(0.7, 0.3, 1.0)}]},
-	], null],
-	"sheepy": [null, [
-		{"name": "DOUBLE TAP", "desc": "Pistol: two quick shots.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.1, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}, {"t": "proj", "at": 0.25, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
-		{"name": "SHOTGUN", "desc": "A wide blast of pellets: best up close.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 6, "spread": 0.16, "dmg": 9.0, "stagger": 14.0, "speed": 26.0, "color": Color(1, 0.9, 0.5), "size": 0.04}]},
-		{"name": "RIFLE", "desc": "One long, hard-hitting shot through everyone in line.", "cd": 4.0, "dur": 0.6, "anim": "throw", "fx": [{"t": "beam", "at": 0.25, "length": 20.0, "width": 0.6, "dmg": 34.0, "stagger": 35.0, "color": Color(1, 0.9, 0.5)}]},
-	]],
-	"snowy": [["own",
-		{"name": "ICICLE", "desc": "A spear of ice that freezes everyone in a line.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.15, "length": 11.0, "width": 0.8, "dmg": 14.0, "stagger": 15.0, "freeze": 1.8, "color": Color(0.6, 0.88, 1.0)}]},
-		{"name": "SNOW SENTRY", "desc": "A little snowman that throws freezing snowballs for 6 seconds.", "cd": 3.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "turret", "at": 0.15, "life": 6.0, "interval": 0.7, "range": 11.0, "dmg": 6.0, "stagger": 8.0, "freeze": 0.8, "look": "snow", "color": Color(0.6, 0.88, 1.0)}]},
-		{"name": "ICE SLIDE", "desc": "Slides through on a sheet of ice, freezing who he hits.", "cd": 3.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 10.0, "stagger": 15.0}, {"t": "aoe", "at": 0.3, "radius": 1.8, "dmg": 4.0, "stagger": 5.0, "freeze": 1.5, "color": Color(0.6, 0.88, 1.0)}]},
-	], null],
-	"rudolph": [["own",
-		{"name": "CLUSTER BOMB", "desc": "Three bombs at once, spread across the crowd.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "count": 3, "spread": 0.4, "dmg": 20.0, "stagger": 30.0, "speed": 9.0, "lob": true, "radius": 1.9, "launch": 4.0, "color": Color(1.0, 0.55, 0.2), "size": 0.12}]},
-		{"name": "STICKY MINE", "desc": "Plants a mine. It blows up under the first soldier to walk over it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.6, "dmg": 45.0, "stagger": 60.0, "launch": 8.0, "life": 16.0, "look": "mine", "color": Color(1.0, 0.55, 0.2)}]},
-		{"name": "FIREBOMB", "desc": "A bomb that leaves the ground burning.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 8.0, "stagger": 10.0, "burst": 24.0, "bomb": true, "color": Color(1.0, 0.55, 0.2)}]},
-	], null],
-	"waddle": [["own",
-		{"name": "FISH TOSS", "desc": "Flings three fish. Slippery, and they hurt.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "count": 3, "spread": 0.3, "dmg": 12.0, "stagger": 16.0, "speed": 16.0, "color": Color(0.6, 0.75, 0.9), "size": 0.09}]},
-		{"name": "STINK CLOUD", "desc": "A pong so bad soldiers inside it panic and choke.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.2, "life": 4.0, "interval": 0.5, "dmg": 5.0, "stagger": 6.0, "panic": 2.5, "burst": 6.0, "color": Color(0.55, 0.9, 0.25)}]},
-	], null],
-	"bruno": [["own",
-		{"name": "BODY DROP", "desc": "Jumps up and lands with his whole weight.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.5, "radius": 3.2, "dmg": 30.0, "stagger": 70.0, "launch": 7.0, "color": Color(0.85, 0.7, 0.5)}]},
-		{"name": "BONE TOSS", "desc": "Hurls an old bone. It knocks the target down.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 28.0, "stagger": 55.0, "speed": 16.0, "launch": 5.0, "color": Color(0.95, 0.92, 0.82), "size": 0.12}]},
-	], null],
-	"vanilia": [["own",
-		{"name": "CARROT BOMB", "desc": "A huge carrot lobbed into the crowd. It explodes.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "lob": true, "radius": 2.2, "launch": 5.0, "color": Color(1.0, 0.5, 0.1), "size": 0.16}]},
-		{"name": "CARROT VOLLEY", "desc": "Six carrots fired off one after another.", "cd": 3.5, "dur": 0.9, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 6, "interval": 0.1, "dmg": 11.0, "stagger": 12.0, "speed": 20.0, "color": Color(1.0, 0.5, 0.1), "size": 0.08}]},
-		{"name": "GIANT CARROT", "desc": "One giant carrot thrown so hard it goes straight through a line.", "cd": 3.5, "dur": 0.55, "anim": "throw", "fx": [{"t": "beam", "at": 0.2, "length": 12.0, "width": 0.8, "dmg": 32.0, "stagger": 40.0, "color": Color(1.0, 0.5, 0.1)}]},
-	], null],
-	"snorlax": [["own",
-		{"name": "ROLL", "desc": "Curls up and rolls over everything in the way.", "cd": 6.0, "dur": 0.8, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 10.0, "dmg": 24.0, "stagger": 50.0, "launch": 7.0}]},
-		{"name": "SNORE", "desc": "A snore so deep everyone round him falls asleep too.", "cd": 6.0, "dur": 0.7, "anim": "raise", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 0.0, "stagger": 10.0, "freeze": 2.5, "color": Color(0.7, 0.75, 1.0)}]},
-	], null],
-	"edith": [["own",
-		{"name": "THROWING STARS", "desc": "Three silent stars from the shadows.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 3, "spread": 0.18, "dmg": 14.0, "stagger": 14.0, "speed": 26.0, "color": Color(0.95, 0.95, 1.0), "size": 0.05}]},
-		{"name": "SMOKE PELLET", "desc": "A puff of smoke: soldiers inside can't see and wander about.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 3.5, "interval": 0.5, "sleep": 1.6, "panic": 2.0, "color": Color(0.6, 0.6, 0.66)}]},
-		{"name": "CLAW FLURRY", "desc": "A blur of claws on everyone right next to her.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 1.9, "dmg": 9.0, "stagger": 12.0, "ticks": 4, "interval": 0.1, "color": Color(0.95, 0.95, 1.0)}]},
-	], null],
-	"hedwig": [["own",
-		{"name": "FEATHER DARTS", "desc": "A spray of sharp feathers.", "cd": 4.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 4, "spread": 0.15, "dmg": 11.0, "stagger": 12.0, "speed": 24.0, "color": Color(0.95, 0.95, 1.0), "size": 0.05}]},
-		{"name": "SNATCH", "desc": "Swoops, grabs a soldier and drops them from a height.", "cd": 4.5, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 9.0}, {"t": "aoe", "at": 0.45, "radius": 1.4, "dmg": 28.0, "stagger": 50.0, "launch": 12.0, "color": Color(0.95, 0.95, 1.0)}]},
-	], null],
-	"paddington": [["own",
-		{"name": "STICKY JAR", "desc": "A jar of marmalade on the ground: whoever steps in it is stuck.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.0, "dmg": 10.0, "stagger": 20.0, "freeze": 3.0, "life": 14.0, "look": "jar", "color": Color(1.0, 0.6, 0.15)}]},
-		{"name": "HAT TOSS", "desc": "Flings his hat. Something heavy was hidden in it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 24.0, "stagger": 40.0, "speed": 15.0, "launch": 4.0, "color": Color(0.95, 0.35, 0.35), "size": 0.14}]},
-	], null],
-	"haneda": [["own",
-		{"name": "CLEAVER", "desc": "Her big kitchen cleaver, thrown hard. It cuts through a line.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.18, "length": 12.0, "width": 0.7, "dmg": 30.0, "stagger": 30.0, "color": Color(0.85, 0.9, 1.0)}]},
-		{"name": "WASABI BOMB", "desc": "Too hot! Soldiers in the cloud panic and burn.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 7.0, "stagger": 8.0, "panic": 2.0, "burst": 14.0, "color": Color(0.55, 0.85, 0.3)}]},
-	], null],
-	"thor": [["own",
-		{"name": "LIGHTNING", "desc": "Lightning that jumps between soldiers.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "chain", "at": 0.15, "range": 12.0, "hop": 6.5, "hops": 4, "dmg": 22.0, "stagger": 30.0, "freeze": 0.6, "color": Color(0.7, 0.85, 1.0)}]},
-		{"name": "STORM CLOUD", "desc": "A small storm sits over the soldiers and keeps striking.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "orb": true, "radius": 3.4, "life": 4.0, "interval": 0.5, "dmg": 9.0, "stagger": 14.0, "color": Color(0.7, 0.85, 1.0)}]},
-	], null],
-	"sophie": [["own",
-		{"name": "BARK", "desc": "A sharp bark that makes soldiers jump and back off.", "cd": 4.5, "dur": 0.45, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 4.0, "dmg": 4.0, "stagger": 30.0, "panic": 2.5, "color": Color(0.95, 0.7, 0.4)}]},
-		{"name": "FETCH", "desc": "Throws a stick. It bonks the first soldier it hits.", "cd": 4.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 18.0, "stagger": 35.0, "speed": 16.0, "color": Color(0.6, 0.42, 0.25), "size": 0.1}]},
-	], null],
-	"chockles": [["own",
-		{"name": "STOMP", "desc": "Stamps so hard the ground shakes and soldiers stumble.", "cd": 6.0, "dur": 0.6, "anim": "slam", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 18.0, "stagger": 50.0, "freeze": 1.0, "color": Color(0.85, 0.7, 0.5)}]},
-		{"name": "ANTLER TOSS", "desc": "Scoops up everyone in front and throws them in the air.", "cd": 6.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 10.0, "stagger": 30.0}, {"t": "aoe", "at": 0.25, "radius": 2.4, "dmg": 20.0, "stagger": 60.0, "launch": 12.0, "color": Color(0.85, 0.7, 0.5)}]},
-	], null],
-	"flopsy": [["own",
-		{"name": "BUNNY HOP", "desc": "Three little hops, kicking whoever's under her.", "cd": 4.5, "dur": 0.9, "anim": "leap", "fx": [{"t": "aoe", "at": 0.15, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "launch": 4.0, "color": PINK}, {"t": "aoe", "at": 0.45, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "launch": 4.0, "color": PINK}, {"t": "aoe", "at": 0.75, "radius": 2.2, "dmg": 16.0, "stagger": 30.0, "launch": 6.0, "color": PINK}]},
-		{"name": "DROP KICK", "desc": "Both feet first, flying forward.", "cd": 4.5, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 6.0, "dmg": 24.0, "stagger": 45.0, "launch": 8.0}]},
-	], null],
+	"FLYING KNEE": {"name": "FLYING KNEE", "desc": "Leaps onto the nearest soldier knee-first.", "cd": 5.0, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.42, "radius": 1.8, "dmg": 26.0, "stagger": 45.0, "launch": 6.0, "color": PINK}]},
+	"PALM STRIKE": {"name": "PALM STRIKE", "desc": "One step and a flat palm that sends a soldier flying.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 30.0, "stagger": 70.0, "launch": 10.0}]},
+	"CRESCENT KICK": {"name": "CRESCENT KICK", "desc": "A wide spinning kick that knocks back everyone round her.", "cd": 5.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.8, "dmg": 18.0, "stagger": 35.0, "launch": 5.0, "color": Color(1.0, 0.45, 0.7)}]},
+	"SHADOW GRAB": {"name": "SHADOW GRAB", "desc": "Dark hands drag every soldier nearby in to his fists.", "cd": 4.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "pull", "at": 0.1, "radius": 7.0, "dmg": 10.0, "stagger": 25.0, "color": Color(0.7, 0.3, 1.0)}]},
+	"DARK WAVE": {"name": "DARK WAVE", "desc": "A wall of dark magic rolls out in a straight line.", "cd": 4.0, "dur": 0.55, "anim": "slam", "fx": [{"t": "beam", "at": 0.2, "length": 11.0, "width": 1.5, "dmg": 30.0, "stagger": 45.0, "color": Color(0.7, 0.3, 1.0)}]},
+	"CURSE": {"name": "CURSE", "desc": "Soldiers round him freeze in fear and panic.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 4.0, "dmg": 8.0, "stagger": 20.0, "freeze": 1.2, "panic": 3.0, "color": Color(0.7, 0.3, 1.0)}]},
+	"DOUBLE TAP": {"name": "DOUBLE TAP", "desc": "Pistol: two quick shots.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.1, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}, {"t": "proj", "at": 0.25, "dmg": 16.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
+	"SHOTGUN": {"name": "SHOTGUN", "desc": "A wide blast of pellets: best up close.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 6, "spread": 0.16, "dmg": 9.0, "stagger": 14.0, "speed": 26.0, "color": Color(1, 0.9, 0.5), "size": 0.04}]},
+	"RIFLE": {"name": "RIFLE", "desc": "One long, hard-hitting shot through everyone in line.", "cd": 4.0, "dur": 0.6, "anim": "throw", "fx": [{"t": "beam", "at": 0.25, "length": 20.0, "width": 0.6, "dmg": 34.0, "stagger": 35.0, "color": Color(1, 0.9, 0.5)}]},
+	"ICICLE": {"name": "ICICLE", "desc": "A spear of ice that freezes everyone in a line.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.15, "length": 11.0, "width": 0.8, "dmg": 14.0, "stagger": 15.0, "freeze": 1.8, "color": Color(0.6, 0.88, 1.0)}]},
+	"SNOW SENTRY": {"name": "SNOW SENTRY", "desc": "A little snowman that throws freezing snowballs for 6 seconds.", "cd": 3.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "turret", "at": 0.15, "life": 6.0, "interval": 0.7, "range": 11.0, "dmg": 6.0, "stagger": 8.0, "freeze": 0.8, "look": "snow", "color": Color(0.6, 0.88, 1.0)}]},
+	"ICE SLIDE": {"name": "ICE SLIDE", "desc": "Slides through on a sheet of ice, freezing who he hits.", "cd": 3.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 10.0, "stagger": 15.0}, {"t": "aoe", "at": 0.3, "radius": 1.8, "dmg": 4.0, "stagger": 5.0, "freeze": 1.5, "color": Color(0.6, 0.88, 1.0)}]},
+	"CLUSTER BOMB": {"name": "CLUSTER BOMB", "desc": "Three bombs at once, spread across the crowd.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "count": 3, "spread": 0.4, "dmg": 20.0, "stagger": 30.0, "speed": 9.0, "lob": true, "radius": 1.9, "launch": 4.0, "color": Color(1.0, 0.55, 0.2), "size": 0.12}]},
+	"STICKY MINE": {"name": "STICKY MINE", "desc": "Plants a mine. It blows up under the first soldier to walk over it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.6, "dmg": 45.0, "stagger": 60.0, "launch": 8.0, "life": 16.0, "look": "mine", "color": Color(1.0, 0.55, 0.2)}]},
+	"FIREBOMB": {"name": "FIREBOMB", "desc": "A bomb that leaves the ground burning.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 8.0, "stagger": 10.0, "burst": 24.0, "bomb": true, "color": Color(1.0, 0.55, 0.2)}]},
+	"FISH TOSS": {"name": "FISH TOSS", "desc": "Flings three fish. Slippery, and they hurt.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "count": 3, "spread": 0.3, "dmg": 12.0, "stagger": 16.0, "speed": 16.0, "color": Color(0.6, 0.75, 0.9), "size": 0.09}]},
+	"STINK CLOUD": {"name": "STINK CLOUD", "desc": "A pong so bad soldiers inside it panic and choke.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.2, "life": 4.0, "interval": 0.5, "dmg": 5.0, "stagger": 6.0, "panic": 2.5, "burst": 6.0, "color": Color(0.55, 0.9, 0.25)}]},
+	"BODY DROP": {"name": "BODY DROP", "desc": "Jumps up and lands with his whole weight.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.5, "radius": 3.2, "dmg": 30.0, "stagger": 70.0, "launch": 7.0, "color": Color(0.85, 0.7, 0.5)}]},
+	"BONE TOSS": {"name": "BONE TOSS", "desc": "Hurls an old bone. It knocks the target down.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 28.0, "stagger": 55.0, "speed": 16.0, "launch": 5.0, "color": Color(0.95, 0.92, 0.82), "size": 0.12}]},
+	"CARROT BOMB": {"name": "CARROT BOMB", "desc": "A huge carrot lobbed into the crowd. It explodes.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "lob": true, "radius": 2.2, "launch": 5.0, "color": Color(1.0, 0.5, 0.1), "size": 0.16}]},
+	"CARROT VOLLEY": {"name": "CARROT VOLLEY", "desc": "Six carrots fired off one after another.", "cd": 3.5, "dur": 0.9, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 6, "interval": 0.1, "dmg": 11.0, "stagger": 12.0, "speed": 20.0, "color": Color(1.0, 0.5, 0.1), "size": 0.08}]},
+	"GIANT CARROT": {"name": "GIANT CARROT", "desc": "One giant carrot thrown so hard it goes straight through a line.", "cd": 3.5, "dur": 0.55, "anim": "throw", "fx": [{"t": "beam", "at": 0.2, "length": 12.0, "width": 0.8, "dmg": 32.0, "stagger": 40.0, "color": Color(1.0, 0.5, 0.1)}]},
+	"ROLL": {"name": "ROLL", "desc": "Curls up and rolls over everything in the way.", "cd": 6.0, "dur": 0.8, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 10.0, "dmg": 24.0, "stagger": 50.0, "launch": 7.0}]},
+	"SNORE": {"name": "SNORE", "desc": "A snore so deep everyone round him falls asleep too.", "cd": 6.0, "dur": 0.7, "anim": "raise", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 0.0, "stagger": 10.0, "freeze": 2.5, "color": Color(0.7, 0.75, 1.0)}]},
+	"THROWING STARS": {"name": "THROWING STARS", "desc": "Three silent stars from the shadows.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 3, "spread": 0.18, "dmg": 14.0, "stagger": 14.0, "speed": 26.0, "color": Color(0.95, 0.95, 1.0), "size": 0.05}]},
+	"SMOKE PELLET": {"name": "SMOKE PELLET", "desc": "A puff of smoke: soldiers inside can't see and wander about.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 3.5, "interval": 0.5, "sleep": 1.6, "panic": 2.0, "color": Color(0.6, 0.6, 0.66)}]},
+	"CLAW FLURRY": {"name": "CLAW FLURRY", "desc": "A blur of claws on everyone right next to her.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 1.9, "dmg": 9.0, "stagger": 12.0, "ticks": 4, "interval": 0.1, "color": Color(0.95, 0.95, 1.0)}]},
+	"FEATHER DARTS": {"name": "FEATHER DARTS", "desc": "A spray of sharp feathers.", "cd": 4.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.12, "count": 4, "spread": 0.15, "dmg": 11.0, "stagger": 12.0, "speed": 24.0, "color": Color(0.95, 0.95, 1.0), "size": 0.05}]},
+	"SNATCH": {"name": "SNATCH", "desc": "Swoops, grabs a soldier and drops them from a height.", "cd": 4.5, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 9.0}, {"t": "aoe", "at": 0.45, "radius": 1.4, "dmg": 28.0, "stagger": 50.0, "launch": 12.0, "color": Color(0.95, 0.95, 1.0)}]},
+	"STICKY JAR": {"name": "STICKY JAR", "desc": "A jar of marmalade on the ground: whoever steps in it is stuck.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.0, "dmg": 10.0, "stagger": 20.0, "freeze": 3.0, "life": 14.0, "look": "jar", "color": Color(1.0, 0.6, 0.15)}]},
+	"HAT TOSS": {"name": "HAT TOSS", "desc": "Flings his hat. Something heavy was hidden in it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 24.0, "stagger": 40.0, "speed": 15.0, "launch": 4.0, "color": Color(0.95, 0.35, 0.35), "size": 0.14}]},
+	"CLEAVER": {"name": "CLEAVER", "desc": "Her big kitchen cleaver, thrown hard. It cuts through a line.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.18, "length": 12.0, "width": 0.7, "dmg": 30.0, "stagger": 30.0, "color": Color(0.85, 0.9, 1.0)}]},
+	"WASABI BOMB": {"name": "WASABI BOMB", "desc": "Too hot! Soldiers in the cloud panic and burn.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 7.0, "stagger": 8.0, "panic": 2.0, "burst": 14.0, "color": Color(0.55, 0.85, 0.3)}]},
+	"LIGHTNING": {"name": "LIGHTNING", "desc": "Lightning that jumps between soldiers.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "chain", "at": 0.15, "range": 12.0, "hop": 6.5, "hops": 4, "dmg": 22.0, "stagger": 30.0, "freeze": 0.6, "color": Color(0.7, 0.85, 1.0)}]},
+	"STORM CLOUD": {"name": "STORM CLOUD", "desc": "A small storm sits over the soldiers and keeps striking.", "cd": 4.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "orb": true, "radius": 3.4, "life": 4.0, "interval": 0.5, "dmg": 9.0, "stagger": 14.0, "color": Color(0.7, 0.85, 1.0)}]},
+	"BARK": {"name": "BARK", "desc": "A sharp bark that makes soldiers jump and back off.", "cd": 4.5, "dur": 0.45, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 4.0, "dmg": 4.0, "stagger": 30.0, "panic": 2.5, "color": Color(0.95, 0.7, 0.4)}]},
+	"FETCH": {"name": "FETCH", "desc": "Throws a stick. It bonks the first soldier it hits.", "cd": 4.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 18.0, "stagger": 35.0, "speed": 16.0, "color": Color(0.6, 0.42, 0.25), "size": 0.1}]},
+	"STOMP": {"name": "STOMP", "desc": "Stamps so hard the ground shakes and soldiers stumble.", "cd": 6.0, "dur": 0.6, "anim": "slam", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 18.0, "stagger": 50.0, "freeze": 1.0, "color": Color(0.85, 0.7, 0.5)}]},
+	"ANTLER TOSS": {"name": "ANTLER TOSS", "desc": "Scoops up everyone in front and throws them in the air.", "cd": 6.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 10.0, "stagger": 30.0}, {"t": "aoe", "at": 0.25, "radius": 2.4, "dmg": 20.0, "stagger": 60.0, "launch": 12.0, "color": Color(0.85, 0.7, 0.5)}]},
+	"BUNNY HOP": {"name": "BUNNY HOP", "desc": "Three little hops, kicking whoever's under her.", "cd": 4.5, "dur": 0.9, "anim": "leap", "fx": [{"t": "aoe", "at": 0.15, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "launch": 4.0, "color": PINK}, {"t": "aoe", "at": 0.45, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "launch": 4.0, "color": PINK}, {"t": "aoe", "at": 0.75, "radius": 2.2, "dmg": 16.0, "stagger": 30.0, "launch": 6.0, "color": PINK}]},
+	"DROP KICK": {"name": "DROP KICK", "desc": "Both feet first, flying forward.", "cd": 4.5, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 6.0, "dmg": 24.0, "stagger": 45.0, "launch": 8.0}]},
+	"FOCUS": {"name": "FOCUS", "desc": "One deep breath: for 6 seconds she hits harder and moves faster.", "cd": 9.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": PINK, "dmg_mult": 1.4, "speed": 1.25, "dur": 6.0}]},
+	"KI WAVE": {"name": "KI WAVE", "desc": "Pushes both palms out: a wave of force rolls down the line.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "beam", "at": 0.18, "length": 11.0, "width": 1.2, "dmg": 24.0, "stagger": 40.0, "color": PINK, "launch": 4.0}]},
+	"BATTLE CRY": {"name": "BATTLE CRY", "desc": "A karate shout. Friends nearby fight harder; soldiers flinch.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": PINK, "dmg_mult": 1.25, "dur": 6.0, "allies": 7.0}, {"t": "aoe", "at": 0.15, "radius": 3.5, "dmg": 0.0, "stagger": 25.0, "color": PINK, "panic": 1.5}]},
+	"CALM BREATH": {"name": "CALM BREATH", "desc": "Steadies herself and gets some health back.", "cd": 12.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GREEN, "heal": 30.0}]},
+	"MOONLIGHT KICK": {"name": "MOONLIGHT KICK", "desc": "Leaps sky-high and comes down heel-first on the crowd.", "dur": 1.2, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 11.0}, {"t": "aoe", "at": 0.5, "radius": 4.2, "dmg": 70.0, "stagger": 100.0, "color": Color(1.0, 0.85, 0.3), "launch": 10.0}]},
+	"HAYMAKER": {"name": "HAYMAKER", "desc": "One huge swinging punch that sends a soldier flying.", "cd": 5.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 40.0, "stagger": 80.0, "launch": 11.0}]},
+	"GROUND POUND": {"name": "GROUND POUND", "desc": "Jumps on the nearest soldier, both fists first.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.8, "dmg": 32.0, "stagger": 60.0, "color": PURPLE, "launch": 6.0}]},
+	"DOUBLE FIST": {"name": "DOUBLE FIST", "desc": "Swings both fists round: everyone next to him gets hit twice.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.4, "dmg": 16.0, "stagger": 30.0, "color": PURPLE, "ticks": 2.0, "interval": 0.18, "launch": 4.0}]},
+	"SHADOW STEP": {"name": "SHADOW STEP", "desc": "Melts into shadow and steps out further on, punching where he lands.", "cd": 5.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "blink", "at": 0.05, "dist": 6.0, "radius": 2.2, "dmg": 20.0, "stagger": 35.0, "color": PURPLE}]},
+	"DARK MOON": {"name": "DARK MOON", "desc": "A black moon drops on the soldiers, drags them in and crushes them.", "dur": 1.0, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 5.0, "life": 3.5, "interval": 0.25, "color": PURPLE, "orb": true, "dmg": 8.0, "stagger": 10.0, "pull": 9.0, "burst": 50.0}]},
+	"SHEEP CHARGE": {"name": "SHEEP CHARGE", "desc": "Head down, horns first: charges through the line.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 8.0, "dmg": 22.0, "stagger": 45.0, "launch": 6.0}]},
+	"LEAPING CUT": {"name": "LEAPING CUT", "desc": "Jumps at the nearest soldier, swords coming down.", "cd": 5.0, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.0, "dmg": 30.0, "stagger": 45.0, "color": Color(0.85, 0.9, 1.0)}]},
+	"WOOL ROLL": {"name": "WOOL ROLL", "desc": "Curls into a ball of wool and rolls over everyone.", "cd": 5.0, "dur": 0.7, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 9.0, "dmg": 14.0, "stagger": 30.0}, {"t": "aoe", "at": 0.3, "radius": 1.8, "dmg": 8.0, "stagger": 12.0, "color": Color(0.95, 0.95, 1.0), "ticks": 2.0, "interval": 0.1}]},
+	"GRENADE": {"name": "GRENADE", "desc": "Pulls the pin and lobs it into the crowd.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 34.0, "stagger": 45.0, "speed": 10.0, "color": Color(0.55, 0.6, 0.45), "size": 0.11, "lob": true, "radius": 2.6, "launch": 6.0}]},
+	"BLADE STORM": {"name": "BLADE STORM", "desc": "Spins with both swords out, cutting everyone round him again and again.", "dur": 1.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 3.0, "dmg": 12.0, "stagger": 18.0, "color": Color(0.85, 0.9, 1.0), "ticks": 9.0, "interval": 0.14}, {"t": "aoe", "at": 1.4, "radius": 3.4, "dmg": 30.0, "stagger": 60.0, "color": Color(0.85, 0.9, 1.0), "launch": 7.0}]},
+	"SNOW PUNCH": {"name": "SNOW PUNCH", "desc": "A big snowy fist: the soldier it hits freezes solid.", "cd": 4.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 20.0, "stagger": 30.0}, {"t": "aoe", "at": 0.25, "radius": 1.5, "dmg": 4.0, "stagger": 5.0, "color": ICE, "freeze": 2.0}]},
+	"AVALANCHE ROLL": {"name": "AVALANCHE ROLL", "desc": "Turns into a giant snowball and rolls through them.", "cd": 5.0, "dur": 0.75, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 10.0, "dmg": 18.0, "stagger": 40.0, "launch": 5.0}]},
+	"SHAPESHIFT POUNCE": {"name": "SHAPESHIFT POUNCE", "desc": "Shifts into a snow wolf, pounces, and freezes who he lands on.", "cd": 5.0, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.2, "dmg": 22.0, "stagger": 35.0, "color": ICE, "freeze": 1.5}]},
+	"ICE AGE": {"name": "ICE AGE", "desc": "Everything round him freezes for five seconds.", "dur": 1.0, "anim": "raise", "fx": [{"t": "aoe", "at": 0.4, "radius": 6.5, "dmg": 20.0, "stagger": 30.0, "color": ICE, "freeze": 5.0}]},
+	"ANTLER HOOK": {"name": "ANTLER HOOK", "desc": "Scoops a soldier up on his antlers and flings him.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 14.0, "stagger": 30.0}, {"t": "aoe", "at": 0.25, "radius": 2.0, "dmg": 20.0, "stagger": 55.0, "color": Color(1.0, 0.5, 0.15), "launch": 12.0}]},
+	"BELLY FLOP": {"name": "BELLY FLOP", "desc": "Jumps and lands tummy-first. Very heavy.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.45, "radius": 3.0, "dmg": 30.0, "stagger": 65.0, "color": Color(0.75, 0.55, 0.35), "launch": 6.0}]},
+	"SLEIGH RUN": {"name": "SLEIGH RUN", "desc": "A long gallop that tramples everything in the way.", "cd": 6.0, "dur": 0.8, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 13.0, "dmg": 18.0, "stagger": 35.0, "launch": 5.0}]},
+	"NOSE FLARE": {"name": "NOSE FLARE", "desc": "His red nose flashes so bright soldiers run away.", "cd": 9.0, "dur": 0.45, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 4.5, "dmg": 6.0, "stagger": 25.0, "color": Color(1.0, 0.2, 0.2), "panic": 3.0}]},
+	"BIG RED ONE": {"name": "BIG RED ONE", "desc": "His biggest bomb. One huge blast.", "dur": 1.2, "anim": "throw", "fx": [{"t": "proj", "at": 0.3, "dmg": 90.0, "stagger": 120.0, "speed": 8.0, "color": Color(1.0, 0.5, 0.15), "size": 0.3, "lob": true, "radius": 5.0, "launch": 10.0}]},
+	"HORN CHARGE": {"name": "HORN CHARGE", "desc": "Horn first, she gallops straight through them.", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 8.0, "dmg": 20.0, "stagger": 35.0, "launch": 5.0}]},
+	"BUCK": {"name": "BUCK", "desc": "Kicks out with both back legs: everyone behind and round her goes flying.", "cd": 4.5, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.4, "dmg": 18.0, "stagger": 45.0, "color": Color(1.0, 0.45, 0.7), "launch": 8.0}]},
+	"STAR DASH": {"name": "STAR DASH", "desc": "Dashes through, leaving a burst of stars where she stops.", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.32, "radius": 2.4, "dmg": 16.0, "stagger": 25.0, "color": Color(1.0, 0.85, 0.5)}]},
+	"METEOR SHOWER": {"name": "METEOR SHOWER", "desc": "Pink meteors rain down on the soldiers.", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 10.0, "interval": 0.14, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "color": Color(1.0, 0.45, 0.7), "size": 0.15, "lob": true, "radius": 2.0, "launch": 4.0}]},
+	"WADDLE SPIN": {"name": "WADDLE SPIN", "desc": "Spins round and round, flippers out.", "cd": 4.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.0, "dmg": 9.0, "stagger": 14.0, "color": Color(0.6, 0.75, 0.9), "ticks": 3.0, "interval": 0.12}]},
+	"PECK PECK": {"name": "PECK PECK", "desc": "Runs up and pecks a soldier lots of times.", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 8.0, "stagger": 10.0}, {"t": "aoe", "at": 0.25, "radius": 1.5, "dmg": 6.0, "stagger": 10.0, "color": Color(1.0, 0.8, 0.4), "ticks": 4.0, "interval": 0.08}]},
+	"FLIPPER SLAP": {"name": "FLIPPER SLAP", "desc": "A big wet slap that knocks soldiers over.", "cd": 4.0, "dur": 0.45, "anim": "slam", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.2, "dmg": 16.0, "stagger": 45.0, "color": Color(0.6, 0.75, 0.9), "launch": 6.0}]},
+	"ONION BOMB": {"name": "ONION BOMB", "desc": "Throws an onion. Soldiers near it cry and run.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 3.0, "interval": 0.4, "color": Color(0.55, 0.9, 0.25), "dmg": 6.0, "stagger": 8.0, "burst": 18.0, "panic": 2.5}]},
+	"BIG STINK": {"name": "BIG STINK", "desc": "The biggest pong ever. Every soldier nearby panics and chokes.", "dur": 1.0, "anim": "raise", "fx": [{"t": "flask", "at": 0.3, "aim": "enemy", "radius": 6.0, "life": 5.0, "interval": 0.4, "color": Color(0.55, 0.9, 0.25), "dmg": 8.0, "stagger": 10.0, "burst": 25.0, "panic": 5.0}]},
+	"SHOULDER BARGE": {"name": "SHOULDER BARGE", "desc": "Puts his shoulder down and barges through.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 26.0, "stagger": 55.0, "launch": 7.0}]},
+	"TAIL SWEEP": {"name": "TAIL SWEEP", "desc": "Swings round low and knocks everyone's legs out.", "cd": 5.0, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.6, "dmg": 14.0, "stagger": 50.0, "color": Color(0.9, 0.82, 0.62), "launch": 3.0}]},
+	"SNEAK": {"name": "SNEAK", "desc": "Old watchman's trick: quick and hard to hit for 6 seconds.", "cd": 10.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.6, 0.6, 0.66), "speed": 1.4, "dr": 0.5, "dmg_mult": 1.2, "dur": 6.0}]},
+	"WATCHMAN'S WHISTLE": {"name": "WATCHMAN'S WHISTLE", "desc": "Whistles the squad together: friends nearby hit harder and take less.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GOLD, "dmg_mult": 1.25, "dr": 0.75, "dur": 6.0, "allies": 8.0}]},
+	"LAST STAND": {"name": "LAST STAND", "desc": "For 8 seconds he takes almost nothing and hits twice as hard.", "dur": 0.8, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "color": Color(0.95, 0.7, 0.4), "dr": 0.35, "dmg_mult": 2.0, "dur": 8.0}, {"t": "aoe", "at": 0.4, "radius": 3.5, "dmg": 20.0, "stagger": 60.0, "color": Color(0.9, 0.82, 0.62), "launch": 6.0}]},
+	"EAR WHIP": {"name": "EAR WHIP", "desc": "Dashes in and cracks her long ears like whips.", "cd": 4.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.3, "radius": 2.0, "dmg": 12.0, "stagger": 20.0, "color": Color(1.0, 0.5, 0.1), "ticks": 2.0, "interval": 0.1}]},
+	"RABBIT KICK": {"name": "RABBIT KICK", "desc": "Both big back feet, straight into a soldier.", "cd": 4.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 4.0, "dmg": 26.0, "stagger": 55.0, "launch": 9.0}]},
+	"BELLY BOUNCE": {"name": "BELLY BOUNCE", "desc": "Hops high and lands with her whole round tummy.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.45, "radius": 2.8, "dmg": 26.0, "stagger": 55.0, "color": Color(0.95, 0.92, 0.82), "launch": 6.0}]},
+	"HARVEST": {"name": "HARVEST", "desc": "Carrots burst up out of the ground all round her.", "dur": 1.4, "anim": "slam", "fx": [{"t": "aoe", "at": 0.2, "radius": 4.5, "dmg": 14.0, "stagger": 25.0, "color": Color(1.0, 0.5, 0.1), "ticks": 5.0, "interval": 0.22, "launch": 5.0}]},
+	"SWIPE": {"name": "SWIPE", "desc": "A big lazy paw swipe that knocks soldiers away.", "cd": 5.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.6, "dmg": 28.0, "stagger": 55.0, "color": Color(0.9, 0.82, 0.62), "launch": 7.0}]},
+	"BELLY BUMP": {"name": "BELLY BUMP", "desc": "Bumps a soldier with his tummy. He flies.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 22.0, "stagger": 70.0, "launch": 13.0}]},
+	"SNACK TIME": {"name": "SNACK TIME", "desc": "Eats a snack. Gets a lot of health back.", "cd": 14.0, "dur": 0.8, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GREEN, "heal": 50.0}]},
+	"YAWN": {"name": "YAWN", "desc": "A yawn so big the soldiers it reaches nod off.", "cd": 8.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.2, "life": 4.0, "interval": 0.5, "color": Color(0.7, 0.75, 1.0), "sleep": 2.5}]},
+	"BIG SIT": {"name": "BIG SIT", "desc": "Jumps as high as he can and sits on everyone.", "dur": 1.3, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 12.0}, {"t": "aoe", "at": 0.55, "radius": 5.0, "dmg": 65.0, "stagger": 110.0, "color": Color(0.9, 0.82, 0.62), "launch": 9.0}]},
+	"SHADOW POUNCE": {"name": "SHADOW POUNCE", "desc": "Vanishes and reappears further on, claws out.", "cd": 4.5, "dur": 0.4, "anim": "raise", "fx": [{"t": "blink", "at": 0.05, "dist": 6.0, "radius": 2.0, "dmg": 22.0, "stagger": 30.0, "color": Color(0.6, 0.6, 0.66)}]},
+	"VANISH": {"name": "VANISH", "desc": "Slips into the shadows: hard to hit and quick for 6 seconds.", "cd": 10.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.6, 0.6, 0.66), "speed": 1.4, "dr": 0.4, "dur": 6.0}]},
+	"YARN TRAP": {"name": "YARN TRAP", "desc": "Leaves a ball of yarn. The first soldier to step in it gets tangled.", "cd": 6.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 1.8, "dmg": 12.0, "stagger": 25.0, "life": 14.0, "color": PINK, "freeze": 3.5}]},
+	"SILENT NIGHT": {"name": "SILENT NIGHT", "desc": "Moves so quietly every soldier near her falls asleep.", "dur": 1.0, "anim": "raise", "fx": [{"t": "aoe", "at": 0.4, "radius": 6.0, "dmg": 20.0, "stagger": 20.0, "color": Color(0.6, 0.6, 0.66), "freeze": 4.0}]},
+	"TALON RAKE": {"name": "TALON RAKE", "desc": "Swoops low and rakes everyone she flies over.", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 8.0, "dmg": 14.0, "stagger": 20.0}, {"t": "aoe", "at": 0.3, "radius": 1.8, "dmg": 8.0, "stagger": 12.0, "color": Color(0.95, 0.95, 1.0), "ticks": 2.0, "interval": 0.1}]},
+	"WING GUST": {"name": "WING GUST", "desc": "Beats her wings hard and blows soldiers off their feet.", "cd": 5.0, "dur": 0.5, "anim": "slam", "fx": [{"t": "aoe", "at": 0.15, "radius": 3.2, "dmg": 10.0, "stagger": 45.0, "color": Color(0.7, 0.85, 1.0), "launch": 7.0}]},
+	"SCOUT'S EYE": {"name": "SCOUT'S EYE", "desc": "Spots every weak point: friends nearby hit harder for 7 seconds.", "cd": 12.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GOLD, "dmg_mult": 1.3, "speed": 1.15, "dur": 7.0, "allies": 9.0}]},
+	"OWL PELLET": {"name": "OWL PELLET", "desc": "Yuck. Drops one on the soldiers and they run.", "cd": 6.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.5, "color": Color(0.6, 0.5, 0.4), "dmg": 5.0, "stagger": 8.0, "burst": 14.0, "panic": 2.5}]},
+	"NIGHT HUNT": {"name": "NIGHT HUNT", "desc": "A storm of feathers from above, aimed at every soldier in sight.", "dur": 1.6, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 14.0, "interval": 0.1, "dmg": 14.0, "stagger": 18.0, "speed": 26.0, "color": Color(0.95, 0.95, 1.0), "size": 0.06}]},
+	"SHOCK PUNCH": {"name": "SHOCK PUNCH", "desc": "A robot-arm punch with a battery in it. Stuns.", "cd": 4.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 20.0, "stagger": 35.0}, {"t": "aoe", "at": 0.25, "radius": 1.6, "dmg": 6.0, "stagger": 10.0, "color": CYAN, "freeze": 1.5}]},
+	"JET HOP": {"name": "JET HOP", "desc": "A rocket boot blast up and onto the nearest soldier.", "cd": 5.0, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 9.0}, {"t": "aoe", "at": 0.45, "radius": 2.4, "dmg": 24.0, "stagger": 40.0, "color": Color(1.0, 0.6, 0.2), "launch": 6.0}]},
+	"MECH SUIT": {"name": "MECH SUIT", "desc": "Climbs into a trash-can mech: 8 seconds of armour and huge hits.", "dur": 0.9, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "color": CYAN, "dr": 0.35, "dmg_mult": 1.8, "speed": 1.2, "dur": 8.0}, {"t": "aoe", "at": 0.5, "radius": 3.0, "dmg": 25.0, "stagger": 50.0, "color": CYAN, "launch": 6.0}]},
+	"BEAR HUG": {"name": "BEAR HUG", "desc": "Pulls soldiers in for a hug. A very tight hug.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "pull", "at": 0.1, "radius": 4.5, "dmg": 6.0, "stagger": 20.0, "color": Color(1.0, 0.6, 0.15)}, {"t": "aoe", "at": 0.35, "radius": 2.0, "dmg": 22.0, "stagger": 45.0, "color": Color(1.0, 0.6, 0.15)}]},
+	"SUITCASE SWING": {"name": "SUITCASE SWING", "desc": "Swings his old suitcase round. It's heavy.", "cd": 5.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.6, "dmg": 20.0, "stagger": 45.0, "color": Color(0.75, 0.55, 0.35), "launch": 6.0}]},
+	"WELLY STOMP": {"name": "WELLY STOMP", "desc": "Stamps in his wellies: soldiers nearby stumble.", "cd": 5.0, "dur": 0.5, "anim": "slam", "fx": [{"t": "aoe", "at": 0.25, "radius": 3.0, "dmg": 14.0, "stagger": 40.0, "color": Color(0.3, 0.45, 0.85), "freeze": 1.0}]},
+	"STUMBLE CHARGE": {"name": "STUMBLE CHARGE", "desc": "Trips forward by accident, knocking everyone over.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 16.0, "stagger": 45.0, "launch": 6.0}]},
+	"RADIO CALL": {"name": "RADIO CALL", "desc": "Radios the squad: friends nearby get faster and tougher.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.5, 0.8, 1.0), "speed": 1.25, "dr": 0.75, "dur": 7.0, "allies": 10.0}]},
+	"AIR STRIKE": {"name": "AIR STRIKE", "desc": "Radios Dragon: fireballs rain down on the soldiers.", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 8.0, "interval": 0.18, "dmg": 28.0, "stagger": 40.0, "speed": 10.0, "color": Color(1.0, 0.5, 0.15), "size": 0.15, "lob": true, "radius": 2.4, "launch": 5.0}]},
+	"SPIN CUT": {"name": "SPIN CUT", "desc": "Spins with a knife in each paw.", "cd": 4.5, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.2, "dmg": 9.0, "stagger": 14.0, "color": Color(0.85, 0.9, 1.0), "ticks": 3.0, "interval": 0.12}]},
+	"FILLET DASH": {"name": "FILLET DASH", "desc": "A long, fast dash, slicing everyone she passes.", "cd": 5.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 9.0, "dmg": 24.0, "stagger": 30.0}]},
+	"ROLLING CUT": {"name": "ROLLING CUT", "desc": "Rolls in and cuts on the way up.", "cd": 4.5, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.42, "radius": 1.8, "dmg": 26.0, "stagger": 35.0, "color": Color(0.85, 0.9, 1.0)}]},
+	"CHEF'S SPECIAL": {"name": "CHEF'S SPECIAL", "desc": "Hands round sushi: friends nearby heal up.", "cd": 12.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GREEN, "heal": 25.0, "allies": 7.0}]},
+	"KNIFE RAIN": {"name": "KNIFE RAIN", "desc": "Throws a dozen knives as fast as she can.", "dur": 1.5, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 12.0, "interval": 0.1, "dmg": 16.0, "stagger": 20.0, "speed": 28.0, "color": Color(0.85, 0.9, 1.0), "size": 0.05}]},
+	"HAMMER SMASH": {"name": "HAMMER SMASH", "desc": "Leaps and brings the hammer down on the nearest soldier.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.8, "dmg": 34.0, "stagger": 60.0, "color": Color(0.7, 0.85, 1.0), "launch": 7.0}]},
+	"THUNDER CHARGE": {"name": "THUNDER CHARGE", "desc": "Charges in with lightning crackling round him.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 8.0, "dmg": 18.0, "stagger": 30.0}, {"t": "aoe", "at": 0.3, "radius": 2.2, "dmg": 10.0, "stagger": 15.0, "color": Color(0.7, 0.85, 1.0), "freeze": 0.6}]},
+	"HAMMER SPIN": {"name": "HAMMER SPIN", "desc": "Whirls the hammer round on its strap.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.6, "dmg": 12.0, "stagger": 25.0, "color": Color(0.7, 0.85, 1.0), "ticks": 3.0, "interval": 0.14, "launch": 3.0}]},
+	"UPPERCUT": {"name": "UPPERCUT", "desc": "Hammer from below: the soldier goes up, up, up.", "cd": 4.5, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 30.0, "stagger": 70.0, "launch": 14.0}]},
+	"HURRICANE": {"name": "HURRICANE", "desc": "A whirlwind pulls the soldiers in and throws them about.", "dur": 1.6, "anim": "raise", "fx": [{"t": "pull", "at": 0.1, "radius": 8.0, "dmg": 10.0, "stagger": 25.0, "color": Color(0.7, 0.85, 1.0)}, {"t": "aoe", "at": 0.4, "radius": 3.5, "dmg": 12.0, "stagger": 25.0, "color": Color(0.7, 0.85, 1.0), "ticks": 5.0, "interval": 0.2, "launch": 5.0}]},
+	"HORN JAB": {"name": "HORN JAB", "desc": "A quick poke with her horn.", "cd": 4.0, "dur": 0.45, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 4.0, "dmg": 18.0, "stagger": 30.0, "launch": 4.0}]},
+	"GALLOP": {"name": "GALLOP", "desc": "Gallops off fast, out of trouble.", "cd": 4.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 9.0, "dmg": 6.0, "stagger": 10.0}, {"t": "buff", "at": 0.3, "color": GOLD, "speed": 1.3, "dur": 3.0}]},
+	"BRIGHT KICK": {"name": "BRIGHT KICK", "desc": "Kicks out behind her in a flash of light.", "cd": 4.5, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.3, "dmg": 16.0, "stagger": 40.0, "color": Color(1.0, 0.95, 0.6), "launch": 7.0}]},
+	"SUNBEAM STEP": {"name": "SUNBEAM STEP", "desc": "Steps through a sunbeam and comes out further on.", "cd": 5.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "blink", "at": 0.05, "dist": 6.0, "radius": 2.0, "dmg": 12.0, "stagger": 20.0, "color": Color(1.0, 0.95, 0.6)}]},
+	"MIRACLE": {"name": "MIRACLE", "desc": "Gets every friend nearby back up and makes them twice as strong.", "dur": 0.9, "anim": "raise", "fx": [{"t": "buff", "at": 0.4, "color": Color(1.0, 0.95, 0.6), "heal": 40.0, "dmg_mult": 1.6, "speed": 1.2, "dur": 7.0, "allies": 10.0, "revive": true}]},
+	"TUMBLE": {"name": "TUMBLE", "desc": "Rolls head over heels into the nearest soldier.", "cd": 4.5, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.42, "radius": 2.0, "dmg": 18.0, "stagger": 35.0, "color": Color(0.95, 0.7, 0.4), "launch": 5.0}]},
+	"NIP": {"name": "NIP", "desc": "Darts in and nips an ankle.", "cd": 3.5, "dur": 0.4, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 4.0, "dmg": 16.0, "stagger": 40.0}]},
+	"BUTT BUMP": {"name": "BUTT BUMP", "desc": "A fluffy corgi bottom, right in their faces.", "cd": 4.5, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.0, "dmg": 12.0, "stagger": 45.0, "color": Color(0.95, 0.7, 0.4), "launch": 7.0}]},
+	"MEDKIT": {"name": "MEDKIT", "desc": "Throws a medkit to the friend who's hurt most. It keeps healing.", "cd": 8.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "ally", "radius": 3.2, "life": 5.0, "interval": 0.5, "color": Color(0.95, 0.35, 0.35), "heal": 7.0}]},
+	"GOOD GIRL": {"name": "GOOD GIRL", "desc": "Wags so hard the whole squad perks up: healed and faster.", "dur": 0.8, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "color": Color(0.95, 0.7, 0.4), "heal": 30.0, "speed": 1.35, "dmg_mult": 1.3, "dur": 7.0, "allies": 9.0}]},
+	"MOOSE CALL": {"name": "MOOSE CALL", "desc": "A huge bellow. Soldiers all round him run.", "cd": 10.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 6.0, "dmg": 0.0, "stagger": 30.0, "color": Color(0.75, 0.55, 0.35), "panic": 3.5}]},
+	"LOG THROW": {"name": "LOG THROW", "desc": "Pulls up a log and throws it. It knocks soldiers down in a line.", "cd": 5.0, "dur": 0.6, "anim": "throw", "fx": [{"t": "beam", "at": 0.25, "length": 12.0, "width": 1.4, "dmg": 30.0, "stagger": 60.0, "color": Color(0.75, 0.55, 0.35), "launch": 5.0}]},
+	"BOULDER": {"name": "BOULDER", "desc": "Lobs a big rock into the crowd.", "cd": 5.0, "dur": 0.6, "anim": "throw", "fx": [{"t": "proj", "at": 0.25, "dmg": 36.0, "stagger": 70.0, "speed": 9.0, "color": Color(0.6, 0.58, 0.55), "size": 0.22, "lob": true, "radius": 2.6, "launch": 7.0}]},
+	"FRIENDLY HUG": {"name": "FRIENDLY HUG", "desc": "A big moose hug for everyone nearby. Heals them.", "cd": 12.0, "dur": 0.7, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GREEN, "heal": 25.0, "dr": 0.8, "dur": 5.0, "allies": 6.0}]},
+	"TIMBER": {"name": "TIMBER", "desc": "Knocks a whole tree over onto the soldiers.", "dur": 1.2, "anim": "slam", "fx": [{"t": "beam", "at": 0.55, "length": 14.0, "width": 3.0, "dmg": 60.0, "stagger": 100.0, "color": Color(0.75, 0.55, 0.35), "launch": 8.0}]},
+	"CARROT TOSS": {"name": "CARROT TOSS", "desc": "Throws a carrot. Hard.", "cd": 3.5, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 18.0, "stagger": 25.0, "speed": 18.0, "color": Color(1.0, 0.5, 0.1), "size": 0.09}]},
+	"DUST KICK": {"name": "DUST KICK", "desc": "Kicks dirt in their eyes. They stumble about.", "cd": 6.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 2.5, "interval": 0.5, "color": Color(0.9, 0.82, 0.62), "sleep": 1.4, "panic": 1.5}]},
+	"SPRING STEP": {"name": "SPRING STEP", "desc": "Springy legs: faster and harder kicks for 6 seconds.", "cd": 10.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": PINK, "speed": 1.35, "dmg_mult": 1.25, "dur": 6.0}]},
+	"CLOVER": {"name": "CLOVER", "desc": "A lucky clover: heals her and the friends next to her.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GREEN, "heal": 20.0, "allies": 5.0}]},
+	"FLOPSY:MOON DROP": {"name": "MOON DROP", "desc": "Jumps so high she nearly reaches the moon, then lands on them.", "dur": 1.3, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 12.0}, {"t": "aoe", "at": 0.55, "radius": 4.0, "dmg": 55.0, "stagger": 90.0, "color": PINK, "launch": 10.0}]},
+	"DOUDOU:BUNNY HOP": {"name": "BUNNY HOP", "desc": "Three little hops, kicking whoever's under her.", "cd": 4.5, "dur": 0.9, "anim": "leap", "fx": [{"t": "aoe", "at": 0.15, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "color": Color(0.7, 0.85, 1.0), "launch": 4.0}, {"t": "aoe", "at": 0.45, "radius": 1.8, "dmg": 10.0, "stagger": 20.0, "color": Color(0.7, 0.85, 1.0), "launch": 4.0}, {"t": "aoe", "at": 0.75, "radius": 2.2, "dmg": 16.0, "stagger": 30.0, "color": Color(0.7, 0.85, 1.0), "launch": 6.0}]},
+	"SPLIT KICK": {"name": "SPLIT KICK", "desc": "Kicks out both ways at once.", "cd": 4.5, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.4, "dmg": 20.0, "stagger": 40.0, "color": Color(0.7, 0.85, 1.0), "launch": 6.0}]},
+	"STAR HOP": {"name": "STAR HOP", "desc": "Hops from soldier to soldier, kicking each one.", "dur": 1.6, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 10.0}, {"t": "aoe", "at": 0.45, "radius": 2.4, "dmg": 30.0, "stagger": 50.0, "color": Color(0.7, 0.85, 1.0), "launch": 5.0}, {"t": "aoe", "at": 0.9, "radius": 3.0, "dmg": 20.0, "stagger": 40.0, "color": Color(0.7, 0.85, 1.0), "ticks": 3.0, "interval": 0.15}]},
+	"RAINBOW HOP": {"name": "RAINBOW HOP", "desc": "A huge hop that lands in a splash of colour.", "cd": 4.5, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.4, "dmg": 22.0, "stagger": 40.0, "color": Color(1.0, 0.6, 0.85), "launch": 5.0}]},
+	"PAW FLURRY": {"name": "PAW FLURRY", "desc": "Lots of little punches, very fast.", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 6.0, "stagger": 8.0}, {"t": "aoe", "at": 0.2, "radius": 1.6, "dmg": 6.0, "stagger": 9.0, "color": Color(1.0, 0.6, 0.85), "ticks": 5.0, "interval": 0.07}]},
+	"RAINBOW BEAM": {"name": "RAINBOW BEAM", "desc": "The stripe on her tummy fires a rainbow.", "cd": 5.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "beam", "at": 0.18, "length": 12.0, "width": 1.0, "dmg": 24.0, "stagger": 30.0, "color": Color(1.0, 0.6, 0.85)}]},
+	"RAINBOW SHIELD": {"name": "RAINBOW SHIELD", "desc": "A bubble of colour round her and her friends: they take less damage.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(1.0, 0.6, 0.85), "dr": 0.6, "dur": 6.0, "allies": 6.0}]},
+	"PRISM": {"name": "PRISM", "desc": "Splits the light: rainbow beams hit everything round her.", "dur": 1.2, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 5.0, "dmg": 14.0, "stagger": 25.0, "color": Color(1.0, 0.6, 0.85), "ticks": 4.0, "interval": 0.2, "launch": 4.0}]},
+	"FLIPPER SPIN": {"name": "FLIPPER SPIN", "desc": "Spins like a top, flippers out.", "cd": 4.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.0, "dmg": 10.0, "stagger": 16.0, "color": Color(0.4, 0.7, 1.0), "ticks": 3.0, "interval": 0.12}]},
+	"ICE SKATE": {"name": "ICE SKATE", "desc": "Skates a long way on his belly, freezing who he hits.", "cd": 5.0, "dur": 0.7, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 11.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.3, "radius": 1.6, "dmg": 4.0, "stagger": 5.0, "color": ICE, "freeze": 1.2}]},
+	"WATER JET": {"name": "WATER JET", "desc": "Spits a jet of icy water down the line.", "cd": 4.5, "dur": 0.5, "anim": "raise", "fx": [{"t": "beam", "at": 0.18, "length": 11.0, "width": 0.9, "dmg": 20.0, "stagger": 30.0, "color": Color(0.4, 0.7, 1.0), "launch": 3.0}]},
+	"ICE PATCH": {"name": "ICE PATCH", "desc": "Leaves a patch of ice. The first soldier on it freezes.", "cd": 6.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.2, "dmg": 10.0, "stagger": 20.0, "life": 14.0, "color": ICE, "freeze": 3.0}]},
+	"SWEATER PUFF": {"name": "SWEATER PUFF", "desc": "Puffs up his woolly jumper: takes less damage for 6 seconds.", "cd": 10.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.85, 0.3, 0.3), "dr": 0.5, "dur": 6.0}]},
+	"SNOWBALL BARRAGE": {"name": "SNOWBALL BARRAGE", "desc": "Four snowballs, one after another.", "cd": 5.0, "dur": 0.7, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 4.0, "interval": 0.12, "dmg": 10.0, "stagger": 12.0, "speed": 18.0, "color": ICE, "size": 0.1, "freeze": 0.8}]},
+	"TIDAL WAVE": {"name": "TIDAL WAVE", "desc": "A wall of water rolls out and washes the soldiers away.", "dur": 1.1, "anim": "slam", "fx": [{"t": "beam", "at": 0.45, "length": 15.0, "width": 4.0, "dmg": 45.0, "stagger": 90.0, "color": Color(0.4, 0.7, 1.0), "launch": 8.0}]},
+	"TONGUE LASH": {"name": "TONGUE LASH", "desc": "A long sticky tongue drags soldiers in.", "cd": 4.5, "dur": 0.5, "anim": "lunge", "fx": [{"t": "pull", "at": 0.1, "radius": 5.0, "dmg": 10.0, "stagger": 25.0, "color": Color(1.0, 0.5, 0.6)}, {"t": "aoe", "at": 0.3, "radius": 1.8, "dmg": 14.0, "stagger": 20.0, "color": Color(1.0, 0.5, 0.6)}]},
+	"FROG HOP": {"name": "FROG HOP", "desc": "A big frog hop onto the nearest soldier.", "cd": 4.5, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 9.0}, {"t": "aoe", "at": 0.45, "radius": 2.4, "dmg": 24.0, "stagger": 40.0, "color": Color(0.4, 0.7, 0.3), "launch": 5.0}]},
+	"PINE SPIN": {"name": "PINE SPIN", "desc": "Spins round, needles out.", "cd": 4.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.2, "dmg": 8.0, "stagger": 12.0, "color": Color(0.3, 0.6, 0.3), "ticks": 3.0, "interval": 0.12}]},
+	"FAIRY LIGHTS": {"name": "FAIRY LIGHTS", "desc": "His string of lights jumps from soldier to soldier.", "cd": 5.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "chain", "at": 0.15, "range": 11.0, "hop": 6.0, "hops": 5.0, "dmg": 16.0, "stagger": 22.0, "color": Color(0.95, 0.85, 0.4)}]},
+	"PINE NEEDLES": {"name": "PINE NEEDLES", "desc": "Shakes off a spray of sharp needles.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 10.0, "stagger": 12.0, "speed": 22.0, "color": Color(0.3, 0.6, 0.3), "size": 0.05, "count": 5.0, "spread": 0.14}]},
+	"RAIN CLOUD": {"name": "RAIN CLOUD", "desc": "A rain frog's cloud: it sits over the soldiers and soaks them.", "cd": 6.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.4, "life": 4.0, "interval": 0.5, "color": Color(0.4, 0.7, 1.0), "orb": true, "dmg": 6.0, "stagger": 10.0, "sleep": 0.8}]},
+	"BLACK BAUBLES": {"name": "BLACK BAUBLES", "desc": "Every ornament turns black and flies at the soldiers.", "dur": 1.6, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 12.0, "interval": 0.11, "dmg": 18.0, "stagger": 24.0, "speed": 18.0, "color": Color(0.15, 0.15, 0.2), "size": 0.1, "radius": 1.4}]},
+	"TAIL WHIP": {"name": "TAIL WHIP", "desc": "Swings his tail round and knocks everyone over.", "cd": 4.5, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 3.0, "dmg": 18.0, "stagger": 50.0, "color": Color(0.3, 0.6, 0.35), "launch": 6.0}]},
+	"CLAW DIVE": {"name": "CLAW DIVE", "desc": "A wing-flap jump, claws first, onto the nearest soldier.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 10.0}, {"t": "aoe", "at": 0.45, "radius": 2.6, "dmg": 32.0, "stagger": 55.0, "color": Color(1.0, 0.5, 0.15), "launch": 6.0}]},
+	"FLAME DASH": {"name": "FLAME DASH", "desc": "Charges through wrapped in fire.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 8.0, "dmg": 20.0, "stagger": 35.0}, {"t": "aoe", "at": 0.3, "radius": 2.0, "dmg": 10.0, "stagger": 14.0, "color": Color(1.0, 0.5, 0.15), "ticks": 2.0, "interval": 0.1}]},
+	"FIREBALL": {"name": "FIREBALL", "desc": "One big fireball lobbed into the crowd.", "cd": 4.5, "dur": 0.5, "anim": "raise", "fx": [{"t": "proj", "at": 0.15, "dmg": 34.0, "stagger": 45.0, "speed": 11.0, "color": Color(1.0, 0.5, 0.15), "size": 0.24, "lob": true, "radius": 2.8, "launch": 6.0}]},
+	"FLAME LINE": {"name": "FLAME LINE", "desc": "A long breath of fire straight down the line.", "cd": 5.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "beam", "at": 0.18, "length": 13.0, "width": 1.4, "dmg": 12.0, "stagger": 15.0, "color": Color(1.0, 0.5, 0.15), "ticks": 3.0, "interval": 0.1}]},
+	"ROAR": {"name": "ROAR", "desc": "The leader roars. Soldiers flee; friends fight harder.", "cd": 12.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 6.0, "dmg": 0.0, "stagger": 30.0, "color": Color(1.0, 0.5, 0.15), "panic": 3.0}, {"t": "buff", "at": 0.25, "color": Color(1.0, 0.5, 0.15), "dmg_mult": 1.25, "dur": 6.0, "allies": 9.0}]},
+	"FIRESTORM": {"name": "FIRESTORM", "desc": "Breathes fire into the sky: it comes down on every soldier near.", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 10.0, "interval": 0.15, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "color": Color(1.0, 0.5, 0.15), "size": 0.18, "lob": true, "radius": 2.4, "launch": 5.0}]},
+	"BILL SCOOP": {"name": "BILL SCOOP", "desc": "Scoops a soldier up with her bill and tosses him.", "cd": 4.5, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 14.0, "stagger": 30.0}, {"t": "aoe", "at": 0.25, "radius": 1.8, "dmg": 16.0, "stagger": 50.0, "color": Color(0.75, 0.55, 0.35), "launch": 11.0}]},
+	"RIVER ROLL": {"name": "RIVER ROLL", "desc": "Rolls along like she's in the river.", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 9.0, "dmg": 16.0, "stagger": 30.0, "launch": 4.0}]},
+	"PADDLE SPIN": {"name": "PADDLE SPIN", "desc": "Spins on the spot, flat tail out.", "cd": 4.5, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.4, "dmg": 10.0, "stagger": 20.0, "color": Color(0.4, 0.7, 1.0), "ticks": 2.0, "interval": 0.15, "launch": 4.0}]},
+	"SPUR STING": {"name": "SPUR STING", "desc": "Platypus spurs: the soldier she stings freezes up.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 18.0, "stagger": 25.0, "speed": 18.0, "color": Color(0.7, 0.5, 0.9), "size": 0.07, "freeze": 1.8}]},
+	"BUBBLES": {"name": "BUBBLES", "desc": "A cloud of sleepy river bubbles.", "cd": 6.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 4.0, "interval": 0.5, "color": Color(0.4, 0.7, 1.0), "sleep": 2.2}]},
+	"SPLASH": {"name": "SPLASH", "desc": "A big splash: soldiers near her get knocked back.", "cd": 5.0, "dur": 0.45, "anim": "slam", "fx": [{"t": "aoe", "at": 0.15, "radius": 3.2, "dmg": 12.0, "stagger": 40.0, "color": Color(0.4, 0.7, 1.0), "launch": 5.0}]},
+	"WELCOME HOME": {"name": "WELCOME HOME", "desc": "Everyone nearby is healed, shielded and gets back up.", "dur": 0.9, "anim": "raise", "fx": [{"t": "buff", "at": 0.4, "color": Color(1.0, 0.8, 0.5), "heal": 50.0, "dr": 0.5, "dur": 6.0, "allies": 9.0, "revive": true}]},
+	"SHELL SLIDE": {"name": "SHELL SLIDE", "desc": "Slides along on his shell, bowling soldiers over.", "cd": 5.0, "dur": 0.7, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 11.0, "dmg": 18.0, "stagger": 45.0, "launch": 5.0}]},
+	"HEADBUTT": {"name": "HEADBUTT", "desc": "Pops his head out and headbutts. Hard.", "cd": 4.5, "dur": 0.45, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 28.0, "stagger": 60.0, "launch": 8.0}]},
+	"SHELL DROP": {"name": "SHELL DROP", "desc": "Jumps and lands shell-first.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.45, "radius": 2.8, "dmg": 28.0, "stagger": 60.0, "color": Color(0.4, 0.6, 0.35), "launch": 6.0}]},
+	"GRUMBLE": {"name": "GRUMBLE", "desc": "Grumbles so crossly soldiers back away.", "cd": 8.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 4.5, "dmg": 0.0, "stagger": 25.0, "color": Color(0.4, 0.6, 0.35), "panic": 3.0}]},
+	"OLD STARE": {"name": "OLD STARE", "desc": "A long, cross stare. The soldiers in front freeze.", "cd": 8.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "beam", "at": 0.18, "length": 9.0, "width": 2.2, "dmg": 6.0, "stagger": 20.0, "color": Color(0.4, 0.6, 0.35), "freeze": 2.5}]},
+	"LETTUCE": {"name": "LETTUCE", "desc": "Munches some lettuce and feels better.", "cd": 12.0, "dur": 0.8, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": GREEN, "heal": 40.0}]},
+	"SHELL QUAKE": {"name": "SHELL QUAKE", "desc": "Slams down on his shell so hard the ground jumps.", "dur": 1.0, "anim": "slam", "fx": [{"t": "aoe", "at": 0.45, "radius": 5.0, "dmg": 45.0, "stagger": 90.0, "color": Color(0.4, 0.6, 0.35), "freeze": 1.5, "launch": 6.0}]},
+	"SPIKY BOUNCE": {"name": "SPIKY BOUNCE", "desc": "Curls up, bounces high, lands spikes first.", "cd": 4.5, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.2, "dmg": 24.0, "stagger": 40.0, "color": Color(0.75, 0.55, 0.35), "launch": 5.0}]},
+	"SPIKY SPIN": {"name": "SPIKY SPIN", "desc": "Spins in a spiky ball.", "cd": 4.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.0, "dmg": 9.0, "stagger": 14.0, "color": Color(0.75, 0.55, 0.35), "ticks": 3.0, "interval": 0.12}]},
+	"CURL CHARGE": {"name": "CURL CHARGE", "desc": "A long roll at full speed.", "cd": 5.0, "dur": 0.7, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 12.0, "dmg": 20.0, "stagger": 40.0, "launch": 5.0}]},
+	"QUILL SHOT": {"name": "QUILL SHOT", "desc": "Fires five quills at once.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 10.0, "stagger": 12.0, "speed": 24.0, "color": Color(0.75, 0.55, 0.35), "size": 0.05, "count": 5.0, "spread": 0.15}]},
+	"APPLE TOSS": {"name": "APPLE TOSS", "desc": "Lobs an apple from her back. It bursts on them.", "cd": 4.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 24.0, "stagger": 35.0, "speed": 10.0, "color": Color(0.9, 0.25, 0.2), "size": 0.12, "lob": true, "radius": 2.0, "launch": 4.0}]},
+	"GUARD FRIENDS": {"name": "GUARD FRIENDS", "desc": "Stands in front of her friends: everyone near takes less damage.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.75, 0.55, 0.35), "dr": 0.55, "dur": 6.0, "allies": 7.0}]},
+	"PINCUSHION": {"name": "PINCUSHION", "desc": "Quills fly out all round her, again and again.", "dur": 1.4, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 4.5, "dmg": 14.0, "stagger": 22.0, "color": Color(0.75, 0.55, 0.35), "ticks": 5.0, "interval": 0.2}]},
+}
+
+## What each toy can put on each key (the gear wheel, R). The first one is what it starts with.
+##   u  MOVE: something it does with its own body: a dash, a leap, a kick, a spin, a slam
+##   i  POWER: something it throws, shoots, sets down, casts, drinks or shouts
+##   o  ULTIMATE: the big one, when the meter is full
+## "own0" / "own1" are the toy's own two abilities in toy.gd KITS, "ult" its own ultimate,
+## "weapon" the special move of the weapon in its hands (WEAPONS, on J).
+const LOADOUTS := {
+	"ellen": {
+		"u": ["own0", "FLYING KNEE", "PALM STRIKE", "CRESCENT KICK", "own1"],
+		"i": ["FOCUS", "KI WAVE", "BATTLE CRY", "CALM BREATH"],
+		"o": ["ult", "MOONLIGHT KICK"],
+	},
+	"william": {
+		"u": ["HAYMAKER", "GROUND POUND", "DOUBLE FIST", "SHADOW STEP"],
+		"i": ["own0", "SHADOW GRAB", "DARK WAVE", "CURSE", "own1"],
+		"o": ["ult", "DARK MOON"],
+	},
+	"sheepy": {
+		"u": ["weapon", "SHEEP CHARGE", "LEAPING CUT", "WOOL ROLL"],
+		"i": ["own1", "SHOTGUN", "RIFLE", "GRENADE"],
+		"o": ["ult", "BLADE STORM"],
+	},
+	"snowy": {
+		"u": ["ICE SLIDE", "SNOW PUNCH", "AVALANCHE ROLL", "SHAPESHIFT POUNCE"],
+		"i": ["own0", "own1", "ICICLE", "SNOW SENTRY"],
+		"o": ["ult", "ICE AGE"],
+	},
+	"rudolph": {
+		"u": ["own1", "ANTLER HOOK", "BELLY FLOP", "SLEIGH RUN"],
+		"i": ["own0", "CLUSTER BOMB", "STICKY MINE", "FIREBOMB", "NOSE FLARE"],
+		"o": ["ult", "BIG RED ONE"],
+	},
+	"smanbow": {
+		"u": ["BLINK", "HORN CHARGE", "BUCK", "STAR DASH"],
+		"i": ["BLAST", "CHAIN BOLT", "FROST LANCE", "GRAVITY WELL", "own1"],
+		"o": ["ult", "METEOR SHOWER"],
+	},
+	"waddle": {
+		"u": ["own0", "WADDLE SPIN", "PECK PECK", "FLIPPER SLAP"],
+		"i": ["own1", "FISH TOSS", "STINK CLOUD", "ONION BOMB"],
+		"o": ["ult", "BIG STINK"],
+	},
+	"bruno": {
+		"u": ["own0", "BODY DROP", "SHOULDER BARGE", "TAIL SWEEP"],
+		"i": ["own1", "BONE TOSS", "SNEAK", "WATCHMAN'S WHISTLE"],
+		"o": ["ult", "LAST STAND"],
+	},
+	"vanilia": {
+		"u": ["own1", "EAR WHIP", "RABBIT KICK", "BELLY BOUNCE"],
+		"i": ["own0", "CARROT BOMB", "CARROT VOLLEY", "GIANT CARROT"],
+		"o": ["ult", "HARVEST"],
+	},
+	"snorlax": {
+		"u": ["own0", "ROLL", "SWIPE", "BELLY BUMP"],
+		"i": ["own1", "SNORE", "SNACK TIME", "YAWN"],
+		"o": ["ult", "BIG SIT"],
+	},
+	"edith": {
+		"u": ["own0", "own1", "CLAW FLURRY", "SHADOW POUNCE"],
+		"i": ["THROWING STARS", "SMOKE PELLET", "VANISH", "YARN TRAP"],
+		"o": ["ult", "SILENT NIGHT"],
+	},
+	"hedwig": {
+		"u": ["own0", "SNATCH", "TALON RAKE", "WING GUST"],
+		"i": ["own1", "FEATHER DARTS", "SCOUT'S EYE", "OWL PELLET"],
+		"o": ["ult", "NIGHT HUNT"],
+	},
+	"rocket": {
+		"u": ["CHAINSAW", "ROBO ARMS", "SHOCK PUNCH", "JET HOP"],
+		"i": ["LASER ARMS", "BEAR TRAP", "SENTRY BOT", "own0"],
+		"o": ["ult", "MECH SUIT"],
+	},
+	"paddington": {
+		"u": ["BEAR HUG", "SUITCASE SWING", "WELLY STOMP", "STUMBLE CHARGE"],
+		"i": ["own0", "own1", "STICKY JAR", "HAT TOSS", "RADIO CALL"],
+		"o": ["ult", "AIR STRIKE"],
+	},
+	"haneda": {
+		"u": ["own1", "SPIN CUT", "FILLET DASH", "ROLLING CUT"],
+		"i": ["own0", "CLEAVER", "WASABI BOMB", "CHEF'S SPECIAL"],
+		"o": ["ult", "KNIFE RAIN"],
+	},
+	"thor": {
+		"u": ["HAMMER SMASH", "THUNDER CHARGE", "HAMMER SPIN", "UPPERCUT"],
+		"i": ["own0", "own1", "LIGHTNING", "STORM CLOUD"],
+		"o": ["ult", "HURRICANE"],
+	},
+	"littlebright": {
+		"u": ["HORN JAB", "GALLOP", "BRIGHT KICK", "SUNBEAM STEP"],
+		"i": ["own0", "own1", "HEALING DRAUGHT", "SLEEP MIST", "SWIFT TONIC", "FIZZ BOMB"],
+		"o": ["ult", "MIRACLE"],
+	},
+	"sophie": {
+		"u": ["own0", "TUMBLE", "NIP", "BUTT BUMP"],
+		"i": ["own1", "BARK", "FETCH", "MEDKIT"],
+		"o": ["ult", "GOOD GIRL"],
+	},
+	"chockles": {
+		"u": ["own0", "own1", "STOMP", "ANTLER TOSS"],
+		"i": ["MOOSE CALL", "LOG THROW", "BOULDER", "FRIENDLY HUG"],
+		"o": ["ult", "TIMBER"],
+	},
+	"flopsy": {
+		"u": ["own0", "own1", "BUNNY HOP", "DROP KICK"],
+		"i": ["CARROT TOSS", "DUST KICK", "SPRING STEP", "CLOVER"],
+		"o": ["ult", "FLOPSY:MOON DROP"],
+	},
+	"doudou": {
+		"u": ["own0", "own1", "DOUDOU:BUNNY HOP", "SPLIT KICK"],
+		"i": ["CARROT TOSS", "DUST KICK", "SPRING STEP", "CLOVER"],
+		"o": ["ult", "STAR HOP"],
+	},
+	"boubou": {
+		"u": ["own0", "own1", "RAINBOW HOP", "PAW FLURRY"],
+		"i": ["RAINBOW BEAM", "RAINBOW SHIELD", "CARROT TOSS", "CLOVER"],
+		"o": ["ult", "PRISM"],
+	},
+	"lasagna": {
+		"u": ["own0", "own1", "FLIPPER SPIN", "ICE SKATE"],
+		"i": ["WATER JET", "ICE PATCH", "SWEATER PUFF", "SNOWBALL BARRAGE"],
+		"o": ["ult", "TIDAL WAVE"],
+	},
+	"fizz": {
+		"u": ["own0", "TONGUE LASH", "FROG HOP", "PINE SPIN"],
+		"i": ["own1", "FAIRY LIGHTS", "PINE NEEDLES", "RAIN CLOUD"],
+		"o": ["ult", "BLACK BAUBLES"],
+	},
+	"dragon": {
+		"u": ["own1", "TAIL WHIP", "CLAW DIVE", "FLAME DASH"],
+		"i": ["own0", "FIREBALL", "FLAME LINE", "ROAR"],
+		"o": ["ult", "FIRESTORM"],
+	},
+	"pretzy": {
+		"u": ["own0", "BILL SCOOP", "RIVER ROLL", "PADDLE SPIN"],
+		"i": ["own1", "SPUR STING", "BUBBLES", "SPLASH"],
+		"o": ["ult", "WELCOME HOME"],
+	},
+	"timmy": {
+		"u": ["own0", "SHELL SLIDE", "HEADBUTT", "SHELL DROP"],
+		"i": ["own1", "GRUMBLE", "OLD STARE", "LETTUCE"],
+		"o": ["ult", "SHELL QUAKE"],
+	},
+	"melon": {
+		"u": ["own0", "SPIKY BOUNCE", "SPIKY SPIN", "CURL CHARGE"],
+		"i": ["own1", "QUILL SHOT", "APPLE TOSS", "GUARD FRIENDS"],
+		"o": ["ult", "PINCUSHION"],
+	},
 }
 
 
@@ -261,16 +512,18 @@ static func _prism_tip(h: float) -> PrismMesh:
 
 
 static func has_bag(id: String) -> bool:
-	return BAGS.has(id) or WEAPONS.has(id)
+	return LOADOUTS.has(id) or WEAPONS.has(id)
 
 
-## The moves in slot i's bag, or [] if that slot is a plain ability. "own" stands for the toy's
-## own ability in that slot (toy.gd swaps it in: see Toy.bag_moves).
+## The raw list a toy can pick from on key "u", "i" or "o" ([] if none). Toy.choices resolves
+## "own0", "ult" and the rest into real moves.
+static func loadout(id: String, key: String) -> Array:
+	return LOADOUTS.get(id, {}).get(key, [])
+
+
+## The same for ability slot i (0 = U, 1 = I).
 static func bag(id: String, i: int) -> Array:
-	if not BAGS.has(id):
-		return []
-	var b = BAGS[id][i]
-	return b if b != null else []
+	return loadout(id, "u" if i == 0 else "i")
 
 
 ## Run one effect toy.gd doesn't know. Returns false if it isn't one of ours either.

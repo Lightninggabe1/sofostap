@@ -7,8 +7,12 @@ extends Control
 ## Click (or Enter, or tap) to put that gadget, potion or spell into its button and close.
 ## R again, Esc or right-click closes without changing anything.
 ##
-## Toys with a bag (gadgets.gd: Rocket, Little Bright, Smanbow) pick what goes in a slot. Every
-## other toy's wheel shows its two abilities and its ultimate, with what each one does.
+## Every key has one job, the same for every toy (gadgets.gd LOADOUTS):
+##   J  WEAPON    what's in their hands: changes the J attacks and the K heavy (Sheepy's swords)
+##   U  MOVE      something they do with their own body: a dash, a leap, a kick, a spin, a slam
+##   I  POWER     something they throw, shoot, set down, cast, drink or shout
+##   O  ULTIMATE  the big one, when the meter's full
+## The wheel shows every choice for every key, grouped round the ring, each group labelled.
 
 const Gadgets := preload("res://scripts/gadgets.gd")
 
@@ -17,6 +21,7 @@ const DIM := Color(0.02, 0.01, 0.06, 0.62)
 const SLICE := Color(0.13, 0.09, 0.19, 0.88)
 const SLOT_COL := [Color(1.0, 0.62, 0.3), Color(0.72, 0.5, 1.0), Color(1.0, 0.8, 0.3), Color(0.55, 0.85, 1.0)]
 const SLOT_KEY := ["U", "I", "O", "J"]  # slot 3: the weapon in their hands (J attacks with it)
+const SLOT_JOB := ["MOVE", "POWER", "ULTIMATE", "WEAPON"]
 
 var main
 var open := false
@@ -116,6 +121,8 @@ func _equip(e: Dictionary) -> void:
 		return
 	if e["slot"] == 3:
 		p.equip_weapon(e["idx"])
+	elif e["slot"] == 2:
+		p.equip_ult(e["idx"])
 	else:
 		p.equip_from_bag(e["slot"], e["idx"])
 	SFX.play("ui_select", -2.0)
@@ -129,19 +136,16 @@ static func _entries(p) -> Array:
 	var ws: Array = Gadgets.weapons(p.kit_id)
 	for k in ws.size():
 		out.append({"name": ws[k]["name"], "desc": ws[k]["desc"], "slot": 3, "idx": k, "pick": true, "on": p.weapon_i == k, "cd": 0.0})
-	for slot in 2:
-		if slot == 0 and not ws.is_empty():
-			continue  # the weapon brings its own U move
-		var b: Array = p.bag_moves(slot)
+	for slot in 3:
+		var b: Array = p.ult_moves() if slot == 2 else p.bag_moves(slot)
 		if b.size() >= 2:
+			var now: int = p.ult_i if slot == 2 else p.bag_i[slot]
 			for k in b.size():
 				out.append({"name": b[k]["name"], "desc": describe(b[k]), "slot": slot, "idx": k, "pick": true,
-					"on": p.bag_i[slot] == k, "cd": b[k]["cd"]})
+					"on": now == k, "cd": b[k].get("cd", 0.0)})
 		else:
-			var ab: Dictionary = p.kit["abilities"][slot]
-			out.append({"name": ab["name"], "desc": describe(ab), "slot": slot, "idx": -1, "pick": false, "on": true, "cd": ab["cd"]})
-	var ult: Dictionary = p.kit["ult"]
-	out.append({"name": ult["name"], "desc": describe(ult), "slot": 2, "idx": -1, "pick": false, "on": true, "cd": 0.0})
+			var ab: Dictionary = p.kit["ult"] if slot == 2 else p.kit["abilities"][slot]
+			out.append({"name": ab["name"], "desc": describe(ab), "slot": slot, "idx": -1, "pick": false, "on": true, "cd": ab.get("cd", 0.0)})
 	return out
 
 
@@ -261,11 +265,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _center() -> Vector2:
-	return size * 0.5
+	return Vector2(size.x * 0.5, size.y * 0.46)  # a little high: the ability bar is underneath
 
 
 func _outer() -> float:
-	return minf(size.x, size.y) * 0.33
+	return minf(size.x, size.y) * (0.36 if entries.size() > 10 else 0.33)
 
 
 func _inner() -> float:
@@ -314,12 +318,22 @@ func _draw() -> void:
 		_arc(c, ro * grow, a0, a1, col if (lit or e["on"]) else Color(col, 0.35), 4.0 * u if lit else 2.0 * u)
 		var mid := (a0 + a1) * 0.5
 		var tp := c + Vector2(cos(mid), sin(mid)) * (ri + ro * grow) * 0.5
-		var fs := int((20.0 if n <= 6 else 17.0) * u)
+		var fs := int((20.0 if n <= 6 else (17.0 if n <= 10 else 14.0)) * u)
 		var words: PackedStringArray = str(e["name"]).split(" ")
 		var lines := [str(e["name"])] if words.size() == 1 else [" ".join(words.slice(0, words.size() / 2)), " ".join(words.slice(words.size() / 2))]
 		var y0 := tp.y - (lines.size() - 1) * fs * 0.55
 		for l in lines.size():
 			_text(Vector2(tp.x - 90 * u, y0 + l * fs * 1.1 + fs * 0.35), lines[l], fs, TEXT if (lit or e["on"]) else Color(TEXT, 0.75), 180 * u)
+		# the group's label outside the ring, once, over the middle of its run of slices
+		if i == 0 or entries[i - 1]["slot"] != e["slot"]:
+			var j := i
+			while j + 1 < n and entries[j + 1]["slot"] == e["slot"]:
+				j += 1
+			var gm := -PI * 0.5 + step * (i + j) * 0.5
+			var lp := c + Vector2(cos(gm), sin(gm)) * (ro * 1.06 + 30.0 * u)
+			if lp.y > c.y + ro * 0.8:  # never under the ring, where the ability bar is: out to the side
+				lp = Vector2(c.x + (ro + 70.0 * u) * (1.0 if cos(gm) >= 0.0 else -1.0), c.y + ro * 0.8)
+			_text(lp + Vector2(-80 * u, 6 * u), "%s · %s" % [SLOT_KEY[e["slot"]], SLOT_JOB[e["slot"]]], int(15 * u), col, 160 * u)
 		# which button it goes in, and a tick on what's in there now
 		var badge := c + Vector2(cos(mid), sin(mid)) * (ro * grow - 16.0 * u)
 		draw_circle(badge, 12.0 * u, col)
@@ -334,6 +348,7 @@ func _draw() -> void:
 	if hover >= 0:
 		var e: Dictionary = entries[hover]
 		_text(c + Vector2(-ri, -ri * 0.15), e["name"], int(22 * u), SLOT_COL[e["slot"]], ri * 2.0)
+		_text(c + Vector2(-ri, -ri * 0.15 - 22.0 * u), SLOT_JOB[e["slot"]], int(11 * u), Color(SLOT_COL[e["slot"]], 0.8), ri * 2.0)
 		var desc_lines := _wrap(e["desc"], int(14 * u), ri * 1.6)
 		for l in desc_lines.size():
 			_text(c + Vector2(-ri * 0.8, ri * 0.12 + l * 18.0 * u), desc_lines[l], int(14 * u), TEXT, ri * 1.6)
