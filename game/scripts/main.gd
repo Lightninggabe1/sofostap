@@ -1667,8 +1667,7 @@ func _weapon_test(folder: String) -> void:
 			for n in player.kit["light"].size():
 				player.press("light")
 				await get_tree().create_timer(0.3).timeout
-			if k == 2 or k == 3:
-				_save_shot("%s/weapon_%s.png" % [folder, str(ws[k]["name"]).to_lower().replace(" ", "_")])
+			_save_shot("%s/weapon_%s_%s.png" % [folder, id, str(ws[k]["name"]).to_lower().replace(" ", "_").replace("'", "")])
 			await get_tree().create_timer(0.5).timeout
 			player.press("heavy")
 			await get_tree().create_timer(0.9).timeout
@@ -1685,7 +1684,7 @@ func _weapon_test(folder: String) -> void:
 
 ## The gear wheel: opens and freezes time, swiping lights a slice, clicking equips it.
 func _wheel_test(folder: String) -> void:
-	for id in ["rocket", "littlebright", "smanbow", "sheepy", "rudolph", "ellen", "william", "chockles"]:
+	for id in ["rocket", "littlebright", "smanbow", "sheepy", "rudolph", "ellen", "william", "chockles", "haneda", "thor", "vanilia"]:
 		clear_enemies()
 		replace_toy(id)
 		for j in 3:

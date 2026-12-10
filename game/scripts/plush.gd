@@ -683,6 +683,7 @@ static func make_simple(spec: Dictionary) -> Node3D:
 					w.rotation.z = side * -0.5
 			"hammer":
 				var arm_r := Node3D.new()
+				arm_r.name = "PropHammer"
 				arm_r.position = Vector3(bs.x + 0.06, bs.y * 0.9, -0.05)
 				body.add_child(arm_r)
 				capsule(arm_r, fabric(Color(0.45, 0.3, 0.18)), Vector3(0, 0.0, 0), 0.018, 0.3)

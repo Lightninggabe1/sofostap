@@ -1359,7 +1359,11 @@ func equip_weapon(k: int) -> void:
 		kit["abilities"][0] = w["ability"]  # its special is on U while that's what U holds
 	combo_step = 0
 	if arms.size() >= 2:
-		Gadgets.dress_weapon(arms, w["look"], kit.get("height", 1.0))
+		# the scanned toys have a height; the simple ones are smaller under their scale
+		Gadgets.dress_weapon(arms, w["look"], kit.get("height", 0.85), kit.has("props"))
+	var prop := body.find_child("PropHammer", true, false) if body != null else null
+	if prop != null:
+		prop.visible = false  # Thor's hammer on his back: it's in his hand now
 
 
 ## Everything this toy can put on slot i (0 = U moves, 1 = I powers): gadgets.gd LOADOUTS.

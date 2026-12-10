@@ -294,7 +294,7 @@ const LOADOUTS := {
 		"o": ["ult", "LAST STAND"],
 	},
 	"vanilia": {
-		"u": ["own1", "EAR WHIP", "RABBIT KICK", "BELLY BOUNCE"],
+		"u": ["weapon", "EAR WHIP", "RABBIT KICK", "BELLY BOUNCE"],
 		"i": ["own0", "CARROT BOMB", "CARROT VOLLEY", "GIANT CARROT"],
 		"o": ["ult", "HARVEST"],
 	},
@@ -324,12 +324,12 @@ const LOADOUTS := {
 		"o": ["ult", "AIR STRIKE"],
 	},
 	"haneda": {
-		"u": ["own1", "SPIN CUT", "FILLET DASH", "ROLLING CUT"],
+		"u": ["weapon", "own1", "SPIN CUT", "FILLET DASH", "ROLLING CUT"],
 		"i": ["own0", "CLEAVER", "WASABI BOMB", "CHEF'S SPECIAL"],
 		"o": ["ult", "KNIFE RAIN"],
 	},
 	"thor": {
-		"u": ["HAMMER SMASH", "THUNDER CHARGE", "HAMMER SPIN", "UPPERCUT"],
+		"u": ["weapon", "HAMMER SMASH", "THUNDER CHARGE", "HAMMER SPIN", "UPPERCUT"],
 		"i": ["own0", "own1", "LIGHTNING", "STORM CLOUD"],
 		"o": ["ult", "HURRICANE"],
 	},
@@ -436,6 +436,100 @@ const WEAPONS := {
 			"heavy": {"dmg": 32.0, "stagger": 40.0, "start": 0.22, "active": 0.1, "recover": 0.3, "lunge": 8.0, "range": 2.8, "arm": 1, "knock": 5.0},
 			"ability": {"name": "RIPOSTE", "desc": "En garde: for 4 seconds he takes less damage and hits much harder.", "cd": 5.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.15, "dr": 0.6, "dmg_mult": 1.6, "dur": 4.0, "color": STEEL_SLASH}]}},
 	],
+	"haneda": [
+		{"name": "CHEF'S KNIVES", "look": "santoku", "desc": "Her two kitchen knives: quick cuts up close, and a thrown knife for the heavy.",
+			"light": "own",
+			"heavy": "own",
+			"ability": {"name": "DICE", "desc": "Darts in and dices everyone round her, very fast.", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 10.0, "stagger": 15.0}, {"t": "aoe", "at": 0.3, "radius": 2.0, "dmg": 7.0, "stagger": 10.0, "ticks": 4, "interval": 0.07, "color": Color(0.85, 0.9, 1.0)}]}},
+		{"name": "CLEAVER", "look": "cleaver", "desc": "One huge butcher's cleaver. Three big chops that knock soldiers down.",
+			"light": [
+				{"dmg": 20.0, "stagger": 36.0, "start": 0.18, "active": 0.12, "recover": 0.32, "lunge": 1.8, "range": 2.2, "arm": 1, "knock": 4.0},
+				{"dmg": 22.0, "stagger": 40.0, "start": 0.18, "active": 0.12, "recover": 0.34, "lunge": 1.8, "range": 2.2, "arm": 1, "knock": 4.0},
+				{"dmg": 38.0, "stagger": 80.0, "start": 0.28, "active": 0.14, "recover": 0.5, "lunge": 2.4, "range": 2.4, "arm": 1, "knock": 9.0}],
+			"heavy": {"type": "slam", "dmg": 44.0, "stagger": 90.0, "start": 0.5, "active": 0.15, "recover": 0.55, "lunge": 1.0, "range": 3.0, "arm": 2, "knock": 10.0},
+			"ability": {"name": "CHOP", "desc": "Brings the cleaver down so hard it splits the ground in front of her.", "cd": 5.0, "dur": 0.65, "anim": "slam", "fx": [{"t": "beam", "at": 0.3, "length": 7.0, "width": 1.6, "dmg": 38.0, "stagger": 70.0, "launch": 6.0, "color": Color(0.85, 0.9, 1.0)}]}},
+		{"name": "YANAGIBA", "look": "yanagiba", "desc": "A long, thin sushi knife. Clean slices from further away.",
+			"light": [
+				{"dmg": 9.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.16, "lunge": 3.0, "range": 2.4, "arm": 1},
+				{"dmg": 9.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.16, "lunge": 3.0, "range": 2.4, "arm": 1},
+				{"dmg": 10.0, "stagger": 12.0, "start": 0.06, "active": 0.09, "recover": 0.16, "lunge": 3.0, "range": 2.4, "arm": 1},
+				{"dmg": 22.0, "stagger": 30.0, "start": 0.1, "active": 0.1, "recover": 0.3, "lunge": 4.6, "range": 2.6, "arm": 1, "knock": 4.0}],
+			"heavy": {"dmg": 32.0, "stagger": 40.0, "start": 0.22, "active": 0.1, "recover": 0.3, "lunge": 8.0, "range": 2.7, "arm": 1, "knock": 5.0},
+			"ability": {"name": "SASHIMI CUT", "desc": "One perfect slice: she flashes past the line and everyone in it is cut.", "cd": 5.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 10.0, "dmg": 34.0, "stagger": 40.0}]}},
+		{"name": "THROWING KNIVES", "look": "throwknives", "desc": "A fan of little knives. Her normal attacks are throws, from far away.",
+			"light": [
+				{"type": "shot", "dmg": 8.0, "stagger": 10.0, "start": 0.06, "active": 0.05, "recover": 0.16, "lunge": 0.0, "range": 12.0, "arm": 1, "knock": 1.5},
+				{"type": "shot", "dmg": 8.0, "stagger": 10.0, "start": 0.06, "active": 0.05, "recover": 0.16, "lunge": 0.0, "range": 12.0, "arm": 0, "knock": 1.5},
+				{"type": "shot", "dmg": 8.0, "stagger": 10.0, "start": 0.06, "active": 0.05, "recover": 0.16, "lunge": 0.0, "range": 12.0, "arm": 1, "knock": 1.5},
+				{"type": "shot", "dmg": 14.0, "stagger": 20.0, "start": 0.1, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 12.0, "arm": 2, "knock": 3.0}],
+			"heavy": {"type": "shot", "dmg": 26.0, "stagger": 30.0, "start": 0.2, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 14.0, "arm": 1, "knock": 3.0},
+			"ability": {"name": "KNIFE STORM", "desc": "Throws seven knives at once in a wide fan.", "cd": 5.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "count": 7, "spread": 0.13, "dmg": 12.0, "stagger": 14.0, "speed": 28.0, "color": Color(0.85, 0.9, 1.0), "size": 0.05}]}},
+	],
+	"thor": [
+		{"name": "STORM HAMMER", "look": "hammer", "desc": "His own hammer: heavy swings, and a slam that shakes the ground.",
+			"light": "own",
+			"heavy": "own",
+			"ability": {"name": "THUNDER SLAM", "desc": "Slams the hammer down: lightning bursts out all round him.", "cd": 5.0, "dur": 0.7, "anim": "slam", "fx": [{"t": "aoe", "at": 0.35, "radius": 3.3, "dmg": 32.0, "stagger": 60.0, "freeze": 0.8, "launch": 6.0, "color": Color(0.7, 0.85, 1.0)}]}},
+		{"name": "BATTLE AXE", "look": "axe", "desc": "A big two-handed axe. Wide swings that hit everyone in front.",
+			"light": [
+				{"dmg": 20.0, "stagger": 32.0, "start": 0.2, "active": 0.14, "recover": 0.34, "lunge": 1.8, "range": 2.5, "arm": 1, "knock": 4.0},
+				{"dmg": 20.0, "stagger": 32.0, "start": 0.2, "active": 0.14, "recover": 0.34, "lunge": 1.8, "range": 2.5, "arm": 0, "knock": 4.0},
+				{"dmg": 40.0, "stagger": 75.0, "start": 0.3, "active": 0.15, "recover": 0.55, "lunge": 2.2, "range": 2.8, "arm": 2, "knock": 9.0}],
+			"heavy": {"dmg": 46.0, "stagger": 85.0, "start": 0.4, "active": 0.15, "recover": 0.5, "lunge": 6.0, "range": 2.8, "arm": 2, "knock": 9.0},
+			"ability": {"name": "WHIRLING AXE", "desc": "Spins with the axe held out: everyone round him gets hit again and again.", "cd": 5.0, "dur": 0.8, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.8, "dmg": 14.0, "stagger": 25.0, "ticks": 4, "interval": 0.14, "launch": 3.0, "color": Color(0.85, 0.9, 1.0)}]}},
+		{"name": "TWIN HAMMERS", "look": "twinhammers", "desc": "A small hammer in each fist. Quicker, and he never stops swinging.",
+			"light": [
+				{"dmg": 13.0, "stagger": 20.0, "start": 0.1, "active": 0.1, "recover": 0.22, "lunge": 2.2, "range": 1.9, "arm": 1},
+				{"dmg": 13.0, "stagger": 20.0, "start": 0.1, "active": 0.1, "recover": 0.22, "lunge": 2.2, "range": 1.9, "arm": 0},
+				{"dmg": 14.0, "stagger": 22.0, "start": 0.1, "active": 0.1, "recover": 0.22, "lunge": 2.2, "range": 1.9, "arm": 1},
+				{"dmg": 14.0, "stagger": 22.0, "start": 0.1, "active": 0.1, "recover": 0.22, "lunge": 2.2, "range": 1.9, "arm": 0},
+				{"dmg": 28.0, "stagger": 50.0, "start": 0.16, "active": 0.12, "recover": 0.4, "lunge": 3.0, "range": 2.1, "arm": 2, "knock": 7.0}],
+			"heavy": {"type": "slam", "dmg": 34.0, "stagger": 65.0, "start": 0.42, "active": 0.15, "recover": 0.5, "lunge": 1.0, "range": 3.0, "arm": 2, "knock": 8.0},
+			"ability": {"name": "DRUM ROLL", "desc": "Hammers the ground with both, faster and faster.", "cd": 5.0, "dur": 0.9, "anim": "slam", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.6, "dmg": 10.0, "stagger": 22.0, "ticks": 5, "interval": 0.13, "color": Color(0.7, 0.85, 1.0)}, {"t": "aoe", "at": 0.8, "radius": 3.2, "dmg": 24.0, "stagger": 50.0, "launch": 6.0, "color": Color(0.7, 0.85, 1.0)}]}},
+		{"name": "STORM SPEAR", "look": "spear", "desc": "A long spear that crackles. Long pokes, and the heavy throws a lightning bolt.",
+			"light": [
+				{"dmg": 12.0, "stagger": 16.0, "start": 0.08, "active": 0.1, "recover": 0.2, "lunge": 3.0, "range": 2.6, "arm": 1},
+				{"dmg": 12.0, "stagger": 16.0, "start": 0.08, "active": 0.1, "recover": 0.2, "lunge": 3.0, "range": 2.6, "arm": 1},
+				{"dmg": 26.0, "stagger": 40.0, "start": 0.14, "active": 0.12, "recover": 0.36, "lunge": 4.5, "range": 2.8, "arm": 1, "knock": 6.0}],
+			"heavy": {"type": "shot", "dmg": 30.0, "stagger": 40.0, "start": 0.22, "active": 0.05, "recover": 0.32, "lunge": 0.0, "range": 14.0, "arm": 1, "knock": 4.0},
+			"ability": {"name": "SKY SPEAR", "desc": "Hurls the spear: a bolt of lightning down the whole line.", "cd": 5.0, "dur": 0.55, "anim": "throw", "fx": [{"t": "beam", "at": 0.2, "length": 14.0, "width": 0.9, "dmg": 34.0, "stagger": 40.0, "freeze": 0.6, "color": Color(0.7, 0.85, 1.0)}]}},
+	],
+	"vanilia": [
+		{"name": "EAR NUNCHUCKS", "look": "none", "desc": "Her own long ears, swung like nunchucks. Fast, and they never miss.",
+			"light": [
+				{"dmg": 8.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.4, "range": 1.8, "arm": 1},
+				{"dmg": 8.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.4, "range": 1.8, "arm": 0},
+				{"dmg": 8.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.4, "range": 1.8, "arm": 1},
+				{"dmg": 9.0, "stagger": 12.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.4, "range": 1.8, "arm": 0},
+				{"dmg": 18.0, "stagger": 28.0, "start": 0.12, "active": 0.12, "recover": 0.34, "lunge": 4.0, "range": 2.0, "arm": 2, "knock": 5.0}],
+			"heavy": "own",
+			"ability": {"name": "NUNCHUCKS", "desc": "Spins her ears round and round: everyone next to her is hit three times.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.4, "dmg": 10.0, "stagger": 16.0, "ticks": 3, "interval": 0.14, "color": Color(1.0, 0.5, 0.1)}]}},
+		{"name": "BO STAFF", "look": "bostaff", "desc": "A long wooden staff. Long reach, and the heavy sweeps all the way round.",
+			"light": [
+				{"dmg": 11.0, "stagger": 16.0, "start": 0.08, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 2.5, "arm": 1},
+				{"dmg": 11.0, "stagger": 16.0, "start": 0.08, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 2.5, "arm": 0},
+				{"dmg": 12.0, "stagger": 18.0, "start": 0.08, "active": 0.1, "recover": 0.2, "lunge": 2.4, "range": 2.5, "arm": 1},
+				{"dmg": 22.0, "stagger": 36.0, "start": 0.14, "active": 0.12, "recover": 0.36, "lunge": 3.5, "range": 2.7, "arm": 2, "knock": 6.0}],
+			"heavy": {"type": "slam", "dmg": 30.0, "stagger": 55.0, "start": 0.36, "active": 0.15, "recover": 0.48, "lunge": 1.0, "range": 3.3, "arm": 2, "knock": 8.0},
+			"ability": {"name": "POLE VAULT", "desc": "Vaults on the staff onto the nearest soldier.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 10.0}, {"t": "aoe", "at": 0.45, "radius": 2.4, "dmg": 28.0, "stagger": 50.0, "launch": 6.0, "color": Color(0.75, 0.55, 0.35)}]}},
+		{"name": "CARROT CLUB", "look": "carrotclub", "desc": "A giant carrot from her garden, used as a club. Slow, and it hits like a tree.",
+			"light": [
+				{"dmg": 24.0, "stagger": 42.0, "start": 0.24, "active": 0.14, "recover": 0.4, "lunge": 1.6, "range": 2.3, "arm": 1, "knock": 5.0},
+				{"dmg": 26.0, "stagger": 46.0, "start": 0.24, "active": 0.14, "recover": 0.42, "lunge": 1.6, "range": 2.3, "arm": 0, "knock": 5.0},
+				{"dmg": 46.0, "stagger": 90.0, "start": 0.34, "active": 0.16, "recover": 0.6, "lunge": 2.0, "range": 2.6, "arm": 2, "knock": 10.0}],
+			"heavy": {"type": "slam", "dmg": 52.0, "stagger": 100.0, "start": 0.55, "active": 0.15, "recover": 0.6, "lunge": 1.0, "range": 3.2, "arm": 2, "knock": 10.0},
+			"ability": {"name": "CARROT CRUSH", "desc": "Jumps and brings the giant carrot down on the crowd.", "cd": 5.5, "dur": 0.85, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.5, "radius": 3.0, "dmg": 42.0, "stagger": 85.0, "launch": 8.0, "color": Color(1.0, 0.5, 0.1)}]}},
+		{"name": "TONFA", "look": "tonfa", "desc": "Two short batons along her arms. Lots of quick, hard little hits.",
+			"light": [
+				{"dmg": 7.0, "stagger": 12.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.2, "range": 1.6, "arm": 1},
+				{"dmg": 7.0, "stagger": 12.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.2, "range": 1.6, "arm": 0},
+				{"dmg": 7.0, "stagger": 12.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.2, "range": 1.6, "arm": 1},
+				{"dmg": 7.0, "stagger": 12.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.2, "range": 1.6, "arm": 0},
+				{"dmg": 8.0, "stagger": 14.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.2, "range": 1.6, "arm": 1},
+				{"dmg": 18.0, "stagger": 34.0, "start": 0.12, "active": 0.1, "recover": 0.32, "lunge": 3.6, "range": 1.8, "arm": 2, "knock": 6.0}],
+			"heavy": {"dmg": 28.0, "stagger": 50.0, "start": 0.22, "active": 0.12, "recover": 0.34, "lunge": 6.5, "range": 2.0, "arm": 2, "knock": 7.0},
+			"ability": {"name": "TONFA SPIN", "desc": "Spins the batons round her arms and rushes forward.", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 6.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.3, "radius": 1.9, "dmg": 8.0, "stagger": 14.0, "ticks": 3, "interval": 0.08, "color": Color(0.75, 0.55, 0.35)}]}},
+	],
 }
 
 
@@ -444,12 +538,14 @@ static func weapons(id: String) -> Array:
 
 
 ## Put weapon `look` in the toy's hands: removes what's there and builds the new blade(s).
-static func dress_weapon(arms: Array, look: String, height := 1.0) -> void:
+## strip_props: also take off meshes already on the arms (Sheepy's scanned-in blades). Never for
+## the simple toys: their arms ARE meshes.
+static func dress_weapon(arms: Array, look: String, height := 1.0, strip_props := false) -> void:
 	if arms.size() < 2:
 		return
 	for arm in arms:
 		for c in (arm as Node3D).get_children():
-			if c is MeshInstance3D or c.name.begins_with("Weapon"):
+			if (strip_props and c is MeshInstance3D) or c.name.begins_with("Weapon"):
 				arm.remove_child(c)  # now, so the new one can take the name
 				c.queue_free()
 	var steel := StandardMaterial3D.new()
@@ -463,6 +559,20 @@ static func dress_weapon(arms: Array, look: String, height := 1.0) -> void:
 	gold.albedo_color = Color(0.95, 0.75, 0.3)
 	gold.metallic = 0.8
 	gold.roughness = 0.3
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.55, 0.36, 0.2)
+	wood.roughness = 0.8
+	var orange := StandardMaterial3D.new()
+	orange.albedo_color = Color(1.0, 0.5, 0.12)
+	orange.roughness = 0.6
+	var leaf := StandardMaterial3D.new()
+	leaf.albedo_color = Color(0.3, 0.7, 0.25)
+	leaf.roughness = 0.7
+	var bolt := StandardMaterial3D.new()
+	bolt.albedo_color = Color(0.7, 0.85, 1.0)
+	bolt.emission_enabled = true
+	bolt.emission = Color(0.5, 0.75, 1.0)
+	bolt.emission_energy_multiplier = 1.5
 	var h := height
 	var hold := func(arm: Node3D, side: float) -> Node3D:
 		var w := Node3D.new()
@@ -503,6 +613,76 @@ static func dress_weapon(arms: Array, look: String, height := 1.0) -> void:
 			var guard := _mesh(w, _ball(0.06 * h), gold, Vector3(0, 0, h * 0.06))
 			guard.scale = Vector3(1, 1, 0.5)
 			_mesh(w, _box(Vector3(0.025, 0.025, 0.12) * h), dark, Vector3(0, 0, h * 0.14))
+		# ---- Haneda: kitchen knives ----
+		"santoku":
+			for k in 2:
+				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
+				_mesh(w, _box(Vector3(0.016, 0.07, 0.32) * h), steel, Vector3(0, 0, -h * 0.13))
+				_mesh(w, _box(Vector3(0.03, 0.035, 0.13) * h), wood, Vector3(0, 0, h * 0.08))
+		"cleaver":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			_mesh(w, _box(Vector3(0.018, 0.22, 0.36) * h), steel, Vector3(0, -0.06 * h, -h * 0.2))
+			_mesh(w, _box(Vector3(0.035, 0.04, 0.16) * h), wood, Vector3(0, 0, h * 0.06))
+		"yanagiba":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			_mesh(w, _box(Vector3(0.012, 0.045, 0.72) * h), steel, Vector3(0, 0, -h * 0.33))
+			_mesh(w, _box(Vector3(0.03, 0.035, 0.18) * h), wood, Vector3(0, 0, h * 0.1))
+		"throwknives":
+			for k in 2:
+				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
+				for f in 3:
+					var kn := Node3D.new()
+					w.add_child(kn)
+					kn.rotation.y = (f - 1) * 0.35
+					_mesh(kn, _box(Vector3(0.012, 0.035, 0.2) * h), steel, Vector3(0, 0, -h * 0.1))
+					_mesh(kn, _box(Vector3(0.02, 0.02, 0.06) * h), dark, Vector3(0, 0, h * 0.02))
+		# ---- Thor ----
+		"hammer":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			_mesh(w, _cyl(0.025 * h, 0.025 * h, 0.45 * h, 8), wood, Vector3(0, 0, -h * 0.12)).rotation.x = PI * 0.5
+			_mesh(w, _box(Vector3(0.26, 0.15, 0.15) * h), steel, Vector3(0, 0, -h * 0.38))
+			_mesh(w, _box(Vector3(0.27, 0.03, 0.16) * h), bolt, Vector3(0, 0.05 * h, -h * 0.38))
+		"axe":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			w.position.x = -0.06 * h
+			_mesh(w, _cyl(0.025 * h, 0.025 * h, 0.95 * h, 8), wood, Vector3(0, 0, -h * 0.3)).rotation.x = PI * 0.5
+			var head := _mesh(w, _cyl(0.2 * h, 0.2 * h, 0.02 * h, 16), steel, Vector3(0.12 * h, 0, -h * 0.68))
+			head.rotation.z = PI * 0.5
+			head.scale = Vector3(1, 1, 1.25)
+			_mesh(w, _box(Vector3(0.06, 0.06, 0.12) * h), dark, Vector3(0, 0, -h * 0.68))
+		"twinhammers":
+			for k in 2:
+				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
+				_mesh(w, _cyl(0.02 * h, 0.02 * h, 0.3 * h, 8), wood, Vector3(0, 0, -h * 0.06)).rotation.x = PI * 0.5
+				_mesh(w, _box(Vector3(0.17, 0.1, 0.1) * h), steel, Vector3(0, 0, -h * 0.23))
+		"spear":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			_mesh(w, _cyl(0.02 * h, 0.02 * h, 1.4 * h, 8), wood, Vector3(0, 0, -h * 0.35)).rotation.x = PI * 0.5
+			var tip := _mesh(w, _cyl(0.0, 0.05 * h, 0.24 * h, 8), bolt, Vector3(0, 0, -h * 1.15))
+			tip.rotation.x = -PI * 0.5
+			_mesh(w, _cyl(0.03 * h, 0.03 * h, 0.04 * h, 8), gold, Vector3(0, 0, -h * 1.02)).rotation.x = PI * 0.5
+		# ---- Vanilia ----
+		"none":
+			pass  # her ears are the nunchucks
+		"bostaff":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			_mesh(w, _cyl(0.022 * h, 0.022 * h, 1.5 * h, 8), wood, Vector3(0, 0, -h * 0.2)).rotation.x = PI * 0.5
+			for z in [-0.9, 0.5]:
+				_mesh(w, _cyl(0.028 * h, 0.028 * h, 0.08 * h, 8), dark, Vector3(0, 0, h * z)).rotation.x = PI * 0.5
+		"carrotclub":
+			var w: Node3D = hold.call(arms[1], 1.0)
+			w.position.x = -0.05 * h
+			var c := _mesh(w, _cyl(0.11 * h, 0.025 * h, 0.85 * h, 12), orange, Vector3(0, 0, -h * 0.35))
+			c.rotation.x = PI * 0.5
+			for f in 3:
+				var l := _mesh(w, _box(Vector3(0.03, 0.03, 0.2) * h), leaf, Vector3((f - 1) * 0.04 * h, 0.02 * h, h * 0.13))
+				l.rotation.y = (f - 1) * 0.4
+				l.rotation.x = 0.3
+		"tonfa":
+			for k in 2:
+				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
+				_mesh(w, _box(Vector3(0.035, 0.035, 0.42) * h), dark, Vector3(0, -0.03 * h, -h * 0.1))
+				_mesh(w, _cyl(0.018 * h, 0.018 * h, 0.1 * h, 8), wood, Vector3(0, 0.02 * h, -h * 0.02))
 
 
 static func _prism_tip(h: float) -> PrismMesh:
