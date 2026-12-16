@@ -443,11 +443,54 @@ func _castle() -> void:
 	_hollow()
 	# the yard: fire pits, gnawed logs, the bone barricades
 	for b in BARRICADES:
-		var bm := box(Vector3(7.0, 2.0, 1.0), (b as Vector3) + Vector3(0, 1.0, 0), bone, 0.0, false)
+		var bm := _bone_heap(b, bone)
 		bm.set_meta("keep", true)
 		var bb := block(Vector3(7.0, 2.4, 1.2), (b as Vector3) + Vector3(0, 1.2, 0))
 		barricades.append({"mesh": bm, "body": bb})
 	_hall()
+
+
+## A barricade the Beasts heaped up: long bones laid across, sharpened ribs leaning out of them.
+## One mesh, so the whole thing goes when Rudolph's bomb does.
+func _bone_heap(at: Vector3, mat: Material) -> MeshInstance3D:
+	var shaft := CylinderMesh.new()
+	shaft.top_radius = 0.13
+	shaft.bottom_radius = 0.13
+	shaft.height = 1.0
+	shaft.radial_segments = 7
+	shaft.rings = 1
+	var spike := shaft.duplicate() as CylinderMesh
+	spike.top_radius = 0.015
+	var knob := SphereMesh.new()
+	knob.radius = 0.21
+	knob.height = 0.42
+	knob.radial_segments = 8
+	knob.rings = 4
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(at.x * 13.0 + at.z)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# long bones, laid in four courses that get narrower as they go up
+	for row in 4:
+		for k in 3:
+			var long := rng.randf_range(2.3, 2.9)
+			var c := Vector3((k - 1) * (2.15 - row * 0.12), 0.22 + row * 0.4, rng.randf_range(-0.22, 0.22))
+			var turn := Basis(Vector3.UP, rng.randf_range(-0.16, 0.16)) * Basis(Vector3.BACK, PI * 0.5 + rng.randf_range(-0.12, 0.12))
+			st.append_from(shaft, 0, Transform3D(turn * Basis.from_scale(Vector3(1, long, 1)), c))
+			for e in [-0.5, 0.5]:
+				for side in [-0.11, 0.11]:
+					st.append_from(knob, 0, Transform3D(Basis(), c + turn * Vector3(side, e * long, 0)))
+	# ribs, points up, leaning toward whoever comes through the gate
+	for k in 9:
+		var tall := rng.randf_range(1.9, 2.6)
+		var lean := Basis(Vector3.RIGHT, rng.randf_range(0.15, 0.4)) * Basis(Vector3.BACK, rng.randf_range(-0.25, 0.25))
+		st.append_from(spike, 0, Transform3D(lean * Basis.from_scale(Vector3(1, tall, 1)), Vector3(-3.1 + k * 0.78, tall * 0.46, 0.3)))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	ch.floors[F].add_child(mi)
+	mi.global_position = at
+	return mi
 
 
 ## The tunnel: the west wall's solid box is split so there's a 3 m gap at the hollow, and a

@@ -132,7 +132,7 @@ func build() -> void:
 	for c in _toy("fizz").find_children("Ornament*", "MeshInstance3D", true, false):
 		orn_mat = (c as MeshInstance3D).material_override
 		break
-	_set_team([{"id": "trek", "name": "SOFOSTAP", "toys": ["sheepy", "smanbow", "fizz", "ellen", "william"], "col": Color(0.6, 0.8, 1.0), "yaw": PI}], Land.PLOT + Vector3(0, 0, -3))
+	_set_team([{"id": "trek", "name": "SOFOSTAP", "toys": ["sheepy", "smanbow", "fizz", "ellen", "william"], "col": Color(0.6, 0.8, 1.0), "yaw": 0.0}], Land.PLOT + Vector3(0, 0, -3))
 	_show_floor(F)
 
 
@@ -198,7 +198,7 @@ func _go_team(i := 0) -> void:
 
 func start() -> void:
 	main.hud.mission = self
-	main.camera_rig.yaw = PI
+	main.camera_rig.yaw = 0.0  # 0 looks north, into the forest
 	main.camera_rig.cam.far = 140.0
 	main.hud.show_banner("CHAPTER 7", "Orlov Forest · Into the dark", 3.0)
 	_objective("")
@@ -318,23 +318,37 @@ func hit_passes(e) -> bool:
 
 func hud_extra(hud, sz: Vector2) -> void:
 	souls.draw(hud, sz)
+
+
+## A row of its own under the objective (hud.gd makes the room, so nothing overlaps): Fizz's
+## ornaments whenever Fizz is in your team, and the clock during the night watch. Returns its height.
+func hud_row(hud, sz: Vector2, y: float) -> float:
 	var u: float = hud.u
-	# Fizz's ornaments, top middle, whenever Fizz is in the team you're playing
 	var fz = _toy("fizz")
-	if fz and fz in main.toys and stage == "infiltrate":
-		var c := Vector2(sz.x * 0.5, 64 * u)
+	var baubles: bool = fz != null and fz in main.toys and stage == "infiltrate"
+	var clock := beat == 5 and shift >= 0
+	if not baubles and not clock:
+		return 0.0
+	var near := baubles and orn_dark > 0.6
+	var w1 := (190.0 if near else 96.0) if baubles else 0.0
+	var w2 := 100.0 if clock else 0.0
+	var r := Rect2(Vector2(sz.x * 0.5 - (w1 + w2) * 0.5 * u, y), Vector2((w1 + w2) * u, 28 * u))
+	hud._panel(r, Color(0.05, 0.05, 0.12, 0.8), Color(0.95, 0.4, 0.3) if near else Color(1, 1, 1, 0.25), -1.0, 1.5)
+	if baubles:
 		var col: Color = Color(0.95, 0.2, 0.2).lerp(Color(0.04, 0.04, 0.05), orn_dark)
 		for k in 5:
-			hud.draw_circle(c + Vector2((k - 2) * 16 * u, sin(k * 1.3) * 3 * u), 6 * u, col.lightened(0.1 * (k % 2)))
-		hud._text(c + Vector2(-60 * u, 22 * u), "FIZZ" + ("  ·  ENEMIES NEAR" if orn_dark > 0.6 else ""), int(13 * u), Color(0.85, 0.95, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
-	# the clock during the night watch
-	if beat == 5 and shift >= 0:
+			var c := r.position + Vector2(18 + k * 15, 14 + sin(k * 1.3) * 2.0) * u
+			hud.draw_circle(c, 7 * u, Color(1, 1, 1, 0.55))  # a pale rim: black baubles still show
+			hud.draw_circle(c, 5.6 * u, col.lightened(0.1 * (k % 2)))
+		if near:
+			hud._text(r.position + Vector2(92, 19) * u, "ENEMIES NEAR", int(12 * u), Color(1.0, 0.8, 0.7))
+	if clock:
 		var hour: int = (SHIFTS[shift]["hour"] + checks / 2) % 24
-		var mins := 30 if checks % 2 == 1 else 0
 		var h12 := hour % 12
 		if h12 == 0:
 			h12 = 12
-		hud._text(Vector2(sz.x - 220 * u, 64 * u), "%d:%02d %s" % [h12, mins, "PM" if hour >= 12 else "AM"], int(22 * u), Color(0.8, 0.85, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 200 * u)
+		hud._text(r.position + Vector2(w1, 20) * u, "%d:%02d %s" % [h12, 30 if checks % 2 == 1 else 0, "PM" if hour >= 12 else "AM"], int(16 * u), Color(0.8, 0.85, 1.0), HORIZONTAL_ALIGNMENT_CENTER, 100 * u)
+	return 34 * u
 
 
 ## Fizz's ornaments: red baubles that darken as enemies come near, black when they're close.
@@ -389,6 +403,8 @@ func _cine_in() -> void:
 	add_child(cine_cam)
 	cine_cam.make_current()
 	main.hud.cinema = true
+	for s in spots:  # no job labels in the shot (the next prompt tick brings them back)
+		(s["label"] as Label3D).visible = false
 
 
 func _cine_out() -> void:
@@ -508,7 +524,7 @@ func _beat_trek() -> void:
 	await _fade(true)
 	stage = "infiltrate"
 	_go_team(0)
-	main.camera_rig.yaw = PI
+	main.camera_rig.yaw = 0.0
 	await _fade(false)
 	_mark("trek")
 	_objective(team_status(0))
@@ -632,8 +648,8 @@ func _beat_castle() -> void:
 	_mark("castle")
 	gate_open = false
 	_set_team([
-		{"id": "sneak", "name": "SNEAK", "toys": ["fizz", "smanbow"], "col": Color(0.75, 0.6, 1.0), "yaw": PI * 0.5},
-		{"id": "gate", "name": "GATE", "toys": ["william", "rudolph", "snorlax"], "col": Color(1.0, 0.6, 0.4), "yaw": PI},
+		{"id": "sneak", "name": "SNEAK", "toys": ["fizz", "smanbow"], "col": Color(0.75, 0.6, 1.0), "yaw": -PI * 0.5},
+		{"id": "gate", "name": "GATE", "toys": ["william", "rudolph", "snorlax"], "col": Color(1.0, 0.6, 0.4), "yaw": 0.0},
 	], Land.HOLLOW_OUT + Vector3(-4, 0, 4), {"gate": Land.GATE_WAIT})
 	for t in teams[1]["toys"]:
 		t.ai_post = Land.GATE_WAIT
@@ -648,7 +664,7 @@ func _beat_castle() -> void:
 	_cine_out()
 	stage = "infiltrate"
 	_go_team(0)
-	main.camera_rig.yaw = PI * 0.5
+	main.camera_rig.yaw = -PI * 0.5  # east, at the root hollow
 	main.hud.show_hint("Fizz's baubles darken when a Beast is near · tabs switch groups")
 
 
@@ -699,7 +715,7 @@ func _merge_rescue() -> void:
 	for id in ["william", "rudolph", "snorlax", "fizz", "smanbow"]:
 		ts.append(_toy(id))
 	var cur = main.player
-	teams = [{"def": {"id": "rescue", "name": "RESCUE", "toys": ["william", "rudolph", "snorlax", "fizz", "smanbow"], "col": Color(1.0, 0.75, 0.5), "yaw": PI}, "toys": ts, "floor": F, "idx": maxi(ts.find(cur), 0)}]
+	teams = [{"def": {"id": "rescue", "name": "RESCUE", "toys": ["william", "rudolph", "snorlax", "fizz", "smanbow"], "col": Color(1.0, 0.75, 0.5), "yaw": 0.0}, "toys": ts, "floor": F, "idx": maxi(ts.find(cur), 0)}]
 	team_i = -1
 	for t in ts:
 		t.ai_post = null
@@ -735,6 +751,13 @@ func _do_barricade(i: int) -> void:
 func hall_won() -> void:
 	_mark("hall_won")
 	jobs["grizzlemaw"] = true
+	var left: Array = []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.is_alive():
+			left.append("%s %.0fm" % [e.kind if "kind" in e else "?", e.global_position.distance_to(Land.CAGE)])
+	if not left.is_empty():
+		print("C7 hall_won with ", left)
+	_clear_enemies()  # the chief runs, so the rest scatter: nobody shoves Snorlax off the cage
 	radio("DRAGON", "About TIME. ...I'm fine. I'm totally fine. My wing's a bit... bent.", 3.6)
 	radio("SNORLAX", "I'll carry you. You're light. For a dragon.", 3.0)
 	_refresh_objective()
@@ -1059,7 +1082,7 @@ func _beat_escape() -> void:
 	await _say("DRAGON", "Sheepy, no— ...Sheepy, yes. Go. Be evil.", 2.8)
 	_cine_out()
 	_sleepers([])
-	_set_team([{"id": "run", "name": "SHEEPY", "toys": ["sheepy"], "col": Color(0.95, 0.95, 0.95), "yaw": PI}], Land.PORTALS[2] + Vector3(0, 0, -2))
+	_set_team([{"id": "run", "name": "SHEEPY", "toys": ["sheepy"], "col": Color(0.95, 0.95, 0.95), "yaw": 0.0}], Land.PORTALS[2] + Vector3(0, 0, -2))
 	for k in 6:
 		_wilden(Land.RUN[1] + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)), 0)
 	for k in 2:
@@ -1332,7 +1355,10 @@ func run_test(folder: String) -> void:
 	print("C7TEST boss=%s" % (bloom.boss != null))
 	_t_shot(folder, "C7", "c7_hall_fight")
 	await _test_boss(1)
-	await _test_job("snorlax", "free_dragon")
+	for k in 6:  # like a player: walk back and try again if you get knocked off it
+		await _test_job("snorlax", "free_dragon")
+		if times.has("dragon_free"):
+			break
 	while beat != 5 or stage != "infiltrate":
 		await _t_wait(0.3)
 		cine_skip = true
@@ -1419,6 +1445,30 @@ func _t_hittable():
 	return best
 
 
+## The fight bot only walks straight, so send it round the shack when the shack's in the way.
+func _bot_round_shack(goal: Vector3) -> bool:
+	var p = main.player
+	if p == null or p.is_down():
+		return false
+	var hw := Land.SHACK_W * 0.5 + 1.6
+	var hd := Land.SHACK_D * 0.5 + 1.2
+	var a: Vector3 = p.global_position - Land.SHACK
+	var g: Vector3 = goal - Land.SHACK
+	var blocked := false
+	for k in 21:
+		var q := a.lerp(g, k / 20.0)
+		if absf(q.x) < hw - 1.2 and absf(q.z) < hd - 0.8:
+			blocked = true
+	if not blocked:
+		return false
+	var side := 1.0 if a.x >= 0.0 else -1.0
+	var way := Vector3(side * (hw + 0.6), 0, a.z) if absf(a.x) < hw else Vector3(side * (hw + 0.6), 0, signf(g.z) * (hd + 0.6))
+	var to := way - Vector3(a.x, 0, a.z)
+	main.camera_rig.yaw = atan2(-to.x, -to.z)
+	p.move_input = Vector2(0, -1)
+	return true
+
+
 func _test_boss(n: int) -> void:
 	var t := 0.0
 	while bloom.boss == null and t < 20.0:
@@ -1428,7 +1478,8 @@ func _test_boss(n: int) -> void:
 	while bloom.boss != null and not bloom.fled and t < 300.0:
 		var b = bloom.boss
 		if fight_test:
-			_bot_fight(0.1, b)
+			if n == 1 or not _bot_round_shack(b.global_position):
+				_bot_fight(0.1, b)
 			if n == 1 and not night.lit_at(b.global_position) and randf() < 0.05:
 				for i in Land.BONFIRES.size():
 					if not night.is_lit("bon_%d" % i):

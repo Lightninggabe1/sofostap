@@ -28,6 +28,7 @@ var stick_active := false
 var u := 1.0
 var ts := 1.0  # touch scale for menus and the battle screen
 var bs := 1.0  # fighting-button scale (the size option: S / M / L)
+var chat_bottom := 0.0  # where the objective, hint and radio stack ends (banners go below it)
 var pk := 1.0  # pixels per iPhone point: the touch layout is placed in points (see _layout)
 var stick_r := 85.0  # move stick reach, in pixels
 const BUTTON_SIZES := {"S": 0.85, "M": 1.0, "L": 1.18}
@@ -585,6 +586,18 @@ func _process(delta: float) -> void:
 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	var tick := s.find("✓")
+	if tick >= 0:
+		# the web font has no tick (it shows a broken box), so draw one in the gap
+		s = s.replace("✓", "   ")
+		var x := pos.x + font.get_string_size(s.substr(0, tick), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var over := width - font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		if width > 0.0 and align == HORIZONTAL_ALIGNMENT_CENTER:
+			x += over * 0.5
+		elif width > 0.0 and align == HORIZONTAL_ALIGNMENT_RIGHT:
+			x += over
+		var o := Vector2(x, pos.y)
+		draw_polyline(PackedVector2Array([o + Vector2(0.08, -0.34) * size, o + Vector2(0.28, -0.1) * size, o + Vector2(0.66, -0.64) * size]), col, size * 0.13, true)
 	draw_string_outline(font, pos, s, align, width, size, maxi(int(5 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.7))
 	draw_string(font, pos, s, align, width, size, col)
 
@@ -744,7 +757,7 @@ func _draw() -> void:
 		var cy := 106.0 * pk
 		_text(Vector2(cx - 300 * u, cy), "%d" % combo, s, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 300 * u - 70 * u)
 		_text(Vector2(cx - 66 * u, cy - 4 * u), "HITS", int(16 * u), SUB)
-	_draw_banner(sz, sz.y * (0.3 if mission else 0.2))
+	_draw_banner(sz, maxf(sz.y * 0.3, chat_bottom + 4 * u) if mission else sz.y * 0.2)
 	if not show_touch:
 		_draw_ability_strip(sz, m)
 		if life_t < 14.0:
@@ -1322,6 +1335,8 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 		draw_circle(r2.position + Vector2(18 * u, 16 * u), 5 * u, GOLD)
 		_text(r2.position + Vector2(32 * u, 21 * u), objective, fs, TEXT)
 		y += 40 * u
+	if mission.has_method("hud_row"):  # the chapter's own gauge (chapter 7: baubles and the clock)
+		y += mission.hud_row(self, sz, y)
 	# how to play, early on
 	if hint_t > 0.0 and hint_text != "":
 		var a6 := clampf(hint_t / 1.5, 0.0, 1.0)
@@ -1350,6 +1365,8 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 		_text(r3.position + Vector2(56 * u, 18 * u), radio_who, int(12 * u), Color(_speaker_col(radio_who), a))
 		for li in lines.size():
 			_text(r3.position + Vector2(56 * u, 22 * u + (li + 1) * fs3 * 1.15), lines[li], fs3, Color(TEXT, a))
+		y += h + 6 * u
+	chat_bottom = y
 	# what you can do right here
 	if mission.prompt_text != "":
 		var fs4 := int(17 * u)
@@ -1357,7 +1374,15 @@ func _draw_mission(sz: Vector2, m: float) -> void:
 		if mission.prompt_usable and not show_touch:
 			txt = "E · " + txt
 		var w4 := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs4).x + 44 * u
-		var r4 := Rect2(Vector2(sz.x * 0.5 - w4 * 0.5, sz.y * 0.64), Vector2(w4, 38 * u))
+		var mid := sz.x * 0.5
+		if show_touch:  # keep it between the stick and the ultimate, shrinking long ones to fit
+			var left := stick_center.x + stick_r + 10 * pk
+			var right: float = buttons["ultimate"]["c"].x - buttons["ultimate"]["r"] - 10 * pk
+			while w4 > right - left and fs4 > int(11 * u):
+				fs4 -= 1
+				w4 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs4).x + 44 * u
+			mid = clampf(mid, left + w4 * 0.5, maxf(right - w4 * 0.5, left + w4 * 0.5))
+		var r4 := Rect2(Vector2(mid - w4 * 0.5, sz.y * 0.64), Vector2(w4, 38 * u))
 		var usable: bool = mission.prompt_usable
 		_panel(r4, PANEL, Color(0.5, 0.85, 1.0) if usable else EDGE, -1.0, 2.0)
 		_label(r4, txt, fs4, TEXT if usable else SUB)

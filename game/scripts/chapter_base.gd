@@ -219,6 +219,8 @@ func _prompt_tick(delta: float) -> void:
 		var ready: bool = s["ready"].call()
 		var l: Label3D = s["label"]
 		l.visible = ready or s["who"] != ""
+		# full size from 7 m away; nearer than that it shrinks, so it never fills a phone screen
+		l.pixel_size = 0.005 * clampf(l.global_position.distance_to(main.camera_rig.cam.global_position) / 7.0, 0.3, 1.0)
 		l.modulate = s["col"] if ready else Color(0.6, 0.6, 0.7, 0.6)
 		l.text = ("◆ " + s["verb"]) if ready else ("◇ " + s["verb"] + " (LOCKED)")
 		var d: float = (p.global_position - s["pos"]).length()

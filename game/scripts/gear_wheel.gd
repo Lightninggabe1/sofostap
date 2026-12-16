@@ -345,7 +345,8 @@ func _draw() -> void:
 		draw_circle(badge, 12.0 * u, col)
 		_text(badge + Vector2(-12 * u, 6 * u), SLOT_KEY[e["slot"]], int(14 * u), Color(0.08, 0.05, 0.12), 24 * u)
 		if e["on"] and e["pick"]:
-			_text(c + Vector2(cos(mid), sin(mid)) * (ri + 16.0 * u) + Vector2(-20 * u, 6 * u), "✓", int(18 * u), col, 40 * u)
+			var o := c + Vector2(cos(mid), sin(mid)) * (ri + 16.0 * u)  # drawn: the web font has no tick
+			draw_polyline(PackedVector2Array([o + Vector2(-6, 0) * u, o + Vector2(-2, 5) * u, o + Vector2(6, -6) * u]), col, 2.6 * u, true)
 	# the middle: what's lit, what it does
 	draw_circle(c, ri - 6.0 * u, Color(0.09, 0.06, 0.14, 0.96))
 	var p = _player()

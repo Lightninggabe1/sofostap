@@ -72,8 +72,11 @@ func _make(at: Vector3):
 	var e = ch.foes.beast(at, 2)
 	e.set_meta("boss", true)
 	e.set_meta("never_freeze", true)
-	e.max_hp = 7600.0 if round_n == 1 else 1600.0  # fight-test bot: about 70 s and 100 s
+	# fight-test bot: 60–120 s each. Finishers take a share of his health, so round 1's length
+	# comes from how big that share is, not from the health
+	e.max_hp = 12000.0 if round_n == 1 else 1700.0
 	e.hp = e.max_hp
+	e.finish_bite = 0.06 if round_n == 1 else 0.12
 	e.stagger_max = 220.0
 	e.damage = 24.0
 	e.windup_time = 1.25
@@ -144,7 +147,6 @@ func _shack_tick(delta: float) -> void:
 		if pulling <= 0.0:
 			boss.process_mode = Node.PROCESS_MODE_INHERIT
 			FX.puff(ch.Land.SHACK + Vector3(0, 3.6, -3), Color(0.45, 0.35, 0.25), 12)
-			ch.radio("BRUNO", "He's tearing the roof! Hit him while he's at it!", 2.5)
 		return
 	boss.hp_floor = maxf(boss.hp, 1.0)  # turned to face you, he shrugs it off
 	if dark_hint_t <= 0.0 and (boss.global_position - ch.main.player.global_position).length() < 4.0:
@@ -153,14 +155,17 @@ func _shack_tick(delta: float) -> void:
 		ch.main.hud.show_hint("Wait for him to go for the roof: then his back is open")
 	pull_t -= delta
 	if pull_t <= 0.0:
-		pull_t = 15.0
-		pulling = 6.0
+		# he tires: the longer it drags on, the sooner he goes back and the longer he heaves
+		var tired := clampf((fight_t - 45.0) / 45.0, 0.0, 1.0)
+		pulling = lerpf(6.0, 10.0, tired)
+		pull_t = lerpf(15.0, 13.0, tired)
 		# he lumbers to the shack's back wall and heaves at the roof
 		boss.process_mode = Node.PROCESS_MODE_DISABLED
 		var to: Vector3 = ch.Land.SHACK + Vector3(0, 0, -ch.Land.SHACK_D * 0.5 - 1.4)
 		var tw := create_tween()
 		tw.tween_property(boss, "global_position", Vector3(to.x, boss.global_position.y, to.z), 1.0)
 		boss.rotation.y = PI
+		ch.radio("BRUNO", "He's tearing the roof! Hit him while he's at it!", 2.5)
 		ch.main.hud.show_banner("HE'S AT THE ROOF", "His back is open: hit him now!", 2.0)
 
 

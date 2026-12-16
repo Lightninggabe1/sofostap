@@ -442,10 +442,6 @@ func _yard() -> void:
 	skull(bp + Vector3(1.2, 0.2, 0.8), 2.0, 1.1)
 	b("ball", bp + Vector3(0, 0.3, 0), BONE_DK, Vector3(3.6, 0.9, 3.4))
 	solid(Vector3(4.0, 1.0, 4.0), bp)
-	# the barricades get their lashing: bones crossed on the boards
-	for bc in Land.BARRICADES:
-		for k in 3:
-			b("box", (bc as Vector3) + Vector3(-2.4 + k * 2.4, 1.0, 0.55), BONE_DK, Vector3(0.14, 2.4, 0.08), 0.0, 0.0, 0.5 * (1 if k % 2 else -1))
 	# the winch: a bone wheel and its chain up to the gate
 	var w := Land.WINCH
 	b("ring", w + Vector3(0, 1.4, 0), BONE, Vector3(1.6, 1.6, 1.6), 0.0, 0.0, PI * 0.5)

@@ -160,6 +160,8 @@ func _to_screen(w: Vector3, at: Vector3, yaw: float, c: Vector2, k: float) -> Ve
 
 
 func _draw() -> void:
+	if hud == null or hud.main == null or hud.main.player == null:
+		return  # the first frame can draw before any toy is in (the battle, the maps)
 	var d := disc()
 	var c: Vector2 = d["c"]
 	var r: float = d["r"]
