@@ -2,7 +2,7 @@ extends SceneTree
 ## Photographs every toy's face and every piece of furniture for the menus.
 ##   Godot --path game -s tools/photo_booth.gd      (opens a small window for a few seconds)
 ## Writes game/ui/faces/<toy>.webp and game/ui/pieces/<id>.webp, 128 px, see-through background.
-## ONLY=clock,fizz takes just those. Run it again after adding a toy or a row to roam_data.gd FURNITURE.
+## ONLY=clock,fizz takes just those (ONLY=hats: every hat). Run it again after adding a toy or a row to roam_data.gd FURNITURE.
 
 const PX := 128
 
@@ -69,6 +69,16 @@ func _run() -> void:
 		await process_frame
 		var b := _box(n)
 		await _snap(vp, cam, b.get_center(), b.size.length() * 0.92, Vector3(0.62, 0.55, 1), "res://ui/pieces/%s.webp" % f["id"])
+		n.free()
+	for h in load("res://scripts/hats.gd").LIST:
+		if not only.is_empty() and not h[0] in only and not "hats" in only:
+			continue
+		var n: Node3D = load("res://scripts/hats.gd").make(h[0])
+		vp.add_child(n)
+		n.rotation.y = PI - 0.45
+		await process_frame
+		var b := _box(n)
+		await _snap(vp, cam, b.get_center(), maxf(b.size.x, b.size.y) * 1.25, Vector3(0.1, 0.3, 1), "res://ui/pieces/hat_%s.webp" % h[0])
 		n.free()
 	quit()
 

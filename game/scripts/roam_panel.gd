@@ -203,6 +203,14 @@ func _act(a: String) -> void:
 		"coach":
 			close()
 			ch.main.travel(q[1])
+		"hats":
+			slot = int(q[1])
+			tab = "hats"
+		"wear":
+			var no: String = ch.wear(pick[slot], q[1])
+			if no != "":
+				_say(no)
+				SFX.play("ui_back", -6.0)
 		"brew":
 			ch.brew(q[1])
 		"piece":
@@ -362,7 +370,7 @@ func _draw() -> void:
 	else:
 		for tb in TABS:
 			var r := Rect2(Vector2(x, y), Vector2(122 * u, 48 * u))
-			var on: bool = tab == tb[0]
+			var on: bool = tab == tb[0] or (tab == "hats" and tb[0] == "squad")
 			_box(r, GOLD if on else CARD, EDGE, 14.0, 0.0 if on else 1.5)
 			_t(r.position + Vector2(0, 32 * u), tb[1], 19, Color(0.13, 0.07, 0.02) if on else TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 			items.append({"rect": r, "act": "tab:" + tb[0], "on": true})
@@ -388,6 +396,8 @@ func _draw() -> void:
 			_draw_album(body)
 		"badges":
 			_draw_badges(body)
+		"hats":
+			_draw_hats(body)
 		"brew":
 			_draw_brew(body)
 
@@ -486,6 +496,8 @@ func _draw_squad(b: Rect2) -> void:
 		_box(Rect2(bar.position, Vector2(maxf(bar.size.x * Stash.level_ratio(id), 9 * u), bar.size.y)), Color(0.6, 0.75, 1.0), Color.TRANSPARENT, 5.0)
 		_t(r.position + Vector2(120 * u, 108 * u), "Health %d · Power +%d%%" % [int(kits[id]["hp"] * Stash.might(id)), int(round((Stash.might(id) - 1.0) * 100.0))], 14, SUB)
 		items.append({"rect": r, "act": "slot:%d" % i, "on": true})
+		if not kits[id].get("ally", false):
+			_button(Rect2(Vector2(r.end.x - 74 * u, r.position.y + 10 * u), Vector2(64 * u, 40 * u)), "Hats", "hats:%d" % i, true, Color(1.0, 0.7, 0.8), 15)
 	_t(b.position + Vector2(0, 156 * u), "Tap a place above, then a toy to fill it", 16, SUB)
 	var ids: Array = kits.keys().filter(func(k): return not kits[k].get("ally", false))
 	var cols := 10
@@ -731,6 +743,40 @@ func _draw_album(b: Rect2) -> void:
 		var f: Array = Games.favour(id)
 		var want: String = "A true friend" if f.is_empty() else ("Say hello first" if not (Stash.d["seen"] as Dictionary).has("met_" + id) else "Would like " + _wants(f))
 		_t(r.position + Vector2(64 * u, 45 * u), want, 13, GREEN if want.begins_with("Would") and Games.can_do(f) else SUB)
+
+
+## The hat shop: twelve hats for whichever of the squad you opened it for.
+func _draw_hats(b: Rect2) -> void:
+	var id: String = pick[slot]
+	var name: String = str(ch.main.ToyScript.KITS[id]["name"]).capitalize()
+	for i in 3:
+		var c := b.position + Vector2((46 + i * 92) * u, 46 * u)
+		if i == slot:
+			draw_circle(c, 43 * u, GOLD)
+		_toy_face(pick[i], c, 38 * u)
+		items.append({"rect": Rect2(c - Vector2(45, 45) * u, Vector2(90, 90) * u), "act": "hats:%d" % i, "on": true})
+	_t(b.position + Vector2(296 * u, 40 * u), "A hat for %s" % name, 25, TEXT)
+	_t(b.position + Vector2(296 * u, 66 * u), "Buy it once and any of your toys can wear it. Tap it again to take it off.", 15, SUB)
+	_button(Rect2(Vector2(b.end.x - 100 * u, b.position.y + 10 * u), Vector2(100 * u, 46 * u)), "Squad", "tab:squad", true, Color(0.75, 0.62, 1.0), 18)
+	var cw := (b.size.x - 50 * u) / 6.0
+	var rh := 200.0 * u
+	for i in Hats.LIST.size():
+		var h: Array = Hats.LIST[i]
+		var r := Rect2(b.position + Vector2((i % 6) * (cw + 10 * u), 104 * u + (i / 6) * (rh + 12 * u)), Vector2(cw, rh))
+		var on: bool = Hats.worn(id) == h[0]
+		var mine := Stash.get_n("hats", h[0]) > 0
+		_box(r, CARD_ON if on else CARD, GOLD if on else EDGE, 14.0, 2.5 if on else 1.0)
+		var tex := preload("res://scripts/portraits.gd")._get_tex("res://ui/pieces/hat_%s.webp" % h[0])
+		draw_circle(r.position + Vector2(cw * 0.5, 64 * u), 52 * u, Color(0.62, 0.56, 0.78, 0.5))  # so the black ones show
+		if tex:
+			draw_texture_rect(tex, Rect2(r.position + Vector2(cw * 0.5 - 56 * u, 8 * u), Vector2(112, 112) * u), false)
+		_t(Vector2(r.position.x, r.position.y + 142 * u), h[1], 16, TEXT, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		if on or mine:
+			_t(Vector2(r.position.x, r.position.y + 172 * u), "Wearing it" if on else "Put it on", 15, GREEN if on else GOLD, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		else:
+			ch.coin(self, r.position + Vector2(cw * 0.5 - 24 * u, 167 * u), 10 * u)
+			_t(r.position + Vector2(cw * 0.5 - 8 * u, 173 * u), str(h[2]), 17, Color(1.0, 0.86, 0.5) if Stash.gold() >= int(h[2]) else Color(0.9, 0.45, 0.45))
+		items.append({"rect": r, "act": "wear:" + h[0], "on": true})
 
 
 func _draw_badges(b: Rect2) -> void:

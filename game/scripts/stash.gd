@@ -32,6 +32,8 @@ static func _fresh() -> Dictionary:
 		"best": {},        # lantern runs (seconds), the Long Night (waves), hide and seek (seconds left)
 		"fish": {},        # fish id -> in the bag now
 		"caught": {},      # fish id -> how many ever
+		"hats": {},        # hat id -> bought
+		"wears": {},       # toy id -> hat id
 		"hugs": {},        # toy id -> hugs given
 		"badges": [],      # badges sewn on
 		"hearts": {},      # toy id -> favours done

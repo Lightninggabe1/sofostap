@@ -13,11 +13,9 @@ const LIST := [
 	["ghost", "Just the wind", "Three stars on 3 infiltrations", 3, 60, "toy"],
 	["guard", "Not on my watch", "Three stars on a defend job", 1, 50, "shield"],
 	["night", "Still standing", "Beat 9 waves in one endless job", 9, 80, "shield"],
-	["level5", "Well loved", "Get a toy to level 5", 5, 60, "heart"],
 	["level10", "Best toy ever", "Get a toy to level 10", 10, 150, "heart"],
 	["pick", "Green paws", "Pick 60 plants", 60, 40, "leaf"],
 	["brew", "Snowy's apprentice", "Brew 15 potions", 15, 60, "flask"],
-	["fish", "Gone fishing", "Catch 10 different fish", 10, 50, "fish"],
 	["fishall", "Nothing left to catch", "Catch every fish there is", 0, 120, "fish"],
 	["runs", "Light on your feet", "Gold on 5 lantern runs", 5, 80, "bolt"],
 	["buttons", "Button box", "Find 20 moon buttons", 20, 80, "button"],
@@ -25,6 +23,8 @@ const LIST := [
 	["cosy", "Home sweet home", "Get your room to 60 cosy", 60, 60, "home"],
 	["photo", "Say cheese", "Take a photo", 1, 15, "camera"],
 	["hug", "Group hug", "Hug 8 different toys", 8, 40, "heart"],
+	["rescue", "To the rescue", "Help a friend in trouble", 1, 25, "shield"],
+	["star", "Make a wish", "Find a fallen star", 1, 25, "star"],
 	["storm", "Rain or shine", "Win a job in the rain", 1, 30, "drop"],
 	["gold", "Deep pockets", "Earn 2000 gold", 2000, 60, "button"],
 	["rainbow", "Somewhere over it", "See a rainbow", 1, 25, "bow"],
@@ -81,14 +81,14 @@ static func count(id: String, ch) -> int:
 		"night":
 			for k in ["waves", "waves_quincer", "waves_balaria"]:
 				n = maxi(n, int((d["best"] as Dictionary).get(k, 0)))
-		"level5", "level10":
+		"level10":
 			for k in d["xp"]:
 				n = maxi(n, Stash.level(k))
 		"pick":
 			n = int(d["picked"])
 		"brew":
 			n = int(d["brewed"])
-		"fish", "fishall":
+		"fishall":
 			for f in d["caught"]:
 				n += int(int(d["caught"][f]) > 0)
 		"runs":
@@ -108,7 +108,7 @@ static func count(id: String, ch) -> int:
 			n = int(d["earned"])
 		"cosy":
 			n = ch.room.cosy() if ch and ch.get("room") else 0
-		_:  # the ones that just happen: photo, rainbow, splash, rain
+		_:  # the ones that just happen: photo, rainbow, splash, storm, rescue, star
 			n = int(d["seen"].get("did_" + id, false))
 	return n
 

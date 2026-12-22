@@ -7,6 +7,7 @@ extends "res://scripts/chapter6.gd"
 
 const R := preload("res://scripts/roam_data.gd")
 const WeatherScript := preload("res://scripts/weather.gd")
+const HappeningsScript := preload("res://scripts/happenings.gd")
 const DayScript := preload("res://scripts/daylight.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const PanelScript := preload("res://scripts/roam_panel.gd")
@@ -20,6 +21,7 @@ var TABLE: Vector3
 var DOOR: Vector3
 var day  # daylight.gd
 var sky  # weather.gd
+var extra  # happenings.gd
 var toast: Array = []  # the badge just earned, and how long it's been up
 var toast_t := 0.0
 var badge_t := 3.0
@@ -193,6 +195,8 @@ func build() -> void:
 	games = GamesScript.new(self)
 	add_child(games)
 	games.build()
+	extra = HappeningsScript.new(self)
+	add_child(extra)
 	lap("games.build")
 	_fixed_spots()
 	_add_hug_spot()
@@ -246,6 +250,7 @@ func fit(t) -> void:
 	t.max_hp = roundf(t.kit["hp"] * k)
 	if full:
 		t.hp = t.max_hp
+	Hats.dress(t.model, t.kit_id)
 
 
 func warm_up(cam: Camera3D) -> void:
@@ -508,11 +513,35 @@ func _hide_buttons() -> void:
 
 
 ## A toy that stands about: just its model (no fighting, no AI).
+## Buy a hat (once) and put it on, or take it off if they're already wearing it. "" or why not.
+func wear(toy: String, hat: String) -> String:
+	if Hats.worn(toy) == hat:
+		Stash.d["wears"].erase(toy)
+	else:
+		if Stash.get_n("hats", hat) == 0:
+			var price := int(Hats.row(hat)[2])
+			if Stash.gold() < price:
+				return "%d more gold needed" % (price - Stash.gold())
+			Stash.add_gold(-price)
+			Stash.add("hats", hat, 1)
+			SFX.play("coin")
+		Stash.d["wears"][toy] = hat
+	for t in main.toys:
+		if t.kit_id == toy:
+			Hats.dress(t.model, toy)
+	if friends.has(toy):
+		Hats.dress(friends[toy]["node"].get_child(0), toy)
+	SFX.play("ui_order", -4.0)
+	Stash.save()
+	return ""
+
+
 func still_toy(id: String, parent: Node3D, at: Vector3, yaw: float) -> Node3D:
 	var n := Portraits.make(main.ToyScript.KITS[id])
 	n.set_meta("toy", id)
 	n.set_meta("keep", true)
 	parent.add_child(n)
+	Hats.dress(n.get_child(0), id)
 	n.global_position = at
 	n.rotation.y = yaw
 	Plush.add_ground_shadow(n, 0.45)
@@ -775,6 +804,7 @@ func _process(delta: float) -> void:
 			pick_pop.erase(q)
 	director.tick(delta)
 	games.tick(delta)
+	extra.tick(delta)
 	_freeze_far(delta)
 	brawl = director.brawling()
 	if director.sneaking():
@@ -817,7 +847,7 @@ func _process(delta: float) -> void:
 ## Stand still by one of your squad for a moment and you can hug them: a little health and a little ultimate each.
 func _hug_tick(delta: float) -> void:
 	var p = main.player
-	still_t = 0.0 if p.move_input.length() > 0.1 or director.busy() or room.editing or p.is_down() else still_t + delta
+	still_t = 0.0 if p.move_input.length() > 0.1 or director.busy() or extra.on() or room.editing or p.is_down() else still_t + delta
 	hug_with = null
 	if still_t > 2.0 and calm > 0.9:
 		var bd := 2.3
@@ -831,7 +861,7 @@ func _hug_tick(delta: float) -> void:
 			s["pos"] = (p.global_position + hug_with.global_position) * 0.5 if hug_with else Vector3(0, -500, 0)
 			(s["label"] as Label3D).global_position = (hug_with.global_position + Vector3(0, 1.75, 0)) if hug_with else s["pos"]
 			if hug_with:
-				s["text"] = "Hug %s" % hug_with.display_name()
+				s["text"] = "Hug %s" % hug_with.display_name().capitalize()
 
 
 func _hug() -> void:
@@ -878,7 +908,7 @@ func _hug() -> void:
 		t.hp = minf(t.hp + 15.0, t.max_hp)
 		t.ult = minf(t.ult + 8.0, 100.0)
 	if is_instance_valid(b):
-		pop(["%s squeezes back", "%s needed that", "%s won't let go"].pick_random() % b.display_name(), Color(1.0, 0.7, 0.8))
+		pop(["%s squeezes back", "%s needed that", "%s won't let go"].pick_random() % b.display_name().capitalize(), Color(1.0, 0.7, 0.8))
 		Stash.add("hugs", b.kit_id, 1)
 		save_t = minf(save_t, 1.5)
 
@@ -894,7 +924,7 @@ func _badge_tick(delta: float) -> void:
 	badge_t = 1.5
 	if sky.bow > 0.7 and not in_room:
 		Badges.did("rainbow")
-	if director.busy() or not director.result.is_empty() or panel.is_open or games.on() or room.editing:
+	if director.busy() or not director.result.is_empty() or main.hud.banner_t > 0.0 or panel.is_open or games.on() or room.editing:
 		return
 	var row := Badges.earned(self)
 	if not row.is_empty():
@@ -1034,7 +1064,7 @@ func _refresh_objective() -> void:
 	if director.busy():
 		_objective(director.objective())
 		return
-	_objective(suggestion()[0])
+	_objective(extra.objective() if extra != null and extra.on() else suggestion()[0])
 
 
 ## What to do next, for anyone who isn't sure: [words, where].
@@ -1074,12 +1104,14 @@ func minimap_goal() -> Variant:
 		return games.goal()
 	if director.busy():
 		return director.goal()
-	return suggestion()[1]
+	return extra.at if extra.on() else suggestion()[1]
 
 
 func on_wipe() -> void:
 	if games.on():
 		games.stop()
+	if extra.on():
+		extra.stop()
 	director.on_wipe()
 
 
@@ -1135,7 +1167,7 @@ func _draw_toast(hud, sz: Vector2) -> void:
 	var k := clampf(toast_t / 0.35, 0.0, 1.0) * clampf((4.2 - toast_t) / 0.35, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 3.0)
 	var w := 330 * u
-	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, sz.y * 0.2 - (1.0 - k) * 30 * u), Vector2(w, 74 * u))
+	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, sz.y * 0.3 - (1.0 - k) * 30 * u), Vector2(w, 74 * u))
 	hud._panel(r, Color(hud.PANEL, 0.94 * k), Color(hud.GOLD, k))
 	if k > 0.5:
 		Badges.draw_patch(hud, toast, r.position + Vector2(42 * u, 37 * u), 27 * u * minf(1.0, 0.7 + 0.3 * k), true)

@@ -27,6 +27,8 @@ func run(chapter, folder: String) -> void:
 	AudioServer.set_bus_mute(0, true)
 	var tree: SceneTree = ch.get_tree()
 	Stash.reset_for_test()
+	ch.extra.fixed = true  # nothing happens by itself while we're checking
+	ch.sky.fixed = true
 	await ch._t_wait(1.0)
 	_ok(ch.stage == "roam" and ch.main.toys.size() == 3, "starts in Glenwood with three toys")
 	await _shot(folder, "roam_start")
@@ -37,6 +39,8 @@ func run(chapter, folder: String) -> void:
 		await _jobs(folder)
 	if part in ["", "d"]:
 		await _games(folder)
+	if part in ["", "e"]:
+		await _extras(folder)
 	if part == "e":
 		await _hugs(folder)
 	if part in ["", "c"] and ch.has_room():
@@ -74,7 +78,7 @@ func _world(folder: String) -> void:
 	await ch._test_use("talk_" + f[0])
 	_ok((Stash.d["seen"] as Array).has("met_" + f[0]) if Stash.d["seen"] is Array else Stash.d["seen"].has("met_" + f[0]), "talking to " + f[0])
 	# panels: every tab draws, and the travel button works
-	for tab in ["jobs", "squad", "travel", "bag", "album", "badges", "brew"]:
+	for tab in ["jobs", "squad", "travel", "bag", "album", "badges", "hats", "brew"]:
 		ch.panel.open(tab)
 		await tree.process_frame
 		await tree.process_frame
@@ -92,6 +96,18 @@ func _world(folder: String) -> void:
 	_ok(ch.main.toys[0].kit_id == "hedwig" and ch.main.player != null and is_instance_valid(ch.main.player), "squad swapped")
 	ch.set_squad(["ellen", "william", "sheepy"])
 	await ch._t_wait(0.5)
+	# hats: buy one, wear it, take it off
+	Stash.add_gold(500)
+	for id in ["ellen", "sheepy", "william"]:
+		ch.wear(id, {"ellen": "bow", "sheepy": "wizard", "william": "crown"}[id])
+	_ok(Hats.worn("ellen") == "bow" and Stash.get_n("hats", "crown") == 1 and ch.main.toys.all(func(t): return t.model.has_meta("hat")), "everyone wears their hat")
+	var purse := Stash.gold()
+	ch.wear("william", "bow")
+	_ok(Stash.gold() == purse and Hats.worn("william") == "bow", "a hat is paid for once")
+	ch.wear("william", "bow")
+	_ok(Hats.worn("william") == "" and not ch.main.toys[1].model.has_meta("hat"), "and comes off again")
+	ch.wear("william", "crown")
+	await _shot(folder, "roam_hats_on")
 	# night
 	ch.day.clock = 0.95
 	ch.day.apply()
@@ -191,6 +207,54 @@ func _sky_test(folder: String) -> void:
 	for row in Badges.LIST:
 		if Badges.count(row[0], ch) > Badges.goal(row) and not Badges.has(row[0]) and row[0] != "job":
 			_ok(false, "badge %s was earned but not given" % row[0])
+
+
+## The small things that happen by themselves: trouble, a falling star, the end of the rainbow.
+func _extras(folder: String) -> void:
+	var x = ch.extra
+	ch.travel_to(ch.HOME, PI)
+	await ch._t_wait(1.0)
+	_ok(not x.begin("trouble"), "no trouble before the first job")
+	Stash.d["missions"][R.MISSIONS[0]["id"]] = {"wins": 1, "stars": [1, 0, 0]}
+	for what in ["star", "pot", "trouble"]:
+		if what == "star":
+			ch.day.clock = 0.0
+		else:
+			ch.day.clock = 0.5
+		var ok: bool = x.begin(what)
+		for f in R.FRIENDS:  # nobody near enough from here: ask from further along
+			if not ok:
+				ch.main.player.global_position = f[1] + Vector3(0, 0.1, 22)
+				ok = x.begin(what)
+		_ok(ok and x.on() and ch.minimap_goal() == x.at, "%s starts, and the map points at it" % what)
+		await ch._t_wait(2.0)
+		var gold := Stash.gold()
+		for k in 8:  # a few steps away, on dry ground
+			var by: Vector3 = x.at + Vector3(0, 0.1, 5.5).rotated(Vector3.UP, k * TAU / 8.0)
+			if not ch.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(by + Vector3(0, 0.6, 0), by - Vector3(0, 0.7, 0), 1)).is_empty() and preload("res://scripts/scans.gd").clear_at(ch, by):
+				ch.main.player.global_position = by
+				ch.main.camera_rig.yaw = k * TAU / 8.0
+				break
+		await ch._t_wait(0.7)
+		await _shot(folder, "x_" + what)
+		if what == "trouble":
+			_ok(x.awake and x.foes.size() == 3, "three soldiers wake up when you come")
+			await ch._t_wait(1.0)
+			ch._t_kill_all(ch.F)
+		else:
+			ch.main.player.global_position = x.at + Vector3(0.5, 0.1, 0)
+		await ch._t_wait(1.0)
+		_ok(not x.on() and x.done.get(what, 0) == 1 and Stash.gold() > gold, "%s pays (+%d gold)" % [what, Stash.gold() - gold])
+	x.begin("star")
+	x.left = 0.1
+	await ch._t_wait(0.5)
+	_ok(not x.on() and x.node == null, "a star goes out if nobody comes")
+	x.begin("trouble")
+	ch.director.begin(R.MISSIONS[0]["id"], 0)
+	await ch._t_wait(0.3)
+	_ok(not x.on() and x.foes.is_empty(), "taking a job calls it off")
+	ch.director.on_wipe()
+	await ch._t_wait(5.0)
 
 
 func _hugs(folder: String) -> void:
