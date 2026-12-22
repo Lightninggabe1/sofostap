@@ -185,11 +185,58 @@ func _process(_delta: float) -> void:
 
 # ---------- furniture ----------
 
+## A piece's model: a prop from the packs, or one built here (prizes you can't buy).
+static func model_of(f: Dictionary) -> Node3D:
+	if f["path"] != "quincer_clock":
+		return (load("res://assets/" + f["path"]) as PackedScene).instantiate()
+	# Rivett's clock: a tall case, a big pale face stopped at a quarter past six, two brass bells
+	var n := Node3D.new()
+	var wood := Perf.mat(Color(0.4, 0.26, 0.16), 0.6)
+	var brass := Perf.mat(Color(0.9, 0.68, 0.26), 0.35)
+	var dark := Perf.mat(Color(0.12, 0.1, 0.12), 0.6)
+	var add := func(mesh: Mesh, mat: Material, at: Vector3, rot := Vector3.ZERO) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = at
+		mi.rotation = rot
+		n.add_child(mi)
+	var box := func(s: Vector3) -> BoxMesh:
+		var m := BoxMesh.new()
+		m.size = s
+		return m
+	var disc := func(r: float, h: float) -> CylinderMesh:
+		var m := CylinderMesh.new()
+		m.top_radius = r
+		m.bottom_radius = r
+		m.height = h
+		m.radial_segments = 24
+		return m
+	add.call(box.call(Vector3(0.8, 0.22, 0.5)), wood, Vector3(0, 0.11, 0))
+	add.call(box.call(Vector3(0.6, 1.3, 0.38)), wood, Vector3(0, 0.85, 0))
+	add.call(box.call(Vector3(0.4, 0.95, 0.02)), dark, Vector3(0, 0.85, 0.2))
+	add.call(box.call(Vector3(0.03, 0.6, 0.03)), brass, Vector3(0, 0.95, 0.22))
+	add.call(disc.call(0.11, 0.04), brass, Vector3(0, 0.62, 0.22), Vector3(PI * 0.5, 0, 0))
+	add.call(disc.call(0.44, 0.36), wood, Vector3(0, 1.86, 0), Vector3(PI * 0.5, 0, 0))
+	add.call(disc.call(0.38, 0.04), Perf.mat(Color(0.95, 0.92, 0.82), 0.7), Vector3(0, 1.86, 0.19), Vector3(PI * 0.5, 0, 0))
+	for k in 12:
+		var a := k * TAU / 12.0
+		add.call(box.call(Vector3(0.025, 0.07 if k % 3 == 0 else 0.04, 0.02)), dark, Vector3(sin(a) * 0.32, 1.86 + cos(a) * 0.32, 0.215), Vector3(0, 0, -a))
+	add.call(box.call(Vector3(0.035, 0.2, 0.02)), dark, Vector3(0.0, 1.76, 0.225))
+	add.call(box.call(Vector3(0.28, 0.025, 0.02)), dark, Vector3(0.13, 1.86, 0.225))
+	for s in [-1.0, 1.0]:
+		var bell := SphereMesh.new()
+		bell.radius = 0.13
+		bell.height = 0.26
+		add.call(bell, brass, Vector3(s * 0.22, 2.32, 0))
+	return n
+
+
 func _put(id: String, x: float, z: float, q: int) -> Dictionary:
 	var f := R.furniture(id)
 	var n := Node3D.new()
 	add_child(n)
-	var inst: Node3D = (load("res://assets/" + f["path"]) as PackedScene).instantiate()
+	var inst := model_of(f)
 	n.add_child(inst)
 	inst.scale = Vector3.ONE * float(f["s"])
 	PalaceLife.paint_props(inst)

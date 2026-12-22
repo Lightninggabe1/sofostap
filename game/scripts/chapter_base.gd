@@ -1104,4 +1104,4 @@ func _bot_fight(delta: float, focus = null) -> void:
 		elif randf() < delta * 1.2:
 			p.press(["ability_1", "ability_2", "ultimate"].pick_random())
 		else:
-			p.press("light")
+			p.press("heavy" if target.get("kind") == "shield" and randf() < 0.4 else "light")

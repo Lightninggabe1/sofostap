@@ -1,10 +1,16 @@
 # Free roam
 
-Built 2026-12-22 (roadmap Phases 1–4, on Glenwood). **[proposal]** marks Claude's choices, free to change.
+Built 2026-12-22 (roadmap Phases 1–4): Glenwood, then Quincer. **[proposal]** marks Claude's choices, free to change.
 
 ## What it is
 Glenwood on a quiet day: the same land as Chapter 6, without its war. Walk about with any three toys.
-Get there from the title screen, MENU → TRAVEL → Free roam, or Glenwood Village on the Moonlit map.
+
+**Quincer** is the second kingdom: Chapter 2's castle, town and battlefield after the siege. King Aldwyn's feast
+never stopped. Some of Rivett's soldiers are still in the two camps, because their timetable says "hold until relieved"
+and nobody relieved them. **[proposal]** It has its own plants, potions, jobs, friends, buttons, fish and races.
+Your gold, bag, toy levels and room are shared between kingdoms. The coach (Map tab) goes between them.
+
+Get to either from the title screen, MENU → TRAVEL, or the kingdom's place on the map.
 
 > pick plants → brew with Snowy → take a job from the notice board → gold and experience → furnish your room → start the next job stronger
 
@@ -13,6 +19,10 @@ Get there from the title screen, MENU → TRAVEL → Free roam, or Glenwood Vill
 |---|---|
 | The level, plants, buttons, friends, lanterns | `roam.gd` (extends `chapter6.gd` with `peace = true`) |
 | **All the content, as rows** | `roam_data.gd` |
+| Quincer: its land, people, boss | `roam_quincer.gd` (runs `chapter2.gd`'s building code without its war) |
+| Quincer's tables, same names as Glenwood's | `roam_quincer_data.gd` |
+| Fishing, hide and seek, lantern runs, favours | `roam_games.gd` |
+| Settings, end-of-chapter cards | `settings.gd`, `chapter_end.gd` |
 | Jobs: waves, sabotage, infiltrate, stars, pay | `missions.gd` |
 | The panel (jobs, squad, map, bag, brewing, decorating) | `roam_panel.gd` |
 | Your room | `room_decor.gd` |
@@ -27,6 +37,10 @@ Get there from the title screen, MENU → TRAVEL → Free roam, or Glenwood Vill
 - **Furniture:** a row in `FURNITURE`, then run the photo booth.
 - **A new toy:** nothing here, except running the photo booth for its face.
 
+- **Another kingdom:** a script that extends `roam.gd` (its land, people, boss) and a data file with every table named in
+  `roam_data.gd`'s `LOCAL`; then a row in `KINGDOMS`, `CHAPTERS` (main.gd), the title screen and the TRAVEL menu. The bot in
+  `roam_test.gd` plays any kingdom without changes.
+
 ## Rules [proposal]
 - Losing a job costs nothing. Three difficulties, each opened by winning the one before. Three stars: done, nobody knocked out, quick (or never spotted).
 - One job a day pays half as much again.
@@ -34,7 +48,13 @@ Get there from the title screen, MENU → TRAVEL → Free roam, or Glenwood Vill
 - A cosy room starts each job with up to 50% of the ultimate charged.
 - Moonpetals give two at night.
 
+- A soldier who can't reach anyone for ten seconds steps back in near the fight, so no job ends in a hunt for the last one.
+- Difficulty, measured with a bot that only mashes buttons: it wins tier I untouched, tier II with toys knocked out, and
+  loses most of tier III. Dodging, potions and toy levels are what tier III is for.
+
 ## Tests
-`SOFO_LEVEL=glenwood SOFO_CHTEST=<folder>` runs everything. `SOFO_PART=a|b|c` runs a third of it (world, jobs, room), side by side if you like.
+`tools/test_all.sh` runs everything side by side (about 3 minutes); `tools/test_all.sh roam quincer` runs just these.
+By hand, for either kingdom (`SOFO_LEVEL=glenwood` or `quincer`):
+`SOFO_LEVEL=glenwood SOFO_CHTEST=<folder>` runs everything. `SOFO_PART=a|b|c|d` runs a part of it (world, jobs, room, games), side by side if you like.
 `SOFO_ALLJOBS=1` plays every job, `SOFO_JOB=<id> SOFO_FIGHT=1` really fights one, `SOFO_TIER=0..2` sets the difficulty.
 `SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1` checks nothing you walk to is inside a wall. `SOFO_LEVEL=title SOFO_TITLETEST=<folder>` checks the title screen.

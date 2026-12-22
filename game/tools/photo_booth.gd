@@ -2,7 +2,7 @@ extends SceneTree
 ## Photographs every toy's face and every piece of furniture for the menus.
 ##   Godot --path game -s tools/photo_booth.gd      (opens a small window for a few seconds)
 ## Writes game/ui/faces/<toy>.webp and game/ui/pieces/<id>.webp, 128 px, see-through background.
-## Run it again after adding a toy or a row to roam_data.gd FURNITURE.
+## ONLY=clock,fizz takes just those. Run it again after adding a toy or a row to roam_data.gd FURNITURE.
 
 const PX := 128
 
@@ -43,7 +43,10 @@ func _run() -> void:
 	vp.add_child(cam)
 	for d in ["faces", "pieces"]:
 		DirAccess.make_dir_recursive_absolute("res://ui/" + d)
+	var only := OS.get_environment("ONLY").split(",", false)
 	for id in toys:
+		if not only.is_empty() and not id in only:
+			continue
 		var n: Node3D = booth.make(toys[id])
 		vp.add_child(n)
 		n.rotation.y = PI - 0.3  # toys face -z: turn them to the lens, a little to one side
@@ -58,7 +61,9 @@ func _run() -> void:
 		await _snap(vp, cam, Vector3(c.x, b.end.y - side * 0.47, c.z), side, Vector3(0, 0.12, 1), "res://ui/faces/%s.webp" % id)
 		n.free()
 	for f in data.FURNITURE:
-		var n: Node3D = (load("res://assets/" + f["path"]) as PackedScene).instantiate()
+		if not only.is_empty() and not f["id"] in only:
+			continue
+		var n: Node3D = load("res://scripts/room_decor.gd").model_of(f)
 		vp.add_child(n)
 		load("res://scripts/palace_life.gd").paint_props(n)
 		await process_frame

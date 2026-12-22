@@ -110,6 +110,18 @@ static func solid_audit(root: Node3D) -> int:
 
 
 ## Points a toy will be put at (named): any inside a wall, a trunk or furniture are printed.
+## Is there room for a toy to stand here?
+static func clear_at(root: Node3D, p: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = 1
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.0
+	q.shape = cap
+	q.transform = Transform3D(Basis(), p + Vector3(0, 0.75, 0))
+	return root.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 static func spawn_check(root: Node3D, points: Dictionary) -> int:
 	var space := root.get_world_3d().direct_space_state
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -124,6 +136,12 @@ static func spawn_check(root: Node3D, points: Dictionary) -> int:
 		q.transform = Transform3D(Basis(), p + Vector3(0, 0.75, 0))
 		if not space.intersect_shape(q, 1).is_empty():
 			bad += 1
-			print("SPAWNCHECK blocked: %s at %s" % [id, str(p.snapped(Vector3.ONE * 0.1))])
+			var near := ""
+			for k in 160:  # the nearest clear spot, to move it to
+				var a := p + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0) * (0.4 + 0.4 * floorf(k / 16.0))
+				if clear_at(root, a):
+					near = " · clear at " + str(a.snapped(Vector3.ONE * 0.1))
+					break
+			print("SPAWNCHECK blocked: %s at %s%s" % [id, str(p.snapped(Vector3.ONE * 0.1)), near])
 	print("SPAWNCHECK %d of %d blocked" % [bad, points.size()])
 	return bad

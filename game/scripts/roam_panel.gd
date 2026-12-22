@@ -17,7 +17,6 @@ const SUB := Color(0.8, 0.74, 0.85)
 const GOLD := Color(1.0, 0.8, 0.38)
 const GREEN := Color(0.45, 0.88, 0.55)
 const TABS := [["jobs", "JOBS"], ["squad", "SQUAD"], ["travel", "MAP"], ["bag", "BAG"], ["album", "ALBUM"]]
-const LANTERNS := [["gate", "Palace gate"], ["green", "Village green"], ["bridge", "Stone bridge"], ["mill", "Windmill"], ["forest", "Forest edge"]]
 
 var ch  # roam.gd
 var is_open := false
@@ -201,6 +200,9 @@ func _act(a: String) -> void:
 		"go":
 			close()
 			ch.travel_to(ch.lantern_point(q[1]), 0.0 if q[1] == "gate" else PI)
+		"coach":
+			close()
+			ch.main.travel(q[1])
 		"brew":
 			ch.brew(q[1])
 		"piece":
@@ -508,13 +510,55 @@ func _draw_squad(b: Rect2) -> void:
 func _draw_map(b: Rect2) -> void:
 	var mr := Rect2(b.position, Vector2(560 * u, b.size.y))
 	_box(mr, Color(0.52, 0.66, 0.4), Color(0.4, 0.28, 0.18), 14.0, 4.0)
-	var k := minf(mr.size.x / 300.0, mr.size.y / 385.0)
+	var quincer: bool = ch.kingdom() == "quincer"
+	var k := minf(mr.size.x / 300.0, mr.size.y / 385.0) if not quincer else mr.size.y / 290.0
 	var mid := mr.get_center()
-	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x * k * 1.35, (p.z + 6.0) * k)
+	var zc := 6.0 if not quincer else 80.0
+	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x * k * 1.35, (p.z + zc) * k)
 	var rc := func(x0: float, z0: float, x1: float, z1: float, col: Color) -> void:
 		var a: Vector2 = at.call(Vector3(x0, 0, z0))
 		var c: Vector2 = at.call(Vector3(x1, 0, z1))
 		draw_rect(Rect2(a, c - a), col)
+	if quincer:
+		_land_quincer(at, rc)
+	else:
+		_land_glenwood(at, rc)
+	for z in R.PLACE_LABELS:
+		_t((at.call(z[1]) as Vector2) - Vector2(80 * u, 0), z[0], 14, Color(1, 1, 1, 0.92) if z[1].z > 110 else Color(0.2, 0.18, 0.12), HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
+	for pl in ch.plants:
+		if pl["t"] <= 0.0:
+			draw_circle(at.call(pl["pos"]), 3.4 * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
+	draw_circle(at.call(ch.BOARD), 7 * u, Color(0.86, 0.3, 0.34))
+	for l in R.LANTERN_NAMES:
+		var c: Vector2 = at.call(R.LANTERNS[l[0]])
+		draw_circle(c, 13 * u, Color(0.16, 0.1, 0.2))
+		draw_circle(c, 9 * u, Color(1.0, 0.76, 0.36))
+		items.append({"rect": Rect2(c - Vector2(24, 24) * u, Vector2(48, 48) * u), "act": "go:" + l[0], "on": true})
+	if not ch.in_room:
+		var me: Vector2 = at.call(ch.main.player.global_position)
+		var yaw: float = ch.main.player.face_yaw
+		var f := Vector2(-sin(yaw), -cos(yaw))
+		var s := Vector2(-f.y, f.x)
+		draw_colored_polygon(PackedVector2Array([me + f * 14 * u, me - f * 8 * u + s * 9 * u, me - f * 8 * u - s * 9 * u]), Color(1, 1, 1))
+	# the list beside it
+	var x := mr.end.x + 24 * u
+	var w := b.end.x - x
+	_t(Vector2(x, b.position.y + 24 * u), "Travel by lantern", 24, GOLD)
+	for i in R.LANTERN_NAMES.size():
+		_button(Rect2(Vector2(x, b.position.y + (44 + i * 62) * u), Vector2(w, 52 * u)), R.LANTERN_NAMES[i][1], "go:" + R.LANTERN_NAMES[i][0], true, Color(1.0, 0.8, 0.45), 20)
+	for kg in R.KINGDOMS:
+		if kg != R.here:
+			_button(Rect2(Vector2(x, b.position.y + 354 * u), Vector2(w, 52 * u)), "Coach to %s" % R.KINGDOMS[kg], "coach:" + kg, true, Color(0.75, 0.62, 1.0), 20)
+	var y := b.position.y + 438 * u
+	for id in R.PLANT_ORDER:
+		draw_circle(Vector2(x + 9 * u, y - 5 * u), 6 * u, R.PLANTS[id]["col"])
+		_t(Vector2(x + 26 * u, y), R.PLANTS[id]["name"], 16)
+		y += 26 * u
+	draw_circle(Vector2(x + 9 * u, y - 5 * u), 7 * u, Color(0.86, 0.3, 0.34))
+	_t(Vector2(x + 26 * u, y), "Notice board", 16)
+
+
+func _land_glenwood(at: Callable, rc: Callable) -> void:
 	for wh in [[78.0, 108.0], [42.0, 66.0], [8.0, 30.0]]:
 		rc.call(-134.0, wh[0], 134.0, wh[1], Color(0.84, 0.74, 0.42))
 	rc.call(-140.0, 113.0, 140.0, 180.0, Color(0.27, 0.42, 0.27))
@@ -540,62 +584,59 @@ func _draw_map(b: Rect2) -> void:
 		var dd := Vector2.from_angle(q * PI * 0.5 + 0.5)
 		draw_line(at.call(Land.MILL), (at.call(Land.MILL) as Vector2) + dd * 15 * u, Color(0.45, 0.32, 0.2), 3 * u)
 	draw_circle(at.call(Vector3(-68, 0, 22)), 6 * u, Color(0.42, 0.62, 0.78))
-	for z in [["PALACE", Vector3(50, 0, -164)], ["VILLAGE", Vector3(-84, 0, -118)], ["FIELDS", Vector3(92, 0, 54)], ["GLENWOOD FOREST", Vector3(-92, 0, 166)], ["OLD CAMP", Vector3(8, 0, 168)]]:
-		_t((at.call(z[1]) as Vector2) - Vector2(80 * u, 0), z[0], 14, Color(1, 1, 1, 0.92) if z[1].z > 110 else Color(0.2, 0.18, 0.12), HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
-	for pl in ch.plants:
-		if pl["t"] <= 0.0:
-			draw_circle(at.call(pl["pos"]), 3.4 * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
-	draw_circle(at.call(ch.BOARD), 7 * u, Color(0.86, 0.3, 0.34))
-	for l in LANTERNS:
-		var c: Vector2 = at.call(Land.LANTERNS[l[0]])
-		draw_circle(c, 13 * u, Color(0.16, 0.1, 0.2))
-		draw_circle(c, 9 * u, Color(1.0, 0.76, 0.36))
-		items.append({"rect": Rect2(c - Vector2(24, 24) * u, Vector2(48, 48) * u), "act": "go:" + l[0], "on": true})
-	if not ch.in_room:
-		var me: Vector2 = at.call(ch.main.player.global_position)
-		var yaw: float = ch.main.player.face_yaw
-		var f := Vector2(-sin(yaw), -cos(yaw))
-		var s := Vector2(-f.y, f.x)
-		draw_colored_polygon(PackedVector2Array([me + f * 14 * u, me - f * 8 * u + s * 9 * u, me - f * 8 * u - s * 9 * u]), Color(1, 1, 1))
-	# the list beside it
-	var x := mr.end.x + 24 * u
-	var w := b.end.x - x
-	_t(Vector2(x, b.position.y + 24 * u), "Travel by lantern", 24, GOLD)
-	for i in LANTERNS.size():
-		_button(Rect2(Vector2(x, b.position.y + (44 + i * 62) * u), Vector2(w, 52 * u)), LANTERNS[i][1], "go:" + LANTERNS[i][0], true, Color(1.0, 0.8, 0.45), 20)
-	var y := b.position.y + 386 * u
-	for id in R.PLANT_ORDER:
-		draw_circle(Vector2(x + 9 * u, y - 5 * u), 6 * u, R.PLANTS[id]["col"])
-		_t(Vector2(x + 26 * u, y), R.PLANTS[id]["name"], 16)
-		y += 26 * u
-	draw_circle(Vector2(x + 9 * u, y - 5 * u), 7 * u, Color(0.86, 0.3, 0.34))
-	_t(Vector2(x + 26 * u, y), "Notice board", 16)
+
+
+func _land_quincer(at: Callable, rc: Callable) -> void:
+	for x in [-108.0, 72.0]:  # the woods down both sides
+		rc.call(x, -200.0, x + 36.0, 40.0, Color(0.36, 0.5, 0.3))
+	rc.call(26.0, -24.0, 66.0, 52.0, Color(0.72, 0.68, 0.4))  # the king's vegetable fields
+	rc.call(-3.5, -80.0, 3.5, -20.0, Color(0.74, 0.62, 0.46))
+	draw_line(at.call(Vector3(0, 0, -78)), at.call(Vector3(-34, 0, -100)), Color(0.74, 0.62, 0.46), 9 * u)
+	draw_line(at.call(Vector3(0, 0, -76)), at.call(Vector3(40, 0, -140)), Color(0.74, 0.62, 0.46), 9 * u)
+	draw_line(at.call(Vector3(2.6, 0, -185)), at.call(Vector3(13.4, 0, -95)), Color(0.42, 0.62, 0.78), 8 * u)
+	rc.call(-20.0, -20.0, 20.0, 20.0, Color(0.78, 0.74, 0.66))
+	for c in [Vector3(-20, 0, -20), Vector3(20, 0, -20), Vector3(-20, 0, 20), Vector3(20, 0, 20)]:
+		draw_circle(at.call(c), 8 * u, Color(0.62, 0.28, 0.24))
+	rc.call(-9.0, 13.0, 9.0, 19.0, Color(0.62, 0.28, 0.24))
+	for i in 14:
+		var p := Vector3(-31.5 - (i % 4) * 9.0, 0, 18 - (i / 4) * 11.0)
+		rc.call(p.x - 2.6, p.z - 2.2, p.x + 2.6, p.z + 2.2, Color(0.8, 0.45, 0.32) if i % 2 == 0 else Color(0.5, 0.44, 0.42))
+	draw_circle(at.call(Vector3(-64, 0, -18)), 7 * u, Color(0.92, 0.88, 0.78))
+	rc.call(-64.0, -142.0, -4.0, -90.0, Color(0.6, 0.58, 0.55))
+	rc.call(21.0, -166.0, 59.0, -139.0, Color(0.56, 0.58, 0.64))
+	for t in [Vector3(-52, 0, -106), Vector3(-27, 0, -108), Vector3(-34, 0, -136), Vector3(28, 0, -156), Vector3(52, 0, -148), Vector3(40, 0, -158)]:
+		var c: Vector2 = at.call(t)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * u, c + Vector2(8, 6) * u, c + Vector2(-8, 6) * u]), Color(0.82, 0.84, 0.9))
 
 
 func _draw_bag(b: Rect2) -> void:
 	var cw := (b.size.x - 40 * u) / 3.0
 	_t(b.position + Vector2(0, 22 * u), "Plants", 22, GOLD)
-	for i in 3:
-		var id: String = R.PLANT_ORDER[i]
-		var r := Rect2(b.position + Vector2(0, (36 + i * 74) * u), Vector2(cw * 1.45, 64 * u))
-		_box(r, CARD, EDGE, 14.0, 1.0)
-		_plant(id, r.position + Vector2(34 * u, 32 * u), 19 * u)
-		_t(r.position + Vector2(66 * u, 27 * u), R.PLANTS[id]["name"], 19)
-		_t(r.position + Vector2(66 * u, 50 * u), R.PLANTS[id]["where"], 13.5, SUB)
-		_t(r.position + Vector2(r.size.x - 70 * u, 41 * u), "x%d" % Stash.get_n("plants", id), 24, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 54 * u)
+	var pw := (cw * 1.45 - 10 * u) / 2.0
+	var plants: Array = R.PLANTS.keys()
+	for i in plants.size():
+		var id: String = plants[i]
+		var r := Rect2(b.position + Vector2((i / 3) * (pw + 10 * u), (36 + (i % 3) * 74) * u), Vector2(pw, 64 * u))
+		_box(r, CARD, EDGE if R.PLANT_ORDER.has(id) else Color(EDGE, 0.1), 14.0, 1.0)
+		_plant(id, r.position + Vector2(32 * u, 32 * u), 18 * u)
+		_t(r.position + Vector2(62 * u, 27 * u), R.PLANTS[id]["name"], 17)
+		_t(r.position + Vector2(62 * u, 49 * u), "Glenwood" if i < 3 else "Quincer", 13.5, SUB)
+		_t(r.position + Vector2(r.size.x - 66 * u, 41 * u), "x%d" % Stash.get_n("plants", id), 22, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 54 * u)
 	_t(b.position + Vector2(0, 292 * u), "Potions (use them from the gear wheel)", 22, GOLD)
-	for i in 3:
-		var id: String = R.POTION_ORDER[i]
-		var r := Rect2(b.position + Vector2(i * (cw * 1.45 + 10 * u) / 3.0, 306 * u), Vector2((cw * 1.45 - 20 * u) / 3.0, 128 * u))
+	var potions: Array = R.POTIONS.keys()
+	var bw := (cw * 1.45 - 50 * u) / 6.0
+	for i in potions.size():
+		var id: String = potions[i]
+		var r := Rect2(b.position + Vector2(i * (bw + 10 * u), 306 * u), Vector2(bw, 128 * u))
 		_box(r, CARD, EDGE, 14.0, 1.0)
-		_flask(r.position + Vector2(r.size.x * 0.5, 46 * u), 25 * u, R.POTIONS[id]["col"], Stash.get_n("potions", id) > 0)
-		_t(r.position + Vector2(0, 96 * u), str(R.POTIONS[id]["name"]).capitalize(), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		_t(r.position + Vector2(0, 117 * u), "%d of %d" % [Stash.get_n("potions", id), Stash.CARRY], 14, SUB, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_flask(r.position + Vector2(r.size.x * 0.5, 44 * u), 21 * u, R.POTIONS[id]["col"], Stash.get_n("potions", id) > 0)
+		_t(r.position + Vector2(0, 92 * u), str(R.POTIONS[id]["name"]).capitalize(), 11.5, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_t(r.position + Vector2(0, 115 * u), "%d of %d" % [Stash.get_n("potions", id), Stash.CARRY], 13, SUB, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	_t(b.position + Vector2(0, 474 * u), "Room cosiness %d · jobs start with your ultimate %d%% charged" % [ch.room.cosy(), int(ch.room.rested())], 16, SUB)
 	_t(b.position + Vector2(0, 500 * u), "%d stars · %d jobs done · %d gold earned" % [Missions.total_stars(), Missions.total_wins(), int(Stash.d["earned"])], 16, SUB)
 	var x := b.position.x + cw * 1.45 + 30 * u
 	var found: Array = Stash.d["buttons"]
-	_t(Vector2(x, b.position.y + 22 * u), "Moon buttons  %d of %d" % [found.size(), R.BUTTONS.size()], 22, GOLD)
+	_t(Vector2(x, b.position.y + 22 * u), "Moon buttons  %d of %d" % [ch.found_here(), R.BUTTONS.size()], 22, GOLD)
 	for i in R.BUTTONS.size():
 		var y := b.position.y + (58 + i * 38) * u
 		var got := found.has(R.BUTTONS[i][0])
@@ -617,7 +658,7 @@ func _draw_album(b: Rect2) -> void:
 		_box(r, CARD, EDGE, 12.0, 1.0)
 		Games.draw_fish(self, f, r.position + Vector2(44 * u, 41 * u), 25 * u, n > 0)
 		_t(r.position + Vector2(84 * u, 32 * u), f[1] if n > 0 else "?", 15, TEXT if n > 0 else SUB)
-		var sub: String = "%d caught · %d in bag" % [n, Stash.get_n("fish", f[0])] if n > 0 else ("After dark" if f[6] else ({"pond": "In the pond", "stream": "In the stream", "": "Anywhere"}[f[5]]))
+		var sub: String = "%d caught · %d in bag" % [n, Stash.get_n("fish", f[0])] if n > 0 else ("After dark" if f[6] else ({"pond": "In the pond", "stream": "In the stream", "brook": "In the brook", "": "Anywhere"}[f[5]]))
 		_t(r.position + Vector2(84 * u, 54 * u), sub, 12.5, SUB)
 	var y := b.position.y + 246 * u
 	_t(Vector2(b.position.x, y), "Records", 22, GOLD)
@@ -629,8 +670,12 @@ func _draw_album(b: Rect2) -> void:
 		rows.append([run[1], "%.1f s" % best if best > 0.0 else "gold: %.1f s" % times[0], -1 if best <= 0.0 else (0 if best <= times[0] else (1 if best <= times[1] else 2))])
 	var hs := float(Stash.d["best"].get("hide", 0.0))
 	rows.append(["Hide and seek", "%d s to spare" % int(hs) if hs > 0.0 else "not yet", 0 if hs > 0.0 else -1])
-	var wv := int(Stash.d["best"].get("waves", 0))
-	rows.append(["The Long Night", "%d waves" % wv if wv > 0 else "not yet", -1 if wv == 0 else (0 if wv >= 9 else (1 if wv >= 5 else 2))])
+	var wv := int(Stash.d["best"].get(Missions.waves_key(), 0))
+	var night := ""
+	for row in R.MISSIONS:
+		if row.get("endless", false):
+			night = row["name"]
+	rows.append([night, "%d waves" % wv if wv > 0 else "not yet", -1 if wv == 0 else (0 if wv >= 9 else (1 if wv >= 5 else 2))])
 	for i in rows.size():
 		var r := Rect2(Vector2(b.position.x, y + (12 + i * 52) * u), Vector2(lw, 46 * u))
 		_box(r, CARD, EDGE, 12.0, 1.0)
@@ -692,6 +737,24 @@ func _plant(id: String, c: Vector2, r: float) -> void:
 			for k in 3:
 				draw_line(c + Vector2(0, -r * 0.3), c + Vector2((k - 1) * r * 0.5, -r), Color(0.45, 0.7, 0.35), r * 0.17)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.3), c + Vector2(r * 0.55, -r * 0.3), c + Vector2(r * 0.3, r * 0.5), c + Vector2(0, r), c + Vector2(-r * 0.3, r * 0.5)]), col)
+		"sunthistle":
+			draw_line(c + Vector2(0, r * 0.1), c + Vector2(0, r), Color(0.45, 0.6, 0.3), r * 0.17)
+			for k in 12:
+				var d := Vector2.from_angle(k * TAU / 12.0)
+				draw_line(c + Vector2(0, -r * 0.2), c + Vector2(0, -r * 0.2) + d * r * 0.85, col, r * 0.13)
+			draw_circle(c + Vector2(0, -r * 0.2), r * 0.42, col.lightened(0.25))
+		"ironfern":
+			for k in 5:
+				var a := -PI * 0.5 + (k - 2) * 0.5
+				var tip := c + Vector2(0, r * 0.9) + Vector2.from_angle(a) * r * 1.7
+				draw_line(c + Vector2(0, r * 0.9), tip, col.darkened(0.25), r * 0.13)
+				draw_circle(tip, r * 0.24, col)
+		"bellcap":
+			for q in [[0.0, -0.1, 1.0], [0.62, 0.35, 0.6], [-0.6, 0.45, 0.5]]:
+				var m := c + Vector2(q[0], q[1]) * r
+				draw_line(m, m + Vector2(0, r * 0.75 * q[2]), Color(0.95, 0.9, 0.8), r * 0.3 * q[2])
+				draw_circle(m, r * 0.52 * q[2], col)
+				draw_circle(m + Vector2(-r * 0.18, -r * 0.12) * q[2], r * 0.12 * q[2], Color(1, 1, 1, 0.85))
 		_:
 			for k in 5:
 				var a := -PI * 0.5 + (k - 2) * 0.62
@@ -759,7 +822,7 @@ func _draw_decor() -> void:
 		if spare > 0:
 			_t(r.position + Vector2(0, 108 * u), "Place (%d)" % spare, 14, GREEN, HORIZONTAL_ALIGNMENT_CENTER, cw)
 		elif f.get("prize", false):
-			_t(r.position + Vector2(0, 108 * u), "12 buttons", 14, SUB, HORIZONTAL_ALIGNMENT_CENTER, cw)
+			_t(r.position + Vector2(0, 108 * u), "%s buttons" % {"clock": "10 Quincer"}.get(f["id"], "12 Glenwood"), 13, SUB, HORIZONTAL_ALIGNMENT_CENTER, cw)
 		else:
 			ch.coin(self, r.position + Vector2(cw * 0.5 - 18 * u, 103 * u), 7 * u)
 			_t(r.position + Vector2(cw * 0.5 - 6 * u, 108 * u), str(f["price"]), 15, Color(1.0, 0.86, 0.5) if can else Color(1.0, 0.5, 0.45))

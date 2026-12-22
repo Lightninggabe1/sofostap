@@ -64,7 +64,7 @@ const KINGDOMS := {
 		"lab": Vector2(109, 106), "codex": "Tinselnee",
 		"blurb": "Shares an island with Quincer. Its silver dark powder is the rarest."},
 	"quincer": {"name": "Quincer", "tag": "The Ancient Kingdom", "side": "ally", "col": Color(0.75, 0.62, 0.40),
-		"lab": Vector2(85, 106), "codex": "Quincer",
+		"lab": Vector2(85, 106), "codex": "Quincer", "region": "quincer",
 		"blurb": "A medieval kingdom and Moonlit ally. Tinselnee attacked it and was repelled."},
 	"parasol": {"name": "Parasol", "tag": "The Fabrics Kingdom · Tri-Pow A-side", "side": "ally", "col": Color(0.95, 0.60, 0.70),
 		"lab": Vector2(46, 40), "codex": "Parasol",

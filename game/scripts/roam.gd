@@ -12,11 +12,11 @@ const PanelScript := preload("res://scripts/roam_panel.gd")
 const GamesScript := preload("res://scripts/roam_games.gd")
 const RoomScript := preload("res://scripts/room_decor.gd")
 const REGROW := 150.0
-const BOARD := Vector3(-29.0, 0, -101.2)
-const TABLE := Vector3(-12.4, 0, -157.3)
-const DOOR := Vector3(0, 0, -167.9)
-const HOME := Vector3(2.2, 0, -132.5)
 
+var HOME: Vector3
+var BOARD: Vector3
+var TABLE: Vector3
+var DOOR: Vector3
 var day  # daylight.gd
 var director  # missions.gd
 var games  # roam_games.gd
@@ -37,10 +37,58 @@ var quiet := false  # bot tests: no greeting
 
 func _init() -> void:
 	super()
+	R.use(kingdom())
+	HOME = R.HOME
+	BOARD = R.BOARD
+	TABLE = R.TABLE
+	DOOR = R.DOOR
 	assault_jobs = []
 	peace = true
 	reflex = true
 	ambience = ""
+
+
+# ---------- what differs between kingdoms (roam_quincer.gd overrides these) ----------
+
+func kingdom() -> String:
+	return "glenwood"
+
+
+func has_room() -> bool:
+	return kingdom() == "glenwood"
+
+
+## Where the loading camera looks round, so nothing is drawn for the first time in play.
+func _lookouts() -> Array:
+	return [Land.PALACE + Vector3(0, 4, 26), Land.VILLAGE + Vector3(0, 3, 0), Vector3(0, 3, -20), Vector3(0, 3, 50), Land.MILL + Vector3(6, 3, 6)]
+
+
+## Lamps that are already part of the place and light up after dark.
+func _lamp_posts() -> Array:
+	return [Vector3(-4.0, 3.3, -128), Vector3(4.0, 3.3, -112), Vector3(-4.0, 3.3, -66), Vector3(4.0, 3.3, -52), Vector3(-29, 2.2, -100.6), DOOR + Vector3(0, 3.0, 0)]
+
+
+func _welcome() -> void:
+	radio("ELLEN", "No drums. No smoke. Just Glenwood. Let's have a look round.", 4.0)
+	radio("SHEEPY", "There's work on the notice board, down on the green. PAID work.", 4.0)
+
+
+## The big one at the end of a last job, and what the banner says about it.
+func boss(at: Vector3):
+	return thornknight(at)
+
+
+func boss_text() -> Array:
+	return ["THORNKNIGHT", "Wait for the slow swing, then hit back"]
+
+
+## Buttons found in this kingdom.
+func found_here() -> int:
+	var n := 0
+	for b in R.BUTTONS:
+		if (Stash.d["buttons"] as Array).has(b[0]):
+			n += 1
+	return n
 
 
 # ---------- building ----------
@@ -113,24 +161,11 @@ func build() -> void:
 	env = day.env
 	_make_areas()
 	lap("_make_areas")
-	land = Land.new(self)
-	land.build()
-	lap("land.build")
-	PeaceVillage.new(self).build()
-	lap("PeaceVillage")
-	PeaceCamp.new(self).build()
-	lap("PeaceCamp")
-	PeaceFields.new(self).build()
-	lap("PeaceFields")
-	preload("res://scripts/mill6.gd").new(self).build()
-	lap("mill6")
-	preload("res://scripts/palace6.gd").new(self).build()
-	lap("palace6")
+	_build_land()
 	_brew_corner()
 	lap("_brew_corner")
 	_lanterns()
 	lap("_lanterns")
-	stairs[F] = Vector3(0, 0, 106)
 	Perf.merge_static(floors[F], 128.0, true)
 	lap("Perf.merge_static")
 	_make_fade()
@@ -166,6 +201,23 @@ func _notification(what: int) -> void:
 		Stash.save()
 
 
+func _build_land() -> void:
+	land = Land.new(self)
+	land.build()
+	lap("land.build")
+	PeaceVillage.new(self).build()
+	lap("PeaceVillage")
+	PeaceCamp.new(self).build()
+	lap("PeaceCamp")
+	PeaceFields.new(self).build()
+	lap("PeaceFields")
+	preload("res://scripts/mill6.gd").new(self).build()
+	lap("mill6")
+	preload("res://scripts/palace6.gd").new(self).build()
+	lap("palace6")
+	stairs[F] = Vector3(0, 0, 106)
+
+
 func _spawn_toy(id: String, pos: Vector3, slot: int):
 	var t = main._add_toy(id, pos, slot)
 	t.reparent(floors[F])
@@ -190,11 +242,11 @@ func warm_up(cam: Camera3D) -> void:
 	wc.far = 460.0
 	add_child(wc)
 	wc.make_current()
-	for p in [Land.PALACE + Vector3(0, 4, 26), Land.VILLAGE + Vector3(0, 3, 0), Vector3(0, 3, -20), Vector3(0, 3, 50), Land.MILL + Vector3(6, 3, 6)]:
+	for p in _lookouts():
 		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
 			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
 			await get_tree().process_frame
-	main.load_step("Glenwood")
+	main.load_step(R.KINGDOMS[kingdom()])
 	if cam:
 		cam.make_current()
 	wc.queue_free()
@@ -217,10 +269,9 @@ func start() -> void:
 		_spawn_check()
 		get_tree().quit()
 		return
-	main.hud.show_banner("GLENWOOD", "Free roam · %s" % day.hour_name().capitalize(), 3.0)
-	if not quiet and Stash.first("welcome"):
-		radio("ELLEN", "No drums. No smoke. Just Glenwood. Let's have a look round.", 4.0)
-		radio("SHEEPY", "There's work on the notice board, down on the green. PAID work.", 4.0)
+	main.hud.show_banner(str(R.KINGDOMS[kingdom()]).to_upper(), "Free roam · %s" % day.hour_name().capitalize(), 3.0)
+	if not quiet and Stash.first("welcome" if kingdom() == "glenwood" else "welcome_" + kingdom()):
+		_welcome()
 	_refresh_objective()
 
 
@@ -254,14 +305,14 @@ func _brew_corner() -> void:
 
 ## A lantern on an iron post at each travel point.
 func _lanterns() -> void:
-	for id in Land.LANTERNS:
-		var p: Vector3 = Land.LANTERNS[id]
+	for id in R.LANTERNS:
+		var p: Vector3 = R.LANTERNS[id]
 		_cyl(F, 0.34, 0.42, 0.3, p + Vector3(0, 0.15, 0), land.m("stone"), 10)
 		_cyl(F, 0.05, 0.07, 1.9, p + Vector3(0, 1.2, 0), _mat(Color(0.16, 0.15, 0.17), 0.5, 0.6), 8, false)
 		_box(F, Vector3(0.34, 0.42, 0.34), p + Vector3(0, 2.3, 0), _glow(Color(1.0, 0.76, 0.4), 2.2), false)
 		_cyl(F, 0.02, 0.3, 0.2, p + Vector3(0, 2.62, 0), _mat(Color(0.16, 0.15, 0.17), 0.5, 0.6), 4, false)
 		lamps.append(p + Vector3(0, 2.3, 0))
-	for p in [Vector3(-4.0, 3.3, -128), Vector3(4.0, 3.3, -112), Vector3(-4.0, 3.3, -66), Vector3(4.0, 3.3, -52), Vector3(-29, 2.2, -100.6), R.SNOWY_AT + Vector3(0.6, 2.2, 0.4), DOOR + Vector3(0, 3.0, 0)]:
+	for p in _lamp_posts() + [R.SNOWY_AT + Vector3(0.6, 2.2, 0.4)]:
 		lamps.append(p)
 	# a few real lights that hop to whichever lamps are nearest, after dark
 	for k in (2 if main.lite else 5):
@@ -308,6 +359,27 @@ static func plant_mesh(kind: String) -> ArrayMesh:
 				var a := k * TAU / 5.0
 				add.call(leaf, Vector3(cos(a) * 0.1, 0.44, sin(a) * 0.1), Vector3(0.06, 0.36, 0.06), Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5))
 			green = Color(0.36, 0.46, 0.2)
+		"sunthistle":  # a spiky golden globe on a leafy stalk
+			add.call(leaf, Vector3(0, 0.3, 0), Vector3(0.05, 0.6, 0.05))
+			for k in 4:
+				var a := k * TAU / 4.0
+				add.call(leaf, Vector3(cos(a) * 0.12, 0.16 + (k % 2) * 0.12, sin(a) * 0.12), Vector3(0.26, 0.04, 0.09), Vector3(0, -a, 0.6))
+			for k in 9:
+				var a := k * TAU / 9.0
+				add.call(bloom, Vector3(cos(a) * 0.1, 0.66 + (k % 3) * 0.05, sin(a) * 0.1), Vector3(0.2, 0.05, 0.05), Vector3(0, -a, 0.2 + (k % 3) * 0.45))
+			add.call(bloom, Vector3(0, 0.68, 0), Vector3(0.18, 0.18, 0.18))
+			green = Color(0.4, 0.5, 0.24)
+		"ironfern":  # tall steel-blue fronds, curling over
+			for k in 7:
+				var a := k * TAU / 7.0
+				add.call(leaf, Vector3(cos(a) * 0.08, 0.24, sin(a) * 0.08), Vector3(0.05, 0.5, 0.05), Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35))
+				add.call(bloom, Vector3(cos(a) * 0.24, 0.5, sin(a) * 0.24), Vector3(0.24, 0.06, 0.1), Vector3(0, -a, -0.5))
+			green = Color(0.34, 0.42, 0.46)
+		"bellcap":  # three little red-capped mushrooms
+			for q in [[0.0, 0.0, 1.0], [0.2, 0.1, 0.7], [-0.14, 0.16, 0.6]]:
+				add.call(leaf, Vector3(q[0], 0.16 * q[2], q[1]), Vector3(0.09, 0.34, 0.09) * q[2])
+				add.call(bloom, Vector3(q[0], 0.36 * q[2], q[1]), Vector3(0.36, 0.26, 0.36) * q[2])
+			green = Color(0.9, 0.86, 0.76)
 		_:  # frostmint: a low rosette of icy leaves
 			for ring in 2:
 				for k in 6:
@@ -319,7 +391,7 @@ static func plant_mesh(kind: String) -> ArrayMesh:
 	var mesh := leaf.commit()
 	mesh = bloom.commit(mesh)
 	mesh.surface_set_material(0, Perf.mat(green, 0.8))
-	mesh.surface_set_material(1, Perf.glow(R.PLANTS[kind]["col"], 1.5))
+	mesh.surface_set_material(1, Perf.glow(R.PLANTS[kind]["col"], 1.5 if kind in ["moonpetal", "emberroot", "frostmint"] else 0.9))
 	_plant_meshes[kind] = mesh
 	return mesh
 
@@ -477,10 +549,11 @@ func _fixed_spots() -> void:
 		func() -> bool: return not director.busy() and _near(BOARD, 26.0), func() -> void: open_panel("jobs", "board"))
 	_spot("brew", F, TABLE, "BREW", "Brew with Snowy", "", 0.2,
 		func() -> bool: return not director.busy() and _near(TABLE, 22.0), func() -> void: open_panel("brew", "brew"))
-	_spot("door", F, DOOR, "YOUR ROOM", "Go up to your room", "", 0.4,
-		func() -> bool: return not director.busy() and _near(DOOR, 22.0), func() -> void: enter_room())
-	for id in Land.LANTERNS:
-		var p: Vector3 = Land.LANTERNS[id]
+	if has_room():
+		_spot("door", F, DOOR, "YOUR ROOM", "Go up to your room", "", 0.4,
+			func() -> bool: return not director.busy() and _near(DOOR, 22.0), func() -> void: enter_room())
+	for id in R.LANTERNS:
+		var p: Vector3 = R.LANTERNS[id]
 		_spot("lantern_" + id, F, p, "TRAVEL", "Travel by lantern", "", 0.3,
 			func() -> bool: return not director.busy() and _near(p, 10.0), func() -> void: open_panel("travel", "lantern_" + id), Color(1.0, 0.76, 0.4))
 	free.call()
@@ -528,7 +601,7 @@ func travel_to(at: Vector3, yaw := NAN) -> void:
 
 
 func lantern_point(id: String) -> Vector3:
-	return Land.LANTERNS[id] + Vector3(1.3, 0, 1.6)
+	return R.LANTERNS[id] + Vector3(1.3, 0, 1.6)
 
 
 func enter_room() -> void:
@@ -592,7 +665,7 @@ func set_squad(ids: Array) -> void:
 
 func potion_bag() -> Array:
 	var out: Array = []
-	for id in R.POTION_ORDER:
+	for id in R.POTIONS:
 		var n := Stash.get_n("potions", id)
 		if n > 0:
 			out.append({"id": id, "n": n, "name": R.POTIONS[id]["name"], "desc": R.POTIONS[id]["desc"], "col": R.POTIONS[id]["col"]})
@@ -746,12 +819,12 @@ func _find_button(id: String) -> void:
 	n.queue_free()
 	Stash.add_gold(R.BUTTON_GOLD)
 	SFX.play("coin")
-	var got: int = (Stash.d["buttons"] as Array).size()
+	var got := found_here()
 	main.hud.show_banner("MOON BUTTON", "%d of %d found · +%d gold" % [got, R.BUTTONS.size(), R.BUTTON_GOLD], 2.4)
 	if got == R.BUTTONS.size():
-		Stash.add("owned", "hoard", 1)
+		Stash.add("owned", R.BUTTON_PRIZE, 1)
 		SFX.play("victory")
-		radio("EDITH", "All twelve. There's a hoard waiting in your room. You've earned it.", 5.0, true)
+		radio("EDITH", "That's every last one. There's something special waiting in your room%s. You've earned it." % ("" if has_room() else ", back in Glenwood"), 5.0, true)
 	Stash.save()
 
 
@@ -824,19 +897,19 @@ func _refresh_objective() -> void:
 
 ## What to do next, for anyone who isn't sure: [words, where].
 func suggestion() -> Array:
-	if director.total_wins() == 0:
-		return ["Take a job from the notice board on the green", BOARD]
-	if int(Stash.d["brewed"]) == 0:
+	if director.finished() == 0:
+		return ["Take a job from the notice board", BOARD]
+	if int(Stash.d["brewed"]) == 0 and kingdom() == "glenwood":
 		for id in R.POTION_ORDER:
 			if can_brew(id) == "":
-				return ["Brew a potion with Snowy in the palace yard", TABLE]
+				return ["Brew a potion at Snowy's table", TABLE]
 		return ["Pick glowing plants for Snowy's potions", _nearest_plant()]
-	if (Stash.d["room"] as Array).is_empty():
+	if has_room() and (Stash.d["room"] as Array).is_empty():
 		return ["Go up to your room in the palace and make it yours", DOOR]
-	var left: int = R.BUTTONS.size() - (Stash.d["buttons"] as Array).size()
+	var left: int = R.BUTTONS.size() - found_here()
 	if director.next_new() != "":
 		return ["New job on the notice board", BOARD]
-	return ["Glenwood is yours to roam" if left == 0 else "Moon buttons still hidden: %d" % left, null]
+	return ["%s is yours to roam" % R.KINGDOMS[kingdom()] if left == 0 else "Moon buttons still hidden: %d" % left, null]
 
 
 func _nearest_plant() -> Variant:
@@ -916,8 +989,16 @@ func hud_extra(hud, sz: Vector2) -> void:
 # ---------- checks and tests ----------
 
 func _spawn_check() -> void:
-	var pts := {"home": HOME, "board": BOARD, "brew": TABLE, "door": DOOR}
-	for id in Land.LANTERNS:
+	var pts := {"home": HOME, "board": BOARD, "brew": TABLE}
+	if has_room():
+		pts["door"] = DOOR
+	for b in R.FRIENDS + [["snowy", R.SNOWY_AT]]:  # room to stand next to them, on some side
+		pts["beside_" + b[0]] = b[1] + Vector3(0, 0, 1.0)
+		for k in 8:
+			var q: Vector3 = b[1] + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 8.0) * 1.0
+			if Scans.clear_at(floors[F], q):
+				pts["beside_" + b[0]] = q
+	for id in R.LANTERNS:
 		pts["lantern_" + id] = lantern_point(id)
 	for id in R.PLACES:
 		var pl: Dictionary = R.PLACES[id]

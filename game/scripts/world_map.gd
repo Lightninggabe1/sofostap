@@ -2052,7 +2052,7 @@ class MapUI extends Control:
 		if info.has("codex"):
 			acts.append(["OPEN IN ARCHIVES", "archives"])
 		if info.has("region"):
-			acts.append(["WALK ROUND GLENWOOD" if info["region"] == "glenwood" else "OPEN %s MAP" % String(info["name"]).to_upper(), "region"])
+			acts.append(["WALK ROUND %s" % String(info["region"]).to_upper() if info["region"] in ["glenwood", "quincer"] else "OPEN %s MAP" % String(info["name"]).to_upper(), "region"])
 		var ch := pad + 34 * k + 26 * k + 34 * k + body_h + pad + (60 * k if not acts.is_empty() else 0.0)
 		card = Rect2(Vector2(m, sz.y - m - ch), Vector2(cw, ch))
 		_panel(card, PANEL, Color(info["col"], 0.8), 18 * u)

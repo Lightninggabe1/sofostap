@@ -138,6 +138,10 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, r: float, col: Color,
 		"sound":
 			ci.draw_colored_polygon(_pts(c, r, [[-0.7, -0.22], [-0.35, -0.22], [0.1, -0.6], [0.1, 0.6], [-0.35, 0.22], [-0.7, 0.22]]), col)
 			ci.draw_arc(c + Vector2(0.1 * r, 0), r * 0.45, -0.9, 0.9, 12, col, w, true)
+		"camera":
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.8, -r * 0.45), Vector2(r * 1.6, r * 1.1)), col, false, w)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.35, -r * 0.72), Vector2(r * 0.7, r * 0.27)), col)
+			ci.draw_arc(c + Vector2(0, r * 0.1), r * 0.34, 0, TAU, 20, col, w)
 		"size":
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.6, -r * 0.6), Vector2(r * 1.2, r * 1.2)), col, false, w)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.25, -r * 0.05), Vector2(r * 0.6, r * 0.6)), col)

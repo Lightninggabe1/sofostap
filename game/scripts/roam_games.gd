@@ -173,6 +173,9 @@ func start_hide() -> void:
 		for q in ch.main.toys:
 			if q.kit_id == id:
 				return false
+		for f in R.FRIENDS:  # they're standing about in plain sight here
+			if f[0] == id:
+				return false
 		return true)
 	pool.shuffle()
 	var places: Array = R.HIDES.duplicate()
@@ -532,6 +535,15 @@ static func draw_fish(ci: CanvasItem, f: Array, c: Vector2, r: float, known: boo
 		ci.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.3, -r * 0.8), c + Vector2(-r * 0.3, r * 0.4), c + Vector2(r * 0.6, r * 0.5)]), col, r * 0.62, true)
 		ci.draw_line(c + Vector2(-r * 0.62, -r * 0.72), c + Vector2(r * 0.02, -r * 0.72), col.lightened(0.5), r * 0.22)
 		return
+	if f[0] == "cogcrab":  # a clockwork crab: a cog with claws
+		for k in 8:
+			ci.draw_circle(c + Vector2.from_angle(k * TAU / 8.0) * r * 0.62, r * 0.17, col.darkened(0.15))
+		ci.draw_circle(c, r * 0.62, col)
+		for s in [-1.0, 1.0]:
+			ci.draw_arc(c + Vector2(s * r * 0.85, -r * 0.5), r * 0.26, 0.4, 5.4, 10, col, r * 0.14, true)
+			if known:
+				ci.draw_circle(c + Vector2(s * r * 0.22, -r * 0.12), r * 0.11, Color(0.1, 0.08, 0.12))
+		return
 	if f[0] == "frog":
 		ci.draw_circle(c + Vector2(0, r * 0.15), r * 0.7, col)
 		for s in [-1.0, 1.0]:
@@ -546,6 +558,9 @@ static func draw_fish(ci: CanvasItem, f: Array, c: Vector2, r: float, known: boo
 	ci.draw_colored_polygon(pts, col)
 	var tail := c + Vector2(r * 0.75 * long, 0)
 	ci.draw_colored_polygon(PackedVector2Array([tail, tail + Vector2(r * 0.5, -r * 0.4), tail + Vector2(r * 0.5, r * 0.4)]), col.darkened(0.15))
+	if f[0] == "crownfish" and known:
+		var h := c + Vector2(-r * 0.35, -r * 0.42)
+		ci.draw_colored_polygon(PackedVector2Array([h + Vector2(-r * 0.26, 0), h + Vector2(-r * 0.3, -r * 0.34), h + Vector2(-r * 0.1, -r * 0.16), h + Vector2(0, -r * 0.4), h + Vector2(r * 0.1, -r * 0.16), h + Vector2(r * 0.3, -r * 0.34), h + Vector2(r * 0.26, 0)]), Color(1.0, 0.8, 0.3))
 	if known:
 		ci.draw_circle(c + Vector2(-r * 0.5 * long, -r * 0.1), r * 0.1, Color(0.1, 0.08, 0.12))
 		for k in 3:

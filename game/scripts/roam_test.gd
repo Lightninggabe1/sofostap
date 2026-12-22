@@ -37,7 +37,7 @@ func run(chapter, folder: String) -> void:
 		await _jobs(folder)
 	if part in ["", "d"]:
 		await _games(folder)
-	if part in ["", "c"]:
+	if part in ["", "c"] and ch.has_room():
 		await _room(folder)
 	print("ROAM DONE %d checks, %d failed" % [checks, fails])
 	tree.quit(1 if fails else 0)
@@ -46,12 +46,12 @@ func run(chapter, folder: String) -> void:
 func _world(folder: String) -> void:
 	var tree: SceneTree = ch.get_tree()
 	# plants
-	var before := Stash.get_n("plants", "frostmint")
+	var before := Stash.get_n("plants", R.PLANT_ORDER[2])
 	for kind in R.PLANT_ORDER:
 		for i in 3:
 			ch.main.player.global_position = R.PATCHES[kind][i] + Vector3(0.3, 0.1, 0)
 			await ch._t_wait(0.15)
-	_ok(Stash.get_n("plants", "frostmint") >= before + 3 and Stash.get_n("plants", "emberroot") >= 3, "walking over plants picks them")
+	_ok(Stash.get_n("plants", R.PLANT_ORDER[2]) >= before + 3 and Stash.get_n("plants", R.PLANT_ORDER[1]) >= 3, "walking over plants picks them")
 	# brewing and drinking
 	for id in R.PLANT_ORDER:
 		Stash.add("plants", id, 9)
@@ -81,9 +81,9 @@ func _world(folder: String) -> void:
 		ch.panel.close()
 	_ok(not tree.paused, "closing the panel unpauses")
 	ch.panel.open("travel")
-	ch.panel._act("go:mill")
+	ch.panel._act("go:" + R.LANTERN_NAMES[3][0])
 	await ch._t_wait(1.6)
-	_ok((ch.main.player.global_position - ch.lantern_point("mill")).length() < 4.0, "lantern travel to the mill")
+	_ok((ch.main.player.global_position - ch.lantern_point(R.LANTERN_NAMES[3][0])).length() < 4.0, "lantern travel")
 	# the squad
 	ch.set_squad(["hedwig", "haneda", "milly"] if ch.main.ToyScript.KITS.has("milly") else ["hedwig", "haneda", "thor"])
 	await ch._t_wait(0.5)
@@ -135,12 +135,16 @@ func _jobs(folder: String) -> void:
 
 ## Lantern runs, hide and seek, fishing, favours, the Long Night.
 func _games(folder: String) -> void:
+	var endless_id := ""
+	for row in R.MISSIONS:
+		if row.get("endless", false):
+			endless_id = row["id"]
 	var g = ch.games
 	var tree: SceneTree = ch.get_tree()
 	for r in R.RUNS:
 		g.start_run(r[0])
 		await ch._t_wait(3.3)
-		if r[0] == "mill":
+		if r[0] == R.RUNS[1][0]:
 			await _shot(folder, "game_run")
 		while g.kind == "run":
 			ch.main.player.global_position = g.rings[g.ring_i].global_position - Vector3(0, 1.4, 0)
@@ -159,7 +163,7 @@ func _games(folder: String) -> void:
 	_ok(g.kind == "" or g.hidden.is_empty(), "found everyone hiding")
 	await ch._t_wait(1.0)
 	var gold := Stash.gold()
-	g.start_fish("pond")
+	g.start_fish(R.FISH_SPOTS[0][0])
 	var t := 0.0
 	while t < 14.0 and Stash.d["caught"].is_empty():
 		await tree.process_frame
@@ -171,7 +175,7 @@ func _games(folder: String) -> void:
 			var at: Vector2 = ch.get_viewport().get_visible_rect().size * Vector2(0.7, 0.6)
 			ch.main._touch(at, true)
 			ch.main._touch(at, false)
-	_ok(not Stash.d["caught"].is_empty() and Stash.gold() > gold, "caught a fish at the pond: %s" % str(Stash.d["caught"]))
+	_ok(not Stash.d["caught"].is_empty() and Stash.gold() > gold, "caught a fish: %s" % str(Stash.d["caught"]))
 	g.stop()
 	for id in R.FAVOURS:
 		for n in 2:
@@ -183,9 +187,9 @@ func _games(folder: String) -> void:
 				_ok(false, "favour for " + id)
 		if Stash.get_n("hearts", id) != 2 or Stash.get_n("owned", R.FAVOURS[id][2]) < 1:
 			_ok(false, "gift from " + id)
-	_ok(g.favour("bruno").is_empty(), "every favour can be done")
+	_ok(g.favour(R.FAVOURS.keys()[0]).is_empty(), "every favour can be done")
 	await ch._t_wait(1.0)
-	ch.director.begin("en_camp", 0)
+	ch.director.begin(endless_id, 0)
 	await ch._t_wait(2.5)
 	while ch.director.wave < 6:
 		ch._t_kill_all(ch.F)
@@ -194,7 +198,7 @@ func _games(folder: String) -> void:
 	gold = Stash.gold()
 	ch.director.on_wipe()
 	await ch._t_wait(3.5)
-	_ok(Stash.gold() > gold and int(Stash.d["best"]["waves"]) == 5 and not ch.director.busy(), "and pays for the waves you beat")
+	_ok(Stash.gold() > gold and int(Stash.d["best"][Missions.waves_key()]) == 5 and not ch.director.busy(), "and pays for the waves you beat")
 
 
 func _room(folder: String) -> void:
@@ -267,12 +271,17 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 	var t := 0.0
 	var last := Time.get_ticks_msec()
 	var quick := OS.get_environment("SOFO_FIGHT") != "1"
+	var said := 50.0
 	while ch.director.busy() and int(Missions.rec(row["id"])["wins"]) == wins and t < 240.0:
 		await tree.process_frame
 		var now := Time.get_ticks_msec()
 		var dt := minf((now - last) * 0.001 * Engine.time_scale, 0.1)
 		last = now
 		t += dt
+		if not quick and ch.director.t > said + 10.0:  # a long fight: who's left, and where?
+			said = ch.director.t
+			for e in ch.director._alive():
+				print("LONG t=%.0f wave %d %s at %s hp %.0f state %s · toys %s" % [said, ch.director.wave, e.kind, str(e.global_position.snapped(Vector3.ONE * 0.1)), e.hp, str(e.get("state")), str(ch.main.toys.map(func(z): return "%s%s hp%d" % ["*" if z == ch.main.player else "", str(z.global_position.snapped(Vector3.ONE * 0.1)), int(z.hp)]))])
 		match row["type"]:
 			"exterminate":
 				if quick and t > 2.0:
@@ -298,7 +307,7 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 					ch.main.player.global_position = ch.director.place["exit"] + Vector3(0.5, 0.1, 0)
 	for tm in ch.main.toys:
 		tm.move_input = Vector2.ZERO  # let go of the bot's stick
-	_ok(int(Missions.rec(row["id"])["wins"]) == wins + 1, "job %s (%s) won in %.0fs of game time, par %.0f, someone fell: %s, seen: %s, hp %s" % [row["id"], row["type"], ch.director.t, ch.director.par() if ch.director.busy() else 0.0, ch.director.fell, ch.director.seen, ch.main.toys.map(func(z): return int(z.hp))])
+	_ok(int(Missions.rec(row["id"])["wins"]) == wins + 1, "job %s (%s) won in %.0fs of game time, par %.0f, strays: %d, someone fell: %s, seen: %s, hp %s" % [row["id"], row["type"], ch.director.t, ch.director.par() if ch.director.busy() else 0.0, ch.director.strays, ch.director.fell, ch.director.seen, ch.main.toys.map(func(z): return int(z.hp))])
 	await _shot(folder, "won_" + row["id"])
 	await ch._t_wait(2.5)
 	await _shot(folder, "card_" + row["id"])
@@ -324,6 +333,21 @@ func _shots(folder: String) -> void:
 		["r_mill", Vector3(-60, 5, 44), Vector3(-72, 6, 20)],
 		["r_camp", Vector3(0, 5, 112), Vector3(10, 1, 145)],
 	]
+	if ch.kingdom() == "quincer":
+		list = [
+			["r_top_town", Vector3(-46, 62, 3), Vector3(-46.01, 0, 2)], ["r_top_castle", Vector3(0, 62, 3), Vector3(0.01, 0, 2)],
+			["r_top_field", Vector3(0, 75, -52), Vector3(0.01, 0, -53)], ["r_top_siege", Vector3(-34, 72, -111), Vector3(-34.01, 0, -112)],
+			["r_top_tent", Vector3(40, 60, -147), Vector3(40.01, 0, -148)],
+			["r_home", Vector3(3, 2.4, -17.0), Vector3(-1, 1.6, 6)],
+			["r_board", ch.BOARD + Vector3(-1.5, 1.8, 4.4), ch.BOARD + Vector3(0, 1.2, -1)],
+			["r_brew", ch.TABLE + Vector3(3.6, 1.9, 0.6), R.SNOWY_AT + Vector3(0, 0.8, 0.4)],
+			["r_market", Vector3(-27, 2.4, 1.6), Vector3(-50, 1.2, 1.5)], ["r_stalls", Vector3(-26.4, 2.2, -11), Vector3(-22.4, 1.0, 4)], ["r_yard", Vector3(8.6, 2.4, -15), Vector3(14, 0.8, -4)], ["r_fountain", Vector3(-3, 2.6, -14), Vector3(1, 1.0, 4)],
+			["r_gate", Vector3(6, 3, -48), Vector3(0, 4, -20)],
+			["r_siege", Vector3(-30, 3, -86), Vector3(-36, 2, -112)],
+			["r_tent", Vector3(43, 3, -134), Vector3(38, 2, -156)],
+			["r_brook", Vector3(20, 3, -114), Vector3(9, 0.5, -127)],
+			["r_far", Vector3(10, 24, 36), Vector3(-8, 0, -60)],
+		]
 	for f in R.FRIENDS:
 		list.append(["f_" + f[0], f[1] + Vector3(-sin(f[2]) * 3.4 + 0.6, 1.5, -cos(f[2]) * 3.4), f[1] + Vector3(0, 0.6, 0)])
 	for i in 3:

@@ -20,7 +20,6 @@ var mark_nodes: Array = []
 var t := 0.0
 var fell := false  # someone was knocked out
 var seen := false  # someone raised the alarm
-var lull := 0.0
 var beacon: Node3D
 var result := {}  # the card at the end
 var beaten := 0
@@ -46,8 +45,8 @@ static func total_wins() -> int:
 ## How many different missions have been finished: later rows open with it.
 static func finished() -> int:
 	var n := 0
-	for id in Stash.d["missions"]:
-		if int(Stash.d["missions"][id]["wins"]) > 0:
+	for row in R.MISSIONS:  # in this kingdom
+		if int(rec(row["id"])["wins"]) > 0:
 			n += 1
 	return n
 
@@ -113,6 +112,11 @@ func _alive() -> Array:
 	return foes.filter(func(e): return is_instance_valid(e) and e.is_alive())
 
 
+## The record for this kingdom's endless job.
+static func waves_key() -> String:
+	return "waves" if R.here == "glenwood" else "waves_" + R.here
+
+
 func endless() -> bool:
 	return m.get("endless", false)
 
@@ -126,7 +130,7 @@ func par() -> float:
 	var n := 0
 	for k in m["foes"]:
 		n += int(k)
-	return 25.0 + n * 3.5  # a bot that only mashes the light attack makes it with a third to spare
+	return 24.0 + n * 2.4 * sqrt(float(R.TIERS[tier]["foes"]) * float(R.TIERS[tier]["hp"]))  # the bot makes it with about a third to spare
 
 
 func objective() -> String:
@@ -168,6 +172,7 @@ func goal() -> Variant:
 
 # ---------- running one ----------
 
+var strays := 0  # how many had to be helped back (tests print it)
 var run_id := 0  # goes up when a job starts or is given up
 
 
@@ -184,7 +189,6 @@ func begin(id: String, k: int) -> void:
 	mark_nodes.clear()
 	wave = 0
 	t = 0.0
-	lull = 0.0
 	fell = false
 	seen = false
 	result = {}
@@ -255,14 +259,14 @@ func _wave() -> void:
 				tm.revive(0.4)
 			tm.hp = minf(tm.hp + tm.max_hp * 0.25, tm.max_hp)
 	if (m.get("boss", false) and wave == m["foes"].size()) or (endless() and wave % 5 == 0):
-		var e = ch.thornknight(place["at"] + Vector3(0, 0, 6))
+		var e = ch.boss(place["at"] + Vector3(0, 0, 6))
 		e.max_hp *= 1.6
 		_scale(e)
 		foes.append(e)
-		ch.main.hud.show_banner("THORNKNIGHT", "Wait for the slow swing, then hit back", 2.6)
+		ch.main.hud.show_banner(ch.boss_text()[0], ch.boss_text()[1], 2.6)
 		SFX.play("war_drum", -2.0)
 	elif wave > 1:
-		ch.main.hud.show_banner("WAVE %d" % wave, "Hold the camp" if endless() else "of %d" % m["foes"].size(), 1.8)
+		ch.main.hud.show_banner("WAVE %d" % wave, "Hold on" if endless() else "of %d" % m["foes"].size(), 1.8)
 		SFX.play("horn_charge", -8.0)
 	ch._refresh_objective()
 
@@ -356,6 +360,35 @@ func _taken() -> void:
 	ch._refresh_objective()
 
 
+## A soldier who can't get to anyone (behind a cart, over a fence) for ten seconds steps back in
+## at the nearest way into the fight: no job should end in a hunt for the last one.
+func _strays(delta: float) -> void:
+	if m["type"] == "infiltrate":
+		return
+	for e in _alive():
+		var d := INF
+		for tm in ch.main.toys:
+			d = minf(d, tm.global_position.distance_to(e.global_position))
+		var lost: float = e.get_meta("lost", 0.0) + delta
+		if d < (12.0 if e.kind == "ranged" else 6.0) or d < e.get_meta("near", INF) - 1.0:
+			lost = 0.0  # fighting, or on the way
+			e.set_meta("near", d)
+		if lost > 10.0:
+			lost = 0.0
+			e.set_meta("near", INF)
+			var p: Vector3 = ch.main.player.global_position
+			var best: Vector3 = place["at"]
+			for q in place["spawn"] + [place["at"]]:
+				if q.distance_to(p) > 6.0 and (best.distance_to(p) <= 6.0 or q.distance_to(p) < best.distance_to(p)):
+					best = q
+			FX.puff(e.global_position + Vector3(0, 0.5, 0), ch.PUFF, 10, 0.06)
+			e.global_position = best + Vector3(randf_range(-0.6, 0.6), 0.2, randf_range(-0.6, 0.6))
+			e.velocity = Vector3.ZERO
+			FX.puff(best + Vector3(0, 0.5, 0), ch.PUFF, 14, 0.06)
+			strays += 1
+		e.set_meta("lost", lost)
+
+
 func tick(delta: float) -> void:
 	if not result.is_empty():
 		result["t"] += delta
@@ -367,6 +400,7 @@ func tick(delta: float) -> void:
 	for tm in ch.main.toys:
 		if tm.is_down():
 			fell = true
+	_strays(delta)
 	if ch.loud.get(ch.F, false) and not seen:
 		seen = true
 	var left := _alive()
@@ -375,17 +409,6 @@ func tick(delta: float) -> void:
 		ch._refresh_objective()
 	match m["type"]:
 		"exterminate":
-			# the last one or two, lost behind a hedge, come to you
-			if left.size() <= 2 and not left.is_empty():
-				lull += delta
-				if lull > 14.0:
-					lull = 0.0
-					for e in left:
-						if (e.global_position - ch.main.player.global_position).length() > 14.0:
-							e.global_position = ch.main.player.global_position + Vector3(0, 0.2, 6.0).rotated(Vector3.UP, randf() * TAU)
-							FX.puff(e.global_position + Vector3(0, 0.5, 0), ch.PUFF, 10, 0.05)
-			else:
-				lull = 0.0
 			if left.is_empty():
 				if endless() or wave < m["foes"].size():
 					_wave()
@@ -424,7 +447,7 @@ func _win() -> void:
 	var gold := pay(m, tier) + (stars - 1) * 5
 	if endless():
 		gold = int(gold * beat / 4.0)
-		Stash.d["best"]["waves"] = maxi(int(Stash.d["best"].get("waves", 0)), beat)
+		Stash.d["best"][waves_key()] = maxi(int(Stash.d["best"].get(waves_key(), 0)), beat)
 	Stash.add_gold(gold)
 	# a couple of plants from what the soldiers had gathered
 	var loot := {}

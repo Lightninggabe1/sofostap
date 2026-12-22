@@ -18,6 +18,7 @@ const CHAPTERS := {
 	"chapter6": preload("res://scripts/chapter6.gd"),
 	"chapter7": preload("res://scripts/chapter7.gd"),
 	"glenwood": preload("res://scripts/roam.gd"),  # free roam: Chapter 6's land in peacetime
+	"quincer": preload("res://scripts/roam_quincer.gd"),  # free roam: Chapter 2's valley in peacetime
 }
 const WorldMapScript := preload("res://scripts/world_map.gd")
 const MoonlitMapScript := preload("res://scripts/moonlit_map.gd")
@@ -41,6 +42,7 @@ var player  # the toy currently being controlled
 var camera_rig
 var hud
 var settings  # settings.gd, opened from the menu
+var photo  # photo_mode.gd, from the menu or P
 var _started := 0  # when play began, for the end card
 var gear_wheel  # gear_wheel.gd: press R, swipe, click
 var rain: CPUParticles3D
@@ -185,6 +187,9 @@ func _ready() -> void:
 	settings = Settings.new()
 	settings.hud = hud
 	layer.add_child(settings)
+	photo = PhotoMode.new()
+	photo.main = self
+	layer.add_child(photo)
 	FX.chapter_done.connect(_on_chapter_done)
 	for t in toys:
 		t.combo_changed.connect(hud.set_combo)
@@ -206,6 +211,8 @@ func _ready() -> void:
 	load_step("ready")
 	FX.loaded = true
 	_started = Time.get_ticks_msec()
+	if env("SOFO_PHOTOTEST") != "":
+		_photo_test(env("SOFO_PHOTOTEST"))
 	if env("SOFO_SCREENTEST") != "":
 		_screen_test(env("SOFO_SCREENTEST"))
 
@@ -277,7 +284,7 @@ func _title() -> void:
 
 ## A chapter has just saved itself as finished: let the last lines play out, then the end card.
 func _on_chapter_done(key: String, first: bool) -> void:
-	if (_testing() and env("SOFO_ENDCARD") == "") or not (level == "mission" or level in CHAPTERS):
+	if (_testing() and env("SOFO_ENDCARD") == "") or not (level == "mission" or level.begins_with("chapter")):
 		return
 	var secs := (Time.get_ticks_msec() - _started) / 1000
 	var quiet := 0.0
@@ -293,7 +300,7 @@ func _on_chapter_done(key: String, first: bool) -> void:
 
 ## A test or a link that asks for something never lands on the title screen.
 func _testing() -> bool:
-	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "LOOKSHOTS", "HITCH", "SCREENTEST"]:
+	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "LOOKSHOTS", "HITCH", "SCREENTEST", "PHOTOTEST"]:
 		if env("SOFO_" + k) != "":
 			return true
 	return false
@@ -324,6 +331,69 @@ func _title_test(title, folder: String) -> void:
 		bad += 1
 	title.close_codex()
 	print("TITLE ", "FAIL" if bad else "ok")
+	get_tree().quit(1 if bad else 0)
+
+
+## SOFO_PHOTOTEST=<folder>: every photo mode button by touch; everyone must end up where they stood.
+func _photo_test(folder: String) -> void:
+	Stash.reset_for_test()
+	await get_tree().create_timer(3.0).timeout
+	var bad := 0
+	var stood: Array = toys.map(func(t): return t.global_position)
+	hud.toggle_menu()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_save_shot(folder + "/menu.png")
+	bad += _screen_check("menu", hud.menu_items)
+	var way: Array = hud.menu_items.filter(func(i): return i["action"] == "photo")
+	if way.is_empty():
+		print("PHOTO FAIL: not in the menu")
+		get_tree().quit(1)
+		return
+	_touch((way[0]["rect"] as Rect2).get_center(), true)
+	_touch((way[0]["rect"] as Rect2).get_center(), false)
+	for i in 3:
+		await get_tree().process_frame
+	if not photo.is_open or not get_tree().paused or hud.visible:
+		bad += 1
+		print("PHOTO FAIL: didn't open")
+	bad += _screen_check("photo", photo.items)
+	var n := 0
+	for a in ["pose", "pose", "look", "squad", "pose", "frame", "who", "pose", "look", "pose", "frame", "time", "pose", "look", "frame", "pose", "look", "time", "time", "pose", "look", "time", "snap"]:
+		for it in photo.items.duplicate():
+			if it["act"] == a:
+				_touch((it["rect"] as Rect2).get_center(), true)
+				_touch((it["rect"] as Rect2).get_center(), false)
+				await get_tree().create_timer(0.15).timeout
+				if a in ["pose", "squad", "frame", "time"]:
+					n += 1
+					photo.hide_ui = n % 2 == 0
+					await get_tree().process_frame
+					await get_tree().process_frame
+					_save_shot("%s/photo_%02d_%s.png" % [folder, n, a])
+					photo.hide_ui = false
+					await get_tree().process_frame
+				break
+	var y0: float = photo.yaw
+	var e := InputEventScreenDrag.new()
+	_touch(get_viewport().get_visible_rect().size * Vector2(0.4, 0.4), true)
+	e.position = get_viewport().get_screen_transform() * (get_viewport().get_visible_rect().size * Vector2(0.5, 0.4))
+	Input.parse_input_event(e)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_equal_approx(photo.yaw, y0):
+		bad += 1
+		print("PHOTO FAIL: a drag doesn't turn the camera")
+	photo.act("close")
+	await get_tree().process_frame
+	if get_tree().paused or not hud.visible or not camera_rig.cam.current:
+		bad += 1
+		print("PHOTO FAIL: didn't close properly")
+	for i in toys.size():
+		if (toys[i].global_position - stood[i]).length() > 1.5:
+			bad += 1
+			print("PHOTO FAIL: %s was left at %s" % [toys[i].kit_id, toys[i].global_position])
+	print("PHOTO ", "FAIL" if bad else "ok")
 	get_tree().quit(1 if bad else 0)
 
 
@@ -434,7 +504,7 @@ func _start_audio() -> void:
 			SFX.ambience("amb_night")
 			SFX.music("music_roam")
 			SFX.music_follows_intensity = false
-		"glenwood":
+		"glenwood", "quincer":
 			SFX.ambience("amb_day")
 			SFX.music("music_roam")
 			SFX.music_follows_intensity = false
@@ -859,7 +929,7 @@ func spawn(key: String) -> void:
 
 func travel(to: String) -> void:
 	FX.next_level = to
-	if level == "glenwood":
+	if level in ["glenwood", "quincer"]:
 		Stash.save()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -918,6 +988,9 @@ func _setup_input() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P and not hud.menu_open:
+		photo.open()
+		return
 	if event.is_action_pressed("menu"):
 		hud.toggle_menu()
 	if event.is_action_pressed("command") and battle and battle.mode == "hero":

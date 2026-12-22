@@ -6,7 +6,7 @@ extends Node3D
 const DayScript := preload("res://scripts/daylight.gd")
 const STORY := [["mission", "chapter1", "1", "Minnashore", "The powder bank"], ["chapter2", "chapter2", "2", "Quincer", "The siege"], ["chapter3", "chapter3", "3", "Balaria", "Over the mountains"],
 	["chapter4", "chapter4", "4", "Glenwood", "The palace"], ["chapter5", "chapter5", "5", "Powder Ball", "The heist"], ["chapter6", "chapter6", "6", "Green Storm", "The storm at home"], ["chapter7", "chapter7", "7", "Orlov Forest", "Into the dark"]]
-const PLAY := [["glenwood", "Free roam", "Glenwood in peacetime: jobs, potions, your own room"], ["battle", "Glenwood Fields", "Command a whole battle"], ["shore", "Seh'b Shore", "Sandbox: spawn soldiers, try every toy"],
+const PLAY := [["glenwood", "Free roam", "Glenwood in peacetime: jobs, potions, your own room"], ["quincer", "Free roam: Quincer", "A castle, a town and two camps nobody told to go home"], ["battle", "Glenwood Fields", "Command a whole battle"], ["shore", "Seh'b Shore", "Sandbox: spawn soldiers, try every toy"],
 	["minnashore", "Bank courtyard", "Waves of soldiers"], ["worldmap", "World map", "The war table"], ["moonlitmap", "Moonlit map", "The kingdom from above"]]
 const SEATS := [["ellen", Vector3(-0.95, 0.0, -1.75), 0.32], ["william", Vector3(0.75, 0, -1.9), -0.25], ["sheepy", Vector3(2.2, 0, -0.55), -1.05], ["hedwig", Vector3(-2.35, 0, -0.85), 1.15], ["haneda", Vector3(3.5, 0, -1.9), -0.95], ["bruno", Vector3(-3.25, 0, -2.3), 0.7]]
 
@@ -231,7 +231,7 @@ class TitleUI extends Control:
 		for s in STORY:
 			if s[0] == id:
 				return "Chapter %s · %s" % [s[2], s[3]]
-		return "Free roam · Glenwood" if id == "glenwood" else ""
+		return {"glenwood": "Free roam · Glenwood", "quincer": "Free roam · Quincer"}.get(id, "")
 
 	func _process(delta: float) -> void:
 		t += delta

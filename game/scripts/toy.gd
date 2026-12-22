@@ -972,6 +972,8 @@ func _ai_fight(target, leader) -> void:
 	var d := to2.length()
 	var reach: float = kit["light"][0]["range"]
 	var shooter: bool = kit["heavy"].get("type", "") == "shot"
+	# facing a shield head on? (light hits bounce off it)
+	var shielded: bool = target.kind == "shield" and d > 0.01 and target._forward().dot(-to2 / d) > 0.3
 	# is another squadmate already closer in on this one?
 	var second := false
 	var brawl := _brawl()
@@ -1020,13 +1022,15 @@ func _ai_fight(target, leader) -> void:
 			ai_cd = 0.8
 	elif d > reach * 0.85:
 		ai_dir = to2 / d
+		if shielded and d < 3.0:  # come at a shield from the side it isn't on
+			ai_dir = ai_dir.rotated(Vector3.UP, 0.9 if get_index() % 2 == 0 else -0.9)
 	elif ai_cd <= 0.0 and state == S.FREE:
 		if finisher_target and not main.duel_held():
 			press("finisher")
 		elif target.is_winding_up() and randf() < 0.4:
 			press("dodge")
 		else:
-			press("heavy" if randf() < (0.3 if brawl else 0.15) else "light")
+			press("heavy" if randf() < (0.6 if shielded else (0.3 if brawl else 0.15)) else "light")
 		ai_cd = randf_range(0.35, 0.7) if brawl else randf_range(0.55, 1.0)
 	elif state == S.ATTACK and ai_cd <= 0.0 and combo_step < (3 if brawl else 1) and randf() < (0.7 if brawl else 0.35):
 		press("light")  # sometimes a second hit, never the whole string
