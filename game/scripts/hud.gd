@@ -234,6 +234,9 @@ func _menu_action(a: String) -> void:
 			toggle_menu()
 		"travel":
 			main.travel(parts[1])
+		"roam":
+			toggle_menu()
+			main.mission.menu(parts[1])
 
 
 func _rts_click(p: Vector2) -> bool:
@@ -1129,9 +1132,9 @@ func _draw_ability_strip(sz: Vector2, m: float) -> void:
 
 const MENU_COL := {
 	"SPAWN SOLDIERS": Color(0.95, 0.4, 0.4), "SWAP YOUR TOY": Color(1.0, 0.6, 0.8), "TRAVEL": Color(0.4, 0.65, 1.0),
-	"ARCHIVES": Color(0.72, 0.5, 1.0), "OPTIONS": Color(0.55, 0.75, 0.7),
+	"ARCHIVES": Color(0.72, 0.5, 1.0), "OPTIONS": Color(0.55, 0.75, 0.7), "FREE ROAM": Color(1.0, 0.7, 0.3),
 }
-const MENU_ICON := {"SPAWN SOLDIERS": "enemy", "SWAP YOUR TOY": "toy", "TRAVEL": "pin", "ARCHIVES": "book", "OPTIONS": "gear"}
+const MENU_ICON := {"FREE ROAM": "toy", "SPAWN SOLDIERS": "enemy", "SWAP YOUR TOY": "toy", "TRAVEL": "pin", "ARCHIVES": "book", "OPTIONS": "gear"}
 const OPTION_ICON := {"clear": "close", "heal": "heal", "ult": "ult", "dummy": "enemy", "sound": "sound", "bsize": "size", "spawn:boss": "skull"}
 
 
@@ -1146,7 +1149,17 @@ func _draw_menu(sz: Vector2) -> void:
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
 		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Button size: %s" % button_size, "bsize"]]],
 	]
-	if mode == "rts" or mode == "map":
+	(sections[2][1] as Array).push_front(["Free roam", "travel:glenwood"])
+	(sections[2][1] as Array).push_front(["Title screen", "travel:title"])
+	var roaming: bool = main.level == "glenwood"
+	if roaming:  # free roam: its own things first, and none of the sandbox's cheats
+		var rm = main.mission
+		sections.remove_at(1)
+		sections[0] = ["FREE ROAM", [["Stop this", "roam:quit"]] if rm.director.busy() else [["My bag", "roam:bag"], ["My squad", "roam:squad"], ["Jobs", "roam:jobs"], ["Lantern map", "roam:travel"], ["Back to the gate", "roam:home"]]]
+		(sections[3][1] as Array).assign((sections[3][1] as Array).filter(func(i): return i[1] in ["sound", "bsize"]))
+	if roaming:
+		pass
+	elif mode == "rts" or mode == "map":
 		sections.remove_at(1)  # no toy to swap while commanding
 		sections.remove_at(0)
 	else:

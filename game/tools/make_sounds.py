@@ -463,11 +463,100 @@ def make_storm():
     save("amb_storm", crossfade_loop(wind), 0.36, loop=True)
 
 
+def box(freq, secs=1.6, bright=0.35):
+    """One note of a music box: a pure tone with a glassy, quickly fading overtone."""
+    x = sine(freq, secs) * env(secs, 0.002, curve=3.2)
+    x += sine(freq * 2.0, secs) * env(secs, 0.002, curve=5) * bright
+    x += sine(freq * 5.4, secs) * env(secs, 0.001, curve=16) * bright * 0.35
+    return x
+
+
+def soft_pad(freqs, secs):
+    x = np.zeros(int(SR * secs))
+    for f in freqs:
+        for det in (0.997, 1.0, 1.003):
+            x += tri(f * det, secs)
+    shape = np.sin(np.linspace(0, np.pi, len(x))) ** 0.6
+    return lp(x, 900) * shape / (3 * len(freqs))
+
+
+def roam_music():
+    """Free roam and the title: a slow 3/4 music-box lullaby in C, 16 bars, plucked bass, warm pads."""
+    beat = 60 / 92
+    total = 16 * 3 * beat
+    x = np.zeros(int(SR * total))
+    n = lambda name: NOTE[name]
+    chords = [("C3", ["C4", "E4", "G4"]), ("A2", ["A3", "C4", "E4"]), ("F3", ["A3", "C4", "F4"]), ("G3", ["G3", "D4", "G4"]),
+              ("C3", ["C4", "E4", "G4"]), ("E3", ["G3", "E4", "G4"]), ("F3", ["A3", "C4", "F4"]), ("G3", ["G3", "D4", "F4"]),
+              ("A2", ["A3", "C4", "E4"]), ("F3", ["A3", "C4", "F4"]), ("C3", ["G3", "C4", "E4"]), ("G3", ["G3", "D4", "G4"]),
+              ("A2", ["A3", "C4", "E4"]), ("D3", ["A3", "D4", "F4"]), ("G3", ["G3", "D4", "F4"]), ("C3", ["C4", "E4", "G4"])]
+    tune = [("E5", 2), ("G4", 1), ("C5", 2), ("E5", 1), ("D5", 1), ("C5", 1), ("A4", 1), ("G4", 3),
+            ("E5", 2), ("G4", 1), ("E5", 1), ("D5", 1), ("C5", 1), ("A4", 1), ("C5", 1), ("D5", 1), ("D5", 3),
+            ("C5", 2), ("E5", 1), ("A4", 2), ("C5", 1), ("G4", 1), ("C5", 1), ("E5", 1), ("D5", 3),
+            ("C5", 1), ("E5", 1), ("C5", 1), ("A4", 2), ("F4", 1), ("G4", 1), ("A4", 1), ("D5", 1), ("C5", 3)]
+    for bar, (root, chord) in enumerate(chords):
+        b0 = bar * 3 * beat
+        x += at(pluck(n(root), beat * 2.6) * 0.42, b0, total)
+        x += at(soft_pad([n(c) for c in chord], 3 * beat) * 0.55, b0, total)
+        for k in (1, 2):
+            for c in chord[1:]:
+                x += at(box(n(c), 0.9, 0.15) * 0.07, b0 + k * beat, total)
+    pos = 0.0
+    for name, beats in tune:
+        x += at(box(n(name) * 2, 1.9) * 0.26, pos * beat, total)
+        pos += beats
+    # the reverb's tail wraps round to the start, so the loop has no seam
+    wet = reverb(np.concatenate([x, x]), 0.32, 0.11)
+    return wet[len(x):2 * len(x)]
+
+
+def make_roam():
+    """Free roam: the lullaby, night crickets, and the little rewards."""
+    save("music_roam", roam_music(), 0.6, loop=True)
+    secs = 8.0
+    chirps = np.zeros(int(SR * secs))
+    for k in range(3):  # three crickets, each with its own pitch and rhythm
+        f, gap = 3900 + 370 * k, 0.62 + 0.17 * k
+        p = 0.1 * k
+        while p < secs - 0.3:
+            for j in range(3):
+                chirps += at(sine(f, 0.035) * np.hanning(int(SR * 0.035)) * (0.5 - 0.12 * k), p + j * 0.055, secs)
+            p += gap * (1.0 + 0.25 * rng.uniform())
+    bed = bp(noise(secs), 200, 700) * 0.10
+    save("amb_night", crossfade_loop(chirps * 0.4 + bed), 0.22, loop=True)
+    birds = bp(noise(secs), 250, 900) * 0.16
+    for k in range(9):
+        p, f = rng.uniform(0.2, secs - 1.4), rng.uniform(2200, 3400)
+        for j in range(int(rng.integers(2, 5))):
+            d = 0.09
+            birds += at(sine(glide(f, f * rng.uniform(1.1, 1.35), d), d) * np.hanning(int(SR * d)) * rng.uniform(0.2, 0.5), p + j * 0.13, secs)
+    save("amb_day", crossfade_loop(birds), 0.26, loop=True)
+    save("coin", mix(bell(1568, 0.5), at(bell(2093, 0.45), 0.07, 0.55)), 0.5)
+    save("pick", mix(at(box(784, 0.35), 0.0, 0.5), at(box(1175, 0.4), 0.06, 0.5), hp(noise(0.08), 3000) * env(0.08, 0.002, curve=5) * 0.25), 0.55)
+    bub = np.zeros(int(SR * 1.3))
+    for k in range(12):
+        d = 0.09
+        f = rng.uniform(220, 520)
+        bub += at(sine(glide(f, f * 1.9, d), d) * np.hanning(int(SR * d)) * rng.uniform(0.4, 1.0), rng.uniform(0, 0.9), 1.3)
+    save("brew", mix(bub, at(box(1047, 0.5), 0.75, 1.3) * 0.7), 0.6)
+    save("drink", mix(at(sine(glide(300, 480, 0.12), 0.12) * np.hanning(int(SR * 0.12)), 0.0, 0.7),
+                      at(sine(glide(320, 540, 0.12), 0.12) * np.hanning(int(SR * 0.12)), 0.16, 0.7),
+                      at(box(1319, 0.35), 0.34, 0.7) * 0.5), 0.6)
+    lv = np.zeros(int(SR * 1.8))
+    for k, f in enumerate([523.3, 659.3, 784.0, 1046.5]):
+        lv += at(box(f, 1.2) * 0.7, k * 0.11, 1.8)
+    save("levelup", reverb(lv, 0.3, 0.09)[:int(SR * 1.8)], 0.7)
+    save("place", mix(thump(0.16, 170, 80), at(box(392, 0.25), 0.03, 0.3) * 0.25), 0.55)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "storm":
         make_storm()  # only Chapter 6's new sounds; leaves every other file alone
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "roam":
+        make_roam()  # only free roam's sounds
         raise SystemExit
     make_combat()
     make_elements()

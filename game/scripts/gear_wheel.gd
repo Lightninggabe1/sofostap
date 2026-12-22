@@ -19,9 +19,9 @@ const Gadgets := preload("res://scripts/gadgets.gd")
 const TEXT := Color(1.0, 0.97, 0.92)
 const DIM := Color(0.02, 0.01, 0.06, 0.62)
 const SLICE := Color(0.13, 0.09, 0.19, 0.88)
-const SLOT_COL := [Color(1.0, 0.62, 0.3), Color(0.72, 0.5, 1.0), Color(1.0, 0.8, 0.3), Color(0.55, 0.85, 1.0)]
-const SLOT_KEY := ["U", "I", "O", "J"]  # slot 3: the weapon in their hands (J attacks with it)
-const SLOT_JOB := ["MOVE", "POWER", "ULTIMATE", "WEAPON"]
+const SLOT_COL := [Color(1.0, 0.62, 0.3), Color(0.72, 0.5, 1.0), Color(1.0, 0.8, 0.3), Color(0.55, 0.85, 1.0), Color(0.6, 1.0, 0.75)]
+const SLOT_KEY := ["U", "I", "O", "J", "POTION"]  # slot 3: the weapon in their hands (J attacks with it)
+const SLOT_JOB := ["MOVE", "POWER", "ULTIMATE", "WEAPON", "POTIONS"]  # slot 4: free roam's brews (roam.gd), used on the spot
 
 var main
 var open := false
@@ -83,6 +83,9 @@ func open_wheel() -> void:
 		return
 	size = get_viewport_rect().size
 	entries = _entries(_player())
+	if main.mission != null and main.mission.has_method("potion_bag"):
+		for b in main.mission.potion_bag():
+			entries.append({"name": b["name"], "desc": b["desc"], "slot": 4, "idx": -1, "pick": true, "on": false, "cd": 0.0, "potion": b["id"], "n": b["n"]})
 	if entries.is_empty():
 		return
 	open = true
@@ -117,6 +120,9 @@ func close_wheel(equip: bool) -> void:
 
 func _equip(e: Dictionary) -> void:
 	var p = _player()
+	if e["slot"] == 4:
+		main.mission.use_potion(e["potion"])
+		return
 	if p == null or not e["pick"]:
 		SFX.play("ui_back", -6.0)
 		return
@@ -339,11 +345,11 @@ func _draw() -> void:
 			var lp := c + Vector2(cos(gm), sin(gm)) * (ro * 1.06 + 30.0 * u)
 			if lp.y > c.y + ro * 0.8:  # never under the ring, where the ability bar is: out to the side
 				lp = Vector2(c.x + (ro + 70.0 * u) * (1.0 if cos(gm) >= 0.0 else -1.0), c.y + ro * 0.8)
-			_text(lp + Vector2(-80 * u, 6 * u), "%s · %s" % [SLOT_KEY[e["slot"]], SLOT_JOB[e["slot"]]], int(15 * u), col, 160 * u)
+			_text(lp + Vector2(-80 * u, 6 * u), "POTIONS" if e["slot"] == 4 else "%s · %s" % [SLOT_KEY[e["slot"]], SLOT_JOB[e["slot"]]], int(15 * u), col, 160 * u)
 		# which button it goes in, and a tick on what's in there now
 		var badge := c + Vector2(cos(mid), sin(mid)) * (ro * grow - 16.0 * u)
 		draw_circle(badge, 12.0 * u, col)
-		_text(badge + Vector2(-12 * u, 6 * u), SLOT_KEY[e["slot"]], int(14 * u), Color(0.08, 0.05, 0.12), 24 * u)
+		_text(badge + Vector2(-12 * u, 6 * u), str(e["n"]) if e["slot"] == 4 else SLOT_KEY[e["slot"]], int(14 * u), Color(0.08, 0.05, 0.12), 24 * u)
 		if e["on"] and e["pick"]:
 			var o := c + Vector2(cos(mid), sin(mid)) * (ri + 16.0 * u)  # drawn: the web font has no tick
 			draw_polyline(PackedVector2Array([o + Vector2(-6, 0) * u, o + Vector2(-2, 5) * u, o + Vector2(6, -6) * u]), col, 2.6 * u, true)
@@ -360,7 +366,9 @@ func _draw() -> void:
 		for l in desc_lines.size():
 			_text(c + Vector2(-ri * 0.8, ri * 0.12 + l * 18.0 * u), desc_lines[l], int(14 * u), TEXT, ri * 1.6)
 		var foot := ""
-		if e["pick"]:
+		if e["slot"] == 4:
+			foot = "%d IN YOUR BAG · CHOOSE TO USE ONE" % e["n"]
+		elif e["pick"]:
 			foot = "IN %s NOW" % SLOT_KEY[e["slot"]] if e["on"] else "CLICK TO EQUIP ON %s" % SLOT_KEY[e["slot"]]
 		_text(c + Vector2(-ri, ri * 0.86), foot, int(12 * u), Color(TEXT, 0.55), ri * 2.0)
 	# a pointer from the middle towards what's lit

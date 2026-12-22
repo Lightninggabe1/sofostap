@@ -17,6 +17,7 @@ const CHAPTERS := {
 	"chapter5": preload("res://scripts/chapter5.gd"),
 	"chapter6": preload("res://scripts/chapter6.gd"),
 	"chapter7": preload("res://scripts/chapter7.gd"),
+	"glenwood": preload("res://scripts/roam.gd"),  # free roam: Chapter 6's land in peacetime
 }
 const WorldMapScript := preload("res://scripts/world_map.gd")
 const MoonlitMapScript := preload("res://scripts/moonlit_map.gd")
@@ -108,6 +109,8 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 0.8
 	if env("SOFO_LEVEL") != "":
 		level = env("SOFO_LEVEL")
+	elif not _testing():
+		level = "title"
 	if FX.next_level != "":
 		level = FX.next_level
 	# put the loading screen up before building anything, so a slow phone shows a bar
@@ -125,6 +128,11 @@ func _ready() -> void:
 		await get_tree().process_frame
 	_setup_input()
 	_start_audio()
+	if level == "title":
+		await _title()
+		return
+	if level == "mission" or level in CHAPTERS:
+		FX.set_setting("last_level", level)  # the title screen's Continue
 	if level == "minnashore":
 		_build_environment()
 		_build_arena()
@@ -147,9 +155,9 @@ func _ready() -> void:
 		mission.main = self
 		add_child(mission)
 		mission.build()
-	elif level in MAP_LEVELS:
 		if env("SOFO_LOOKSHOTS") != "":
 			_look_shots.call_deferred(env("SOFO_LOOKSHOTS"))
+	elif level in MAP_LEVELS:
 		world_map = (MoonlitMapScript if level == "moonlitmap" else WorldMapScript).new()
 		world_map.main = self
 		add_child(world_map)
@@ -232,6 +240,64 @@ func _ready() -> void:
 		_gadget_test(env("SOFO_GADGETTEST"))
 
 
+## The title screen (title.gd) needs none of the fighting: no toys, no HUD, no camera rig.
+func _title() -> void:
+	var title = preload("res://scripts/title.gd").new()
+	title.main = self
+	add_child(title)
+	title.build()
+	load_step("built title")
+	for i in 4:
+		await get_tree().process_frame
+	load_step("first frames")
+	load_step("ready")
+	var tw := create_tween()
+	tw.tween_property(_cover, "modulate:a", 0.0, 0.5)
+	await tw.finished
+	_cover_layer.queue_free()
+	load_label = null
+	load_fill = null
+	FX.loaded = true
+	if env("SOFO_TITLETEST") != "":
+		await _title_test(title, env("SOFO_TITLETEST"))
+
+
+## A test or a link that asks for something never lands on the title screen.
+func _testing() -> bool:
+	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "LOOKSHOTS", "HITCH"]:
+		if env("SOFO_" + k) != "":
+			return true
+	return false
+
+
+## SOFO_TITLETEST=<folder>: every page, every button in reach, then on into free roam.
+func _title_test(title, folder: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var bad := 0
+	for page in ["main", "story", "more"]:
+		title.ui.page = page
+		for i in 8:
+			await get_tree().process_frame
+		_save_shot("%s/title_%s.png" % [folder, page])
+		var rects: Array = title.ui.items.map(func(i): return i["rect"])
+		for a in rects.size():
+			if not get_viewport().get_visible_rect().encloses(rects[a]):
+				bad += 1
+			for b in a:
+				if (rects[a] as Rect2).intersects(rects[b]):
+					bad += 1
+		print("TITLE page %s: %d buttons, %d bad" % [page, rects.size(), bad])
+		if rects.is_empty():
+			bad += 1
+	title.ui._act("codex")
+	await get_tree().process_frame
+	if not title.codex.visible:
+		bad += 1
+	title.close_codex()
+	print("TITLE ", "FAIL" if bad else "ok")
+	get_tree().quit(1 if bad else 0)
+
+
 func _add_toy(id: String, pos: Vector3, slot := -1):
 	var t = ToyScript.new()
 	t.setup(id, self)
@@ -261,6 +327,14 @@ func _start_audio() -> void:
 			SFX.ambience("amb_shore")
 			SFX.music("music_fight")
 			SFX.music_follows_intensity = true
+		"title":
+			SFX.ambience("amb_night")
+			SFX.music("music_roam")
+			SFX.music_follows_intensity = false
+		"glenwood":
+			SFX.ambience("amb_day")
+			SFX.music("music_roam")
+			SFX.music_follows_intensity = false
 		"chapter6":
 			SFX.ambience("amb_storm")
 			SFX.music("music_battle")
@@ -1456,9 +1530,21 @@ func _build_weather() -> void:
 # ---------- automated smoke test (SOFO_AUTOTEST=1) ----------
 
 ## SOFO_FXTEST=1: every toy uses both abilities and its ultimate on a row of guards.
+## SOFO_SLICE=2/4: the second quarter of a long list, so four copies can share one test.
+func _slice(list: Array) -> Array:
+	var q := env("SOFO_SLICE").split("/")
+	if q.size() < 2:
+		return list
+	var out: Array = []
+	for i in list.size():
+		if i % int(q[1]) == int(q[0]) - 1:
+			out.append(list[i])
+	return out
+
+
 func _fx_test() -> void:
 	await get_tree().create_timer(1.5).timeout
-	var ids: Array = ToyScript.KITS.keys()
+	var ids: Array = _slice(ToyScript.KITS.keys())
 	for id in ids:
 		for e in get_tree().get_nodes_in_group("enemies"):
 			e.queue_free()
@@ -1585,7 +1671,7 @@ func _gadget_test(folder: String) -> void:
 	var G := preload("res://scripts/gadgets.gd")
 	await get_tree().create_timer(1.0).timeout
 	var only := env("SOFO_ONLY")
-	for id in G.LOADOUTS:
+	for id in _slice(G.LOADOUTS.keys()):
 		if only != "" and id != only:
 			continue
 		replace_toy(id)
@@ -1637,8 +1723,9 @@ func _gadget_test(folder: String) -> void:
 					toy_hp1 += t.hp
 				print("GADGET %s slot%d %-16s dmg=%.0f frozen=%d healed=%.0f next=%s" % [id, slot + 1, b[k]["name"], hp0 - hp1, frozen,
 					toy_hp1 - toy_hp0, (player.kit["ult"] if slot == 2 else player.kit["abilities"][slot])["name"]])
-	await _weapon_test(folder)
-	await _wheel_test(folder)
+	if env("SOFO_SLICE") in ["", "1/6"]:
+		await _weapon_test(folder)
+		await _wheel_test(folder)
 	get_tree().quit()
 
 
@@ -1991,11 +2078,6 @@ func probe() -> void:
 		print("   %7d  %s" % [by_owner[k], k])
 
 
-func _save_shot(path: String) -> void:
-	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
-		return
-	get_viewport().get_texture().get_image().save_png(path)
-
 ## Pictures only (SOFO_LOOKSHOTS=<folder>, in a window, any chapter): what the models look like
 ## where you play. The shoulder view four ways round, then close-ups of your toy and the
 ## nearest enemy, the HUD hidden. Then quit.
@@ -2038,6 +2120,11 @@ func _look_shots(folder: String) -> void:
 	print("LOOKSHOTS done ", tag)
 	get_tree().quit()
 
+
+func _save_shot(path: String) -> void:
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
+		return
+	get_viewport().get_texture().get_image().save_png(path)
 
 
 # ---------- two-thumb touch test (SOFO_TOUCHTEST=1, headless) ----------

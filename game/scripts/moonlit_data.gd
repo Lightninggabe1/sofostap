@@ -82,7 +82,7 @@ const KINGDOMS := {
 	"highscapes": {"name": "Highscapes City", "side": "city", "lab": Vector2(620, 880), "codex": "Highscapes City", "codex_cat": "places",
 		"blurb": "A long strip of city along Moonlit's south.",
 		"poly": [580, 770, 620, 742, 655, 752, 662, 770, 662, 950, 640, 975, 600, 960, 585, 930, 580, 860]},
-	"glenwood": {"name": "Glenwood Village", "side": "village", "lab": Vector2(520, 1010), "codex": "Glenwood Village", "codex_cat": "places",
+	"glenwood": {"name": "Glenwood Village", "region": "glenwood", "side": "village", "lab": Vector2(520, 1010), "codex": "Glenwood Village", "codex_cat": "places",
 		"blurb": "Home of Moonlit Palace. Tinselnee demolished the palace, and it has been rebuilt.",
 		"poly": [360, 1040, 355, 1010, 400, 970, 470, 950, 510, 930, 560, 925, 585, 930, 600, 960, 640, 975, 630, 995, 600, 1040, 560, 1050, 480, 1040, 420, 1050]},
 	"glenwoodforest": {"name": "Glenwood Forest", "side": "forest", "lab": Vector2(645, 1020),

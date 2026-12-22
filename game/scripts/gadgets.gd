@@ -737,7 +737,7 @@ static func _hit(t, e, fx: Dictionary, dir: Vector3, mult := 1.0) -> void:
 		return
 	if fx.get("panic", 0.0) > 0.0:
 		e.panic(fx["panic"])
-	var dmg: float = fx.get("dmg", 0.0) * mult * (t.buff_dmg if is_instance_valid(t) else 1.0)
+	var dmg: float = fx.get("dmg", 0.0) * mult * (t.buff_dmg * t.might if is_instance_valid(t) else 1.0)
 	e.take_hit(dmg, fx.get("stagger", 0.0), dir, true, {"source": t if is_instance_valid(t) else null,
 		"launch": fx.get("launch", 0.0), "freeze": fx.get("freeze", 0.0), "quiet": dmg <= 0.0})
 
@@ -946,7 +946,7 @@ static func _turret(t, fx: Dictionary) -> void:
 		head.look_at(head.global_position + to, Vector3.UP)
 		var p = ProjectileScript.new()
 		p.source = t
-		p.dmg = fx["dmg"] * t.buff_dmg
+		p.dmg = fx["dmg"] * t.buff_dmg * t.might
 		p.stagger = fx["stagger"]
 		p.color = col
 		p.size = 0.05

@@ -1396,7 +1396,7 @@ const MODEL_NEAR := {"Table_Plate": 45.0, "Mug": 45.0, "Bottle_1": 45.0, "Book_S
 var model_groups := {}
 var bake_groups := {}  # "f|cell" -> {"f", "items": [[name, xform, colour]]}
 var _model_meshes := {}
-var _model_mat: ShaderMaterial
+static var _model_mat: ShaderMaterial
 
 ## Place a model from assets/props, standing on p. scl may stretch it (Vector3) or not (float).
 func model(f: String, name: String, p: Vector3, yaw := 0.0, scl = 1.0, col := Color.WHITE, roll := 0.0) -> void:
@@ -1435,7 +1435,15 @@ func _model_mesh(name: String) -> Mesh:
 	return _model_meshes[name]
 
 
-func _model_material() -> ShaderMaterial:
+## Loose props (assets/props, not drawn through model()) come in white: this gives them the sheets.
+static func paint_props(root: Node) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var mat := (mi as MeshInstance3D).get_active_material(0)
+		if mat and mat.resource_name == "prop":
+			(mi as MeshInstance3D).material_override = _model_material()
+
+
+static func _model_material() -> ShaderMaterial:
 	if _model_mat == null:
 		_model_mat = ShaderMaterial.new()
 		var sh := Shader.new()

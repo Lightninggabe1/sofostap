@@ -1,0 +1,944 @@
+extends "res://scripts/chapter6.gd"
+## Free roam: Glenwood on a quiet day (design/roam.md, roadmap Phases 1 to 4). The same land as
+## Chapter 6, built from the same scripts, without its war: villagers at work, friends to talk to,
+## plants to pick, twelve moon buttons to find, a mission board on the green (missions.gd),
+## Snowy's brewing table and a room of your own in the palace (room_decor.gd).
+## Everything you own lives in stash.gd. New content is a row in roam_data.gd.
+
+const R := preload("res://scripts/roam_data.gd")
+const DayScript := preload("res://scripts/daylight.gd")
+const MissionsScript := preload("res://scripts/missions.gd")
+const PanelScript := preload("res://scripts/roam_panel.gd")
+const GamesScript := preload("res://scripts/roam_games.gd")
+const RoomScript := preload("res://scripts/room_decor.gd")
+const REGROW := 150.0
+const BOARD := Vector3(-29.0, 0, -101.2)
+const TABLE := Vector3(-12.4, 0, -157.3)
+const DOOR := Vector3(0, 0, -167.9)
+const HOME := Vector3(2.2, 0, -132.5)
+
+var day  # daylight.gd
+var director  # missions.gd
+var games  # roam_games.gd
+var panel  # roam_panel.gd
+var room  # room_decor.gd
+var plants: Array = []  # {kind, pos, node, t (seconds until it grows back)}
+var buttons := {}  # id -> node
+var friends := {}  # toy id -> {node, line, spot, base}
+var lamps: Array = []
+var lamp_lights: Array = []
+var lamp_t := 0.0
+var save_t := 20.0
+var calm := 1.0  # eased: 1 with nobody fighting
+var pick_pop: Array = []  # little "+1 Moonpetal" notes on the HUD: {text, col, t}
+var in_room := false
+var quiet := false  # bot tests: no greeting
+
+
+func _init() -> void:
+	super()
+	assault_jobs = []
+	peace = true
+	reflex = true
+	ambience = ""
+
+
+# ---------- building ----------
+
+## The storm-day dressing minus the war.
+class PeaceVillage extends "res://scripts/village6.gd":
+	func _barricade() -> void:
+		pass
+
+	func _life() -> void:
+		# the high street: shoppers at the stalls, people passing
+		L.cluster(F, ["towna", "towns"], Vector3(-4.7, 0, -80.4), 3, 1.0)
+		L.cluster(F, ["towna", "towns", "kid"], Vector3(4.6, 0, -73.0), 3, 1.0)
+		L.walker(F, ["towns", "towna"], Vector3(-1.6, 0, -92.0), 0.0, 40.0, 1.0)
+		L.walker(F, ["towna"], Vector3(1.7, 0, -104.0), 0.0, 34.0, 0.9)
+		L.walker(F, ["porter"], Vector3(0.6, 0, -76.0), 0.0, 26.0, 1.1)
+		L.walker(F, ["towns"], Vector3(22.0, 0, -89.3), PI * 0.5, 30.0, 1.0)
+		L.walker(F, ["towna"], Vector3(-34.0, 0, -90.6), PI * 0.5, 34.0, 0.95)
+		# everyone at the work the storm interrupted
+		L.folk(F, "cook", at("baker", -1.4, -1.9), yaw_of("baker"), L.WORK, L.STIR)
+		L.folk(F, "groom", at("smithy", -0.6, 0.1), yaw_of("smithy"), L.WORK, L.CHOP)
+		L.folk(F, "towna", at("weaver", -2.0, 0.0), yaw_of("weaver"), L.WORK, L.REACH)
+		L.folk(F, "gardener", Vector3(-38.0, 0, -64.4), PI, L.WORK, L.BEND)
+		L.folk(F, "gardener", Vector3(-27.0, 0, -59.4), PI, L.WORK, L.CHOP)
+		L.folk(F, "gardener", Vector3(-59.0, 0, -100.6), 0.4, L.WORK, L.REACH)
+		L.folk(F, "towns", Vector3(28.0, 0, -109.4), -PI * 0.5, L.SIT, 1.0)
+		# children round the well, a dog that wants to join in
+		for k in 4:
+			L.folk(F, "kid", Vector3(-20.0 + cos(k * 1.6) * 3.0, 0, -98.5 + sin(k * 1.6) * 2.4), k * 1.6, L.WANDER, 1.8)
+		L.folk(F, "dog", Vector3(-23.6, 0, -96.6), 0.5, L.WANDER, 2.4)
+		L.folk(F, "cat", Vector3(-24.4, 0.45, -103.4), 0.2, L.SIT)
+
+	func _plots() -> void:
+		super()
+		_life()
+
+
+class PeaceFields extends "res://scripts/fields6.gd":
+	func build() -> void:
+		_bridge()
+		_banks()
+		_crash_field()
+		_middle_field()
+		_lookout()
+		_wheat_fringe()
+		# the harvest: farmers working the edge of the wheat
+		for q in [[Vector3(6.0, 0, 31.6), 0.0], [Vector3(16.0, 0, 31.4), 0.3], [Vector3(-9.0, 0, 7.0), PI]]:
+			L.folk(F, "gardener", q[0], q[1], L.WORK, L.CHOP)
+		L.folk(F, "horse", Vector3(20.6, 0, 32.4), PI * 0.5, L.WORK, L.GRAZE)
+		L._flush()
+
+	func soldier(p: Vector3, yaw: float, mode := 5, size := 0.0, scl := -1.0) -> void:
+		if p.z > 0.0 and p.y < 1.0:
+			return  # the army has gone home; only the lookout keeps his post
+		super(p, yaw, mode, size, scl)
+
+
+class PeaceCamp extends "res://scripts/camp6.gd":
+	func _wilden(_p: Vector3, _yaw: float) -> void:
+		pass  # nobody sleeps here now
+
+
+func build() -> void:
+	Stash.load_all()
+	day = DayScript.new()
+	add_child(day)
+	day.clock = float(Stash.d["clock"])
+	day.build(self, main.lite)
+	env = day.env
+	_make_areas()
+	land = Land.new(self)
+	land.build()
+	PeaceVillage.new(self).build()
+	PeaceCamp.new(self).build()
+	PeaceFields.new(self).build()
+	preload("res://scripts/mill6.gd").new(self).build()
+	preload("res://scripts/palace6.gd").new(self).build()
+	_brew_corner()
+	_lanterns()
+	stairs[F] = Vector3(0, 0, 106)
+	Perf.merge_static(floors[F], 128.0, true)
+	_make_fade()
+	_grow_plants()
+	_hide_buttons()
+	_place_friends()
+	room = RoomScript.new(self)
+	add_child(room)
+	room.build()
+	director = MissionsScript.new(self)
+	add_child(director)
+	games = GamesScript.new(self)
+	add_child(games)
+	games.build()
+	_fixed_spots()
+	var ids: Array = Stash.d["squad"]
+	for i in 3:
+		var id: String = ids[i] if i < ids.size() and main.ToyScript.KITS.has(ids[i]) else ["ellen", "william", "sheepy"][i]
+		_spawn_toy(id, HOME + Vector3(i * 1.3 - 1.3, 0.1, i * 0.4), -1)
+	_show_floor(F)
+
+
+func _spawn_toy(id: String, pos: Vector3, slot: int):
+	var t = main._add_toy(id, pos, slot)
+	t.reparent(floors[F])
+	t.parkour = true
+	fit(t)
+	everyone.append(t)
+	return t
+
+
+## A toy's level makes it tougher and stronger (free roam only).
+func fit(t) -> void:
+	var k := Stash.might(t.kit_id)
+	var full: bool = t.hp >= t.max_hp
+	t.might = k
+	t.max_hp = roundf(t.kit["hp"] * k)
+	if full:
+		t.hp = t.max_hp
+
+
+func warm_up(cam: Camera3D) -> void:
+	var wc := Camera3D.new()
+	wc.far = 460.0
+	add_child(wc)
+	wc.make_current()
+	for p in [Land.PALACE + Vector3(0, 4, 26), Land.VILLAGE + Vector3(0, 3, 0), Vector3(0, 3, -20), Vector3(0, 3, 50), Land.MILL + Vector3(6, 3, 6)]:
+		for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
+			wc.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
+			await get_tree().process_frame
+	main.load_step("Glenwood")
+	if cam:
+		cam.make_current()
+	wc.queue_free()
+
+
+func start() -> void:
+	main.hud.mission = self
+	main.camera_rig.yaw = PI
+	main.camera_rig.cam.far = 460.0
+	stage = "roam"
+	panel = PanelScript.new()
+	panel.setup(self)
+	main.hud.get_parent().add_child(panel)
+	if OS.get_environment("SOFO_AREASHOTS") != "":
+		return
+	if OS.get_environment("SOFO_SOLIDAUDIT") != "":
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		await Scans.solid_audit(floors[F])
+		_spawn_check()
+		get_tree().quit()
+		return
+	main.hud.show_banner("GLENWOOD", "Free roam · %s" % day.hour_name().capitalize(), 3.0)
+	if not quiet and Stash.first("welcome"):
+		radio("ELLEN", "No drums. No smoke. Just Glenwood. Let's have a look round.", 4.0)
+		radio("SHEEPY", "There's work on the notice board, down on the green. PAID work.", 4.0)
+	_refresh_objective()
+
+
+# ---------- the things that stand about ----------
+
+## Snowy's brewing corner: against the palace's west wall, beyond the field kitchen's tables.
+func _brew_corner() -> void:
+	var c := R.SNOWY_AT
+	var wood: Material = land.m("planks")
+	var kit := PalaceLife.new(self)
+	_box(F, Vector3(2.6, 0.12, 1.0), c + Vector3(0, 0.86, 1.1), wood)
+	for x in [-1.15, 1.15]:
+		_box(F, Vector3(0.14, 0.8, 0.9), c + Vector3(x, 0.4, 1.1), wood, false)
+	kit.model(F, "Potion_1", c + Vector3(-0.9, 0.93, 1.0), 0.3, 1.2)
+	kit.model(F, "SmallBottles_1", c + Vector3(-0.3, 0.93, 1.2), 0.0, 1.2)
+	kit.model(F, "Bottle_1", c + Vector3(0.9, 0.93, 1.2), 0.0, 1.0)
+	kit.model(F, "Shelf_Small_Bottles", c + Vector3(-1.9, 1.1, 0.0), PI * 0.5, 1.2)
+	kit._flush()
+	var i := 0
+	for id in R.PLANT_ORDER:  # three bowls, one of each plant, so you can see what he brews with
+		var p := c + Vector3(-0.5 + i * 0.42, 0.96, 0.82)
+		_cyl(F, 0.13, 0.09, 0.09, p, _mat(Color(0.55, 0.4, 0.28)), 10, false)
+		var mi := MeshInstance3D.new()
+		mi.mesh = plant_mesh(id)
+		mi.scale = Vector3.ONE * 0.35
+		mi.set_meta("keep", true)
+		floors[F].add_child(mi)
+		mi.global_position = p + Vector3(0, 0.02, 0)
+		i += 1
+
+
+## A lantern on an iron post at each travel point.
+func _lanterns() -> void:
+	for id in Land.LANTERNS:
+		var p: Vector3 = Land.LANTERNS[id]
+		_cyl(F, 0.34, 0.42, 0.3, p + Vector3(0, 0.15, 0), land.m("stone"), 10)
+		_cyl(F, 0.05, 0.07, 1.9, p + Vector3(0, 1.2, 0), _mat(Color(0.16, 0.15, 0.17), 0.5, 0.6), 8, false)
+		_box(F, Vector3(0.34, 0.42, 0.34), p + Vector3(0, 2.3, 0), _glow(Color(1.0, 0.76, 0.4), 2.2), false)
+		_cyl(F, 0.02, 0.3, 0.2, p + Vector3(0, 2.62, 0), _mat(Color(0.16, 0.15, 0.17), 0.5, 0.6), 4, false)
+		lamps.append(p + Vector3(0, 2.3, 0))
+	for p in [Vector3(-4.0, 3.3, -128), Vector3(4.0, 3.3, -112), Vector3(-4.0, 3.3, -66), Vector3(4.0, 3.3, -52), Vector3(-29, 2.2, -100.6), R.SNOWY_AT + Vector3(0.6, 2.2, 0.4), DOOR + Vector3(0, 3.0, 0)]:
+		lamps.append(p)
+	# a few real lights that hop to whichever lamps are nearest, after dark
+	for k in (2 if main.lite else 5):
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.74, 0.42)
+		l.light_energy = 0.0
+		l.omni_range = 9.0
+		add_child(l)
+		lamp_lights.append(l)
+
+
+static var _plant_meshes := {}
+
+## Two surfaces a plant (leaves, bloom), shared: 32 of them cost next to nothing.
+static func plant_mesh(kind: String) -> ArrayMesh:
+	if _plant_meshes.has(kind):
+		return _plant_meshes[kind]
+	var leaf := SurfaceTool.new()
+	var bloom := SurfaceTool.new()
+	leaf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	bloom.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 10
+	ball.rings = 5
+	var add := func(st: SurfaceTool, at: Vector3, scl: Vector3, rot := Vector3.ZERO) -> void:
+		st.append_from(ball, 0, Transform3D(Basis.from_euler(rot).scaled_local(scl), at))
+	var green := Color(0.3, 0.52, 0.28)
+	match kind:
+		"moonpetal":  # a crescent of pale petals round a bright heart, on a tall stem
+			add.call(leaf, Vector3(0, 0.24, 0), Vector3(0.05, 0.5, 0.05))
+			for s in [-1.0, 1.0]:
+				add.call(leaf, Vector3(s * 0.14, 0.12, 0), Vector3(0.3, 0.05, 0.13), Vector3(0, 0, s * 0.5))
+			for k in 6:
+				var a := k * TAU / 6.0
+				add.call(bloom, Vector3(cos(a) * 0.13, 0.54, sin(a) * 0.13), Vector3(0.24, 0.06, 0.13), Vector3(0, -a, 0.55))
+			add.call(bloom, Vector3(0, 0.55, 0), Vector3(0.12, 0.12, 0.12))
+			green = Color(0.32, 0.48, 0.42)
+		"emberroot":  # a fat glowing root half out of the ground, feathery top
+			add.call(bloom, Vector3(0, 0.12, 0), Vector3(0.3, 0.42, 0.3))
+			add.call(bloom, Vector3(0.17, 0.05, 0.08), Vector3(0.16, 0.2, 0.16))
+			for k in 5:
+				var a := k * TAU / 5.0
+				add.call(leaf, Vector3(cos(a) * 0.1, 0.44, sin(a) * 0.1), Vector3(0.06, 0.36, 0.06), Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5))
+			green = Color(0.36, 0.46, 0.2)
+		_:  # frostmint: a low rosette of icy leaves
+			for ring in 2:
+				for k in 6:
+					var a := (k + ring * 0.5) * TAU / 6.0
+					var rr := 0.2 - ring * 0.09
+					add.call(bloom if ring == 1 else leaf, Vector3(cos(a) * rr, 0.12 + ring * 0.14, sin(a) * rr), Vector3(0.26, 0.05, 0.16), Vector3(0, -a, 0.6 + ring * 0.3))
+			add.call(bloom, Vector3(0, 0.34, 0), Vector3(0.09, 0.16, 0.09))
+			green = Color(0.36, 0.66, 0.58)
+	var mesh := leaf.commit()
+	mesh = bloom.commit(mesh)
+	mesh.surface_set_material(0, Perf.mat(green, 0.8))
+	mesh.surface_set_material(1, Perf.glow(R.PLANTS[kind]["col"], 1.5))
+	_plant_meshes[kind] = mesh
+	return mesh
+
+
+func _grow_plants() -> void:
+	for kind in R.PLANT_ORDER:
+		for p in R.PATCHES[kind]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = plant_mesh(kind)
+			mi.set_meta("keep", true)
+			mi.visibility_range_end = 60.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			floors[F].add_child(mi)
+			mi.global_position = p
+			mi.rotation.y = p.x * 1.7
+			mi.scale = Vector3.ONE * 1.25
+			plants.append({"kind": kind, "pos": p, "node": mi, "t": 0.0})
+
+
+func _hide_buttons() -> void:
+	# a big gold coat button: a rim, a dished middle, four holes
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.78, 0.3)
+	gold.metallic = 0.7
+	gold.roughness = 0.3
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.7, 0.2)
+	gold.emission_energy_multiplier = 0.6
+	for b in R.BUTTONS:
+		if (Stash.d["buttons"] as Array).has(b[0]):
+			continue
+		var n := Node3D.new()
+		n.set_meta("keep", true)
+		floors[F].add_child(n)
+		n.global_position = b[1]
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.2
+		disc.bottom_radius = 0.2
+		disc.height = 0.05
+		disc.radial_segments = 20
+		disc.rings = 1
+		var rim := TorusMesh.new()
+		rim.inner_radius = 0.16
+		rim.outer_radius = 0.24
+		rim.rings = 20
+		rim.ring_segments = 8
+		for mesh in [disc, rim]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = gold
+			mi.rotation.x = PI * 0.5
+			mi.visibility_range_end = 45.0
+			n.add_child(mi)
+		for k in 4:
+			var hole := MeshInstance3D.new()
+			var hm := CylinderMesh.new()
+			hm.top_radius = 0.03
+			hm.bottom_radius = 0.03
+			hm.height = 0.065
+			hm.radial_segments = 8
+			hm.rings = 1
+			hole.mesh = hm
+			hole.material_override = Perf.mat(Color(0.25, 0.14, 0.04))
+			hole.rotation.x = PI * 0.5
+			hole.position = Vector3(0.06 * (1 if k % 2 else -1), 0.06 * (1 if k / 2 else -1), 0)
+			hole.visibility_range_end = 20.0
+			n.add_child(hole)
+		buttons[b[0]] = n
+
+
+## A toy that stands about: just its model (no fighting, no AI).
+func still_toy(id: String, parent: Node3D, at: Vector3, yaw: float) -> Node3D:
+	var n := Portraits.make(main.ToyScript.KITS[id])
+	n.set_meta("keep", true)
+	parent.add_child(n)
+	n.global_position = at
+	n.rotation.y = yaw
+	Plush.add_ground_shadow(n, 0.45)
+	return n
+
+
+func _place_friends() -> void:
+	var list: Array = R.FRIENDS.duplicate()
+	list.append(["snowy", R.SNOWY_AT, PI, []])
+	for f in list:
+		if not main.ToyScript.KITS.has(f[0]):
+			continue
+		var n := still_toy(f[0], floors[F], f[1], f[2])
+		# solid, so you can't stand inside a friend
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := CapsuleShape3D.new()
+		sh.radius = 0.32
+		sh.height = 1.1
+		cs.shape = sh
+		cs.position.y = 0.55
+		sb.add_child(cs)
+		n.add_child(sb)
+		friends[f[0]] = {"node": n, "line": 0, "yaw": f[2], "phase": randf() * TAU, "body": sb}
+		if f[0] == "snowy":
+			continue
+		var id: String = f[0]
+		var lines: Array = f[3]
+		var who: String = main.ToyScript.KITS[id]["name"]
+		_spot("talk_" + id, F, f[1] + Vector3(0, 0.2, 0), who.to_upper(), "Talk to %s" % who.capitalize(), "", 0.15,
+			func() -> bool: return friends[id]["node"].visible and not director.busy() and _near(f[1], 9.0),
+			func() -> void: _talk(id, who, lines), Color(1.0, 0.93, 0.8))
+
+
+func _talk(id: String, who: String, lines: Array) -> void:
+	var fr: Dictionary = friends[id]
+	var f: Array = games.favour(id)
+	var thanks: String = games.do_favour(id)
+	# hello first, then the favour, then their own chatter in between
+	var say: String = lines[fr["line"] % lines.size()]
+	if thanks != "":
+		say = thanks
+	elif not f.is_empty() and fr["line"] % 2 == 1:
+		say = f[0]
+	radio(who.to_upper(), say, 4.6, true)
+	fr["line"] += 1
+	if Stash.first("met_" + id):
+		Stash.add_gold(5)
+		pop("+5 gold", Color(1.0, 0.8, 0.35))
+		SFX.play("coin", -6.0)
+	_rearm_soon("talk_" + id)
+
+
+func _rearm_soon(id: String, secs := 1.2) -> void:
+	await get_tree().create_timer(secs).timeout
+	_rearm(id)
+
+
+func _near(p: Vector3, d: float) -> bool:
+	return main.player != null and (main.player.global_position - p).length() < d
+
+
+## Friends who are walking with you aren't also standing at home.
+func _refresh_friends() -> void:
+	for id in friends:
+		var here := true
+		for t in main.toys:
+			if is_instance_valid(t) and t.kit_id == id:
+				here = false
+		var n: Node3D = friends[id]["node"]
+		n.visible = here
+		(friends[id]["body"] as StaticBody3D).collision_layer = 1 if here else 0
+
+
+func _fixed_spots() -> void:
+	var free := func() -> bool: return not director.busy()
+	_spot("board", F, BOARD, "NOTICE BOARD", "Read the notice board", "", 0.2,
+		func() -> bool: return not director.busy() and _near(BOARD, 26.0), func() -> void: open_panel("jobs", "board"))
+	_spot("brew", F, TABLE, "BREW", "Brew with Snowy", "", 0.2,
+		func() -> bool: return not director.busy() and _near(TABLE, 22.0), func() -> void: open_panel("brew", "brew"))
+	_spot("door", F, DOOR, "YOUR ROOM", "Go up to your room", "", 0.4,
+		func() -> bool: return not director.busy() and _near(DOOR, 22.0), func() -> void: enter_room())
+	for id in Land.LANTERNS:
+		var p: Vector3 = Land.LANTERNS[id]
+		_spot("lantern_" + id, F, p, "TRAVEL", "Travel by lantern", "", 0.3,
+			func() -> bool: return not director.busy() and _near(p, 10.0), func() -> void: open_panel("travel", "lantern_" + id), Color(1.0, 0.76, 0.4))
+	free.call()
+
+
+func open_panel(tab: String, spot := "") -> void:
+	if spot != "":
+		_rearm_soon(spot, 0.6)
+	panel.open(tab)
+
+
+## The buttons in MENU.
+func menu(what: String) -> void:
+	match what:
+		"quit":
+			if games.on():
+				games.stop()
+			else:
+				director.on_wipe()
+		"home":
+			in_room = false
+			room.show_room(false)
+			day.indoors = false
+			travel_to(HOME, PI)
+		_:
+			open_panel(what)
+
+
+# ---------- going places ----------
+
+func travel_to(at: Vector3, yaw := NAN) -> void:
+	await _fade(true)
+	for i in main.toys.size():
+		var t = main.toys[i]
+		if t.is_down():
+			t.revive(1.0)
+		t.global_position = at + Vector3(i * 1.2 - 1.2, 0.2, 0.0)
+		t.velocity = Vector3.ZERO
+		if not is_nan(yaw):
+			t.face_yaw = yaw
+	if not is_nan(yaw):
+		main.camera_rig.yaw = yaw
+	main.camera_rig.global_position = main.player.global_position + Vector3(0, 1, 0)
+	await get_tree().create_timer(0.15).timeout
+	await _fade(false)
+
+
+func lantern_point(id: String) -> Vector3:
+	return Land.LANTERNS[id] + Vector3(1.3, 0, 1.6)
+
+
+func enter_room() -> void:
+	if in_room:
+		return
+	_rearm_soon("door", 0.6)
+	in_room = true
+	room.show_room(true)
+	await travel_to(room.ENTRY, 0.0)
+	day.indoors = true
+	day.apply()
+	main.hud.show_banner("YOUR ROOM", "Moonlit Palace · cosiness %d" % room.cosy(), 2.4)
+
+
+func leave_room() -> void:
+	if not in_room:
+		return
+	await travel_to(DOOR + Vector3(0, 0, 1.6), PI)
+	in_room = false
+	day.indoors = false
+	day.apply()
+	room.show_room(false)
+
+
+# ---------- the squad ----------
+
+## Take these three toys out. Anyone already in the squad keeps their place and health.
+func set_squad(ids: Array) -> void:
+	var idx: int = clampi(main.controlled, 0, 2)
+	for i in 3:
+		var old = main.toys[i]
+		if old.kit_id == ids[i]:
+			continue
+		var pos: Vector3 = old.global_position
+		main.camera_rig.arm.remove_excluded_object(old.get_rid())
+		everyone.erase(old)
+		old.remove_from_group("toys")
+		if main.player == old:
+			main.player = null
+		old.queue_free()
+		_spawn_toy(ids[i], pos, i)
+		FX.puff(pos + Vector3(0, 0.6, 0), Color(1, 1, 1), 16)
+	Stash.d["squad"] = ids.duplicate()
+	main.switch_to(idx)
+	_refresh_friends()
+	Stash.save()
+
+
+# ---------- potions (gear_wheel.gd shows them; one press uses one) ----------
+
+func potion_bag() -> Array:
+	var out: Array = []
+	for id in R.POTION_ORDER:
+		var n := Stash.get_n("potions", id)
+		if n > 0:
+			out.append({"id": id, "n": n, "name": R.POTIONS[id]["name"], "desc": R.POTIONS[id]["desc"], "col": R.POTIONS[id]["col"]})
+	return out
+
+
+func use_potion(id: String) -> bool:
+	var p = main.player
+	if p == null or p.is_down() or Stash.get_n("potions", id) <= 0:
+		SFX.play("ui_back", -6.0)
+		return false
+	Stash.add("potions", id, -1)
+	var fx: Dictionary = (R.POTIONS[id]["fx"] as Dictionary).duplicate()
+	p._run_effect(fx)
+	SFX.play("drink" if fx["t"] == "buff" else "throw", -2.0)
+	MFX.label(p.global_position + Vector3(0, 1.8, 0), R.POTIONS[id]["name"], R.POTIONS[id]["col"], 44, 0.3, 1.2)
+	Stash.save()
+	return true
+
+
+func can_brew(id: String) -> String:
+	if Stash.get_n("potions", id) >= Stash.CARRY:
+		return "BAG FULL"
+	for pl in R.POTIONS[id]["needs"]:
+		if Stash.get_n("plants", pl) < R.POTIONS[id]["needs"][pl]:
+			return "NEED PLANTS"
+	return ""
+
+
+func brew(id: String) -> bool:
+	if can_brew(id) != "":
+		SFX.play("ui_back", -6.0)
+		return false
+	for pl in R.POTIONS[id]["needs"]:
+		Stash.add("plants", pl, -int(R.POTIONS[id]["needs"][pl]))
+	Stash.add("potions", id, 1)
+	Stash.d["brewed"] = int(Stash.d["brewed"]) + 1
+	SFX.play("brew", -2.0)
+	Stash.save()
+	if Stash.first("brewed_once"):
+		radio("SNOWY", "Good. It's in your bag. Open the gear wheel to use it.", 4.0)
+	_refresh_objective()
+	return true
+
+
+# ---------- every frame ----------
+
+func _process(delta: float) -> void:
+	_radio_tick(delta)
+	if mill_sails:
+		mill_sails.rotation.z += delta * 0.35
+	var p = main.player
+	if p == null:
+		return
+	for q in pick_pop.duplicate():
+		q["t"] -= delta
+		if q["t"] <= 0.0:
+			pick_pop.erase(q)
+	director.tick(delta)
+	games.tick(delta)
+	_freeze_far(delta)
+	brawl = director.brawling()
+	if director.sneaking():
+		_warnings_tick(delta)
+		_loud_tick()
+	if room.editing or games.on():
+		if games.on() and games.kind != "fish":
+			_follow_tick(delta)
+		for s in spots:
+			(s["label"] as Node3D).visible = false
+		prompt = null
+		prompt_text = ""
+		prompt_usable = false
+	else:
+		if not in_room:
+			_follow_tick(delta)
+		_prompt_tick(delta)
+		if prompt != null and not prompt["ready"].call():
+			prompt_text = ""  # nothing here is locked, only busy
+		var eye: Vector3 = main.camera_rig.cam.global_position
+		for s in spots:  # a label right in front of the lens is only in the way
+			if (s["label"] as Node3D).visible and (s["label"] as Node3D).global_position.distance_to(eye) < 2.6:
+				(s["label"] as Node3D).visible = false
+	_gather(delta, p)
+	_life_tick(delta)
+	var want := 0.0 if _foes_near(24.0) else 1.0
+	calm = move_toward(calm, want, delta * 2.0)
+	for t in main.toys:
+		t.pace = 1.0 + 0.35 * calm * (0.0 if in_room else 1.0)
+	save_t -= delta
+	if save_t <= 0.0:
+		save_t = 20.0
+		Stash.d["clock"] = day.clock
+		Stash.save()
+
+
+func _foes_near(d: float) -> bool:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.is_alive() and (e.global_position - main.player.global_position).length() < d:
+			return true
+	return false
+
+
+## Walk over a plant to pick it (any of your three toys can); buttons spin until you find them.
+func _gather(delta: float, p) -> void:
+	if in_room:
+		return
+	for pl in plants:
+		if pl["t"] > 0.0:
+			pl["t"] -= delta
+			if pl["t"] <= 0.0:
+				var n: Node3D = pl["node"]
+				n.visible = true
+				n.scale = Vector3.ONE * 0.1
+				n.create_tween().tween_property(n, "scale", Vector3.ONE * 1.25, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			continue
+		if absf(pl["pos"].x - p.global_position.x) > 8.0 or absf(pl["pos"].z - p.global_position.z) > 8.0:
+			continue
+		for t in main.toys:
+			if (t.global_position - (pl["pos"] as Vector3)).length() < (1.5 if t == p else 0.9):
+				_pick(pl)
+				break
+	var now := Time.get_ticks_msec() * 0.001
+	for id in buttons.keys():
+		var n: Node3D = buttons[id]
+		n.rotation.y = now * 1.6
+		if (n.global_position - (p.global_position + Vector3(0, 0.7, 0))).length() < 1.7:
+			_find_button(id)
+
+
+func _pick(pl: Dictionary) -> void:
+	var kind: String = pl["kind"]
+	var n := 2 if kind == "moonpetal" and day.is_night() else 1
+	pl["t"] = REGROW
+	(pl["node"] as Node3D).visible = false
+	Stash.add("plants", kind, n)
+	Stash.d["picked"] = int(Stash.d["picked"]) + n
+	var col: Color = R.PLANTS[kind]["col"]
+	FX.puff((pl["pos"] as Vector3) + Vector3(0, 0.4, 0), col, 12, 0.05)
+	SFX.play("pick", -4.0, 0.06)
+	pop("+%d %s" % [n, R.PLANTS[kind]["name"]], col)
+	_refresh_objective()
+
+
+func _find_button(id: String) -> void:
+	var n: Node3D = buttons[id]
+	buttons.erase(id)
+	(Stash.d["buttons"] as Array).append(id)
+	FX.burst(n.global_position, "magic", true)
+	n.queue_free()
+	Stash.add_gold(R.BUTTON_GOLD)
+	SFX.play("coin")
+	var got: int = (Stash.d["buttons"] as Array).size()
+	main.hud.show_banner("MOON BUTTON", "%d of %d found · +%d gold" % [got, R.BUTTONS.size(), R.BUTTON_GOLD], 2.4)
+	if got == R.BUTTONS.size():
+		Stash.add("owned", "hoard", 1)
+		SFX.play("victory")
+		radio("EDITH", "All twelve. There's a hoard waiting in your room. You've earned it.", 5.0, true)
+	Stash.save()
+
+
+func pop(text: String, col: Color) -> void:
+	pick_pop.append({"text": text, "col": col, "t": 1.8})
+	if pick_pop.size() > 4:
+		pick_pop.pop_front()
+
+
+## Friends breathe and look at you; the lamps come on at dusk; birds by day, crickets by night.
+func _life_tick(delta: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var pp: Vector3 = main.player.global_position
+	for id in friends:
+		var fr: Dictionary = friends[id]
+		var n: Node3D = fr["node"]
+		var to := pp - n.global_position
+		if not n.visible or to.length() > 40.0:
+			continue
+		var want: float = atan2(-to.x, -to.z) if to.length() < 5.0 and id != "snorlax" else float(fr["yaw"])
+		n.rotation.y = lerp_angle(n.rotation.y, want, 1.0 - exp(-4.0 * delta))
+		var br := sin(now * (0.9 if id == "snorlax" else 1.9) + fr["phase"])
+		n.scale = Vector3(1.0 - 0.008 * br, 1.0 + 0.016 * br, 1.0 - 0.008 * br)
+	lamp_t -= delta
+	if lamp_t > 0.0:
+		return
+	lamp_t = 0.5
+	SFX.ambience("amb_night" if day.is_night() else "amb_day")
+	var glow: float = day.night() * 1.7 if not in_room else 0.0
+	var near := lamps.duplicate()
+	near.sort_custom(func(a, b): return (a - pp).length_squared() < (b - pp).length_squared())
+	for k in lamp_lights.size():
+		var l: OmniLight3D = lamp_lights[k]
+		l.visible = glow > 0.05
+		l.light_energy = glow
+		l.global_position = near[k]
+
+
+# ---------- what the HUD asks ----------
+
+func team_id() -> String:
+	return ""
+
+
+func in_lobby(_t) -> bool:
+	return false
+
+
+func team_status(_i: int) -> String:
+	return ""
+
+
+func intensity() -> float:
+	return director.intensity()
+
+
+func can_rest() -> bool:
+	return not _foes_near(18.0)
+
+
+func _refresh_objective() -> void:
+	if games.on():
+		_objective(games.objective())
+		return
+	if director.busy():
+		_objective(director.objective())
+		return
+	_objective(suggestion()[0])
+
+
+## What to do next, for anyone who isn't sure: [words, where].
+func suggestion() -> Array:
+	if director.total_wins() == 0:
+		return ["Take a job from the notice board on the green", BOARD]
+	if int(Stash.d["brewed"]) == 0:
+		for id in R.POTION_ORDER:
+			if can_brew(id) == "":
+				return ["Brew a potion with Snowy in the palace yard", TABLE]
+		return ["Pick glowing plants for Snowy's potions", _nearest_plant()]
+	if (Stash.d["room"] as Array).is_empty():
+		return ["Go up to your room in the palace and make it yours", DOOR]
+	var left: int = R.BUTTONS.size() - (Stash.d["buttons"] as Array).size()
+	if director.next_new() != "":
+		return ["New job on the notice board", BOARD]
+	return ["Glenwood is yours to roam" if left == 0 else "Moon buttons still hidden: %d" % left, null]
+
+
+func _nearest_plant() -> Variant:
+	var best = null
+	var bd := INF
+	for pl in plants:
+		if pl["t"] > 0.0:
+			continue
+		var d: float = (pl["pos"] - main.player.global_position).length()
+		if d < bd:
+			bd = d
+			best = pl["pos"]
+	return best
+
+
+func minimap_goal() -> Variant:
+	if in_room:
+		return null
+	if games.on():
+		return games.goal()
+	if director.busy():
+		return director.goal()
+	return suggestion()[1]
+
+
+func on_wipe() -> void:
+	if games.on():
+		games.stop()
+	director.on_wipe()
+
+
+## Under the objective: gold and the time of day, then what you just picked up.
+func hud_row(hud, sz: Vector2, y: float) -> float:
+	var u: float = hud.u
+	var fs := int(15 * u)
+	var gold_s := str(Stash.gold())
+	var hour: String = day.hour_name()
+	var w: float = hud.font.get_string_size(gold_s + hour, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 92 * u
+	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, y), Vector2(w, 28 * u))
+	hud._panel(r, Color(hud.PANEL, 0.72), hud.EDGE)
+	var c := r.position + Vector2(18 * u, 14 * u)
+	coin(hud, c, 8 * u)
+	hud._text(r.position + Vector2(32 * u, 19.5 * u), gold_s, fs, Color(1.0, 0.86, 0.5))
+	var x: float = 32 * u + hud.font.get_string_size(gold_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 24 * u
+	var sky := r.position + Vector2(x, 14 * u)
+	if day.is_night():  # a crescent
+		hud.draw_circle(sky, 7 * u, Color(0.95, 0.94, 0.8))
+		hud.draw_circle(sky + Vector2(3.4 * u, -1.6 * u), 6 * u, Color(0.15, 0.11, 0.21))
+	else:
+		hud.draw_circle(sky, 5.5 * u, Color(1.0, 0.8, 0.35))
+		for k in 8:
+			var d := Vector2.from_angle(k * TAU / 8.0)
+			hud.draw_line(sky + d * 7.0 * u, sky + d * 9.5 * u, Color(1.0, 0.8, 0.35), 1.5 * u)
+	hud._text(r.position + Vector2(x + 15 * u, 19.5 * u), hour, fs, hud.SUB)
+	return 34 * u
+
+
+static func coin(ci: CanvasItem, c: Vector2, r: float) -> void:
+	ci.draw_circle(c, r, Color(0.86, 0.58, 0.16))
+	ci.draw_circle(c, r * 0.8, Color(1.0, 0.8, 0.36))
+	for k in 4:
+		ci.draw_circle(c + Vector2.from_angle(PI * 0.25 + k * PI * 0.5) * r * 0.32, r * 0.13, Color(0.6, 0.36, 0.06))
+
+
+func hud_extra(hud, sz: Vector2) -> void:
+	var u: float = hud.u
+	for i in pick_pop.size():
+		var q: Dictionary = pick_pop[i]
+		var a := clampf(q["t"] / 0.4, 0.0, 1.0)
+		hud._text(Vector2(0, sz.y * 0.56 - (pick_pop.size() - 1 - i) * 24 * u - (1.8 - q["t"]) * 10 * u), q["text"], int(19 * u), Color(q["col"], a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	director.draw(hud, sz)
+	games.draw(hud, sz)
+	if panel and not panel.is_open and not room.editing:
+		panel.draw_button(hud)
+
+
+# ---------- checks and tests ----------
+
+func _spawn_check() -> void:
+	var pts := {"home": HOME, "board": BOARD, "brew": TABLE, "door": DOOR}
+	for id in Land.LANTERNS:
+		pts["lantern_" + id] = lantern_point(id)
+	for id in R.PLACES:
+		var pl: Dictionary = R.PLACES[id]
+		pts["drop_" + id] = pl["drop"]
+		pts["exit_" + id] = pl["exit"]
+		pts["prize_" + id] = pl["prize"]
+		for i in pl["spawn"].size():
+			pts["%s_spawn%d" % [id, i]] = pl["spawn"][i]
+		for i in pl["beats"].size():
+			pts["%s_post%d" % [id, i]] = pl["beats"][i][0]
+			for j in pl["beats"][i][2].size():
+				var q: Vector2 = pl["beats"][i][2][j]
+				pts["%s_beat%d_%d" % [id, i, j]] = Vector3(q.x, 0, q.y)
+	for h in R.HIDES:
+		pts["hide_%d" % R.HIDES.find(h)] = h[0]
+	for f in R.FISH_SPOTS:
+		pts["fish_" + f[0]] = f[1]
+	pts["hide_host"] = R.HIDE_HOST + Vector3(0.6, 0, -1.0)
+	for run in R.RUNS:
+		pts["run_%s_start" % run[0]] = run[2] + Vector3(-1.4, 0, 0.6)
+		var a := Vector3(run[2].x - 1.4, 0, run[2].z + 0.6)
+		for i in run[3].size():
+			var b := Vector3(run[3][i].x, 0, run[3][i].y)
+			pts["run_%s_%d" % [run[0], i]] = b
+			_leg_check("%s ring %d" % [run[0], i], a, b)
+			a = b
+	for pl in plants:
+		pts["%s_%d" % [pl["kind"], plants.find(pl)]] = pl["pos"]
+	Scans.spawn_check(floors[F], pts)
+	if OS.get_environment("SOFO_FREE") != "":  # SOFO_FREE="x,z": which spots round there are clear
+		var c := OS.get_environment("SOFO_FREE").split_floats(",")
+		for z in range(-5, 6):
+			var row := ""
+			for x in range(-6, 7):
+				var q := PhysicsShapeQueryParameters3D.new()
+				var cap := CapsuleShape3D.new()
+				cap.radius = 0.3
+				cap.height = 1.0
+				q.shape = cap
+				q.collision_mask = 1
+				q.transform = Transform3D(Basis(), Vector3(c[0] + x * 0.5, 0.75, c[1] + z * 0.5))
+				row += "." if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() else "#"
+			print("FREE z=%.1f %s" % [c[1] + z * 0.5, row])
+
+
+## A straight run between two rings shouldn't meet a wall.
+func _leg_check(what: String, a: Vector3, b: Vector3) -> void:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = 0.35
+	q.shape = s
+	q.collision_mask = 1
+	q.transform = Transform3D(Basis(), a + Vector3(0, 0.9, 0))
+	q.motion = b - a
+	var hit := get_world_3d().direct_space_state.cast_motion(q)
+	if hit[0] < 0.999:
+		print("LEGCHECK %s blocked at %s" % [what, str((a + (b - a) * hit[0]).snapped(Vector3.ONE * 0.1))])
+
+
+func run_test(folder: String) -> void:
+	await preload("res://scripts/roam_test.gd").new().run(self, folder)

@@ -429,6 +429,7 @@ var dash_hit: Array = []
 var leap_target := Vector3.ZERO
 var buff_t := 0.0
 var buff_dmg := 1.0
+var might := 1.0  # free roam: toy level (stash.gd); 1 in every story chapter
 var buff_dr := 0.0
 var buff_speed := 1.0
 var touch_heavy := false
@@ -1226,7 +1227,7 @@ func _do_hit(a: Dictionary) -> void:
 	var heavy := _is_heavy(a)
 	var kind: String = a.get("type", "melee")
 	var hits := 0
-	var power := buff_dmg * (1.8 if heavy and charged else 1.0)
+	var power := buff_dmg * might * (1.8 if heavy and charged else 1.0)
 	var extra := {"source": self, "launch": 7.5 if heavy and charged else 0.0}
 	if heavy and charged:
 		aura.light_energy = 0.0
@@ -1444,7 +1445,7 @@ func _state_ability(delta: float) -> void:
 		for e in _enemies():
 			if e.is_alive() and not dash_hit.has(e) and (e.global_position - global_position).length() < 1.3:
 				dash_hit.append(e)
-				e.take_hit(dash_fx["dmg"] * buff_dmg, dash_fx["stagger"], dash_dir * 4.0, true, {"source": self, "launch": dash_fx.get("launch", 0.0)})
+				e.take_hit(dash_fx["dmg"] * buff_dmg * might, dash_fx["stagger"], dash_dir * 4.0, true, {"source": self, "launch": dash_fx.get("launch", 0.0)})
 				FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())
 				if dash_hit.size() == 1:
 					FX.word(e.global_position + Vector3(0, 1.4, 0), _el())
@@ -1528,7 +1529,7 @@ func _fire(dir: Vector3, fx: Dictionary, target, look := "") -> void:
 	var p = ProjectileScript.new()
 	p.look = look
 	p.source = self
-	p.dmg = fx["dmg"] * buff_dmg
+	p.dmg = fx["dmg"] * buff_dmg * might
 	p.stagger = fx["stagger"]
 	p.radius = fx.get("radius", 0.0)
 	p.freeze = fx.get("freeze", 0.0)
@@ -1590,7 +1591,7 @@ func _aoe_tick(fx: Dictionary, ab: Dictionary = {}) -> void:
 		if fx.get("panic", 0.0) > 0.0:
 			e.panic(fx["panic"])
 		if fx["dmg"] > 0.0 or fx["stagger"] > 0.0:
-			e.take_hit(fx["dmg"] * buff_dmg, fx["stagger"], to.normalized() * 3.0, true, {"source": self, "launch": fx.get("launch", 0.0), "freeze": fx.get("freeze", 0.0), "quiet": fx["dmg"] <= 0.0})
+			e.take_hit(fx["dmg"] * buff_dmg * might, fx["stagger"], to.normalized() * 3.0, true, {"source": self, "launch": fx.get("launch", 0.0), "freeze": fx.get("freeze", 0.0), "quiet": fx["dmg"] <= 0.0})
 	if hit:
 		if word_cd <= 0.0:
 			word_cd = 0.6  # one word per ability, not one per tick (kit dictionaries are read-only)

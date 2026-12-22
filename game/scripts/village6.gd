@@ -139,7 +139,7 @@ func _green() -> void:
 	for k in 5:
 		m("Bucket_Wooden_1", g + Vector3(1.6 + (k % 3) * 0.45, (k / 3) * 0.28, 1.0 + (k % 2) * 0.3), k * 0.7)
 	# straw beds for the wounded home guard
-	for p in ch.WOUNDED:
+	for p in ([] if ch.peace else ch.WOUNDED):
 		b("box", (p as Vector3) + Vector3(0, 0.12, 0), STRAW, Vector3(2.2, 0.24, 1.2))
 		b("box", (p as Vector3) + Vector3(-0.75, 0.3, 0), Color(0.92, 0.9, 0.84), Vector3(0.5, 0.14, 0.8))  # a pillow
 	m("Bag", Vector3(-21.5, 0, -101.6), 0.4)  # bandages

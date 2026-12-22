@@ -83,6 +83,7 @@ var cine_cam: Camera3D
 var rai = null
 var thistle = null
 var fight_test := false
+var peace := false  # free roam (roam.gd): the same land on a quiet day, nobody wounded, nothing burning
 var t0 := 0.0  # when the teams started (for the timings)
 var lasagna_plan: Node3D
 

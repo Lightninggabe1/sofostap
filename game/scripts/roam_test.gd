@@ -1,0 +1,307 @@
+extends RefCounted
+## The free-roam bot (SOFO_LEVEL=glenwood SOFO_CHTEST=<folder>): picks, brews, drinks, travels,
+## swaps the squad, plays one job of each kind, loses one, decorates, and checks the save file.
+## Prints ROAM ok / ROAM FAIL lines; a window also gets pictures.
+
+const R := preload("res://scripts/roam_data.gd")
+const Missions := preload("res://scripts/missions.gd")
+
+var ch
+var fails := 0
+var checks := 0
+
+
+func _ok(cond: bool, what: String) -> void:
+	checks += 1
+	if not cond:
+		fails += 1
+	print("ROAM ", "ok   " if cond else "FAIL ", what)
+
+
+func run(chapter, folder: String) -> void:
+	ch = chapter
+	if OS.get_environment("SOFO_AREASHOTS") != "":
+		await _shots(folder)
+		ch.get_tree().quit()
+		return
+	AudioServer.set_bus_mute(0, true)
+	var tree: SceneTree = ch.get_tree()
+	Stash.reset_for_test()
+	await ch._t_wait(1.0)
+	_ok(ch.stage == "roam" and ch.main.toys.size() == 3, "starts in Glenwood with three toys")
+	await _shot(folder, "roam_start")
+	var part := OS.get_environment("SOFO_PART")  # "a" the world, "b" the jobs, "c" the room; empty: all
+	if part in ["", "a"]:
+		await _world(folder)
+	if part in ["", "b"]:
+		await _jobs(folder)
+	if part in ["", "d"]:
+		await _games(folder)
+	if part in ["", "c"]:
+		await _room(folder)
+	print("ROAM DONE %d checks, %d failed" % [checks, fails])
+	tree.quit(1 if fails else 0)
+
+
+func _world(folder: String) -> void:
+	var tree: SceneTree = ch.get_tree()
+	# plants
+	var before := Stash.get_n("plants", "frostmint")
+	for kind in R.PLANT_ORDER:
+		for i in 3:
+			ch.main.player.global_position = R.PATCHES[kind][i] + Vector3(0.3, 0.1, 0)
+			await ch._t_wait(0.15)
+	_ok(Stash.get_n("plants", "frostmint") >= before + 3 and Stash.get_n("plants", "emberroot") >= 3, "walking over plants picks them")
+	# brewing and drinking
+	for id in R.PLANT_ORDER:
+		Stash.add("plants", id, 9)
+	for id in R.POTION_ORDER:
+		_ok(ch.brew(id), "brews " + id)
+	_ok(ch.potion_bag().size() == 3, "the wheel has three potions")
+	for id in R.POTION_ORDER:
+		_ok(ch.use_potion(id), "uses " + id)
+		await ch._t_wait(0.4)
+	_ok(ch.potion_bag().is_empty(), "potions are used up")
+	# buttons, friends
+	var g := Stash.gold()
+	ch.main.player.global_position = R.BUTTONS[0][1] + Vector3(0, -0.5, 0)
+	await ch._t_wait(0.3)
+	_ok((Stash.d["buttons"] as Array).size() >= 1 and Stash.gold() > g, "finding a moon button pays")
+	var f: Array = R.FRIENDS[0]
+	ch.main.player.global_position = f[1] + Vector3(1.2, 0.1, 0)
+	await ch._test_use("talk_" + f[0])
+	_ok((Stash.d["seen"] as Array).has("met_" + f[0]) if Stash.d["seen"] is Array else Stash.d["seen"].has("met_" + f[0]), "talking to " + f[0])
+	# panels: every tab draws, and the travel button works
+	for tab in ["jobs", "squad", "travel", "bag", "album", "brew"]:
+		ch.panel.open(tab)
+		await tree.process_frame
+		await tree.process_frame
+		_ok(ch.panel.items.size() > 0 and tree.paused, "panel " + tab)
+		await _shot(folder, "roam_" + tab)
+		ch.panel.close()
+	_ok(not tree.paused, "closing the panel unpauses")
+	ch.panel.open("travel")
+	ch.panel._act("go:mill")
+	await ch._t_wait(1.6)
+	_ok((ch.main.player.global_position - ch.lantern_point("mill")).length() < 4.0, "lantern travel to the mill")
+	# the squad
+	ch.set_squad(["hedwig", "haneda", "milly"] if ch.main.ToyScript.KITS.has("milly") else ["hedwig", "haneda", "thor"])
+	await ch._t_wait(0.5)
+	_ok(ch.main.toys[0].kit_id == "hedwig" and ch.main.player != null and is_instance_valid(ch.main.player), "squad swapped")
+	ch.set_squad(["ellen", "william", "sheepy"])
+	await ch._t_wait(0.5)
+	# night
+	ch.day.clock = 0.95
+	ch.day.apply()
+	await ch._t_wait(1.0)
+	_ok(ch.day.is_night(), "night falls")
+	await _shot(folder, "roam_night")
+
+
+## One job of each kind (SOFO_ALLJOBS=1: every one; SOFO_JOB=id: just that one).
+func _jobs(folder: String) -> void:
+	var only := OS.get_environment("SOFO_JOB")
+	Stash.d["missions"] = {}
+	var tried := {}
+	for row in R.MISSIONS:
+		if row.get("endless", false) or (only != "" and row["id"] != only):
+			continue
+		if tried.has(row["type"]) and OS.get_environment("SOFO_ALLJOBS") == "":
+			continue
+		tried[row["type"]] = true
+		await _job(row, int(OS.get_environment("SOFO_TIER")), folder)
+	if only != "":
+		return
+	_ok(Missions.total_wins() == tried.size() or OS.get_environment("SOFO_ALLJOBS") != "", "wins are recorded")
+	_ok(Missions.tier_open(R.MISSIONS[0]["id"], 1), "winning opens the next difficulty")
+	_ok(int(Stash.d["xp"].get("ellen", 0)) > 0, "the squad earns experience")
+	# losing costs nothing
+	var g := Stash.gold()
+	ch.director.begin(R.MISSIONS[0]["id"], 0)
+	await ch._t_wait(2.5)
+	for t in ch.main.toys:
+		t.hp = 1.0
+		t.receive_hit(9999.0, null, true)
+	await ch._t_wait(6.0)
+	_ok(not ch.director.busy() and Stash.gold() == g and not ch.main.player.is_down(), "a lost job costs nothing and ends at home")
+	_ok(ch._area_enemies(ch.F).is_empty(), "no soldiers left behind")
+
+
+## Lantern runs, hide and seek, fishing, favours, the Long Night.
+func _games(folder: String) -> void:
+	var g = ch.games
+	var tree: SceneTree = ch.get_tree()
+	for r in R.RUNS:
+		g.start_run(r[0])
+		await ch._t_wait(3.3)
+		if r[0] == "mill":
+			await _shot(folder, "game_run")
+		while g.kind == "run":
+			ch.main.player.global_position = g.rings[g.ring_i].global_position - Vector3(0, 1.4, 0)
+			await tree.process_frame
+			await tree.process_frame
+		_ok(Stash.d["best"].has("run_" + r[0]), "lantern run %s (%.0f m, gold %.1f s, silver %.1f s)" % [r[0], g.run_length(r), g.run_times(r)[0], g.run_times(r)[1]])
+	await ch._t_wait(1.0)
+	g.start_hide()
+	ch.main.player.global_position = g.hidden[0]["pos"] + Vector3(4.0, 0.1, 0)
+	await ch._t_wait(1.0)
+	await _shot(folder, "game_hide")
+	_ok(g.warmth() > 0.5, "warm near someone hiding")
+	while g.kind == "hide" and not g.hidden.is_empty():
+		ch.main.player.global_position = g.hidden[0]["pos"] + Vector3(1.0, 0.1, 0)
+		await tree.process_frame
+	_ok(g.kind == "" or g.hidden.is_empty(), "found everyone hiding")
+	await ch._t_wait(1.0)
+	var gold := Stash.gold()
+	g.start_fish("pond")
+	var t := 0.0
+	while t < 14.0 and Stash.d["caught"].is_empty():
+		await tree.process_frame
+		t += 1.0 / 60.0
+		if g.step == "bite" or (g.step == "reel" and absf(g.needle - g.zone) < 0.05):
+			if g.step == "reel" and g.hits == 1:
+				await _shot(folder, "game_fish")
+			g.tap()
+	_ok(not Stash.d["caught"].is_empty() and Stash.gold() > gold, "caught a fish at the pond: %s" % str(Stash.d["caught"]))
+	g.stop()
+	for id in R.FAVOURS:
+		for n in 2:
+			var f: Array = g.favour(id)
+			for bag in f[1]:
+				for k in f[1][bag]:
+					Stash.add(bag, k, int(f[1][bag][k]))
+			if g.do_favour(id) == "":
+				_ok(false, "favour for " + id)
+		if Stash.get_n("hearts", id) != 2 or Stash.get_n("owned", R.FAVOURS[id][2]) < 1:
+			_ok(false, "gift from " + id)
+	_ok(g.favour("bruno").is_empty(), "every favour can be done")
+	await ch._t_wait(1.0)
+	ch.director.begin("en_camp", 0)
+	await ch._t_wait(2.5)
+	while ch.director.wave < 6:
+		ch._t_kill_all(ch.F)
+		await ch._t_wait(0.3)
+	_ok(ch._area_enemies(ch.F).size() >= 7, "the Long Night grows: %d in wave 6" % ch._area_enemies(ch.F).size())
+	gold = Stash.gold()
+	ch.director.on_wipe()
+	await ch._t_wait(3.5)
+	_ok(Stash.gold() > gold and int(Stash.d["best"]["waves"]) == 5 and not ch.director.busy(), "and pays for the waves you beat")
+
+
+func _room(folder: String) -> void:
+	var tree: SceneTree = ch.get_tree()
+	Stash.add_gold(1000)
+	await ch.enter_room()
+	await ch._t_wait(0.5)
+	_ok(ch.in_room and absf(ch.main.player.global_position.y - ch.room.ENTRY.y) < 1.0, "in the room, standing on the floor")
+	await _shot(folder, "roam_room_empty")
+	ch.room.begin_edit()
+	for item in R.FURNITURE:
+		if item.get("prize", false):
+			continue
+		var why: String = ch.room.take(item["id"])
+		if why != "":
+			print("ROAM note ", item["id"], ": ", why)
+	await tree.process_frame
+	await tree.process_frame
+	await _shot(folder, "roam_decor")
+	var n: int = ch.room.pieces.size()
+	_ok(n >= 12, "furniture bought and placed: %d" % n)
+	var bad := 0
+	for p in ch.room.pieces:
+		if not ch.room.fits(p):
+			bad += 1
+	_ok(bad == 0, "nothing overlaps")
+	var p0: Dictionary = ch.room.pieces[0]
+	ch.room._hold(p0)
+	p0["x"] = 99.0
+	ch.room.drop()
+	_ok(ch.room.fits(p0), "a piece dropped through the wall goes back")
+	ch.panel.close()
+	await ch._t_wait(0.6)
+	await _shot(folder, "roam_room_full")
+	var cosy: int = ch.room.cosy()
+	_ok((Stash.d["room"] as Array).size() == n and cosy > 10, "the room is saved (cosy %d)" % cosy)
+	await ch.leave_room()
+	_ok(not ch.in_room and ch.main.player.global_position.y > -1.0, "back outside")
+
+
+func _job(row: Dictionary, tier: int, folder: String) -> void:
+	var tree: SceneTree = ch.get_tree()
+	for t in ch.main.toys:
+		t.revive(1.0)
+	ch.director.begin(row["id"], tier)
+	await ch._t_wait(3.0)
+	await _shot(folder, "job_" + row["id"])
+	var wins := int(Missions.rec(row["id"])["wins"])
+	var t := 0.0
+	var last := Time.get_ticks_msec()
+	var quick := OS.get_environment("SOFO_FIGHT") != "1"
+	while ch.director.busy() and int(Missions.rec(row["id"])["wins"]) == wins and t < 240.0:
+		await tree.process_frame
+		var now := Time.get_ticks_msec()
+		var dt := minf((now - last) * 0.001 * Engine.time_scale, 0.1)
+		last = now
+		t += dt
+		match row["type"]:
+			"exterminate":
+				if quick and t > 2.0:
+					ch._t_kill_all(ch.F)
+				else:
+					ch._bot_fight(dt)
+			"sabotage":
+				for i in 3:
+					if ch.director.busy() and i < ch.director.mark_nodes.size() and not ch.director.mark_nodes[i]["done"]:
+						if quick:
+							await ch._test_use("mark_%d" % i)
+						else:
+							if not ch._foes_near(5.0):
+								ch.main.player.move_input = Vector2.ZERO
+								await ch._test_use("mark_%d" % i)
+							else:
+								ch._bot_fight(dt)
+						break
+			"infiltrate":
+				if ch.director.phase == "fight":
+					await ch._test_use("prize")
+				elif ch.director.phase == "out":
+					ch.main.player.global_position = ch.director.place["exit"] + Vector3(0.5, 0.1, 0)
+	for tm in ch.main.toys:
+		tm.move_input = Vector2.ZERO  # let go of the bot's stick
+	_ok(int(Missions.rec(row["id"])["wins"]) == wins + 1, "job %s (%s) won in %.0fs of game time, par %.0f, someone fell: %s, seen: %s, hp %s" % [row["id"], row["type"], ch.director.t, ch.director.par() if ch.director.busy() else 0.0, ch.director.fell, ch.director.seen, ch.main.toys.map(func(z): return int(z.hp))])
+	await _shot(folder, "won_" + row["id"])
+	await ch._t_wait(2.5)
+	await _shot(folder, "card_" + row["id"])
+
+
+func _shot(folder: String, name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for k in 6:
+		await ch.get_tree().process_frame
+	ch._t_shot(folder, "ROAM", name)
+
+
+func _shots(folder: String) -> void:
+	var list: Array = [
+		["r_home", Vector3(4, 3, -132), Vector3(0, 3, -165)],
+		["r_street", Vector3(2, 2.4, -56), Vector3(-3, 1.4, -90)],
+		["r_green", Vector3(-9, 2.6, -88), Vector3(-24, 1, -101)],
+		["r_board", ch.BOARD + Vector3(1.5, 1.8, 4.0), ch.BOARD + Vector3(0, 1.2, -1)],
+		["r_brew", ch.TABLE + Vector3(3.6, 1.9, 0.2), R.SNOWY_AT + Vector3(0, 0.8, 0.4)],
+		["r_bridge", Vector3(16, 6, -26), Vector3(0, 2, -44)],
+		["r_fields", Vector3(-6, 5, 20), Vector3(30, 1, 60)],
+		["r_mill", Vector3(-60, 5, 44), Vector3(-72, 6, 20)],
+		["r_camp", Vector3(0, 5, 112), Vector3(10, 1, 145)],
+	]
+	for f in R.FRIENDS:
+		list.append(["f_" + f[0], f[1] + Vector3(-sin(f[2]) * 3.4 + 0.6, 1.5, -cos(f[2]) * 3.4), f[1] + Vector3(0, 0.6, 0)])
+	for i in 3:
+		var p: Vector3 = R.PATCHES[R.PLANT_ORDER[i]][0]
+		list.append(["pl_" + R.PLANT_ORDER[i], p + Vector3(1.4, 1.3, 1.8), p + Vector3(0, 0.3, 0)])
+	var t := OS.get_environment("SOFO_CLOCK")
+	if t != "":
+		ch.day.running = false
+		ch.day.clock = float(t)
+		ch.day.apply()
+	await ch._area_shots(folder, "ROAM", list)
