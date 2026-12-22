@@ -187,11 +187,11 @@ func _wall_test() -> void:
 func _sky_test(folder: String) -> void:
 	var sky = ch.sky
 	ch.day.clock = 0.5
-	_ok(sky.rain == 0.0 and not sky.sound.playing, "dry to begin with")
+	_ok(sky.rain == 0.0 and not sky.sound.playing, "dry to begin with (%d things drawn)" % Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	sky.fixed = false
 	sky.set_kind("rain")
 	await ch._t_wait(9.0)
-	_ok(sky.raining() and sky.drops.visible, "it rains (%.2f)" % sky.rain)
+	_ok(sky.raining() and sky.drops.visible, "it rains (%.2f, %d things drawn)" % [sky.rain, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	var up: Array = ch.friends.keys().filter(func(id): return ch.friends[id]["umbrella"].amount > 0.9)
 	_ok(up.size() >= 2, "umbrellas up: %s" % ", ".join(up))
 	for id in ch.friends:

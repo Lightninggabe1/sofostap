@@ -35,6 +35,7 @@ const BUTTON_SIZES := {"S": 0.85, "M": 1.0, "L": 1.18}
 var button_size := "M"
 var font: Font
 var menu_open := false
+var menu_tab := 0
 var mode := "action"  # action: fighting as a toy · rts: commanding a field battle
 var rts_items := []  # {rect, action}, rebuilt each frame
 var flash_col := Color.WHITE
@@ -190,6 +191,7 @@ func toggle_menu() -> void:
 		return
 	menu_open = not menu_open
 	if menu_open:
+		menu_tab = 0
 		release_all_touches()  # fingers lifted while the menu is up never reach the stick
 	get_tree().paused = menu_open
 	SFX.play("ui_open" if menu_open else "ui_back")
@@ -208,6 +210,8 @@ func _menu_click(p: Vector2) -> void:
 func _menu_action(a: String) -> void:
 	var parts := a.split(":")
 	match parts[0]:
+		"mtab":
+			menu_tab = int(parts[1])
 		"spawn":
 			main.spawn(parts[1])
 			toggle_menu()
@@ -1146,72 +1150,76 @@ func _draw_ability_strip(sz: Vector2, m: float) -> void:
 
 const MENU_COL := {
 	"SPAWN SOLDIERS": Color(0.95, 0.4, 0.4), "SWAP YOUR TOY": Color(1.0, 0.6, 0.8), "TRAVEL": Color(0.4, 0.65, 1.0),
-	"ARCHIVES": Color(0.72, 0.5, 1.0), "OPTIONS": Color(0.55, 0.75, 0.7), "FREE ROAM": Color(1.0, 0.7, 0.3),
+	"CHEATS": Color(0.95, 0.4, 0.4), "ARCHIVES": Color(0.72, 0.5, 1.0), "OPTIONS": Color(0.55, 0.75, 0.7), "FREE ROAM": Color(1.0, 0.7, 0.3),
 }
 const MENU_ICON := {"FREE ROAM": "toy", "SPAWN SOLDIERS": "enemy", "SWAP YOUR TOY": "toy", "TRAVEL": "pin", "ARCHIVES": "book", "OPTIONS": "gear"}
-const OPTION_ICON := {"clear": "close", "heal": "heal", "ult": "ult", "dummy": "enemy", "sound": "sound", "settings": "gear", "photo": "camera", "spawn:boss": "skull"}
+const OPTION_ICON := {"clear": "close", "heal": "heal", "ult": "ult", "dummy": "enemy", "sound": "sound", "settings": "gear", "photo": "camera", "spawn:boss": "skull", "travel:title": "pin"}
+
+
+## The menu's pages: [name, [[section, [[label, action], ...]], ...]]. The first is what people open it for.
+func _menu_pages() -> Array:
+	var kits: Dictionary = main.ToyScript.KITS
+	var travel := ["TRAVEL", [["Title screen", "travel:title"], ["Glenwood", "travel:glenwood"], ["Quincer", "travel:quincer"], ["Balaria", "travel:balaria"], ["Ch 1 · Minnashore", "travel:mission"], ["Ch 2 · Quincer", "travel:chapter2"], ["Ch 3 · Balaria", "travel:chapter3"], ["Ch 4 · Glenwood", "travel:chapter4"], ["Ch 5 · Powder Ball", "travel:chapter5"], ["Ch 6 · Green Storm", "travel:chapter6"], ["Ch 7 · Orlov Forest", "travel:chapter7"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard", "travel:minnashore"], ["Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]]
+	var options := ["OPTIONS", [["Settings", "settings"], ["Take a photo", "photo"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Title screen", "travel:title"]]]
+	var archives := ["ARCHIVES", [["Moonlit lore", "codex"]]]
+	if main.level in ["glenwood", "quincer", "balaria"]:  # free roam: its own things first, and none of the sandbox's cheats
+		var here := [["Stop this", "roam:quit"]] if main.mission.director.busy() else [["My bag", "roam:bag"], ["My squad", "roam:squad"], ["Jobs", "roam:jobs"], ["Lantern map", "roam:travel"], ["Back to the gate", "roam:home"]]
+		return [["Menu", [["FREE ROAM", here], options, archives]], ["Travel", [travel]]]
+	var cheats := ["CHEATS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"]]]
+	if mode == "rts" or mode == "map":  # no toy to swap while commanding, or to photograph
+		(options[1] as Array).remove_at(1)
+		return [["Menu", [options, archives, cheats]], ["Travel", [travel]]]
+	var toys := ["SWAP YOUR TOY", []]
+	for id in kits:
+		if not kits[id].get("ally", false):
+			(toys[1] as Array).append([kits[id]["name"], "toy:" + id])
+	var spawn := ["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]]
+	return [["Menu", [options, archives]], ["Travel", [travel]], ["Toys", [toys]], ["Soldiers", [spawn, cheats]]]
 
 
 func _draw_menu(sz: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.02, 0.06, 0.6))
 	menu_items.clear()
 	var kits: Dictionary = main.ToyScript.KITS
-	var sections := [
-		["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]],
-		["SWAP YOUR TOY", []],
-		["TRAVEL", [["Ch 1 · Minnashore", "travel:mission"], ["Ch 2 · Quincer", "travel:chapter2"], ["Ch 3 · Balaria", "travel:chapter3"], ["Ch 4 · Glenwood", "travel:chapter4"], ["Ch 5 · Powder Ball", "travel:chapter5"], ["Ch 6 · Green Storm", "travel:chapter6"], ["Ch 7 · Orlov Forest", "travel:chapter7"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]],
-		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
-		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Settings", "settings"], ["Take a photo", "photo"]]],
-	]
-	(sections[2][1] as Array).push_front(["Balaria", "travel:balaria"])
-	(sections[2][1] as Array).push_front(["Quincer", "travel:quincer"])
-	(sections[2][1] as Array).push_front(["Glenwood", "travel:glenwood"])
-	(sections[2][1] as Array).push_front(["Title screen", "travel:title"])
-	var roaming: bool = main.level in ["glenwood", "quincer", "balaria"]
-	if roaming:  # free roam: its own things first, and none of the sandbox's cheats
-		var rm = main.mission
-		sections.remove_at(1)
-		sections[0] = ["FREE ROAM", [["Stop this", "roam:quit"]] if rm.director.busy() else [["My bag", "roam:bag"], ["My squad", "roam:squad"], ["Jobs", "roam:jobs"], ["Lantern map", "roam:travel"], ["Back to the gate", "roam:home"]]]
-		(sections[3][1] as Array).assign((sections[3][1] as Array).filter(func(i): return i[1] in ["sound", "settings", "photo"]))
-	if roaming:
-		pass
-	elif mode == "rts" or mode == "map":
-		sections.remove_at(1)  # no toy to swap while commanding
-		sections.remove_at(0)
-	else:
-		for id in kits:
-			if not kits[id].get("ally", false):
-				sections[1][1].append([kits[id]["name"], "toy:" + id])
-	var cols := 5
+	var pages := _menu_pages()
+	menu_tab = clampi(menu_tab, 0, pages.size() - 1)
+	var sections: Array = pages[menu_tab][1]
 	var pad := 24.0 * u
+	var gap := 10.0 * u
 	var panel_w := minf(sz.x - 60 * u, 1100 * u)
-	var bw := (panel_w - pad * 2.0 - (cols - 1) * 10 * u) / cols
-	var bh := 46.0 * u
+	var panel_h := minf(sz.y - 20 * u, 640 * u)
+	var panel := Rect2((sz - Vector2(panel_w, panel_h)) * 0.5, Vector2(panel_w, panel_h))
+	_panel(panel, Color(0.12, 0.08, 0.18, 0.97), EDGE, 22 * u, 0.0)
+	for k in pages.size():
+		var tr := Rect2(panel.position + Vector2(pad + k * 172 * u, 16 * u), Vector2(162 * u, 54 * u))
+		_panel(tr, GOLD if k == menu_tab else Color(0.24, 0.18, 0.34), EDGE, 14 * u, 0.0)
+		_label(tr, pages[k][0], int(21 * u), Color(0.12, 0.06, 0.0) if k == menu_tab else TEXT)
+		menu_items.append({"rect": tr, "label": pages[k][0], "action": "mtab:%d" % k})
+	var close_r := Rect2(panel.position + Vector2(panel_w - pad - 54 * u, 16 * u), Vector2(54 * u, 54 * u))
+	_plush_circle(close_r.get_center(), 25 * u, Color(0.9, 0.35, 0.45))
+	Icons.draw(self, "close", close_r.get_center(), 22 * u, Color.WHITE)
+	menu_items.append({"rect": close_r, "label": "close", "action": "close"})
+	# buttons as tall as the page allows, up to a comfortable thumb
+	var cols := 5 if pages[menu_tab][0] == "Toys" else 4
 	var rows := 0
 	for sec in sections:
 		rows += ceili(float((sec[1] as Array).size()) / cols)
-	var panel_h := 70 * u + sections.size() * 34 * u + rows * (bh + 10 * u) + 60 * u
-	var panel := Rect2(Vector2(sz.x * 0.5 - panel_w * 0.5, maxf(sz.y * 0.5 - panel_h * 0.5, 10 * u)), Vector2(panel_w, panel_h))
-	_panel(panel, Color(0.12, 0.08, 0.18, 0.97), EDGE, 22 * u, 0.0)
-	_text(panel.position + Vector2(pad, 44 * u), "MENU", int(26 * u), GOLD)
-	var close_r := Rect2(panel.position + Vector2(panel_w - pad - 44 * u, 14 * u), Vector2(44 * u, 44 * u))
-	_plush_circle(close_r.get_center(), 20 * u, Color(0.9, 0.35, 0.45))
-	Icons.draw(self, "close", close_r.get_center(), 18 * u, Color.WHITE)
-	menu_items.append({"rect": close_r, "label": "close", "action": "close"})
-	var y := panel.position.y + 70 * u
+	var bw := (panel_w - pad * 2.0 - (cols - 1) * gap) / cols
+	var bh := minf((panel_h - 84 * u - 14 * u - sections.size() * 36 * u) / rows - gap, 68 * u)
+	var y := panel.position.y + 84 * u
 	for sec in sections:
 		var sec_col: Color = MENU_COL.get(sec[0], SUB)
 		draw_circle(Vector2(panel.position.x + pad + 5 * u, y + 15 * u), 5 * u, sec_col)
-		_text(Vector2(panel.position.x + pad + 16 * u, y + 20 * u), sec[0], int(14 * u), sec_col.lightened(0.3))
-		y += 30 * u
+		_text(Vector2(panel.position.x + pad + 16 * u, y + 21 * u), sec[0], int(16 * u), sec_col.lightened(0.3))
+		y += 32 * u
 		var items: Array = sec[1]
 		for k in items.size():
 			var col_i := k % cols
 			if k > 0 and col_i == 0:
-				y += bh + 10 * u
-			var rect := Rect2(Vector2(panel.position.x + pad + col_i * (bw + 10 * u), y), Vector2(bw, bh))
-			var current: bool = player != null and items[k][1] == "toy:" + str(player.kit_id)
+				y += bh + gap
+			var rect := Rect2(Vector2(panel.position.x + pad + col_i * (bw + gap), y), Vector2(bw, bh))
 			var act: String = items[k][1]
+			var current: bool = player != null and act == "toy:" + str(player.kit_id)
 			var tile_col: Color = sec_col
 			var icon: String = MENU_ICON.get(sec[0], "gear")
 			if act.begins_with("toy:"):
@@ -1224,9 +1232,13 @@ func _draw_menu(sz: Vector2) -> void:
 			var ic := rect.position + Vector2(bh * 0.5, bh * 0.5)
 			_plush_circle(ic, bh * 0.34, GOLD if current else tile_col)
 			Icons.draw(self, icon, ic, bh * 0.22, Color.WHITE, tile_col)
-			_label(Rect2(rect.position + Vector2(bh * 0.95, 0), rect.size - Vector2(bh * 1.0, 0)), items[k][0], int(14 * u), Color(0.12, 0.06, 0.0) if current else TEXT, HORIZONTAL_ALIGNMENT_LEFT)
-			menu_items.append({"rect": rect, "label": items[k][0], "action": items[k][1]})
-		y += bh + 14 * u
+			var room := bw - bh * 1.05
+			var fs := int(20 * u)
+			while fs > 8 and font.get_string_size(items[k][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+				fs -= 1  # long names get smaller, not cut off
+			_label(Rect2(rect.position + Vector2(bh * 0.95, 0), rect.size - Vector2(bh, 0)), items[k][0], fs, Color(0.12, 0.06, 0.0) if current else TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+			menu_items.append({"rect": rect, "label": items[k][0], "action": act})
+		y += bh + gap + 4 * u
 
 
 # ---------- battle command screen ----------

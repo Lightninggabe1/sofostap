@@ -963,6 +963,8 @@ func _badge_tick(delta: float) -> void:
 		toast = row
 		toast_t = 0.0
 		SFX.play("levelup", -5.0)
+	elif director.finished() > 0 and Stash.gold() >= 60 and (Stash.d["hats"] as Dictionary).is_empty() and Stash.first("hat_hint"):
+		radio("LITTLE BRIGHT", "You've enough gold for a hat! They're in your bag: Squad, then Hats.", 5.0)
 
 
 func _foes_near(d: float) -> bool:

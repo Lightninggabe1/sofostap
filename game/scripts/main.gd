@@ -103,6 +103,8 @@ func stat(key: String, amount := 1.0) -> void:
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":  # its window is square, which hides things that don't fit: be screen-shaped
+		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	_load_t0 = Time.get_ticks_msec()
 	randomize()
 	lite = OS.has_feature("web") or OS.has_feature("mobile")
@@ -345,8 +347,25 @@ func _photo_test(folder: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_save_shot(folder + "/menu.png")
-	bad += _screen_check("menu", hud.menu_items)
+	print("SCREEN size ", get_viewport().get_visible_rect().size)
+	for k in hud._menu_pages().size():
+		hud._menu_action("mtab:%d" % k)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_save_shot("%s/menu_%d.png" % [folder, k])
+		bad += _screen_check("menu page %d" % k, hud.menu_items)
+		for i in hud.menu_items:  # big enough for a thumb
+			if (i["rect"] as Rect2).size.y < 40.0 * hud.u:
+				bad += 1
+				print("PHOTO FAIL: %s is too small to press" % i["label"])
+	hud._menu_action("mtab:0")
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var way: Array = hud.menu_items.filter(func(i): return i["action"] == "photo")
+	if way.is_empty() and hud.mode in ["rts", "map"]:
+		print("PHOTO ", "FAIL" if bad else "ok (no photos here)")
+		get_tree().quit(1 if bad else 0)
+		return
 	if way.is_empty():
 		print("PHOTO FAIL: not in the menu")
 		get_tree().quit(1)
