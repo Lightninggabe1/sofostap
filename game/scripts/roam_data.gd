@@ -1,9 +1,9 @@
 extends RefCounted
 ## Free roam's tables (design/roam.md). New content is a row here, not new code.
 ## The `static var` tables belong to one kingdom and are swapped by use(): Glenwood's are here,
-## Quincer's in roam_quincer_data.gd. The `const` ones (plants, potions, furniture) are shared.
+## the others' in roam_<kingdom>_data.gd. The `const` ones (plants, potions, furniture) are shared.
 
-const KINGDOMS := {"glenwood": "Glenwood", "quincer": "Quincer"}
+const KINGDOMS := {"glenwood": "Glenwood", "quincer": "Quincer", "balaria": "Balaria"}
 const LOCAL := ["PLANT_ORDER", "PATCHES", "POTION_ORDER", "PLACES", "MISSIONS", "BUTTONS", "FRIENDS", "SNOWY_AT", "RUNS", "HIDE_HOST",
 	"HIDES", "FISH_SPOTS", "FISH", "FAVOURS", "HOME", "BOARD", "TABLE", "DOOR", "LANTERNS", "LANTERN_NAMES", "BUTTON_PRIZE", "PLACE_LABELS"]
 
@@ -27,7 +27,7 @@ static func use(kingdom: String) -> void:
 		for k in LOCAL:
 			_own[k] = me.get(k)
 	here = kingdom
-	var from = load("res://scripts/roam_quincer_data.gd") if kingdom == "quincer" else null
+	var from = load("res://scripts/roam_%s_data.gd" % kingdom) if kingdom != "glenwood" else null
 	for k in LOCAL:
 		me.set(k, from.get(k) if from else _own[k])
 
@@ -39,6 +39,9 @@ const PLANTS := {
 	"sunthistle": {"name": "Sunthistle", "col": Color(1.0, 0.74, 0.16), "where": "Quincer: the castle walls and fields"},
 	"ironfern": {"name": "Ironfern", "col": Color(0.4, 0.56, 0.95), "where": "Quincer: the battlefield and camps"},
 	"bellcap": {"name": "Bellcap", "col": Color(1.0, 0.28, 0.3), "where": "Quincer: the town and the woods"},
+	"kelpcurl": {"name": "Kelp curl", "col": Color(0.25, 0.85, 0.6), "where": "Balaria: wherever it's wet"},
+	"pearlbud": {"name": "Pearl bud", "col": Color(1.0, 0.8, 0.86), "where": "Balaria: cracks in the Kelp Rocks"},
+	"saltstar": {"name": "Saltstar", "col": Color(0.86, 0.95, 1.0), "where": "Balaria: dry sand on the fort beach"},
 }
 static var PLANT_ORDER := ["moonpetal", "emberroot", "frostmint"]
 
@@ -82,6 +85,15 @@ const POTIONS := {
 	"thundercork": {"name": "THUNDERCORK", "col": Color(1.0, 0.45, 0.5), "needs": {"bellcap": 2, "ironfern": 1},
 		"desc": "Throw it and cover your ears: a bang that hurts everyone near it and sends them running.",
 		"fx": {"t": "flask", "aim": "enemy", "radius": 4.5, "life": 1.2, "interval": 0.4, "panic": 5.0, "burst": 55.0, "color": Color(1.0, 0.5, 0.5)}},
+	"tidetonic": {"name": "TIDE TONIC", "col": Color(0.35, 0.85, 0.75), "needs": {"kelpcurl": 2, "saltstar": 1},
+		"desc": "A bit of everything: 25 health, tougher, quicker and stronger, for the whole squad, for 12 seconds.",
+		"fx": {"t": "buff", "heal": 25.0, "dr": 0.2, "speed": 1.2, "dmg_mult": 1.2, "dur": 12.0, "allies": 9.0, "color": Color(0.4, 0.9, 0.8)}},
+	"whirlpot": {"name": "WHIRLPOT", "col": Color(0.4, 0.6, 1.0), "needs": {"saltstar": 2, "kelpcurl": 1},
+		"desc": "Throw it: a whirlpool drags every soldier near it into the middle, all in one handy heap.",
+		"fx": {"t": "flask", "aim": "enemy", "orb": true, "radius": 5.0, "life": 4.0, "interval": 0.25, "dmg": 3.0, "stagger": 5.0, "pull": 8.0, "burst": 16.0, "color": Color(0.4, 0.65, 1.0)}},
+	"pearlglow": {"name": "PEARLGLOW", "col": Color(1.0, 0.82, 0.9), "needs": {"pearlbud": 3},
+		"desc": "You shine. Your ultimate jumps up by 70%.",
+		"fx": {"t": "buff", "ult": 70.0, "dur": 2.0, "allies": 0.0, "color": Color(1.0, 0.85, 0.95)}},
 }
 static var POTION_ORDER := ["moonmilk", "emberbrew", "frostfizz"]
 
@@ -203,6 +215,7 @@ const FURNITURE := [
 	{"id": "dummy", "name": "Training dummy", "path": "props/Dummy.gltf", "price": 45, "s": 0.8},
 	{"id": "cauldron", "name": "Little cauldron", "path": "props/Cauldron.gltf", "price": 45, "s": 0.9, "cosy": 3},
 	{"id": "clock", "name": "Rivett's clock", "path": "quincer_clock", "price": 0, "s": 1.0, "prize": true, "cosy": 15},
+	{"id": "bubble", "name": "Bubble lamp", "path": "balaria_bubble", "price": 0, "s": 1.0, "prize": true, "cosy": 15},
 	{"id": "hoard", "name": "Moon-button hoard", "path": "props/Coin_Pile_2.gltf", "price": 0, "s": 1.2, "prize": true, "cosy": 15},
 ]
 
@@ -238,7 +251,7 @@ static var HIDES := [
 	[Vector3(-44.0, 0, -100.0), 1.0], [Vector3(-52.0, 0, -107.0), 0.5], [Vector3(-20.0, 0, -72.0), 3.0], [Vector3(-40.0, 0, -71.0), 0.0], [Vector3(-26.5, 0, -110.0), 2.0],
 	[Vector3(9.0, 0, -113.0), 1.5], [Vector3(20.0, 0, -98.0), 0.0], [Vector3(40.0, 0, -121.0), 0.0], [Vector3(12.0, 0, -70.0), 2.6], [Vector3(-8.0, 0, -116.0), 4.0], [Vector3(30.0, 0, -78.0), 3.0], [Vector3(-5.6, 0, -66.0), 1.6],
 ]
-const HIDERS := ["pretzy", "boubou", "doudou", "melon", "lasagna", "fizz", "sophie", "rudolph", "paddington", "smanbow"]
+const HIDERS := ["pretzy", "boubou", "doudou", "melon", "lasagna", "fizz", "sophie", "rudolph", "paddington", "smanbow", "haneda", "waddle", "rocket", "vanilia", "littlebright"]
 const HIDE_PAY := 45
 
 ## Fishing: [spot id, stand here, the water]. Tap when it bites, then stop the needle in the green.

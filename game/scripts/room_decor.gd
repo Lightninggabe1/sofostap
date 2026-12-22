@@ -187,6 +187,33 @@ func _process(_delta: float) -> void:
 
 ## A piece's model: a prop from the packs, or one built here (prizes you can't buy).
 static func model_of(f: Dictionary) -> Node3D:
+	if f["path"] == "balaria_bubble":  # a bubble of Balaria's sea on a brass foot, with a coral tower lit up inside
+		var lamp := Node3D.new()
+		var put := func(mesh: PrimitiveMesh, mat: Material, y: float, s: Vector3) -> void:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = mat
+			mi.position.y = y
+			mi.scale = s
+			lamp.add_child(mi)
+		var gold := Perf.mat(Color(0.9, 0.68, 0.26), 0.35)
+		put.call(CylinderMesh.new(), gold, 0.06, Vector3(0.6, 0.06, 0.6))
+		put.call(CylinderMesh.new(), gold, 0.24, Vector3(0.12, 0.16, 0.12))
+		put.call(TorusMesh.new(), gold, 0.44, Vector3(0.24, 0.24, 0.24))
+		put.call(CylinderMesh.new(), Perf.mat(Color(0.93, 0.86, 0.68), 0.9), 0.5, Vector3(0.44, 0.03, 0.44))
+		put.call(CylinderMesh.new(), Perf.glow(Color(1.0, 0.55, 0.5), 0.6), 0.7, Vector3(0.13, 0.2, 0.13))
+		var roof := CylinderMesh.new()
+		roof.top_radius = 0.0
+		put.call(roof, Perf.mat(Color(0.7, 0.32, 0.34), 0.7), 0.97, Vector3(0.2, 0.08, 0.2))
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.55, 0.88, 1.0, 0.28)
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass.roughness = 0.05
+		glass.emission_enabled = true
+		glass.emission = Color(0.25, 0.6, 0.75)
+		glass.emission_energy_multiplier = 0.4
+		put.call(SphereMesh.new(), glass, 0.82, Vector3(0.84, 0.84, 0.84))
+		return lamp
 	if f["path"] != "quincer_clock":
 		return (load("res://assets/" + f["path"]) as PackedScene).instantiate()
 	# Rivett's clock: a tall case, a big pale face stopped at a quarter past six, two brass bells

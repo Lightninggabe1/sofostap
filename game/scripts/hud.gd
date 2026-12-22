@@ -1157,10 +1157,11 @@ func _draw_menu(sz: Vector2) -> void:
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
 		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Settings", "settings"], ["Take a photo", "photo"]]],
 	]
+	(sections[2][1] as Array).push_front(["Balaria", "travel:balaria"])
 	(sections[2][1] as Array).push_front(["Quincer", "travel:quincer"])
 	(sections[2][1] as Array).push_front(["Glenwood", "travel:glenwood"])
 	(sections[2][1] as Array).push_front(["Title screen", "travel:title"])
-	var roaming: bool = main.level in ["glenwood", "quincer"]
+	var roaming: bool = main.level in ["glenwood", "quincer", "balaria"]
 	if roaming:  # free roam: its own things first, and none of the sandbox's cheats
 		var rm = main.mission
 		sections.remove_at(1)

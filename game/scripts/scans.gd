@@ -134,6 +134,10 @@ static func spawn_check(root: Node3D, points: Dictionary) -> int:
 	for id in points:
 		var p: Vector3 = points[id]
 		q.transform = Transform3D(Basis(), p + Vector3(0, 0.75, 0))
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.6, 0), p + Vector3(0, -0.6, 0), 1)).is_empty():
+			bad += 1
+			print("SPAWNCHECK no floor: %s at %s" % [id, str(p.snapped(Vector3.ONE * 0.1))])
+			continue
 		if not space.intersect_shape(q, 1).is_empty():
 			bad += 1
 			var near := ""

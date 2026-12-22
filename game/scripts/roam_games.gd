@@ -544,6 +544,27 @@ static func draw_fish(ci: CanvasItem, f: Array, c: Vector2, r: float, known: boo
 			if known:
 				ci.draw_circle(c + Vector2(s * r * 0.22, -r * 0.12), r * 0.11, Color(0.1, 0.08, 0.12))
 		return
+	if f[0] == "starfish":
+		var star := PackedVector2Array()
+		for k in 10:
+			star.append(c + Vector2.from_angle(-PI * 0.5 + k * TAU / 10.0) * r * (0.95 if k % 2 == 0 else 0.42))
+		ci.draw_colored_polygon(star, col)
+		if known:
+			for s in [-1.0, 1.0]:
+				ci.draw_circle(c + Vector2(s * r * 0.16, -r * 0.08), r * 0.08, Color(0.1, 0.08, 0.12))
+		return
+	if f[0] == "moonjelly":
+		for k in 4:
+			var x := (k - 1.5) * r * 0.32
+			ci.draw_polyline(PackedVector2Array([c + Vector2(x, 0), c + Vector2(x + r * 0.12, r * 0.35), c + Vector2(x - r * 0.06, r * 0.65), c + Vector2(x + r * 0.08, r * 0.95)]), col.darkened(0.2), r * 0.1, true)
+		var bell := PackedVector2Array()
+		for k in 13:
+			bell.append(c + Vector2(cos(PI + k * PI / 12.0) * r * 0.75, sin(PI + k * PI / 12.0) * r * 0.75 + r * 0.08))
+		ci.draw_colored_polygon(bell, col)
+		if known:
+			for s in [-1.0, 1.0]:
+				ci.draw_circle(c + Vector2(s * r * 0.22, -r * 0.18), r * 0.09, Color(0.1, 0.08, 0.12))
+		return
 	if f[0] == "frog":
 		ci.draw_circle(c + Vector2(0, r * 0.15), r * 0.7, col)
 		for s in [-1.0, 1.0]:

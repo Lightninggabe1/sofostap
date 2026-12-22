@@ -134,7 +134,30 @@ func _jobs(folder: String) -> void:
 
 
 ## Lantern runs, hide and seek, fishing, favours, the Long Night.
+## A soldier the wrong side of a wall, a few steps away, has to find their way back (Balaria's fort).
+func _wall_test() -> void:
+	ch.director.begin("b_toll", 0)
+	await ch._t_wait(3.0)
+	var left: Array = ch.director._alive()
+	for i in left.size():
+		if i > 0:
+			left[i].take_hit(9999.0, 0.0, Vector3.ZERO, true, {})
+	var e = left[0]
+	ch.main.player.global_position = Vector3(46, 0.1, -101.4)
+	for t in ch.main.toys:
+		t.global_position = ch.main.player.global_position + Vector3(randf(), 0, 0.4)
+	e.global_position = Vector3(46, 0.1, -106.6)
+	e.hp = 100000.0  # (the squad mustn't win before the ten seconds are up)
+	var before: int = ch.director.strays
+	await ch._t_wait(13.0)
+	_ok(ch.director.strays > before, "a soldier behind a wall comes round (strays %d)" % ch.director.strays)
+	ch.director.on_wipe()
+
+
 func _games(folder: String) -> void:
+	if ch.kingdom() == "balaria":
+		await _wall_test()
+		await ch._t_wait(2.0)
 	var endless_id := ""
 	for row in R.MISSIONS:
 		if row.get("endless", false):
@@ -153,7 +176,11 @@ func _games(folder: String) -> void:
 		_ok(Stash.d["best"].has("run_" + r[0]), "lantern run %s (%.0f m, gold %.1f s, silver %.1f s)" % [r[0], g.run_length(r), g.run_times(r)[0], g.run_times(r)[1]])
 	await ch._t_wait(1.0)
 	g.start_hide()
-	ch.main.player.global_position = g.hidden[0]["pos"] + Vector3(4.0, 0.1, 0)
+	for off in [Vector3(4, 0.1, 0), Vector3(-4, 0.1, 0), Vector3(0, 0.1, 4), Vector3(0, 0.1, -4)]:  # a side with ground (Balaria has a lot of sea)
+		var by: Vector3 = g.hidden[0]["pos"] + off
+		if not ch.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(by + Vector3(0, 1.5, 0), by - Vector3(0, 0.6, 0), 1)).is_empty():
+			ch.main.player.global_position = by
+			break
 	await ch._t_wait(1.0)
 	await _shot(folder, "game_hide")
 	_ok(g.warmth() > 0.5, "warm near someone hiding")
@@ -347,6 +374,19 @@ func _shots(folder: String) -> void:
 			["r_tent", Vector3(43, 3, -134), Vector3(38, 2, -156)],
 			["r_brook", Vector3(20, 3, -114), Vector3(9, 0.5, -127)],
 			["r_far", Vector3(10, 24, 36), Vector3(-8, 0, -60)],
+		]
+	if ch.kingdom() == "balaria":
+		list = [
+			["r_top_quay", Vector3(0, 48, -37), Vector3(0.01, 0, -38)], ["r_top_rocks", Vector3(-62, 46, -57), Vector3(-61.99, 0, -58)],
+			["r_top_fort", Vector3(58, 80, -97), Vector3(58.01, 0, -98)], ["r_top_ship", Vector3(0, 40, 1), Vector3(0.01, 0, 0)],
+			["r_home", Vector3(1.6, 2.4, -28.6), Vector3(-1, 1.6, -44)], ["r_far", Vector3(14, 20, 22), Vector3(-2, 0, -50)],
+			["r_board", ch.BOARD + Vector3(-1.5, 1.8, 4.4), ch.BOARD + Vector3(0, 1.2, -1)],
+			["r_brew", ch.TABLE + Vector3(4.4, 1.9, 1.6), R.SNOWY_AT + Vector3(0, 0.8, 0.4)],
+			["r_stalls", Vector3(4, 2.2, -36), Vector3(13, 1.0, -33)], ["r_queen", Vector3(-6.4, 2.2, -33), Vector3(-7.8, 1.0, -24)],
+			["r_ship", Vector3(0, 2.4, -26), Vector3(0, 1.6, 4)], ["r_west", Vector3(-18, 2.6, -37), Vector3(-50, 1, -54)],
+			["r_rocks", Vector3(-46, 3, -52), Vector3(-70, 1, -60)], ["r_east", Vector3(22, 2.6, -48), Vector3(50, 2, -80)],
+			["r_beach", Vector3(38, 3, -68), Vector3(66, 1, -90)], ["r_gate", Vector3(60, 3, -90), Vector3(58, 3, -120)],
+			["r_fort", Vector3(70, 4, -107), Vector3(44, 1, -122)],
 		]
 	for f in R.FRIENDS:
 		list.append(["f_" + f[0], f[1] + Vector3(-sin(f[2]) * 3.4 + 0.6, 1.5, -cos(f[2]) * 3.4), f[1] + Vector3(0, 0.6, 0)])

@@ -360,17 +360,26 @@ func _taken() -> void:
 	ch._refresh_objective()
 
 
-## A soldier who can't get to anyone (behind a cart, over a fence) for ten seconds steps back in
+## Nothing solid between two people's chests?
+func _sees(a: Vector3, b: Vector3) -> bool:
+	return ch.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a + Vector3(0, 0.8, 0), b + Vector3(0, 0.8, 0), 1)).is_empty()
+
+
+## A soldier who can't get to anyone (behind a cart, over a fence, the wrong side of a wall) for ten seconds steps back in
 ## at the nearest way into the fight: no job should end in a hunt for the last one.
 func _strays(delta: float) -> void:
 	if m["type"] == "infiltrate":
 		return
 	for e in _alive():
 		var d := INF
+		var who = null
 		for tm in ch.main.toys:
-			d = minf(d, tm.global_position.distance_to(e.global_position))
+			if tm.global_position.distance_to(e.global_position) < d:
+				d = tm.global_position.distance_to(e.global_position)
+				who = tm
 		var lost: float = e.get_meta("lost", 0.0) + delta
-		if d < (12.0 if e.kind == "ranged" else 6.0) or d < e.get_meta("near", INF) - 1.0:
+		var close: bool = d < (12.0 if e.kind == "ranged" else 6.0) and _sees(e.global_position, who.global_position)
+		if close or d < e.get_meta("near", INF) - 1.0:
 			lost = 0.0  # fighting, or on the way
 			e.set_meta("near", d)
 		if lost > 10.0:
@@ -379,7 +388,7 @@ func _strays(delta: float) -> void:
 			var p: Vector3 = ch.main.player.global_position
 			var best: Vector3 = place["at"]
 			for q in place["spawn"] + [place["at"]]:
-				if q.distance_to(p) > 6.0 and (best.distance_to(p) <= 6.0 or q.distance_to(p) < best.distance_to(p)):
+				if q.distance_to(p) > 6.0 and _sees(q, p) and (best.distance_to(p) <= 6.0 or q.distance_to(p) < best.distance_to(p)):
 					best = q
 			FX.puff(e.global_position + Vector3(0, 0.5, 0), ch.PUFF, 10, 0.06)
 			e.global_position = best + Vector3(randf_range(-0.6, 0.6), 0.2, randf_range(-0.6, 0.6))

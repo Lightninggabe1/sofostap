@@ -235,15 +235,15 @@ func _life() -> void:
 		L.folk(F, "towns", Vector3(-5.2, 0, z), -PI * 0.5, L.SIT, 4.0)
 		L.folk(F, "towna", Vector3(5.2, 0, z), PI * 0.5, L.SIT, 4.0)
 	L.folk(F, "cook", Vector3(-9.4, 0, 12.6), 0.0, L.WORK, L.STIR)
-	L.walker(F, ["waiter"], Vector3(-2.0, 0, 7.0), 0.0, 6.0, 1.0)
+	L.walker(F, ["waiter"], Vector3(-2.0, 0, 7.0), PI * 0.5, 6.0, 1.0)
 	L.folk(F, "jester", Vector3(0.4, 0, 3.0), PI, L.HOP)
 	L.folk(F, "musician", Vector3(8.6, 0, 11.6), 0.9, L.CHAT)
 	# market day: shoppers down the middle street, children in the back lane
 	L.cluster(F, ["towna", "towns"], Vector3(-42.0, 0, 3.4), 3, 1.0)
 	L.cluster(F, ["towns", "kid"], Vector3(-54.0, 0, 2.6), 3, 1.0)
-	L.walker(F, ["towna"], Vector3(-47.0, 0, 0.6), PI * 0.5, 30.0, 0.9)
-	L.walker(F, ["porter"], Vector3(-45.0, 0, 12.4), PI * 0.5, 26.0, 1.1)
-	L.walker(F, ["towns"], Vector3(-46.0, 0, -9.6), PI * 0.5, 26.0, 1.0)
+	L.walker(F, ["towna"], Vector3(-47.0, 0, 0.6), 0.0, 30.0, 0.9)
+	L.walker(F, ["porter"], Vector3(-45.0, 0, 12.4), 0.0, 26.0, 1.1)
+	L.walker(F, ["towns"], Vector3(-46.0, 0, -9.6), 0.0, 26.0, 1.0)
 	for k in 4:
 		L.folk(F, "kid", Vector3(-62.0 + cos(k * 1.6) * 2.0, 0, 6.6 + sin(k * 1.6) * 1.8), k * 1.6, L.WANDER, 1.8)
 	L.folk(F, "dog", Vector3(-59.0, 0, 5.0), 0.5, L.WANDER, 2.4)
@@ -253,24 +253,13 @@ func _life() -> void:
 	L.folk(F, "horse", Vector3(24.8, 0, 44.0), 1.2, L.WORK, L.GRAZE)
 	# clearing up the battlefield
 	L.folk(F, "gardener", Vector3(-16.0, 0, -30.0), 0.0, L.WORK, L.CHOP)
-	L.walker(F, ["porter"], Vector3(-2.2, 0, -40.0), 0.0, 24.0, 1.0)
+	L.walker(F, ["porter"], Vector3(-2.2, 0, -40.0), PI * 0.5, 24.0, 1.0)
 	L._flush()
 
 
-## The notice board: Glenwood has one on its green, Quincer's stands inside the gate.
 func _brew_corner() -> void:
 	super()
-	var wood: Material = land.m("planks")
-	var b := BOARD + Vector3(0, 0, -1.0)
-	for x in [-1.0, 1.0]:
-		_cyl(F, 0.08, 0.1, 2.3, b + Vector3(x, 1.15, 0), wood, 8, false)
-	_box(F, Vector3(2.4, 1.3, 0.12), b + Vector3(0, 1.45, 0), wood)
-	_box(F, Vector3(2.7, 0.12, 0.5), b + Vector3(0, 2.3, 0), wood, false)
-	var i := 0
-	for q in [Vector3(-0.75, 1.6, 0), Vector3(-0.1, 1.35, 0), Vector3(0.6, 1.62, 0), Vector3(0.75, 1.1, 0), Vector3(-0.7, 1.08, 0)]:
-		var p := _box(F, Vector3(0.42, 0.5, 0.02), b + q + Vector3(0, 0, 0.08), _mat(Color(0.95, 0.9, 0.76).darkened(0.05 * i)), false)
-		p.rotation.z = [0.06, -0.08, 0.03, -0.05, 0.1][i]
-		i += 1
+	_notice_board()
 
 
 ## The king talks too, from behind his dinner.

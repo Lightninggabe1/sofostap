@@ -22,6 +22,8 @@ TESTS=(
   "roam_room SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=c" "roam_games SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=d"
   "quincer_world SOFO_LEVEL=quincer SOFO_CHTEST=$F SOFO_PART=a" "quincer_jobs SOFO_LEVEL=quincer SOFO_CHTEST=$F SOFO_PART=b SOFO_ALLJOBS=1"
   "quincer_games SOFO_LEVEL=quincer SOFO_CHTEST=$F SOFO_PART=d" "quincer_spots SOFO_LEVEL=quincer SOFO_SOLIDAUDIT=1"
+  "balaria_world SOFO_LEVEL=balaria SOFO_CHTEST=$F SOFO_PART=a" "balaria_jobs SOFO_LEVEL=balaria SOFO_CHTEST=$F SOFO_PART=b SOFO_ALLJOBS=1"
+  "balaria_games SOFO_LEVEL=balaria SOFO_CHTEST=$F SOFO_PART=d" "balaria_spots SOFO_LEVEL=balaria SOFO_SOLIDAUDIT=1"
   "roam_spots SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1"
 )
 for i in 1 2 3; do TESTS+=("moves$i SOFO_FXTEST=1 SOFO_SLICE=$i/3"); done

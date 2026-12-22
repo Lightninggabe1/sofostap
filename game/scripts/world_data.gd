@@ -75,7 +75,7 @@ const KINGDOMS := {
 	"cliggard": {"name": "Cliggard", "tag": "The Potion and Greenery Kingdom", "side": "ally", "col": Color(0.30, 0.65, 0.40),
 		"lab": Vector2(56, 101), "codex": "Cliggard",
 		"blurb": "Islanders and natives. Ally of Moonlit."},
-	"balaria": {"name": "Balaria", "tag": "The Underwater Kingdom", "side": "ally", "col": Color(0.25, 0.55, 0.75),
+	"balaria": {"name": "Balaria", "region": "balaria", "tag": "The Underwater Kingdom", "side": "ally", "col": Color(0.25, 0.55, 0.75),
 		"lab": Vector2(156.5, 93), "codex": "Balaria",
 		"blurb": "A kingdom under the sea. Ally of Moonlit."},
 	"strattle": {"name": "Strattle", "tag": "The Kingdom in the Sky", "side": "ally", "col": Color(0.85, 0.88, 0.98),

@@ -278,6 +278,21 @@ func start() -> void:
 # ---------- the things that stand about ----------
 
 ## Snowy's brewing corner: against the palace's west wall, beyond the field kitchen's tables.
+## Glenwood's notice board stands on its green already (village6.gd); other kingdoms get this one.
+func _notice_board() -> void:
+	var wood: Material = land.m("planks")
+	var b := BOARD + Vector3(0, 0, -1.0)
+	for x in [-1.0, 1.0]:
+		_cyl(F, 0.08, 0.1, 2.3, b + Vector3(x, 1.15, 0), wood, 8, false)
+	_box(F, Vector3(2.4, 1.3, 0.12), b + Vector3(0, 1.45, 0), wood)
+	_box(F, Vector3(2.7, 0.12, 0.5), b + Vector3(0, 2.3, 0), wood, false)
+	var i := 0
+	for q in [Vector3(-0.75, 1.6, 0), Vector3(-0.1, 1.35, 0), Vector3(0.6, 1.62, 0), Vector3(0.75, 1.1, 0), Vector3(-0.7, 1.08, 0)]:
+		var p := _box(F, Vector3(0.42, 0.5, 0.02), b + q + Vector3(0, 0, 0.08), _mat(Color(0.95, 0.9, 0.76).darkened(0.05 * i)), false)
+		p.rotation.z = [0.06, -0.08, 0.03, -0.05, 0.1][i]
+		i += 1
+
+
 func _brew_corner() -> void:
 	var c := R.SNOWY_AT
 	var wood: Material = land.m("planks")
@@ -380,6 +395,25 @@ static func plant_mesh(kind: String) -> ArrayMesh:
 				add.call(leaf, Vector3(q[0], 0.16 * q[2], q[1]), Vector3(0.09, 0.34, 0.09) * q[2])
 				add.call(bloom, Vector3(q[0], 0.36 * q[2], q[1]), Vector3(0.36, 0.26, 0.36) * q[2])
 			green = Color(0.9, 0.86, 0.76)
+		"kelpcurl":  # ribbons of sea-green, curling at the tips
+			for k in 5:
+				var a := k * TAU / 5.0
+				for j in 3:
+					add.call(leaf if j < 2 else bloom, Vector3(cos(a) * (0.08 + j * j * 0.05), 0.16 + j * 0.24, sin(a) * (0.08 + j * j * 0.05)), Vector3(0.14, 0.28, 0.04), Vector3(sin(a) * 0.3 * j, -a, -cos(a) * 0.3 * j))
+			green = Color(0.2, 0.44, 0.34)
+		"pearlbud":  # a half-open shell of a flower with a pearl in it
+			for k in 6:
+				var a := k * TAU / 6.0
+				add.call(leaf, Vector3(cos(a) * 0.17, 0.2, sin(a) * 0.17), Vector3(0.22, 0.3, 0.06), Vector3(0, -a + PI * 0.5, 0) + Vector3(0.5, 0, 0))
+			add.call(bloom, Vector3(0, 0.27, 0), Vector3(0.24, 0.24, 0.24))
+			green = Color(0.86, 0.62, 0.68)
+		"saltstar":  # a five-pointed white star on a short stem, crusted with salt
+			add.call(leaf, Vector3(0, 0.14, 0), Vector3(0.06, 0.28, 0.06))
+			for k in 5:
+				var a := k * TAU / 5.0
+				add.call(bloom, Vector3(cos(a) * 0.16, 0.32, sin(a) * 0.16), Vector3(0.34, 0.07, 0.12), Vector3(0, -a, 0.12))
+				add.call(leaf, Vector3(cos(a + 0.6) * 0.16, 0.06, sin(a + 0.6) * 0.16), Vector3(0.24, 0.05, 0.12), Vector3(0, -a - 0.6, 0.2))
+			green = Color(0.56, 0.66, 0.5)
 		_:  # frostmint: a low rosette of icy leaves
 			for ring in 2:
 				for k in 6:
@@ -1056,6 +1090,12 @@ func _leg_check(what: String, a: Vector3, b: Vector3) -> void:
 	var hit := get_world_3d().direct_space_state.cast_motion(q)
 	if hit[0] < 0.999:
 		print("LEGCHECK %s blocked at %s" % [what, str((a + (b - a) * hit[0]).snapped(Vector3.ONE * 0.1))])
+	var steps := int(a.distance_to(b)) + 1
+	for k in steps:
+		var p := a.lerp(b, float(k) / steps)
+		if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.6, 0), p + Vector3(0, -0.6, 0), 1)).is_empty():
+			print("LEGCHECK %s: no floor at %s" % [what, str(p.snapped(Vector3.ONE * 0.1))])
+			break
 
 
 func run_test(folder: String) -> void:
