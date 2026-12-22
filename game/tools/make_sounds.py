@@ -549,11 +549,27 @@ def make_roam():
     save("place", mix(thump(0.16, 170, 80), at(box(392, 0.25), 0.03, 0.3) * 0.25), 0.55)
 
 
+def make_rain():
+    """Free roam: a soft steady shower with single drops pattering in it (loops)."""
+    secs = 7.0
+    n = noise(secs)
+    bed = bp(n, 700, 5200) * 0.4 + lp(n, 420) * 0.35
+    drops = np.zeros(int(SR * secs))
+    for k in range(260):
+        p0 = rng.uniform(0, secs - 0.06)
+        f = rng.uniform(900, 3200)
+        drops += at(sine(glide(f, f * 0.7, 0.04, 0.5), 0.04) * env(0.04, 0.001, curve=9) * rng.uniform(0.1, 0.5), p0, secs)
+    save("amb_rain", crossfade_loop(mix(bed, drops * 0.5)), 0.36, loop=True)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "storm":
         make_storm()  # only Chapter 6's new sounds; leaves every other file alone
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "rain":
+        make_rain()
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "roam":
         make_roam()  # only free roam's sounds
@@ -563,4 +579,5 @@ if __name__ == "__main__":
     make_ui()
     make_battle()
     make_loops()
+    make_rain()
     print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "sounds to", os.path.abspath(OUT))

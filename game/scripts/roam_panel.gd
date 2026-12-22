@@ -16,7 +16,7 @@ const TEXT := Color(1.0, 0.97, 0.92)
 const SUB := Color(0.8, 0.74, 0.85)
 const GOLD := Color(1.0, 0.8, 0.38)
 const GREEN := Color(0.45, 0.88, 0.55)
-const TABS := [["jobs", "JOBS"], ["squad", "SQUAD"], ["travel", "MAP"], ["bag", "BAG"], ["album", "ALBUM"]]
+const TABS := [["jobs", "JOBS"], ["squad", "SQUAD"], ["travel", "MAP"], ["bag", "BAG"], ["album", "ALBUM"], ["badges", "BADGES"]]
 
 var ch  # roam.gd
 var is_open := false
@@ -361,12 +361,12 @@ func _draw() -> void:
 		_t(Vector2(x, y + 34 * u), "SNOWY'S BREWING TABLE", 28, GOLD)
 	else:
 		for tb in TABS:
-			var r := Rect2(Vector2(x, y), Vector2(128 * u, 48 * u))
+			var r := Rect2(Vector2(x, y), Vector2(122 * u, 48 * u))
 			var on: bool = tab == tb[0]
 			_box(r, GOLD if on else CARD, EDGE, 14.0, 0.0 if on else 1.5)
-			_t(r.position + Vector2(0, 32 * u), tb[1], 20, Color(0.13, 0.07, 0.02) if on else TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			_t(r.position + Vector2(0, 32 * u), tb[1], 19, Color(0.13, 0.07, 0.02) if on else TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 			items.append({"rect": r, "act": "tab:" + tb[0], "on": true})
-			x += 136 * u
+			x += 129 * u
 	var gx := pr.end.x - 200 * u
 	ch.coin(self, Vector2(gx, y + 24 * u), 13 * u)
 	_t(Vector2(gx + 22 * u, y + 32 * u), str(Stash.gold()), 23, Color(1.0, 0.86, 0.5))
@@ -386,6 +386,8 @@ func _draw() -> void:
 			_draw_bag(body)
 		"album":
 			_draw_album(body)
+		"badges":
+			_draw_badges(body)
 		"brew":
 			_draw_brew(body)
 
@@ -443,7 +445,7 @@ func _draw_jobs(b: Rect2) -> void:
 		_t(Vector2(d.position.x + 35 * u, y), ln, 19, ink)
 		y += 27 * u
 	y = d.position.y + 236 * u
-	var how: Array = {"exterminate": ["Beat every wave", "Nobody knocked out", "Quick work"], "sabotage": ["Wreck all three", "Nobody knocked out", "Quick work"], "infiltrate": ["Get in and out", "Nobody knocked out", "Never spotted"]}[row["type"]]
+	var how: Array = {"exterminate": ["Beat every wave", "Nobody knocked out", "Quick work"], "sabotage": ["Wreck all three", "Nobody knocked out", "Quick work"], "defend": ["Keep it safe", "Nobody knocked out", "Barely a scratch"], "infiltrate": ["Get in and out", "Nobody knocked out", "Never spotted"]}[row["type"]]
 	if row.get("endless", false):
 		how = ["Beat a wave", "Beat 5", "Beat 9"]
 	var got := int(Missions.rec(row["id"])["stars"][tier])
@@ -729,6 +731,36 @@ func _draw_album(b: Rect2) -> void:
 		var f: Array = Games.favour(id)
 		var want: String = "A true friend" if f.is_empty() else ("Say hello first" if not (Stash.d["seen"] as Dictionary).has("met_" + id) else "Would like " + _wants(f))
 		_t(r.position + Vector2(64 * u, 45 * u), want, 13, GREEN if want.begins_with("Would") and Games.can_do(f) else SUB)
+
+
+func _draw_badges(b: Rect2) -> void:
+	var cw := (b.size.x - 30 * u) / 4.0
+	var got := 0
+	for i in Badges.LIST.size():
+		var row: Array = Badges.LIST[i]
+		var on := Badges.has(row[0])
+		got += int(on)
+		var r := Rect2(b.position + Vector2((i % 4) * (cw + 10 * u), (34 + (i / 4) * 83) * u), Vector2(cw, 76 * u))
+		_box(r, CARD.lightened(0.06) if on else CARD, GOLD.darkened(0.25) if on else EDGE, 12.0, 1.5 if on else 1.0)
+		Badges.draw_patch(self, row, r.position + Vector2(35 * u, 38 * u), 25 * u, on)
+		var x := r.position.x + 70 * u
+		_t(Vector2(x, r.position.y + 21 * u), row[1], 15, TEXT if on else SUB.lightened(0.15))
+		var lines: Array = _wrap(row[2], 12.5, cw - 78 * u)
+		for k in mini(lines.size(), 2):
+			_t(Vector2(x, r.position.y + (37 + k * 14) * u), lines[k], 12.5, SUB)
+		var need := Badges.goal(row)
+		if on:
+			_t(Vector2(x, r.position.y + 67 * u), "Sewn on", 12.5, GREEN)
+		elif need > 1:
+			var n := mini(Badges.count(row[0], ch), need)
+			var bar := Rect2(Vector2(x, r.position.y + 60 * u), Vector2(cw - 128 * u, 6 * u))
+			_box(bar, Color(0.12, 0.09, 0.18), Color.TRANSPARENT, 3.0)
+			if n > 0:
+				_box(Rect2(bar.position, Vector2(maxf(bar.size.x * n / need, 6 * u), bar.size.y)), GOLD, Color.TRANSPARENT, 3.0)
+			_t(Vector2(r.end.x - 60 * u, r.position.y + 67 * u), "%d/%d" % [n, need], 12, SUB, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
+		else:
+			_t(Vector2(x, r.position.y + 67 * u), "+%d gold" % int(row[4]), 12, Color(1.0, 0.86, 0.5))
+	_t(b.position + Vector2(0, 22 * u), "Badges  %d of %d" % [got, Badges.LIST.size()], 22, GOLD)
 
 
 func _wants(f: Array) -> String:

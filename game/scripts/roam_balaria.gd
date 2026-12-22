@@ -319,6 +319,8 @@ func _wet(t, delta: float) -> void:
 	t.velocity = Vector3.ZERO
 	t.set_meta("dry_next", to)
 	splashes += 1
+	if t in main.toys:
+		Badges.did("splash")
 
 
 var splashes := 0

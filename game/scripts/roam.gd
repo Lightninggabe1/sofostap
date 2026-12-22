@@ -6,6 +6,7 @@ extends "res://scripts/chapter6.gd"
 ## Everything you own lives in stash.gd. New content is a row in roam_data.gd.
 
 const R := preload("res://scripts/roam_data.gd")
+const WeatherScript := preload("res://scripts/weather.gd")
 const DayScript := preload("res://scripts/daylight.gd")
 const MissionsScript := preload("res://scripts/missions.gd")
 const PanelScript := preload("res://scripts/roam_panel.gd")
@@ -18,6 +19,12 @@ var BOARD: Vector3
 var TABLE: Vector3
 var DOOR: Vector3
 var day  # daylight.gd
+var sky  # weather.gd
+var toast: Array = []  # the badge just earned, and how long it's been up
+var toast_t := 0.0
+var badge_t := 3.0
+var still_t := 0.0   # how long you've stood still
+var hug_with = null  # who's near enough to hug
 var director  # missions.gd
 var games  # roam_games.gd
 var panel  # roam_panel.gd
@@ -157,6 +164,9 @@ func build() -> void:
 	add_child(day)
 	day.clock = float(Stash.d["clock"])
 	day.build(self, main.lite)
+	sky = WeatherScript.new(self)
+	add_child(sky)
+	sky.build()
 	lap("day.build")
 	env = day.env
 	_make_areas()
@@ -185,6 +195,7 @@ func build() -> void:
 	games.build()
 	lap("games.build")
 	_fixed_spots()
+	_add_hug_spot()
 	lap("_fixed_spots")
 	var ids: Array = Stash.d["squad"]
 	for i in 3:
@@ -593,6 +604,10 @@ func _fixed_spots() -> void:
 	free.call()
 
 
+func _add_hug_spot() -> void:
+	_spot("hug", F, Vector3(0, -500, 0), "HUG", "Hug", "", 0.35, func() -> bool: return hug_with != null, _hug, Color(1.0, 0.65, 0.78))
+
+
 func open_panel(tab: String, spot := "") -> void:
 	if spot != "":
 		_rearm_soon(spot, 0.6)
@@ -785,6 +800,9 @@ func _process(delta: float) -> void:
 				(s["label"] as Node3D).visible = false
 	_gather(delta, p)
 	_life_tick(delta)
+	sky.tick(delta)
+	_badge_tick(delta)
+	_hug_tick(delta)
 	var want := 0.0 if _foes_near(24.0) else 1.0
 	calm = move_toward(calm, want, delta * 2.0)
 	for t in main.toys:
@@ -794,6 +812,96 @@ func _process(delta: float) -> void:
 		save_t = 20.0
 		Stash.d["clock"] = day.clock
 		Stash.save()
+
+
+## Stand still by one of your squad for a moment and you can hug them: a little health and a little ultimate each.
+func _hug_tick(delta: float) -> void:
+	var p = main.player
+	still_t = 0.0 if p.move_input.length() > 0.1 or director.busy() or room.editing or p.is_down() else still_t + delta
+	hug_with = null
+	if still_t > 2.0 and calm > 0.9:
+		var bd := 2.3
+		for o in main.toys:
+			var d: float = o.global_position.distance_to(p.global_position)
+			if o != p and not o.is_down() and d < bd:
+				bd = d
+				hug_with = o
+	for s in spots:
+		if s["id"] == "hug":
+			s["pos"] = (p.global_position + hug_with.global_position) * 0.5 if hug_with else Vector3(0, -500, 0)
+			(s["label"] as Label3D).global_position = (hug_with.global_position + Vector3(0, 1.75, 0)) if hug_with else s["pos"]
+			if hug_with:
+				s["text"] = "Hug %s" % hug_with.display_name()
+
+
+func _hug() -> void:
+	_rearm_soon("hug", 25.0)
+	var a = main.player
+	var b = hug_with
+	if b == null or not is_instance_valid(b):
+		return
+	still_t = 0.0
+	var to: Vector3 = b.global_position - a.global_position
+	to.y = 0.0
+	to = to.normalized() if to.length() > 0.05 else Vector3.FORWARD
+	var was := []
+	for t in [a, b]:
+		t.set_physics_process(false)
+		t.set_process(false)
+		t.velocity = Vector3.ZERO
+		was.append([t.arms[0].rotation, t.arms[1].rotation, t.pivot.rotation])
+	a.face_yaw = atan2(-to.x, -to.z)
+	b.face_yaw = atan2(to.x, to.z)
+	a.model.rotation.y = a.face_yaw
+	b.model.rotation.y = b.face_yaw
+	var mid: Vector3 = (a.global_position + b.global_position) * 0.5
+	var gap := 0.36
+	var tw := create_tween().set_parallel()
+	tw.tween_property(a, "global_position", mid - to * gap, 0.3)
+	tw.tween_property(b, "global_position", mid + to * gap, 0.3)
+	for t in [a, b]:
+		tw.tween_property(t.arms[0], "rotation", Vector3(1.35, 0, 0.45), 0.35)
+		tw.tween_property(t.arms[1], "rotation", Vector3(1.35, 0, -0.45), 0.35)
+		tw.tween_property(t.pivot, "rotation", Vector3(-0.1, 0, 0.07), 0.35)
+	SFX.play("levelup", -12.0)
+	MFX.stars(mid + Vector3(0, 1.5, 0), Color(1.0, 0.55, 0.7), 12)
+	await get_tree().create_timer(1.3).timeout
+	for i in 2:
+		var t = [a, b][i]
+		if not is_instance_valid(t):
+			continue  # swapped out of the squad meanwhile
+		t.arms[0].rotation = was[i][0]
+		t.arms[1].rotation = was[i][1]
+		t.pivot.rotation = was[i][2]
+		t.set_physics_process(true)
+		t.set_process(true)
+		t.hp = minf(t.hp + 15.0, t.max_hp)
+		t.ult = minf(t.ult + 8.0, 100.0)
+	if is_instance_valid(b):
+		pop(["%s squeezes back", "%s needed that", "%s won't let go"].pick_random() % b.display_name(), Color(1.0, 0.7, 0.8))
+		Stash.add("hugs", b.kit_id, 1)
+		save_t = minf(save_t, 1.5)
+
+
+## A badge earned: sew it on, once there's a quiet moment to show it.
+func _badge_tick(delta: float) -> void:
+	toast_t += delta
+	if not toast.is_empty() and toast_t > 4.2:
+		toast = []
+	badge_t -= delta
+	if badge_t > 0.0 or not toast.is_empty():
+		return
+	badge_t = 1.5
+	if sky.bow > 0.7 and not in_room:
+		Badges.did("rainbow")
+	if director.busy() or not director.result.is_empty() or panel.is_open or games.on() or room.editing:
+		return
+	var row := Badges.earned(self)
+	if not row.is_empty():
+		Badges.sew(row)
+		toast = row
+		toast_t = 0.0
+		SFX.play("levelup", -5.0)
 
 
 func _foes_near(d: float) -> bool:
@@ -809,7 +917,7 @@ func _gather(delta: float, p) -> void:
 		return
 	for pl in plants:
 		if pl["t"] > 0.0:
-			pl["t"] -= delta
+			pl["t"] -= delta * (1.7 if sky.raining() else 1.0)
 			if pl["t"] <= 0.0:
 				var n: Node3D = pl["node"]
 				n.visible = true
@@ -980,7 +1088,7 @@ func hud_row(hud, sz: Vector2, y: float) -> float:
 	var u: float = hud.u
 	var fs := int(15 * u)
 	var gold_s := str(Stash.gold())
-	var hour: String = day.hour_name()
+	var hour: String = day.hour_name() + (" · " + sky.label() if sky.label() != "" else "")
 	var w: float = hud.font.get_string_size(gold_s + hour, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 92 * u
 	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, y), Vector2(w, 28 * u))
 	hud._panel(r, Color(hud.PANEL, 0.72), hud.EDGE)
@@ -1014,10 +1122,26 @@ func hud_extra(hud, sz: Vector2) -> void:
 		var q: Dictionary = pick_pop[i]
 		var a := clampf(q["t"] / 0.4, 0.0, 1.0)
 		hud._text(Vector2(0, sz.y * 0.56 - (pick_pop.size() - 1 - i) * 24 * u - (1.8 - q["t"]) * 10 * u), q["text"], int(19 * u), Color(q["col"], a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	if not toast.is_empty():
+		_draw_toast(hud, sz)
 	director.draw(hud, sz)
 	games.draw(hud, sz)
 	if panel and not panel.is_open and not room.editing:
 		panel.draw_button(hud)
+
+
+func _draw_toast(hud, sz: Vector2) -> void:
+	var u: float = hud.u
+	var k := clampf(toast_t / 0.35, 0.0, 1.0) * clampf((4.2 - toast_t) / 0.35, 0.0, 1.0)
+	k = 1.0 - pow(1.0 - k, 3.0)
+	var w := 330 * u
+	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, sz.y * 0.2 - (1.0 - k) * 30 * u), Vector2(w, 74 * u))
+	hud._panel(r, Color(hud.PANEL, 0.94 * k), Color(hud.GOLD, k))
+	if k > 0.5:
+		Badges.draw_patch(hud, toast, r.position + Vector2(42 * u, 37 * u), 27 * u * minf(1.0, 0.7 + 0.3 * k), true)
+		hud._text(r.position + Vector2(82 * u, 25 * u), "NEW BADGE", int(13 * u), hud.GOLD)
+		hud._text(r.position + Vector2(82 * u, 46 * u), toast[1], int(19 * u), hud.TEXT)
+		hud._text(r.position + Vector2(82 * u, 63 * u), "+%d gold" % int(toast[4]), int(13 * u), Color(1.0, 0.86, 0.5))
 
 
 # ---------- checks and tests ----------

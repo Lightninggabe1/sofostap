@@ -37,6 +37,8 @@ func run(chapter, folder: String) -> void:
 		await _jobs(folder)
 	if part in ["", "d"]:
 		await _games(folder)
+	if part == "e":
+		await _hugs(folder)
 	if part in ["", "c"] and ch.has_room():
 		await _room(folder)
 	print("ROAM DONE %d checks, %d failed" % [checks, fails])
@@ -72,7 +74,7 @@ func _world(folder: String) -> void:
 	await ch._test_use("talk_" + f[0])
 	_ok((Stash.d["seen"] as Array).has("met_" + f[0]) if Stash.d["seen"] is Array else Stash.d["seen"].has("met_" + f[0]), "talking to " + f[0])
 	# panels: every tab draws, and the travel button works
-	for tab in ["jobs", "squad", "travel", "bag", "album", "brew"]:
+	for tab in ["jobs", "squad", "travel", "bag", "album", "badges", "brew"]:
 		ch.panel.open(tab)
 		await tree.process_frame
 		await tree.process_frame
@@ -101,6 +103,7 @@ func _world(folder: String) -> void:
 ## One job of each kind (SOFO_ALLJOBS=1: every one; SOFO_JOB=id: just that one).
 func _jobs(folder: String) -> void:
 	var only := OS.get_environment("SOFO_JOB")
+	ch.badge_t = 1e9  # badges pay gold too: not while we're counting
 	Stash.d["missions"] = {}
 	var tried := {}
 	for row in R.MISSIONS:
@@ -125,6 +128,16 @@ func _jobs(folder: String) -> void:
 	await ch._t_wait(6.0)
 	_ok(not ch.director.busy() and Stash.gold() == g and not ch.main.player.is_down(), "a lost job costs nothing and ends at home")
 	_ok(ch._area_enemies(ch.F).is_empty(), "no soldiers left behind")
+	# losing the thing you were defending
+	for row in R.MISSIONS:
+		if row["type"] == "defend":
+			ch.director.begin(row["id"], 0)
+			await ch._t_wait(3.0)
+			_ok(ch.director.ward != null and ch.director._alive().any(func(e): return e.player == ch.director.ward), "soldiers go for the prize")
+			if ch.director.ward:
+				ch.director.ward.receive_hit(9999.0, null, true)
+			await ch._t_wait(6.0)
+			_ok(not ch.director.busy() and ch.director.ward == null and Stash.gold() == g, "losing the prize ends the job and costs nothing")
 	# giving up on the way there
 	ch.director.begin(R.MISSIONS[0]["id"], 0)
 	await ch._t_wait(0.3)
@@ -154,7 +167,47 @@ func _wall_test() -> void:
 	ch.director.on_wipe()
 
 
+## The sky goes round (grey, rain, fine, rainbow), and badges sew themselves on once.
+func _sky_test(folder: String) -> void:
+	var sky = ch.sky
+	ch.day.clock = 0.5
+	_ok(sky.rain == 0.0 and not sky.sound.playing, "dry to begin with")
+	sky.fixed = false
+	sky.set_kind("rain")
+	await ch._t_wait(9.0)
+	_ok(sky.raining() and sky.drops.visible, "it rains (%.2f)" % sky.rain)
+	sky.set_kind("fine")
+	await ch._t_wait(20.0)
+	_ok(sky.rain == 0.0 and not sky.drops.visible and not sky.sound.playing, "and stops")
+	_ok(sky.bow > 0.9 and Badges.has("rainbow"), "a rainbow after it, and its badge (%.2f)" % sky.bow)
+	var gold := Stash.gold()
+	Badges.did("photo")
+	await ch._t_wait(8.0)
+	_ok(Badges.has("photo") and Stash.gold() == gold + 15, "a photo badge pays once (%d gold)" % (Stash.gold() - gold))
+	_ok(Badges.all_fish().size() == 18 and Badges.goal(Badges.LIST[1]) == R.MISSIONS.size(), "badges count every kingdom")
+	sky.fixed = true
+	sky.bow_left = 0.0
+	await _hugs(folder)
+	for row in Badges.LIST:
+		if Badges.count(row[0], ch) > Badges.goal(row) and not Badges.has(row[0]) and row[0] != "job":
+			_ok(false, "badge %s was earned but not given" % row[0])
+
+
+func _hugs(folder: String) -> void:
+	ch.travel_to(ch.HOME, PI)
+	await ch._t_wait(6.0)
+	_ok(ch.hug_with != null, "someone to hug when you stand still")
+	var them = ch.hug_with
+	ch.main.player.ult = 0.0
+	await ch._test_use("hug")
+	await ch._t_wait(0.4)
+	await _shot(folder, "game_hug")
+	await ch._t_wait(1.5)
+	_ok(them != null and Stash.get_n("hugs", them.kit_id) == 1 and ch.main.player.ult >= 8.0 and ch.main.player.is_physics_processing() and them.is_physics_processing(), "a hug helps, and they carry on after it")
+
+
 func _games(folder: String) -> void:
+	await _sky_test(folder)
 	if ch.kingdom() == "balaria":
 		await _wall_test()
 		await ch._t_wait(2.0)
@@ -294,6 +347,13 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 	ch.director.begin(row["id"], tier)
 	await ch._t_wait(3.0)
 	await _shot(folder, "job_" + row["id"])
+	if row["type"] == "defend" and DisplayServer.get_name() != "headless" and ch.director.ward:
+		await ch._t_wait(3.0)
+		ch.main.player.global_position = ch.director.ward.global_position + Vector3(0.8, 0.1, 3.6)
+		ch.main.camera_rig.yaw = 0.0
+		ch.director.ward.receive_hit(90.0, null, true)
+		await ch._t_wait(0.4)
+		await _shot(folder, "ward_" + row["id"])
 	var wins := int(Missions.rec(row["id"])["wins"])
 	var t := 0.0
 	var last := Time.get_ticks_msec()
@@ -310,7 +370,7 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 			for e in ch.director._alive():
 				print("LONG t=%.0f wave %d %s at %s hp %.0f state %s · toys %s" % [said, ch.director.wave, e.kind, str(e.global_position.snapped(Vector3.ONE * 0.1)), e.hp, str(e.get("state")), str(ch.main.toys.map(func(z): return "%s%s hp%d" % ["*" if z == ch.main.player else "", str(z.global_position.snapped(Vector3.ONE * 0.1)), int(z.hp)]))])
 		match row["type"]:
-			"exterminate":
+			"exterminate", "defend":
 				if quick and t > 2.0:
 					ch._t_kill_all(ch.F)
 				else:
@@ -334,7 +394,7 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 					ch.main.player.global_position = ch.director.place["exit"] + Vector3(0.5, 0.1, 0)
 	for tm in ch.main.toys:
 		tm.move_input = Vector2.ZERO  # let go of the bot's stick
-	_ok(int(Missions.rec(row["id"])["wins"]) == wins + 1, "job %s (%s) won in %.0fs of game time, par %.0f, strays: %d, someone fell: %s, seen: %s, hp %s" % [row["id"], row["type"], ch.director.t, ch.director.par() if ch.director.busy() else 0.0, ch.director.strays, ch.director.fell, ch.director.seen, ch.main.toys.map(func(z): return int(z.hp))])
+	_ok(int(Missions.rec(row["id"])["wins"]) == wins + 1, "job %s (%s) won in %.0fs of game time, par %.0f, strays: %d, someone fell: %s, seen: %s, prize %.2f, hp %s" % [row["id"], row["type"], ch.director.t, ch.director.par() if ch.director.busy() else 0.0, ch.director.strays, ch.director.fell, ch.director.seen, ch.director.ward_left, ch.main.toys.map(func(z): return int(z.hp))])
 	await _shot(folder, "won_" + row["id"])
 	await ch._t_wait(2.5)
 	await _shot(folder, "card_" + row["id"])

@@ -28,7 +28,9 @@ Get to any of them from the title screen, MENU → TRAVEL, or the kingdom's plac
 | Balaria: its land, sea and boss | `roam_balaria.gd` (runs `chapter3.gd`'s building code), tables in `roam_balaria_data.gd` |
 | Fishing, hide and seek, lantern runs, favours | `roam_games.gd` |
 | Settings, end-of-chapter cards | `settings.gd`, `chapter_end.gd` |
-| Jobs: waves, sabotage, infiltrate, stars, pay | `missions.gd` |
+| Jobs: waves, sabotage, infiltrate, defend, stars, pay | `missions.gd`; the thing you defend is `ward.gd` |
+| Weather: cloud, rain, rainbows | `weather.gd` |
+| Badges (24 little goals, one row each) | `badges.gd` |
 | The panel (jobs, squad, map, bag, brewing, decorating) | `roam_panel.gd` |
 | Your room | `room_decor.gd` |
 | Day and night | `daylight.gd` (a day lasts 12 minutes) |
@@ -52,6 +54,11 @@ Get to any of them from the title screen, MENU → TRAVEL, or the kingdom's plac
 - Toy levels (up to 10, +5% health and power each) and potions count **only in free roam**, so story chapters keep their balance.
 - A cosy room starts each job with up to 50% of the ultimate charged.
 - Moonpetals give two at night.
+- Rain: plants grow back faster and fish bite sooner. It always clouds over first. A daytime shower ends in a rainbow.
+- Defend jobs: soldiers walk past you to get at the prize unless a toy is within arm's reach. The next wave comes after
+  20 seconds, ready or not. The third star needs 60% of the prize left.
+- Badges pay gold once and nothing else.
+- Stand still by a squadmate for two seconds, then hold USE to hug: 15 health and 8% ultimate each, every 25 seconds.
 
 - A soldier who can't reach or see anyone for ten seconds steps back in near the fight, so no job ends in a hunt for the last one.
 - Difficulty, measured with a bot that only mashes buttons: it wins tier I untouched, tier II with toys knocked out, and
@@ -60,6 +67,6 @@ Get to any of them from the title screen, MENU → TRAVEL, or the kingdom's plac
 ## Tests
 `tools/test_all.sh` runs everything side by side (about 3 minutes); `tools/test_all.sh roam quincer` runs just these.
 By hand, for any kingdom (`SOFO_LEVEL=glenwood`, `quincer` or `balaria`):
-`SOFO_LEVEL=glenwood SOFO_CHTEST=<folder>` runs everything. `SOFO_PART=a|b|c|d` runs a part of it (world, jobs, room, games), side by side if you like.
+`SOFO_LEVEL=glenwood SOFO_CHTEST=<folder>` runs everything. `SOFO_PART=a|b|c|d|e` runs a part of it (world, jobs, room, games and weather, hugs), side by side if you like.
 `SOFO_ALLJOBS=1` plays every job, `SOFO_JOB=<id> SOFO_FIGHT=1` really fights one, `SOFO_TIER=0..2` sets the difficulty.
-`SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1` checks nothing you walk to is inside a wall. `SOFO_LEVEL=title SOFO_TITLETEST=<folder>` checks the title screen.
+`SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1` checks nothing you walk to is inside a wall. `SOFO_WEATHER=rain|grey|bow` fixes the weather. `SOFO_LEVEL=title SOFO_TITLETEST=<folder>` checks the title screen.

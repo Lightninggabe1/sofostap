@@ -21,6 +21,11 @@ static var PLACE_LABELS := [["PALACE", Vector3(50, 0, -164)], ["VILLAGE", Vector
 
 
 ## Load one kingdom's tables. roam.gd calls this before it builds anything.
+## Glenwood's own table, whichever kingdom you're in.
+static func glenwood(what: String) -> Variant:
+	return _own[what] if _own.has(what) else (load("res://scripts/roam_data.gd") as GDScript).get(what)
+
+
 static func use(kingdom: String) -> void:
 	var me: GDScript = load("res://scripts/roam_data.gd")
 	if _own.is_empty():
@@ -140,6 +145,8 @@ static var MISSIONS := [
 		"text": "They've come back for the flour. All of them, this time."},
 	{"id": "sa_camp", "type": "sabotage", "place": "camp", "name": "Splinters", "foes": [6, 5], "gold": 75, "xp": 65, "after": 3,
 		"text": "Three catapults still stand in the old camp. Make sure they never throw again."},
+	{"id": "de_fields", "type": "defend", "place": "fields", "name": "Pumpkin Watch", "foes": [4, 5, 6], "gold": 85, "xp": 75, "after": 3, "ward": "pumpkin",
+		"text": "The farmers have been growing it since spring. The stragglers want soup. Nobody gets soup."},
 	{"id": "in_camp", "type": "infiltrate", "place": "camp", "name": "Hask's Hat Box", "foes": [5, 0], "gold": 80, "xp": 70, "after": 4, "prize": "THE HAT BOX",
 		"text": "The governor left his best hat box in his tent. His soldiers guard it as if it were treasure."},
 	{"id": "ex_fields", "type": "exterminate", "place": "fields", "name": "Harvest Guard", "foes": [7, 8, 9], "gold": 95, "xp": 85, "after": 5,
@@ -149,8 +156,8 @@ static var MISSIONS := [
 	{"id": "ex_camp", "type": "exterminate", "place": "camp", "name": "The Last Parade", "foes": [8, 9, 6], "gold": 130, "xp": 120, "after": 7, "boss": true,
 		"text": "A Thornknight has rallied everyone who's left. End it, and Glenwood can sleep."},
 ]
-const TYPE_COL := {"exterminate": Color(1.0, 0.45, 0.4), "sabotage": Color(1.0, 0.7, 0.3), "infiltrate": Color(0.55, 0.75, 1.0)}
-const TYPE_ICON := {"exterminate": "enemy", "sabotage": "fire", "infiltrate": "toy"}
+const TYPE_COL := {"exterminate": Color(1.0, 0.45, 0.4), "sabotage": Color(1.0, 0.7, 0.3), "infiltrate": Color(0.55, 0.75, 1.0), "defend": Color(0.45, 0.85, 0.55)}
+const TYPE_ICON := {"exterminate": "enemy", "sabotage": "fire", "infiltrate": "toy", "defend": "block"}
 const TIERS := [
 	{"name": "I", "foes": 1.0, "hp": 1.0, "dmg": 1.0, "pay": 1.0},
 	{"name": "II", "foes": 1.4, "hp": 1.5, "dmg": 1.6, "pay": 1.6},

@@ -23,6 +23,7 @@ var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var clock := 0.62
 var running := true
+var cloud := 0.0      # weather.gd: 0 fine, 1 grey all over
 var indoors := false  # in the palace room: warm lamplight, whatever the hour
 var fireflies: CPUParticles3D
 var lite := false
@@ -41,6 +42,7 @@ uniform vec3 sun_col : source_color;
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_dir = vec3(0.35, 0.42, -0.83);
 uniform float night = 0.0;
+uniform float grey = 0.0;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -77,9 +79,9 @@ void sky() {
 	c += vec3(0.5, 0.58, 0.9) * (pow(max(m, 0.0), 60.0) * 0.4 + pow(max(m, 0.0), 7.0) * 0.1) * night;
 	if (d.y > 0.0) {  // soft drifting clouds
 		vec2 uv = d.xz / (d.y + 0.2) * 1.1 + vec2(TIME * 0.006, TIME * 0.003);
-		float cl = smoothstep(0.5, 0.82, fbm(uv)) * smoothstep(0.02, 0.2, d.y);
-		vec3 lit = mix(mix(vec3(1.0), low, 0.45), top * 1.7 + 0.03, night);
-		c = mix(c, lit, cl * mix(0.75, 0.4, night));
+		float cl = smoothstep(0.5 - grey * 0.42, 0.82 - grey * 0.2, fbm(uv)) * smoothstep(0.02, 0.2, d.y);
+		vec3 lit = mix(mix(vec3(1.0), low, 0.45), top * 1.7 + 0.03, night) * (1.0 - grey * 0.22);
+		c = mix(c, lit, cl * mix(mix(0.75, 0.4, night), 0.92, grey));
 	} else {
 		c = mix(low, low * 0.55, smoothstep(0.0, 0.2, -d.y));
 	}
@@ -151,6 +153,12 @@ func is_night() -> bool:
 	return night() > 0.5
 
 
+## Where the sunlight comes from, flat along the ground.
+func sun_from() -> Vector3:
+	var ang := (clock - 0.25) * TAU
+	return Vector3(cos(ang) * 0.9, 0, 0.45).normalized()
+
+
 func hour_name() -> String:
 	if clock < 0.2 or clock >= 0.84:
 		return "NIGHT"
@@ -171,8 +179,12 @@ func apply() -> void:
 	var b: Array = KEYS[i + 1]
 	var k: float = clampf((clock - a[0]) / (b[0] - a[0]), 0.0, 1.0)
 	var n := night()
-	sky_mat.set_shader_parameter("top", (a[1] as Color).lerp(b[1], k))
-	sky_mat.set_shader_parameter("low", (a[2] as Color).lerp(b[2], k))
+	var top := (a[1] as Color).lerp(b[1], k)
+	var low := (a[2] as Color).lerp(b[2], k)
+	var slate := Color(0.5, 0.56, 0.64).lerp(Color(0.1, 0.12, 0.2), n)
+	sky_mat.set_shader_parameter("top", top.lerp(slate.darkened(0.12), cloud * 0.8))
+	sky_mat.set_shader_parameter("low", low.lerp(slate.lightened(0.18), cloud * 0.8))
+	sky_mat.set_shader_parameter("grey", cloud)
 	sky_mat.set_shader_parameter("sun_col", (a[3] as Color).lerp(b[3], k))
 	sky_mat.set_shader_parameter("night", n)
 	# the sun crosses from the east (dawn) over the south to the west; at night the light is the moon's
@@ -187,6 +199,13 @@ func apply() -> void:
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], k)
 	env.ambient_light_energy = lerpf(a[6], b[6], k)
 	env.fog_light_color = (a[7] as Color).lerp(b[7], k)
+	if cloud > 0.0:  # flat, cool light, and the far hills go soft
+		sun.light_energy *= 1.0 - 0.6 * cloud
+		sun.light_color = sun.light_color.lerp(Color(0.85, 0.9, 1.0), cloud * 0.7)
+		env.ambient_light_color = env.ambient_light_color.lerp(slate.lightened(0.3), cloud * 0.6)
+		env.ambient_light_energy *= 1.0 + 0.15 * cloud
+		env.fog_light_color = env.fog_light_color.lerp(slate.lightened(0.12), cloud * 0.85)
+	env.fog_density = 0.0028 + 0.0035 * cloud
 	sun.visible = not indoors
 	if indoors:
 		env.ambient_light_color = Color(1.0, 0.86, 0.7)
@@ -200,4 +219,4 @@ func _process(delta: float) -> void:
 	if _tick <= 0.0:
 		_tick = 0.25
 		apply()
-		fireflies.emitting = is_night() and not indoors
+		fireflies.emitting = is_night() and not indoors and cloud < 0.6

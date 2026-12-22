@@ -828,6 +828,12 @@ func _draw_squad(m: float) -> void:
 		_bar(Rect2(row.position + Vector2(38 * u, 28 * u), Vector2(w - 52 * u, 8 * u)), ratio, GREEN if ratio > 0.35 else RED, shown_hp.get(t, ratio))
 
 
+## The room just under the squad's cards, for one more bar (missions.gd: the thing you're defending).
+func squad_end() -> Rect2:
+	var last: Rect2 = squad_rows[-1] if not squad_rows.is_empty() else Rect2(Vector2(20, 120) * u, Vector2(210, 46) * u)
+	return Rect2(Vector2(last.position.x, last.end.y + 12 * u), Vector2(210 * u, 40 * u))
+
+
 func _draw_corner_buttons(sz: Vector2) -> void:
 	var mr := _menu_rect()
 	if mode == "rts":

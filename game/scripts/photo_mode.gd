@@ -309,6 +309,7 @@ func snap() -> void:
 		_keep(get_viewport().get_texture().get_image())
 	hide_ui = false
 	flash = 1.0
+	Badges.did("photo")
 	SFX.play("ui_open", 0.0)
 	queue_redraw()
 

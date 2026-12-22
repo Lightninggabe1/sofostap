@@ -58,6 +58,8 @@ const MISSIONS := [
 		"text": "Smugglers are back on the Kelp Rocks and Lasagna says they're frightening the starfish."},
 	{"id": "b_book", "type": "infiltrate", "place": "fort", "name": "The Toll Book", "foes": [5, 0], "gold": 90, "xp": 80, "after": 3, "prize": "THE TOLL BOOK",
 		"text": "Grubb wrote down every coin he ever took. Bring back the book and the Queen will give it all back."},
+	{"id": "b_pearl", "type": "defend", "place": "quay", "name": "Pearl of the Bay", "foes": [5, 6, 7], "gold": 95, "xp": 85, "after": 3, "ward": "pearl",
+		"text": "Queen Maressa has put her best pearl on show at the market. The toll men have sent a lot of people to collect it."},
 	{"id": "b_box", "type": "sabotage", "place": "fort", "name": "Flat Broke", "foes": [6, 6], "gold": 100, "xp": 90, "after": 4,
 		"text": "No toll boxes, no tolls. There are three. They're nailed down. You're not."},
 	{"id": "b_watch", "type": "exterminate", "place": "quay", "name": "Harbour Watch", "foes": [5], "gold": 75, "xp": 75, "after": 5, "endless": true,

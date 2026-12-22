@@ -277,7 +277,7 @@ func _fish_step(s: String) -> void:
 	step_t = 0.0
 	match s:
 		"wait":
-			t = randf_range(1.6, 4.5)
+			t = randf_range(1.6, 4.5) * (0.5 if ch.sky.raining() else 1.0)  # they bite sooner in the rain
 			fish = _pick_fish()
 			hits = 0
 			misses = 0

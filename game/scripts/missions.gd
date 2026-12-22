@@ -1,7 +1,7 @@
 extends Node
 ## The mission director (roadmap Phase 2). It takes a row from roam_data.gd MISSIONS, a place and
-## a difficulty, and runs it: exterminate (waves), sabotage (wreck three things) or infiltrate
-## (take the prize and slip out). Adding a mission means adding a row.
+## a difficulty, and runs it: exterminate (waves), sabotage (wreck three things), defend
+## (keep something safe while waves come for it) or infiltrate (take the prize and slip out). Adding a mission means adding a row.
 ##
 ## Three stars each: finish it · nobody knocked out · quick (or never spotted, when sneaking).
 ## A lost mission costs nothing but the walk home.
@@ -92,6 +92,14 @@ func busy() -> bool:
 	return not m.is_empty() or ch.games.on()
 
 
+const WardScript := preload("res://scripts/ward.gd")
+const WARD_HP := 260.0
+const RUSH := 20.0  # a defend job's next wave comes this soon, finished with the last one or not
+var ward  # ward.gd: what a defend job is about
+var wave_t := 0.0
+var ward_left := 1.0  # how much of it was left at the end
+
+
 func brawling() -> bool:
 	return not m.is_empty() and phase == "fight" and m["type"] != "infiltrate"
 
@@ -141,6 +149,8 @@ func objective() -> String:
 		"exterminate":
 			if endless():
 				return "%s · wave %d · %d left" % [m["name"], maxi(wave, 1), left]
+			return "%s · wave %d of %d · %d left" % [m["name"], maxi(wave, 1), m["foes"].size(), left]
+		"defend":
 			return "%s · wave %d of %d · %d left" % [m["name"], maxi(wave, 1), m["foes"].size(), left]
 		"sabotage":
 			return "%s · %d of 3 still standing" % [m["name"], marks_left]
@@ -213,6 +223,10 @@ func begin(id: String, k: int) -> void:
 	match m["type"]:
 		"exterminate":
 			_wave()
+		"defend":
+			_place_ward()
+			_wave()
+			ch.radio("BRUNO", "They'll walk straight past you to get at it. Stand in their way and they'll have to fight you.", 4.5, true)
 		"sabotage":
 			_marks()
 			_send(int(m["foes"][0]))
@@ -247,11 +261,28 @@ func _send(n: int) -> void:
 			rank = 2
 		var e = ch._wilden(at, rank, kind)
 		_scale(e)
+		e.ward = ward
 		foes.append(e)
+
+
+## Defend: the thing itself, in the middle of the place.
+func _place_ward() -> void:
+	ward = WardScript.new()
+	ch.floors[ch.F].add_child(ward)
+	ward.build(m["ward"], WARD_HP * [1.0, 1.25, 1.5][tier])
+	ward.global_position = place["at"]
+	var called: String = WardScript.NAMES[m["ward"]]
+	ward.on_low = func(q: float) -> void:
+		ch.main.hud.show_banner("HALF GONE" if q > 0.3 else "NEARLY GONE", "Get them off %s" % called.to_lower(), 1.8)
+		SFX.play("alarm", -10.0)
+	ward.on_lost = func() -> void:
+		if phase == "fight":
+			on_wipe("They got %s. Nothing lost, except that." % called.to_lower())
 
 
 func _wave() -> void:
 	wave += 1
+	wave_t = 0.0
 	_send(foes_in(wave))
 	if endless() and wave > 1:
 		for tm in ch.main.toys:  # a breather: a quarter of everyone's health, and nobody stays down
@@ -378,6 +409,9 @@ func _strays(delta: float) -> void:
 				d = tm.global_position.distance_to(e.global_position)
 				who = tm
 		var lost: float = e.get_meta("lost", 0.0) + delta
+		if ward != null and e.global_position.distance_to(ward.global_position) < (12.0 if e.kind == "ranged" else 3.0):
+			e.set_meta("lost", 0.0)  # busy with the prize
+			continue
 		var close: bool = d < (12.0 if e.kind == "ranged" else 6.0) and _sees(e.global_position, who.global_position)
 		if close or d < e.get_meta("near", INF) - 1.0:
 			lost = 0.0  # fighting, or on the way
@@ -423,6 +457,13 @@ func tick(delta: float) -> void:
 					_wave()
 				else:
 					_win()
+		"defend":
+			wave_t += delta
+			if wave < m["foes"].size():
+				if left.is_empty() or wave_t > RUSH:
+					_wave()
+			elif left.is_empty():
+				_win()
 		"infiltrate":
 			if phase == "out" and (ch.main.player.global_position - place["exit"]).length() < 2.4:
 				_win()
@@ -439,6 +480,9 @@ func _drop_spots() -> void:
 		if k["node"]:
 			(k["node"] as Node3D).queue_free()
 	mark_nodes.clear()
+	if ward:
+		ward.queue_free()
+		ward = null
 	if beacon:
 		beacon.queue_free()
 		beacon = null
@@ -447,7 +491,11 @@ func _drop_spots() -> void:
 func _win() -> void:
 	phase = "over"
 	var beat := wave - 1
-	var stars := (1 + int(beat >= 5) + int(beat >= 9)) if endless() else 1 + int(not fell) + int((not seen) if m["type"] == "infiltrate" else t <= par())
+	ward_left = ward.hp / ward.max_hp if ward != null else 1.0
+	var third: bool = {"infiltrate": not seen, "defend": ward_left >= 0.6}.get(m["type"], t <= par())
+	var stars := (1 + int(beat >= 5) + int(beat >= 9)) if endless() else 1 + int(not fell) + int(third)
+	if ch.sky.raining():
+		Badges.did("storm")
 	var r: Dictionary = rec(m["id"]).duplicate(true)
 	var first: bool = int(r["stars"][tier]) == 0
 	r["wins"] = int(r["wins"]) + 1
@@ -478,9 +526,9 @@ func _win() -> void:
 		ch.fit(tm)
 		tm.revive(1.0)
 	Stash.save()
-	var how: String = {"exterminate": "Quick work", "sabotage": "Quick work", "infiltrate": "Never spotted"}[m["type"]]
+	var how: String = {"exterminate": "Quick work", "sabotage": "Quick work", "infiltrate": "Never spotted", "defend": "Barely a scratch"}[m["type"]]
 	result = {"t": 0.0, "win": true, "title": m["name"], "sub": "%s · %d:%02d" % [R.TIERS[tier]["name"], int(t) / 60, int(t) % 60], "stars": stars,
-		"checks": [["Job done", true], ["Nobody knocked out", not fell], [how, (not seen) if m["type"] == "infiltrate" else t <= par()]],
+		"checks": [["Job done", true], ["Nobody knocked out", not fell], [how, third]],
 		"gold": gold, "xp": xp, "rows": rows, "loot": loot, "first": first}
 	if endless():
 		result["checks"] = [["Beat a wave", true], ["Beat 5", beat >= 5], ["Beat 9", beat >= 9]]
@@ -512,7 +560,7 @@ func _clear_foes() -> void:
 
 
 ## Everyone's down, or you gave up: no cost, home to the palace gate.
-func on_wipe() -> void:
+func on_wipe(why := "Little Bright carried everyone home. Nothing lost.") -> void:
 	if phase == "over":
 		return
 	var was_on := not m.is_empty()
@@ -524,7 +572,7 @@ func on_wipe() -> void:
 	phase = "over"
 	run_id += 1
 	if was_on:
-		result = {"t": 0.0, "win": false, "title": m["name"], "sub": "Little Bright carried everyone home. Nothing lost.", "stars": 0, "checks": [], "gold": 0, "xp": 0, "rows": [], "loot": {}, "first": false}
+		result = {"t": 0.0, "win": false, "title": m["name"], "sub": why, "stars": 0, "checks": [], "gold": 0, "xp": 0, "rows": [], "loot": {}, "first": false}
 		SFX.play("defeat", -6.0)
 	_drop_spots()
 	await get_tree().create_timer(0.8).timeout
@@ -539,7 +587,20 @@ func on_wipe() -> void:
 
 # ---------- the card at the end ----------
 
+## The prize's health sits under the squad's, like a fourth friend to look after.
+func _draw_ward(hud, _sz: Vector2) -> void:
+	var u: float = hud.u
+	var r: Rect2 = hud.squad_end()
+	var k: float = ward.hp / ward.max_hp
+	var hurt: float = ward._shake
+	hud._panel(r, Color(hud.PANEL.lerp(Color(0.5, 0.1, 0.12), hurt * 0.7), 0.9), Color(hud.GOLD, 0.8))
+	hud._text(r.position + Vector2(12 * u, 17 * u), WardScript.NAMES[m["ward"]], int(13 * u), hud.GOLD)
+	hud._bar(Rect2(r.position + Vector2(12 * u, 24 * u), Vector2(r.size.x - 24 * u, 7 * u)), k, Color(1.0, 0.35, 0.3).lerp(Color(1.0, 0.8, 0.36), clampf(k * 1.4 - 0.2, 0.0, 1.0)))
+
+
 func draw(hud, sz: Vector2) -> void:
+	if ward != null and phase == "fight":  # how much of it is left
+		_draw_ward(hud, sz)
 	if result.is_empty():
 		return
 	var u: float = hud.u

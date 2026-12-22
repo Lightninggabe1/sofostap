@@ -75,6 +75,8 @@ const MISSIONS := [
 		"text": "Stragglers are 'inspecting' the market, one cheese at a time. Send them home hungry."},
 	{"id": "q_parts", "type": "infiltrate", "place": "siege", "name": "Spare Parts", "foes": [5, 0], "gold": 85, "xp": 75, "after": 3, "prize": "THE BIG SPRING",
 		"text": "Rocket wants the Iron Ox's mainspring. It's by their barracks. He says please, which means it's dangerous."},
+	{"id": "q_pud", "type": "defend", "place": "gate", "name": "The Royal Pudding", "foes": [5, 5, 7], "gold": 90, "xp": 80, "after": 3, "ward": "pudding",
+		"text": "King Aldwyn's pudding took nine cooks. It's cooling by the gate, and both camps can smell it."},
 	{"id": "q_stop", "type": "sabotage", "place": "tent", "name": "Out of Time", "foes": [6, 6], "gold": 95, "xp": 85, "after": 4,
 		"text": "They do everything by Rivett's clocks. Stop all three and they won't know when to attack."},
 	{"id": "q_gate", "type": "exterminate", "place": "gate", "name": "The Night Watch", "foes": [5], "gold": 70, "xp": 70, "after": 5, "endless": true,

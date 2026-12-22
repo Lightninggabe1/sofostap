@@ -61,6 +61,7 @@ var stagger := 0.0
 var stagger_max := 45.0
 var state := S.CHASE
 var state_t := 0.0
+var ward  # free roam's defend jobs (ward.gd): what this one is really after
 var player  # untyped so script methods can be called
 var main
 var has_token := false
@@ -263,6 +264,8 @@ func _physics_process(delta: float) -> void:
 		# a squadmate shadow-boxing this one keeps it busy
 		if duel_by != null and is_instance_valid(duel_by) and not duel_by.is_down() and duel_by.get("duel_target") == self:
 			player = duel_by
+		elif ward != null and is_instance_valid(ward) and not ward.is_down() and (player == null or player.global_position.distance_to(global_position) > 2.6):
+			player = ward  # nobody in the way: go for the prize
 	if player == null:
 		return
 	if frozen_t > 0.0:
@@ -465,6 +468,8 @@ func _try_hit_player() -> void:
 		return
 	if kind == "ranged":
 		_throw_shot()
+		if player == ward and ward != null:
+			ward.shot(damage * 0.6)
 		return
 	var dmg := damage * float(mv.get("dmg", 1.0))
 	if rank == 0 and main.leader_near(global_position):
