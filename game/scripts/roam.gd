@@ -33,6 +33,8 @@ var panel  # roam_panel.gd
 var room  # room_decor.gd
 var plants: Array = []  # {kind, pos, node, t (seconds until it grows back)}
 var buttons := {}  # id -> node
+## Friends who stand under a roof, so need no umbrella. The sky test checks this against the real roofs.
+const UNDER_ROOF := ["littlebright", "edith"]
 var friends := {}  # toy id -> {node, line, spot, base}
 var lamps: Array = []
 var lamp_lights: Array = []
@@ -566,6 +568,10 @@ func _place_friends() -> void:
 		sb.add_child(cs)
 		n.add_child(sb)
 		friends[f[0]] = {"node": n, "line": 0, "yaw": f[2], "phase": randf() * TAU, "body": sb}
+		var size := _toy_size(n)
+		var um := Umbrella.new(friends.size() - 1, size.y, size.x)
+		n.add_child(um)
+		friends[f[0]]["umbrella"] = um
 		if f[0] == "snowy":
 			continue
 		var id: String = f[0]
@@ -574,6 +580,31 @@ func _place_friends() -> void:
 		_spot("talk_" + id, F, f[1] + Vector3(0, 0.2, 0), who.to_upper(), "Talk to %s" % who.capitalize(), "", 0.15,
 			func() -> bool: return friends[id]["node"].visible and not director.busy() and _near(f[1], 9.0),
 			func() -> void: _talk(id, who, lines), Color(1.0, 0.93, 0.8))
+
+
+## How big a still toy is, standing up: hats and shadow not counted.
+func _toy_size(n: Node3D) -> Vector3:
+	var box := AABB()
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var up := mi
+		while up != n and up.name != "Hat" and up != null:
+			up = up.get_parent()
+		if up != n or (mi as MeshInstance3D).get_aabb().size.y < 0.01:
+			continue
+		var b: AABB = n.global_transform.affine_inverse() * (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+		box = b if box.size == Vector3.ZERO else box.merge(b)
+	return Vector3(box.size.x, box.end.y, box.size.z)
+
+
+## Umbrellas up (1) or down (0), for friends with nothing over their heads. `now` skips the opening.
+func brollies(want: float, now := false, delta := 0.0) -> void:
+	for id in friends:
+		var um: Umbrella = friends[id]["umbrella"]
+		if is_equal_approx(um.amount, want) or not (friends[id]["node"] as Node3D).visible:
+			continue
+		if not id in UNDER_ROOF:
+			um.position.y = 0.0 if Hats.worn(id) == "" else 0.16  # over the top of a tall hat
+			um.set_open(want if now else move_toward(um.amount, want, delta * 2.5))
 
 
 func _talk(id: String, who: String, lines: Array) -> void:
@@ -1010,6 +1041,7 @@ func pop(text: String, col: Color) -> void:
 func _life_tick(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	var pp: Vector3 = main.player.global_position
+	brollies(1.0 if sky.raining() else 0.0, false, delta)
 	for id in friends:
 		var fr: Dictionary = friends[id]
 		var n: Node3D = fr["node"]

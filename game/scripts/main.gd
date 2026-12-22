@@ -360,13 +360,13 @@ func _photo_test(folder: String) -> void:
 		print("PHOTO FAIL: didn't open")
 	bad += _screen_check("photo", photo.items)
 	var n := 0
-	for a in ["pose", "pose", "look", "squad", "pose", "frame", "who", "pose", "look", "pose", "frame", "time", "pose", "look", "frame", "pose", "look", "time", "time", "pose", "look", "time", "snap"]:
+	for a in ["pose", "pose", "look", "squad", "pose", "frame", "who", "pose", "look", "pose", "frame", "time", "pose", "look", "frame", "pose", "look", "time", "time", "pose", "look", "time", "sky", "sky", "sky", "sky", "snap"]:
 		for it in photo.items.duplicate():
 			if it["act"] == a:
 				_touch((it["rect"] as Rect2).get_center(), true)
 				_touch((it["rect"] as Rect2).get_center(), false)
 				await get_tree().create_timer(0.15).timeout
-				if a in ["pose", "squad", "frame", "time"]:
+				if a in ["pose", "squad", "frame", "time", "sky"]:
 					n += 1
 					photo.hide_ui = n % 2 == 0
 					await get_tree().process_frame
@@ -394,6 +394,10 @@ func _photo_test(folder: String) -> void:
 		if (toys[i].global_position - stood[i]).length() > 1.5:
 			bad += 1
 			print("PHOTO FAIL: %s was left at %s" % [toys[i].kit_id, toys[i].global_position])
+	var sky = mission.get("sky") if mission else null
+	if sky and (sky.rain > 0.0 or sky.bow > 0.0 or not sky._was.is_empty()):
+		bad += 1
+		print("PHOTO FAIL: left the weather changed")
 	print("PHOTO ", "FAIL" if bad else "ok")
 	get_tree().quit(1 if bad else 0)
 

@@ -30,6 +30,7 @@ Get to any of them from the title screen, MENU → TRAVEL, or the kingdom's plac
 | Settings, end-of-chapter cards | `settings.gd`, `chapter_end.gd` |
 | Jobs: waves, sabotage, infiltrate, defend, stars, pay | `missions.gd`; the thing you defend is `ward.gd` |
 | Weather: cloud, rain, rainbows | `weather.gd` |
+| Umbrellas friends put up in the rain | `umbrella.gd`, `brollies()` in `roam.gd` |
 | Hats (12, bought with gold on the Squad tab) | `hats.gd`, pictures from the photo booth (`ONLY=hats`) |
 | Small things that just happen (a friend in trouble, a fallen star, the rainbow's end) | `happenings.gd` |
 | Badges (24 little goals, one row each) | `badges.gd` |
@@ -62,6 +63,8 @@ Get to any of them from the title screen, MENU → TRAVEL, or the kingdom's plac
   20 seconds, ready or not. The third star needs 60% of the prize left.
 - Every two to three minutes something small happens nearby, never during a job, and trouble never before the first job.
   Walk away from any of it and nothing is lost.
+- Friends under a roof get no umbrella: list them in `UNDER_ROOF` (roam.gd). The sky test fails if the list is wrong.
+- Photo mode can pretend any weather; the real weather comes back when it closes.
 - Hats are looks only and show only in free roam. One purchase fits every toy.
 - Badges pay gold once and nothing else.
 - Stand still by a squadmate for two seconds, then hold USE to hug: 15 health and 8% ultimate each, every 25 seconds.

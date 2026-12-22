@@ -192,9 +192,21 @@ func _sky_test(folder: String) -> void:
 	sky.set_kind("rain")
 	await ch._t_wait(9.0)
 	_ok(sky.raining() and sky.drops.visible, "it rains (%.2f)" % sky.rain)
+	var up: Array = ch.friends.keys().filter(func(id): return ch.friends[id]["umbrella"].amount > 0.9)
+	_ok(up.size() >= 2, "umbrellas up: %s" % ", ".join(up))
+	for id in ch.friends:
+		var under := _roofed(ch.friends[id]["node"])
+		_ok(under == (id in ch.UNDER_ROOF), "%s %s" % [id, "is under a roof" if under else "is out in the open"])
+	for id in up.filter(func(i): return i in ["snorlax", "vanilia", "snowy", "hedwig", "lasagna"]):
+		var n: Node3D = ch.friends[id]["node"]
+		ch.main.player.global_position = n.global_position + Vector3(0, 0.1, 3.6).rotated(Vector3.UP, float(ch.friends[id]["yaw"]) + PI)
+		ch.main.camera_rig.yaw = float(ch.friends[id]["yaw"]) + PI
+		await ch._t_wait(0.8)
+		await _shot(folder, "game_umbrella_" + id)
 	sky.set_kind("fine")
 	await ch._t_wait(20.0)
 	_ok(sky.rain == 0.0 and not sky.drops.visible and not sky.sound.playing, "and stops")
+	_ok(ch.friends.values().all(func(f): return f["umbrella"].amount == 0.0), "umbrellas down again")
 	_ok(sky.bow > 0.9 and Badges.has("rainbow"), "a rainbow after it, and its badge (%.2f)" % sky.bow)
 	var gold := Stash.gold()
 	Badges.did("photo")
@@ -523,3 +535,19 @@ func _shots(folder: String) -> void:
 		ch.day.clock = float(t)
 		ch.day.apply()
 	await ch._area_shots(folder, "ROAM", list)
+
+
+## Is anything drawn above this friend's head? Asks the pictures, since roofs aren't solid.
+func _roofed(n: Node3D) -> bool:
+	var from := n.global_position + Vector3(0, 1.9, 0)
+	for mi in ch.find_children("*", "MeshInstance3D", true, false):
+		if n.is_ancestor_of(mi) or not (mi as MeshInstance3D).is_visible_in_tree() or not mi.mesh is ArrayMesh and not mi.mesh is PrimitiveMesh:
+			continue
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		if not box.grow(0.1).intersects_segment(from, from + Vector3(0, 9, 0)):
+			continue
+		var tm: TriangleMesh = mi.mesh.generate_triangle_mesh()
+		var inv: Transform3D = mi.global_transform.affine_inverse()
+		if tm and not tm.intersect_segment(inv * from, inv * (from + Vector3(0, 9, 0))).is_empty():
+			return true
+	return false

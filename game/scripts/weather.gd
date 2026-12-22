@@ -19,6 +19,7 @@ var rings: MultiMeshInstance3D
 var sound: AudioStreamPlayer
 var _bow_mat: ShaderMaterial
 var _bow_mi: MeshInstance3D
+var _was := []  # the real weather, while a photo pretends
 
 
 func _init(chapter) -> void:
@@ -166,6 +167,24 @@ func tick(delta: float) -> void:
 	rain = move_toward(rain, 1.0 if kind == "rain" else 0.0, delta / 10.0)
 	bow_left -= delta
 	bow = move_toward(bow, 1.0 if bow_left > 0.0 and rain < 0.3 and not ch.day.is_night() else 0.0, delta / 6.0)
+	_show()
+
+
+## Photo mode: this weather, right now ("" = back to the real one). Nothing else changes.
+func pretend(k: String) -> void:
+	if _was.is_empty():
+		_was = [cloud, rain, bow]
+	cloud = {"": _was[0], "grey": 1.0, "rain": 1.0}.get(k, 0.0)
+	rain = {"": _was[1], "rain": 1.0}.get(k, 0.0)
+	bow = {"": _was[2], "bow": 1.0}.get(k, 0.0)
+	if k == "":
+		_was = []
+	_show()
+	ch.brollies(1.0 if rain > 0.4 else 0.0, true)
+	ch.day.apply()
+
+
+func _show() -> void:
 	var out: bool = not ch.in_room
 	ch.day.cloud = cloud
 	for mi in [drops, rings]:
@@ -175,7 +194,7 @@ func tick(delta: float) -> void:
 	_bow_mi.visible = out and bow > 0.01
 	if _bow_mi.visible:
 		_bow_mat.set_shader_parameter("amount", bow)
-		var cam: Camera3D = ch.main.camera_rig.cam
+		var cam := get_viewport().get_camera_3d()
 		var away: Vector3 = -ch.day.sun_from()  # a rainbow is always opposite the sun
 		away.y = 0.0
 		away = away.normalized()

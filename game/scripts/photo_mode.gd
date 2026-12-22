@@ -25,6 +25,8 @@ const LOOKS := ["Plain", "Storybook", "Golden", "Moonlight", "Old film", "Dream"
 const FRAMES := ["No frame", "Postcard", "Gold", "Film"]
 const TIMES := [["Now", -1.0], ["Dawn", 0.27], ["Midday", 0.5], ["Sunset", 0.74], ["Night", 0.0]]
 
+const SKIES := [["Now", ""], ["Clear", "fine"], ["Cloudy", "grey"], ["Rain", "rain"], ["Rainbow", "bow"]]
+
 const LOOK_SHADER := """
 shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear;
@@ -78,6 +80,7 @@ var pose := 0
 var look := 0
 var frame := 0
 var time_i := 0
+var sky_i := 0
 var squad := false
 var said := ""
 var said_t := 0.0
@@ -139,6 +142,7 @@ func open() -> void:
 	squad = false
 	frame = 0
 	time_i = 0
+	sky_i = 0
 	dist = 2.6
 	lift = 0.0
 	pitch = 0.12
@@ -166,6 +170,8 @@ func close() -> void:
 	_fingers.clear()
 	_mouse = false
 	_put_back()
+	if _sky() and sky_i != 0:
+		_sky().pretend("")
 	if _day() and time_i != 0:
 		_day().clock = _clock
 		_day().apply()
@@ -199,6 +205,11 @@ func _put_back() -> void:
 
 func _day():
 	return main.mission.get("day") if main.get("mission") else null
+
+
+## The weather, where there is any (free roam).
+func _sky():
+	return main.mission.get("sky") if main.get("mission") else null
 
 
 ## The direction the camera should stand in, to see this toy's face.
@@ -293,6 +304,10 @@ func act(a: String) -> void:
 			_day().clock = _clock if time_i == 0 else float(TIMES[time_i][1])
 			_day().apply()
 			_say(TIMES[time_i][0])
+		"sky":
+			sky_i = (sky_i + 1) % SKIES.size()
+			_sky().pretend(SKIES[sky_i][1])
+			_say(SKIES[sky_i][0])
 	SFX.play("ui_tap", -4.0)
 
 
@@ -454,6 +469,8 @@ func _draw() -> void:
 	var buttons := [["who", "Who", _subject().display_name()], ["pose", "Pose", POSES[pose][0]], ["squad", "Squad", "Everybody" if squad else "Just one"], ["look", "Look", LOOKS[look]], ["frame", "Frame", FRAMES[frame]]]
 	if _day() and not _day().indoors:
 		buttons.append(["time", "Time", TIMES[time_i][0]])
+		if _sky():
+			buttons.append(["sky", "Weather", SKIES[sky_i][0]])
 	var bw := 138.0 * u
 	var bh := 78.0 * u
 	var gap := 10.0 * u
