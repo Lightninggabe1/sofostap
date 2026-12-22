@@ -31,7 +31,10 @@ func _on_node_added(n: Node) -> void:
 
 
 ## Story progress (unlocks codex entries). Kept on the device.
+signal chapter_done(key: String, first: bool)  # main.gd puts up the end card
+
 func unlock(key: String) -> void:
+	chapter_done.emit(key, not unlocked(key))
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE_PATH)
 	cfg.set_value("unlocks", key, true)
@@ -70,9 +73,11 @@ func hitstop(duration: float, time_scale: float = 0.05) -> void:
 	_hitstop_active = false
 
 
+var shake_scale := 1.0  # the player's setting (settings.gd)
+
 func shake(amount: float) -> void:
 	if camera_rig:
-		camera_rig.add_trauma(amount)
+		camera_rig.add_trauma(amount * shake_scale)
 
 
 func puff(pos: Vector3, color: Color, amount: int = 14, size: float = 0.07) -> void:

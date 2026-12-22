@@ -70,8 +70,9 @@ func add_trauma(amount: float) -> void:
 
 
 func rotate_by(delta_px: Vector2) -> void:
-	yaw -= delta_px.x * 0.006
-	pitch = clampf(pitch - delta_px.y * 0.004, -0.9, 0.15)
+	var k := Settings.look_scale()
+	yaw -= delta_px.x * 0.006 * k
+	pitch = clampf(pitch - delta_px.y * 0.004 * k * (-1.0 if int(Settings.value("invert_y")) == 1 else 1.0), -0.9, 0.15)
 	since_look = 0.0
 
 

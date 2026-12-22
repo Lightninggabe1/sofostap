@@ -467,13 +467,20 @@ func goal() -> Variant:
 	return rings[ring_i].global_position if kind == "run" and ring_i < rings.size() else null
 
 
+## hud.gd asks here first about every finger that goes down (it owns the touches).
+func touched(p: Vector2) -> bool:
+	var sz := get_viewport().get_visible_rect().size
+	if kind != "fish" or p.x < sz.x * 0.4 or p.y < sz.y * 0.2:
+		return false
+	tap()
+	return true
+
+
 func _input(e: InputEvent) -> void:
 	if kind != "fish" or ch.main.hud.menu_open or get_tree().paused:
 		return
 	var hit := false
-	if e is InputEventScreenTouch and e.pressed:
-		hit = e.position.x > get_viewport().get_visible_rect().size.x * 0.4 and e.position.y > get_viewport().get_visible_rect().size.y * 0.2
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		hit = true
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_E, KEY_SPACE, KEY_J]:
 		hit = true

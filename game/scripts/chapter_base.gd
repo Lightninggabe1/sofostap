@@ -549,6 +549,17 @@ func _loud_tick() -> void:
 			if f == cur_floor:
 				main.hud.show_banner("QUIET AGAIN", "Back to sneaking", 1.8)
 
+var _lap_t := 0
+
+## With ?SOFO_EXP=times: prints how long the build has taken since the last lap.
+func lap(what: String) -> void:
+	if not "times" in main.env("SOFO_EXP"):
+		return
+	var now := Time.get_ticks_msec()
+	print("LAP %s %d ms" % [what, now - _lap_t if _lap_t else 0])
+	_lap_t = Time.get_ticks_msec()
+
+
 func _area_enemies(f: String) -> Array:
 	var out: Array = []
 	if not floors.has(f):

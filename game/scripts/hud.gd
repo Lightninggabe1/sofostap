@@ -228,6 +228,8 @@ func _menu_action(a: String) -> void:
 			button_size = {"S": "M", "M": "L", "L": "S"}[button_size]
 			FX.set_setting("button_size", button_size)
 			_layout()
+		"settings":
+			main.settings.open()
 		"codex":
 			open_codex()
 		"close":
@@ -457,6 +459,9 @@ func _touch_down(i: int, p: Vector2) -> void:
 	if _menu_rect().grow(8 * u).has_point(p):
 		touches[i] = "menu"
 		toggle_menu()
+		return
+	if mission and "games" in mission and mission.games.touched(p):
+		touches[i] = "game"
 		return
 	if main.battle and _command_rect().grow(8 * u).has_point(p):
 		touches[i] = "command"
@@ -1135,7 +1140,7 @@ const MENU_COL := {
 	"ARCHIVES": Color(0.72, 0.5, 1.0), "OPTIONS": Color(0.55, 0.75, 0.7), "FREE ROAM": Color(1.0, 0.7, 0.3),
 }
 const MENU_ICON := {"FREE ROAM": "toy", "SPAWN SOLDIERS": "enemy", "SWAP YOUR TOY": "toy", "TRAVEL": "pin", "ARCHIVES": "book", "OPTIONS": "gear"}
-const OPTION_ICON := {"clear": "close", "heal": "heal", "ult": "ult", "dummy": "enemy", "sound": "sound", "bsize": "size", "spawn:boss": "skull"}
+const OPTION_ICON := {"clear": "close", "heal": "heal", "ult": "ult", "dummy": "enemy", "sound": "sound", "settings": "gear", "spawn:boss": "skull"}
 
 
 func _draw_menu(sz: Vector2) -> void:
@@ -1147,7 +1152,7 @@ func _draw_menu(sz: Vector2) -> void:
 		["SWAP YOUR TOY", []],
 		["TRAVEL", [["Ch 1 · Minnashore", "travel:mission"], ["Ch 2 · Quincer", "travel:chapter2"], ["Ch 3 · Balaria", "travel:chapter3"], ["Ch 4 · Glenwood", "travel:chapter4"], ["Ch 5 · Powder Ball", "travel:chapter5"], ["Ch 6 · Green Storm", "travel:chapter6"], ["Ch 7 · Orlov Forest", "travel:chapter7"], ["Seh'b Shore", "travel:shore"], ["Bank courtyard (waves)", "travel:minnashore"], ["Glenwood Fields battle", "travel:battle"], ["World map", "travel:worldmap"], ["Moonlit map", "travel:moonlitmap"]]],
 		["ARCHIVES", [["Moonlit Archives (lore)", "codex"]]],
-		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Button size: %s" % button_size, "bsize"]]],
+		["OPTIONS", [["Clear soldiers", "clear"], ["Heal squad", "heal"], ["Infinite ult: %s" % ("ON" if main.infinite_ult else "OFF"), "ult"], ["Dummies: %s" % ("ON" if main.passive_enemies else "OFF"), "dummy"], ["Sound: %s" % ("OFF" if SFX.muted else "ON"), "sound"], ["Settings", "settings"]]],
 	]
 	(sections[2][1] as Array).push_front(["Free roam", "travel:glenwood"])
 	(sections[2][1] as Array).push_front(["Title screen", "travel:title"])
@@ -1156,7 +1161,7 @@ func _draw_menu(sz: Vector2) -> void:
 		var rm = main.mission
 		sections.remove_at(1)
 		sections[0] = ["FREE ROAM", [["Stop this", "roam:quit"]] if rm.director.busy() else [["My bag", "roam:bag"], ["My squad", "roam:squad"], ["Jobs", "roam:jobs"], ["Lantern map", "roam:travel"], ["Back to the gate", "roam:home"]]]
-		(sections[3][1] as Array).assign((sections[3][1] as Array).filter(func(i): return i[1] in ["sound", "bsize"]))
+		(sections[3][1] as Array).assign((sections[3][1] as Array).filter(func(i): return i[1] in ["sound", "settings"]))
 	if roaming:
 		pass
 	elif mode == "rts" or mode == "map":

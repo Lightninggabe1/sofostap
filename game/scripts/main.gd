@@ -40,6 +40,8 @@ var controlled := 0
 var player  # the toy currently being controlled
 var camera_rig
 var hud
+var settings  # settings.gd, opened from the menu
+var _started := 0  # when play began, for the end card
 var gear_wheel  # gear_wheel.gd: press R, swipe, click
 var rain: CPUParticles3D
 var wave := -1
@@ -53,6 +55,7 @@ var passive_enemies := false  # sandbox: soldiers stand still as training dummie
 var sea: MeshInstance3D
 var battle  # the field battle manager, only on the battle level
 var mission  # Chapter 1 (mission.gd) or Chapter 2 (chapter2.gd), only on those levels
+var end_card
 var world_map  # the 3D Magical World map (world_map.gd), only on the worldmap level
 var stats := {}  # fight measurements for bot playtests
 var load_label: Label
@@ -102,6 +105,9 @@ func _ready() -> void:
 	lite = OS.has_feature("web") or OS.has_feature("mobile")
 	if env("SOFO_LITE") != "":
 		lite = env("SOFO_LITE") == "1"
+	elif int(Settings.value("graphics")) > 0:
+		lite = int(Settings.value("graphics")) == 2
+	Settings.apply()
 	FX.lite = lite
 	FX.loaded = false
 	if lite:
@@ -176,6 +182,10 @@ func _ready() -> void:
 	gear_wheel = preload("res://scripts/gear_wheel.gd").new()  # R: pick gadgets, potions and spells
 	gear_wheel.main = self
 	layer.add_child(gear_wheel)
+	settings = Settings.new()
+	settings.hud = hud
+	layer.add_child(settings)
+	FX.chapter_done.connect(_on_chapter_done)
 	for t in toys:
 		t.combo_changed.connect(hud.set_combo)
 	if level == "battle":
@@ -195,6 +205,9 @@ func _ready() -> void:
 	await _warm_up()
 	load_step("ready")
 	FX.loaded = true
+	_started = Time.get_ticks_msec()
+	if env("SOFO_SCREENTEST") != "":
+		_screen_test(env("SOFO_SCREENTEST"))
 
 	if level == "battle":
 		pass
@@ -262,9 +275,25 @@ func _title() -> void:
 		await _title_test(title, env("SOFO_TITLETEST"))
 
 
+## A chapter has just saved itself as finished: let the last lines play out, then the end card.
+func _on_chapter_done(key: String, first: bool) -> void:
+	if (_testing() and env("SOFO_ENDCARD") == "") or not (level == "mission" or level in CHAPTERS):
+		return
+	var secs := (Time.get_ticks_msec() - _started) / 1000
+	var quiet := 0.0
+	while quiet < 2.0:
+		await get_tree().create_timer(0.25).timeout
+		var talking: bool = hud.cinema or not mission.radio_q.is_empty() or mission.radio_t > 0.0
+		quiet = 0.0 if talking else quiet + 0.25
+	var card = preload("res://scripts/chapter_end.gd").new()
+	hud.get_parent().add_child(card)
+	card.setup(self, key, secs, first)
+	end_card = card
+
+
 ## A test or a link that asks for something never lands on the title screen.
 func _testing() -> bool:
-	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "LOOKSHOTS", "HITCH"]:
+	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "LOOKSHOTS", "HITCH", "SCREENTEST"]:
 		if env("SOFO_" + k) != "":
 			return true
 	return false
@@ -296,6 +325,80 @@ func _title_test(title, folder: String) -> void:
 	title.close_codex()
 	print("TITLE ", "FAIL" if bad else "ok")
 	get_tree().quit(1 if bad else 0)
+
+
+## SOFO_SCREENTEST=<folder>: the settings screen and the end-of-chapter card, by touch.
+func _screen_test(folder: String) -> void:
+	Stash.reset_for_test()
+	await get_tree().create_timer(1.5).timeout
+	var bad := 0
+	var old := {}
+	for r in Settings.ROWS:
+		old[r[0]] = Settings.value(r[0])
+	settings.open()
+	for i in 4:
+		await get_tree().process_frame
+	_save_shot(folder + "/settings.png")
+	bad += _screen_check("settings", settings.items)
+	for it in settings.items.duplicate():
+		if it["act"] == "close":
+			continue
+		var r: Array = Settings.ROWS[it["row"]]
+		var spot: Vector2 = (it["rect"] as Rect2).get_center()
+		_touch(spot, true)
+		_touch(spot, false)
+		await get_tree().process_frame
+		var v = Settings.value(r[0])
+		var ok: bool = absf(float(v) - 0.5) < 0.06 if it["act"] == "slide" else (v == r[4][it["k"]] if r[3] is String else int(v) == it["k"])
+		if not ok:
+			bad += 1
+			print("SCREEN %s did not change: %s" % [r[0], v])
+	for k in old:
+		settings._put(k, old[k])
+	var x: Vector2 = (settings.items[0]["rect"] as Rect2).get_center()
+	_touch(x, true)
+	_touch(x, false)
+	await get_tree().process_frame
+	if settings.is_open or get_tree().paused:
+		bad += 1
+		print("SCREEN settings did not close")
+	for key in ["chapter1", "chapter7"]:
+		var card = preload("res://scripts/chapter_end.gd").new()
+		hud.get_parent().add_child(card)
+		card.setup(self, key, 754, key == "chapter1")
+		await get_tree().create_timer(2.2).timeout
+		_save_shot("%s/end_%s.png" % [folder, key])
+		bad += _screen_check(key, card.items)
+		var stay: Vector2 = (card.items[1]["rect"] as Rect2).get_center()
+		_touch(stay, true)
+		_touch(stay, false)
+		await get_tree().process_frame
+		if not card.closed:
+			bad += 1
+			print("SCREEN card did not close")
+	print("SCREEN ", "FAIL" if bad else "ok")
+	get_tree().quit(1 if bad else 0)
+
+
+func _screen_check(what: String, list: Array) -> int:
+	var bad := 0
+	for i in list.size():
+		var a: Rect2 = list[i]["rect"]
+		if not get_viewport().get_visible_rect().encloses(a):
+			bad += 1
+		for j in i:
+			if a.intersects(list[j]["rect"]):
+				bad += 1
+	print("SCREEN %s: %d buttons, %d bad" % [what, list.size(), bad])
+	return bad + (1 if list.is_empty() else 0)
+
+
+func _touch(p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = get_viewport().get_screen_transform() * p
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
 
 
 func _add_toy(id: String, pos: Vector3, slot := -1):
@@ -756,6 +859,8 @@ func spawn(key: String) -> void:
 
 func travel(to: String) -> void:
 	FX.next_level = to
+	if level == "glenwood":
+		Stash.save()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()

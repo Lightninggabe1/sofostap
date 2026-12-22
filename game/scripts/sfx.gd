@@ -23,6 +23,8 @@ var intensity := 1.0
 var _intensity_smooth := 1.0
 var music_follows_intensity := false
 var muted := false
+var music_vol := 1.0  # the player's settings, 0..1 (settings.gd)
+var sfx_vol := 1.0
 var far_world := false  # commanding a battle from high up: everything should carry further
 var _clock := 0.0
 
@@ -54,7 +56,7 @@ func _stream(name: String) -> AudioStream:
 
 
 func _ok(name: String, gap: float) -> bool:
-	if muted:
+	if muted or sfx_vol <= 0.0:
 		return false
 	var last: float = _last.get(name, -99.0)
 	if _clock - last < gap:
@@ -71,7 +73,7 @@ func play(name: String, db := 0.0, pitch_var := 0.0, gap := 0.03) -> void:
 	var p := _p2[_i2]
 	_i2 = (_i2 + 1) % VOICES_2D
 	p.stream = s
-	p.volume_db = db
+	p.volume_db = db + linear_to_db(sfx_vol)
 	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
 	p.play()
 
@@ -139,8 +141,10 @@ func _process(delta: float) -> void:
 	_intensity_smooth = lerpf(_intensity_smooth, intensity if music_follows_intensity else 1.0, k)
 	if _music.playing:
 		# quiet when nothing is happening, full when the fight is on
-		var want := MUSIC_DB + linear_to_db(lerpf(0.12, 1.0, clampf(_intensity_smooth, 0.0, 1.0)))
+		var want := MUSIC_DB + linear_to_db(maxf(music_vol, 0.0001)) + linear_to_db(lerpf(0.12, 1.0, clampf(_intensity_smooth, 0.0, 1.0)))
 		_music.volume_db = lerpf(_music.volume_db, want, 1.0 - exp(-3.0 * delta))
+	if _amb.playing:
+		_amb.volume_db = AMB_DB + linear_to_db(maxf(sfx_vol, 0.0001))
 	if _music_old.playing:
 		_music_old.volume_db -= 30.0 * delta
 		if _music_old.volume_db < -50.0:

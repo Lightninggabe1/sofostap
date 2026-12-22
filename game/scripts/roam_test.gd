@@ -125,6 +125,12 @@ func _jobs(folder: String) -> void:
 	await ch._t_wait(6.0)
 	_ok(not ch.director.busy() and Stash.gold() == g and not ch.main.player.is_down(), "a lost job costs nothing and ends at home")
 	_ok(ch._area_enemies(ch.F).is_empty(), "no soldiers left behind")
+	# giving up on the way there
+	ch.director.begin(R.MISSIONS[0]["id"], 0)
+	await ch._t_wait(0.3)
+	ch.director.on_wipe()
+	await ch._t_wait(5.0)
+	_ok(not ch.director.busy() and ch._area_enemies(ch.F).is_empty() and ch.main.player.global_position.distance_to(ch.HOME) < 6.0, "giving up during the fade starts nothing")
 
 
 ## Lantern runs, hide and seek, fishing, favours, the Long Night.
@@ -161,7 +167,10 @@ func _games(folder: String) -> void:
 		if g.step == "bite" or (g.step == "reel" and absf(g.needle - g.zone) < 0.05):
 			if g.step == "reel" and g.hits == 1:
 				await _shot(folder, "game_fish")
-			g.tap()
+			# by finger, through the HUD, as on a phone
+			var at: Vector2 = ch.get_viewport().get_visible_rect().size * Vector2(0.7, 0.6)
+			ch.main._touch(at, true)
+			ch.main._touch(at, false)
 	_ok(not Stash.d["caught"].is_empty() and Stash.gold() > gold, "caught a fish at the pond: %s" % str(Stash.d["caught"]))
 	g.stop()
 	for id in R.FAVOURS:
@@ -224,6 +233,27 @@ func _room(folder: String) -> void:
 	_ok((Stash.d["room"] as Array).size() == n and cosy > 10, "the room is saved (cosy %d)" % cosy)
 	await ch.leave_room()
 	_ok(not ch.in_room and ch.main.player.global_position.y > -1.0, "back outside")
+	# away by lantern, and a change of mind on the stairs
+	await ch.enter_room()
+	await ch.travel_to(ch.lantern_point("gate"), 0.0)
+	_ok(not ch.in_room and not ch.day.indoors, "a lantern takes you out of the room")
+	ch.enter_room()
+	await ch._t_wait(0.2)
+	ch.menu("home")
+	await ch._t_wait(4.0)
+	_ok(not ch.in_room and not ch.day.indoors and ch.main.player.global_position.y > -1.0, "back to the gate from the stairs")
+	# nobody is in two places
+	await ch.enter_room()
+	ch.set_squad(["ellen", "sophie", "flopsy"])
+	await tree.process_frame
+	var twice := 0
+	for id in ch.friends:
+		if (ch.friends[id]["node"] as Node3D).visible and id in ["ellen", "sophie", "flopsy"]:
+			twice += 1
+	for s in ch.room.guests:
+		if is_instance_valid(s) and not s.is_queued_for_deletion() and s.get_meta("toy", "") in ["sophie", "flopsy"]:
+			twice += 1
+	_ok(twice == 0, "nobody is in two places at once")
 
 
 func _job(row: Dictionary, tier: int, folder: String) -> void:

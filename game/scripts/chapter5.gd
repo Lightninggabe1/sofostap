@@ -3092,7 +3092,9 @@ func run_test(folder: String) -> void:
 		e.patrol_i = e.patrol.size() - 1
 	await _t_wait(1.5)
 	print("C5 KILLERS alarm=", killers.alarm, " reached=", killers.reached)
-	for n in 3:
+	for n in 6:  # three to stop; one that slips past the bot just means another comes
+		if killers.stopped >= 3:
+			break
 		killers.next_t = 0.0
 		await _t_wait(1.0)
 		var sq: Array = killers._alive()

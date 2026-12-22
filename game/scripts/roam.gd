@@ -109,37 +109,61 @@ func build() -> void:
 	add_child(day)
 	day.clock = float(Stash.d["clock"])
 	day.build(self, main.lite)
+	lap("day.build")
 	env = day.env
 	_make_areas()
+	lap("_make_areas")
 	land = Land.new(self)
 	land.build()
+	lap("land.build")
 	PeaceVillage.new(self).build()
+	lap("PeaceVillage")
 	PeaceCamp.new(self).build()
+	lap("PeaceCamp")
 	PeaceFields.new(self).build()
+	lap("PeaceFields")
 	preload("res://scripts/mill6.gd").new(self).build()
+	lap("mill6")
 	preload("res://scripts/palace6.gd").new(self).build()
+	lap("palace6")
 	_brew_corner()
+	lap("_brew_corner")
 	_lanterns()
+	lap("_lanterns")
 	stairs[F] = Vector3(0, 0, 106)
 	Perf.merge_static(floors[F], 128.0, true)
+	lap("Perf.merge_static")
 	_make_fade()
 	_grow_plants()
+	lap("_grow_plants")
 	_hide_buttons()
 	_place_friends()
+	lap("_place_friends")
 	room = RoomScript.new(self)
 	add_child(room)
 	room.build()
+	lap("room.build")
 	director = MissionsScript.new(self)
 	add_child(director)
 	games = GamesScript.new(self)
 	add_child(games)
 	games.build()
+	lap("games.build")
 	_fixed_spots()
+	lap("_fixed_spots")
 	var ids: Array = Stash.d["squad"]
 	for i in 3:
 		var id: String = ids[i] if i < ids.size() and main.ToyScript.KITS.has(ids[i]) else ["ellen", "william", "sheepy"][i]
 		_spawn_toy(id, HOME + Vector3(i * 1.3 - 1.3, 0.1, i * 0.4), -1)
+	_refresh_friends()
+	lap("toys")
 	_show_floor(F)
+
+
+## Putting the phone away or closing the tab: keep everything.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST] and is_inside_tree():
+		Stash.save()
 
 
 func _spawn_toy(id: String, pos: Vector3, slot: int):
@@ -369,6 +393,7 @@ func _hide_buttons() -> void:
 ## A toy that stands about: just its model (no fighting, no AI).
 func still_toy(id: String, parent: Node3D, at: Vector3, yaw: float) -> Node3D:
 	var n := Portraits.make(main.ToyScript.KITS[id])
+	n.set_meta("toy", id)
 	n.set_meta("keep", true)
 	parent.add_child(n)
 	n.global_position = at
@@ -416,6 +441,7 @@ func _talk(id: String, who: String, lines: Array) -> void:
 	elif not f.is_empty() and fr["line"] % 2 == 1:
 		say = f[0]
 	radio(who.to_upper(), say, 4.6, true)
+	save_t = minf(save_t, 1.5)
 	fr["line"] += 1
 	if Stash.first("met_" + id):
 		Stash.add_gold(5)
@@ -475,9 +501,6 @@ func menu(what: String) -> void:
 			else:
 				director.on_wipe()
 		"home":
-			in_room = false
-			room.show_room(false)
-			day.indoors = false
 			travel_to(HOME, PI)
 		_:
 			open_panel(what)
@@ -487,6 +510,8 @@ func menu(what: String) -> void:
 
 func travel_to(at: Vector3, yaw := NAN) -> void:
 	await _fade(true)
+	if in_room and at != room.ENTRY:  # by lantern, for a job, or back to the gate
+		_out_of_room()
 	for i in main.toys.size():
 		var t = main.toys[i]
 		if t.is_down():
@@ -513,6 +538,8 @@ func enter_room() -> void:
 	in_room = true
 	room.show_room(true)
 	await travel_to(room.ENTRY, 0.0)
+	if not in_room:
+		return  # changed your mind on the stairs
 	day.indoors = true
 	day.apply()
 	main.hud.show_banner("YOUR ROOM", "Moonlit Palace · cosiness %d" % room.cosy(), 2.4)
@@ -522,7 +549,14 @@ func leave_room() -> void:
 	if not in_room:
 		return
 	await travel_to(DOOR + Vector3(0, 0, 1.6), PI)
+
+
+func _out_of_room() -> void:
 	in_room = false
+	if room.editing:
+		panel.close()
+	if room.editing:
+		room.end_edit()
 	day.indoors = false
 	day.apply()
 	room.show_room(false)
@@ -549,6 +583,8 @@ func set_squad(ids: Array) -> void:
 	Stash.d["squad"] = ids.duplicate()
 	main.switch_to(idx)
 	_refresh_friends()
+	if in_room:
+		room._seat_guests()
 	Stash.save()
 
 
@@ -691,6 +727,7 @@ func _pick(pl: Dictionary) -> void:
 	var kind: String = pl["kind"]
 	var n := 2 if kind == "moonpetal" and day.is_night() else 1
 	pl["t"] = REGROW
+	save_t = minf(save_t, 1.5)
 	(pl["node"] as Node3D).visible = false
 	Stash.add("plants", kind, n)
 	Stash.d["picked"] = int(Stash.d["picked"]) + n

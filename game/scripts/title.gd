@@ -17,6 +17,7 @@ var flames: Array = []
 var sitters: Array = []
 var ui: Control
 var codex
+var settings
 var day
 var time := 0.0
 
@@ -169,6 +170,8 @@ func build() -> void:
 	codex = preload("res://scripts/codex.gd").new()
 	codex.hud = self
 	layer.add_child(codex)
+	settings = Settings.new()
+	layer.add_child(settings)
 
 
 ## The codex asks its owner to close it.
@@ -237,7 +240,7 @@ class TitleUI extends Control:
 		queue_redraw()
 
 	func _input(e: InputEvent) -> void:
-		if title.codex.visible or going:
+		if title.codex.visible or going or title.settings.is_open:
 			return
 		var p = null
 		if e is InputEventScreenTouch and e.pressed:
@@ -283,8 +286,8 @@ class TitleUI extends Control:
 				title.main.travel(q[1])
 			"codex":
 				title.codex.open()
-			"sound":
-				SFX.muted = not SFX.muted
+			"settings":
+				title.settings.open()
 
 	func _box(r: Rect2, fill: Color, border: Color, bw := 2.0, radius := 16.0) -> void:
 		var key := [fill, border, bw, radius, u]
@@ -338,7 +341,7 @@ class TitleUI extends Control:
 			_t(Vector2(0, size.y * 0.3), "SOFOSTAP", 60, GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 			_t(Vector2(0, size.y * 0.3 + 60 * u), "Turn your phone sideways to play", 30, TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 			return
-		if title.codex.visible:
+		if title.codex.visible or title.settings.is_open:
 			return
 		# a soft shade down the left so the words stay readable
 		var shade := PackedColorArray([Color(0.03, 0.02, 0.09, 0.72), Color(0.03, 0.02, 0.09, 0.0), Color(0.03, 0.02, 0.09, 0.0), Color(0.03, 0.02, 0.09, 0.72)])
@@ -364,7 +367,7 @@ class TitleUI extends Control:
 			y += 70 * u
 			_button(Rect2(x, y, (w - 20 * u) / 3.0, 54 * u), "More", "", "page:more")
 			_button(Rect2(x + (w + 10 * u) / 3.0, y, (w - 20 * u) / 3.0, 54 * u), "Lore", "", "codex")
-			_button(Rect2(x + (w + 10 * u) * 2.0 / 3.0, y, (w - 20 * u) / 3.0, 54 * u), "Sound" if not SFX.muted else "Muted", "", "sound")
+			_button(Rect2(x + (w + 10 * u) * 2.0 / 3.0, y, (w - 20 * u) / 3.0, 54 * u), "Settings", "", "settings")
 			_t(Vector2(0, size.y - 22 * u), "Made by Gabriel and Hannah", 15, Color(SUB, 0.8 * in_k), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 40 * u)
 		else:
 			var story := page == "story"

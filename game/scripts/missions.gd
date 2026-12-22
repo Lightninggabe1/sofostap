@@ -168,9 +168,14 @@ func goal() -> Variant:
 
 # ---------- running one ----------
 
+var run_id := 0  # goes up when a job starts or is given up
+
+
 func begin(id: String, k: int) -> void:
 	if busy():
 		return
+	run_id += 1
+	var mine := run_id
 	m = R.mission(id)
 	place = R.PLACES[m["place"]]
 	tier = k
@@ -192,8 +197,8 @@ func begin(id: String, k: int) -> void:
 	if m["type"] == "infiltrate":
 		_post_guards()
 	await ch.travel_to(place["drop"], place["yaw"])
-	if m.is_empty():
-		return
+	if mine != run_id:
+		return  # given up on the way there
 	var head_start: float = ch.room.rested()
 	if head_start > 0.0:
 		for tm in ch.main.toys:
@@ -485,6 +490,7 @@ func on_wipe() -> void:
 		await ch.travel_to(ch.HOME, PI)
 		return
 	phase = "over"
+	run_id += 1
 	if was_on:
 		result = {"t": 0.0, "win": false, "title": m["name"], "sub": "Little Bright carried everyone home. Nothing lost.", "stars": 0, "checks": [], "gold": 0, "xp": 0, "rows": [], "loot": {}, "first": false}
 		SFX.play("defeat", -6.0)

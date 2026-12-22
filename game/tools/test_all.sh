@@ -16,6 +16,7 @@ TESTS=(
   "ch1 SOFO_LEVEL=mission SOFO_MISSIONTEST=$F" "battle SOFO_LEVEL=battle SOFO_BATTLETEST=1" "shore SOFO_LEVEL=shore SOFO_AUTOTEST=1"
   "touch SOFO_TOUCHTEST=1 SOFO_TOUCH_UI=1" "worldmap SOFO_LEVEL=worldmap SOFO_MAPTEST=1" "moonlitmap SOFO_LEVEL=moonlitmap SOFO_MAPTEST=1"
   "title SOFO_LEVEL=title SOFO_TITLETEST=$F"
+  "screens SOFO_LEVEL=chapter3 SOFO_SCREENTEST=$F SOFO_TOUCH_UI=1"
   "roam_world SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=a" "roam_jobs SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=b SOFO_ALLJOBS=1"
   "roam_room SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=c" "roam_games SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=d"
   "roam_spots SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1"
