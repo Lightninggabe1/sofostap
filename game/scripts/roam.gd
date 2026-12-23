@@ -13,7 +13,6 @@ const MissionsScript := preload("res://scripts/missions.gd")
 const PanelScript := preload("res://scripts/roam_panel.gd")
 const GamesScript := preload("res://scripts/roam_games.gd")
 const RoomScript := preload("res://scripts/room_decor.gd")
-const REGROW := 150.0
 
 var HOME: Vector3
 var BOARD: Vector3
@@ -63,6 +62,11 @@ func _init() -> void:
 
 func kingdom() -> String:
 	return "glenwood"
+
+
+## Which way you face when you arrive.
+func home_yaw() -> float:
+	return PI
 
 
 func has_room() -> bool:
@@ -296,7 +300,7 @@ func warm_up(cam: Camera3D) -> void:
 
 func start() -> void:
 	main.hud.mission = self
-	main.camera_rig.yaw = PI
+	main.camera_rig.yaw = home_yaw()
 	main.camera_rig.cam.far = 460.0
 	stage = "roam"
 	panel = PanelScript.new()
@@ -449,6 +453,26 @@ static func plant_mesh(kind: String) -> ArrayMesh:
 				add.call(leaf, Vector3(cos(a) * 0.17, 0.2, sin(a) * 0.17), Vector3(0.22, 0.3, 0.06), Vector3(0, -a + PI * 0.5, 0) + Vector3(0.5, 0, 0))
 			add.call(bloom, Vector3(0, 0.27, 0), Vector3(0.24, 0.24, 0.24))
 			green = Color(0.86, 0.62, 0.68)
+		"wolfmoss":  # a shaggy tuft with bright tips
+			for k in 9:
+				var a := k * TAU / 9.0
+				var out := 0.06 + 0.12 * (k % 3)
+				add.call(leaf, Vector3(cos(a) * out, 0.16, sin(a) * out), Vector3(0.07, 0.34 - out * 0.6, 0.07), Vector3(sin(a) * out * 2.4, 0, -cos(a) * out * 2.4))
+				add.call(bloom, Vector3(cos(a) * out * 1.5, 0.33 - out * 0.35, sin(a) * out * 1.5), Vector3(0.07, 0.07, 0.07))
+			green = Color(0.46, 0.55, 0.5)
+		"ghostcap":  # three pale mushrooms, the caps glowing
+			for k in [[0.0, 0.0, 0.34, 0.3], [0.16, 0.08, 0.2, 0.2], [-0.13, 0.12, 0.24, 0.17]]:
+				add.call(leaf, Vector3(k[0], k[2] * 0.5, k[1]), Vector3(0.07, k[2], 0.07))
+				add.call(bloom, Vector3(k[0], k[2], k[1]), Vector3(k[3], k[3] * 0.62, k[3]))
+			green = Color(0.82, 0.84, 0.9)
+		"dragonthorn":  # a black bramble with one red flame of a flower
+			for k in 6:
+				var a := k * TAU / 6.0
+				add.call(leaf, Vector3(cos(a) * 0.15, 0.17, sin(a) * 0.15), Vector3(0.05, 0.42, 0.05), Vector3(sin(a) * 0.7, 0, -cos(a) * 0.7))
+			for k in 4:
+				var a := k * TAU / 4.0
+				add.call(bloom, Vector3(cos(a) * 0.05, 0.42, sin(a) * 0.05), Vector3(0.1, 0.3, 0.06), Vector3(sin(a) * 0.35, -a, -cos(a) * 0.35))
+			green = Color(0.24, 0.16, 0.22)
 		"saltstar":  # a five-pointed white star on a short stem, crusted with salt
 			add.call(leaf, Vector3(0, 0.14, 0), Vector3(0.06, 0.28, 0.06))
 			for k in 5:
@@ -707,7 +731,7 @@ func menu(what: String) -> void:
 			else:
 				director.on_wipe()
 		"home":
-			travel_to(HOME, PI)
+			travel_to(HOME, home_yaw())
 		_:
 			open_panel(what)
 
@@ -1028,7 +1052,7 @@ func _gather(delta: float, p) -> void:
 func _pick(pl: Dictionary) -> void:
 	var kind: String = pl["kind"]
 	var n := 2 if kind == "moonpetal" and day.is_night() else 1
-	pl["t"] = REGROW
+	pl["t"] = R.REGROW
 	save_t = minf(save_t, 1.5)
 	(pl["node"] as Node3D).visible = false
 	Stash.add("plants", kind, n)
@@ -1083,7 +1107,7 @@ func _life_tick(delta: float) -> void:
 		return
 	lamp_t = 0.5
 	SFX.ambience("amb_night" if day.is_night() else "amb_day")
-	var glow: float = day.night() * 1.7 if not in_room else 0.0
+	var glow: float = maxf(day.night() * 1.7, day.gloom * 1.3) if not in_room else 0.0
 	var near := lamps.duplicate()
 	near.sort_custom(func(a, b): return (a - pp).length_squared() < (b - pp).length_squared())
 	for k in lamp_lights.size():
@@ -1276,6 +1300,23 @@ func _spawn_check() -> void:
 	for pl in plants:
 		pts["%s_%d" % [pl["kind"], plants.find(pl)]] = pl["pos"]
 	Scans.spawn_check(floors[F], pts)
+	if OS.get_environment("SOFO_FREEMAP") != "":  # "x0,x1,z0,z1,step": the whole ground, clear or not
+		var g := OS.get_environment("SOFO_FREEMAP").split_floats(",")
+		var ball := SphereShape3D.new()
+		ball.radius = 0.7
+		var z := g[2]
+		while z <= g[3]:
+			var line := ""
+			var x := g[0]
+			while x <= g[1]:
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = ball
+				q.collision_mask = 1
+				q.transform.origin = Vector3(x, 0.95, z)
+				line += "." if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() else "#"
+				x += g[4]
+			print("MAP %4d %s" % [int(z), line])
+			z += g[4]
 	if OS.get_environment("SOFO_FREE") != "":  # SOFO_FREE="x,z": which spots round there are clear
 		var c := OS.get_environment("SOFO_FREE").split_floats(",")
 		for z in range(-5, 6):

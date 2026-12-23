@@ -9,6 +9,7 @@ const LIST := [
 	["glenwood", "Pride of Glenwood", "Finish every job in Glenwood", 10, 100, "star"],
 	["quincer", "Pride of Quincer", "Finish every job in Quincer", 10, 100, "star"],
 	["balaria", "Pride of Balaria", "Finish every job in Balaria", 10, 100, "star"],
+	["orlov", "Out of the woods", "Finish every job in Orlov Forest", 10, 300, "star"],
 	["brutal", "Tough stuffing", "Win a job on Brutal", 1, 80, "enemy"],
 	["ghost", "Just the wind", "Three stars on 3 infiltrations", 3, 60, "toy"],
 	["guard", "Not on my watch", "Three stars on a defend job", 1, 50, "shield"],
@@ -43,12 +44,12 @@ static func table(kingdom: String, what: String) -> Variant:
 
 
 static func goal(row: Array) -> int:
-	return all_fish().size() if row[0] == "fishall" else (table(row[0], "MISSIONS").size() if row[0] in ["glenwood", "quincer", "balaria"] else int(row[3]))
+	return all_fish().size() if row[0] == "fishall" else (table(row[0], "MISSIONS").size() if row[0] in ["glenwood", "quincer", "balaria", "orlov"] else int(row[3]))
 
 
 static func all_fish() -> Array:
 	var out: Array = []
-	for k in ["glenwood", "quincer", "balaria"]:
+	for k in ["glenwood", "quincer", "balaria", "orlov"]:
 		for f in table(k, "FISH"):
 			if not f[0] in out:
 				out.append(f[0])
@@ -62,19 +63,19 @@ static func count(id: String, ch) -> int:
 		"job":
 			for k in d["missions"]:
 				n += int(d["missions"][k]["wins"])
-		"glenwood", "quincer", "balaria":
+		"glenwood", "quincer", "balaria", "orlov":
 			for m in table(id, "MISSIONS"):
 				n += int(int((d["missions"] as Dictionary).get(m["id"], {"wins": 0})["wins"]) > 0)
 		"brutal":
 			for k in d["missions"]:
 				n += int(int(d["missions"][k]["stars"][2]) > 0)
 		"ghost":
-			for kg in ["glenwood", "quincer", "balaria"]:
+			for kg in ["glenwood", "quincer", "balaria", "orlov"]:
 				for m in table(kg, "MISSIONS"):
 					if m["type"] == "infiltrate" and (d["missions"] as Dictionary).has(m["id"]):
 						n += int((d["missions"][m["id"]]["stars"] as Array).max() >= 3)
 		"guard":
-			for kg in ["glenwood", "quincer", "balaria"]:
+			for kg in ["glenwood", "quincer", "balaria", "orlov"]:
 				for m in table(kg, "MISSIONS"):
 					if m["type"] == "defend" and (d["missions"] as Dictionary).has(m["id"]):
 						n += int((d["missions"][m["id"]]["stars"] as Array).max() >= 3)
@@ -93,7 +94,7 @@ static func count(id: String, ch) -> int:
 				n += int(int(d["caught"][f]) > 0)
 		"runs":
 			var Games = load("res://scripts/roam_games.gd")
-			for kg in ["glenwood", "quincer", "balaria"]:
+			for kg in ["glenwood", "quincer", "balaria", "orlov"]:
 				for r in table(kg, "RUNS"):
 					var best := float((d["best"] as Dictionary).get("run_" + r[0], 0.0))
 					n += int(best > 0.0 and best <= Games.run_times(r)[0])

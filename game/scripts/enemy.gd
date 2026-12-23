@@ -55,6 +55,8 @@ var hit_flash := 0.0
 var ice_block: MeshInstance3D
 var max_hp := 40.0
 var hp := 40.0
+var fierce := false  # Orlov: light hits don't stop it, swings come early or late, and often in twos and threes
+var tough := 0.0  # > 0: a finisher or a takedown only takes this share of its health
 var finish_bite := 0.12  # how much of a boss a finisher takes while a phase floor holds him
 var hp_floor := 0.0  # bosses: can't drop below this until the chapter lowers it (phases)
 var stagger := 0.0
@@ -217,6 +219,12 @@ func _ready() -> void:
 	strafe_dir = -1.0 if randf() < 0.5 else 1.0
 
 
+## Still in the fight: like is_alive(), but a tough one in the middle of a finisher it will survive
+## counts too, so nobody calls the fight won early.
+func still_up() -> bool:
+	return is_alive() or (state == S.FINISHED and tough > 0.0 and hp > max_hp * tough)
+
+
 func is_alive() -> bool:
 	return state != S.DEAD and state != S.FINISHED
 
@@ -373,7 +381,7 @@ func _physics_process(delta: float) -> void:
 						state_t = 0.0
 						_clear_warning()
 		S.RECOVER:
-			if state_t >= 0.45:
+			if state_t >= (0.3 if fierce else 0.45):
 				_release_token()
 				state = S.CHASE
 		S.HIT:
@@ -385,7 +393,9 @@ func _physics_process(delta: float) -> void:
 				warn.visible = false
 				state = S.CHASE
 		S.FINISHED:
-			pass
+			if state_t > 3.0 and still_up():  # whoever was finishing it got knocked out halfway
+				stagger = 0.0
+				state = S.CHASE
 		S.BLAST:
 			_state_blast()
 	if enraged:
@@ -414,6 +424,10 @@ func _start_windup(m := "swing") -> void:
 	windup_time = RANKS[rank]["windup"] * float(mv.get("windup", 1.0))
 	swings_left = int(mv.get("swings", 1))
 	unblockable = mv.get("red", 0) == 1 or (m == "swing" and randf() < red_chance)
+	if fierce and m != "volley":
+		windup_time *= [0.8, 1.0, 1.45].pick_random()  # don't roll on the beat: watch the swing
+		if not mv.has("aoe") and randf() < 0.55:
+			swings_left += 1
 	if mv.has("aoe"):
 		FX.ring(global_position + Vector3(0, 0.05, 0), mv["aoe"], RED, windup_time)
 	var c := RED if unblockable else YELLOW
@@ -631,6 +645,8 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 		# so a soldier mid-swing can still land it; heavy hits always flinch (elites only from heavy)
 		poise_hits += 1
 		var need: int = 1 if heavy else int(RANKS[rank]["poise"])
+		if fierce:
+			need = 2 if heavy else 5
 		if (not elite or heavy) and poise_hits >= need:
 			poise_hits = 0
 			if state == S.WINDUP:
@@ -668,6 +684,21 @@ func begin_finisher() -> void:
 
 
 func finish(from_dir: Vector3) -> void:
+	if tough > 0.0 and hp > max_hp * tough:  # Orlov's big ones survive a finisher, or being crept up on
+		hp -= max_hp * tough
+		stagger = 0.0
+		state = S.RECOVER
+		state_t = 0.0
+		FX.number(global_position + Vector3(0, 2.0 * size, 0), "STILL UP!", Color(1.0, 0.6, 0.4), true)
+		FX.puff(global_position + Vector3(0, 0.9 * size, 0), Color(0.98, 0.96, 0.9), 16, 0.08)
+		if unaware:
+			unaware = false
+			suspicion = 1.0
+			if cone:
+				cone.visible = false
+			if mission:
+				mission.on_spotted(self)
+		return
 	if hp_floor > 0.0:
 		# a boss in a phase: the finisher takes a big bite instead of ending the fight
 		hp = maxf(hp - max_hp * finish_bite, hp_floor)

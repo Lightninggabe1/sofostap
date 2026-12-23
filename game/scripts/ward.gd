@@ -2,7 +2,7 @@ extends Node3D
 ## Something worth defending (missions.gd, "defend" jobs): soldiers go for it unless a toy gets in their way.
 ## Soldiers treat it like a toy that never moves: enemy.gd asks it is_down() and calls receive_hit().
 
-const NAMES := {"pumpkin": "THE GREAT PUMPKIN", "pudding": "THE ROYAL PUDDING", "pearl": "THE QUEEN'S PEARL"}
+const NAMES := {"pumpkin": "THE GREAT PUMPKIN", "pudding": "THE ROYAL PUDDING", "pearl": "THE QUEEN'S PEARL", "lamp": "THE LAST LIGHT"}
 
 const BIG := 1.25
 
@@ -43,6 +43,19 @@ func build(what: String, health: float) -> void:
 				_ball( Plush.fabric(Color(0.86, 0.14, 0.18)), Vector3(cos(k * 2.1) * 0.13, 1.56, sin(k * 2.1) * 0.13), Vector3(0.2, 0.2, 0.2), 10)
 			for s in [-1.0, 1.0]:
 				_ball( Plush.fabric(Color(0.2, 0.5, 0.24)), Vector3(s * 0.32, 1.52, 0), Vector3(0.42, 0.05, 0.2), 10).rotation.z = s * 0.3
+		"lamp":  # a great camp lantern on a stump: brass top and bottom, a fire in the middle
+			_ball( Plush.fabric(Color(0.42, 0.3, 0.2)), Vector3(0, 0.2, 0), Vector3(1.7, 0.7, 1.7), 14)
+			_disc(0.62, 0.12, 0.58, Color(0.72, 0.52, 0.24))
+			_disc(0.62, 0.12, 1.62, Color(0.72, 0.52, 0.24))
+			_ball( Plush.fabric(Color(0.72, 0.52, 0.24)), Vector3(0, 1.8, 0), Vector3(0.6, 0.5, 0.6), 12)
+			for k in 6:
+				_ball( Plush.fabric(Color(0.55, 0.4, 0.2)), Vector3(cos(k * TAU / 6.0) * 0.55, 1.1, sin(k * TAU / 6.0) * 0.55), Vector3(0.07, 1.1, 0.07), 6)
+			var fire := StandardMaterial3D.new()
+			fire.albedo_color = Color(1.0, 0.7, 0.3)
+			fire.emission_enabled = true
+			fire.emission = Color(1.0, 0.6, 0.2)
+			fire.emission_energy_multiplier = 2.5
+			_ball( fire, Vector3(0, 1.08, 0), Vector3(0.6, 0.86, 0.6), 14)
 		"pearl":
 			for k in 7:  # the shell it sits in
 				var a := (k - 3) * 0.36
@@ -95,7 +108,7 @@ func receive_hit(dmg: float, _attacker, _unblockable: bool) -> String:
 	hp = maxf(hp - dmg, 0.0)
 	_shake = 1.0
 	SFX.at("hit", global_position + Vector3(0, 0.8, 0), -5.0)
-	FX.puff(global_position + Vector3(randf_range(-0.5, 0.5), 1.0, randf_range(-0.5, 0.5)), {"pumpkin": Color(1.0, 0.65, 0.3), "pudding": Color(0.6, 0.36, 0.24), "pearl": Color(1.0, 0.85, 0.95)}[look], 8, 0.06)
+	FX.puff(global_position + Vector3(randf_range(-0.5, 0.5), 1.0, randf_range(-0.5, 0.5)), {"pumpkin": Color(1.0, 0.65, 0.3), "pudding": Color(0.6, 0.36, 0.24), "pearl": Color(1.0, 0.85, 0.95), "lamp": Color(1.0, 0.75, 0.35)}[look], 8, 0.06)
 	if hp <= 0.0:
 		FX.burst(global_position + Vector3(0, 0.8, 0), "dust", true)
 		body.visible = false

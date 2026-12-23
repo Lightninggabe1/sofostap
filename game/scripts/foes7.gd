@@ -26,6 +26,11 @@ func _init(chapter) -> void:
 
 # ---------- the looks ----------
 
+## Bark and bone come from the forest's own materials (free roam keeps them apart from its land).
+func _m(key: String) -> Material:
+	return (ch.forest if "forest" in ch else ch.land).m(key)
+
+
 func _hide_model(e) -> void:
 	for c in e.model.find_children("*", "MeshInstance3D", true, false):
 		(c as MeshInstance3D).visible = false
@@ -58,12 +63,12 @@ func beast_look(e) -> Node:
 		Plush.blob(head, eye, Vector3(side * 0.07, 0.05, -0.19), Vector3(0.028, 0.02, 0.012), 6)
 		var ear := Plush.blob(head, Perf.mat(Color(0.18, 0.14, 0.12), 0.9), Vector3(side * 0.14, 0.17, 0.0), Vector3(0.05, 0.1, 0.03), 6)
 		ear.rotation.z = side * -0.4
-	Plush.blob(body, ch.land.m("bone"), Vector3(0, 0.56, 0.0), Vector3(0.3, 0.07, 0.24), 8)  # a bone collar
-	Plush.blob(body, ch.land.m("bark"), Vector3(0, 0.4, -0.2), Vector3(0.22, 0.16, 0.06), 8)  # bark chest plate
+	Plush.blob(body, _m("bone"), Vector3(0, 0.56, 0.0), Vector3(0.3, 0.07, 0.24), 8)  # a bone collar
+	Plush.blob(body, _m("bark"), Vector3(0, 0.4, -0.2), Vector3(0.22, 0.16, 0.06), 8)  # bark chest plate
 	# rank wear for the Beasts: woven bark top hats (Grizzlemaw's)
 	for c in head.find_children("*", "MeshInstance3D", true, false):
 		if (c as MeshInstance3D).mesh is CylinderMesh:
-			(c as MeshInstance3D).material_override = ch.land.m("bark")
+			(c as MeshInstance3D).material_override = _m("bark")
 	return e
 
 
@@ -224,7 +229,8 @@ func drop(e, far := false) -> void:
 			ch.sleeper_dropped(who, far)
 		else:
 			who.process_mode = Node.PROCESS_MODE_INHERIT
-			who.global_position = e.global_position + Vector3(0.8, 0.3, 0.8)
+			if is_instance_valid(e):  # (a job that ends clears its Beasts away)
+				who.global_position = e.global_position + Vector3(0.8, 0.3, 0.8)
 			who.velocity = Vector3.ZERO
 			FX.puff(who.global_position + Vector3(0, 0.6, 0), Color(0.85, 0.85, 0.9), 8)
 	if is_instance_valid(e) and e.is_alive():
@@ -245,7 +251,7 @@ func _carry_tick(delta: float) -> void:
 			continue
 		c["hp"] = e.hp
 		c["t"] += delta
-		var away: Vector3 = e.global_position - ch.Land.SHACK
+		var away: Vector3 = e.global_position - (ch.main.player.global_position if "forest" in ch else ch.Land.SHACK)
 		away.y = 0.0
 		if away.length() < 0.5:
 			away = Vector3(1, 0, 0)

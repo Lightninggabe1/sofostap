@@ -35,8 +35,14 @@ func run(chapter, folder: String) -> void:
 	var part := OS.get_environment("SOFO_PART")  # "a" the world, "b" the jobs, "c" the room; empty: all
 	if part in ["", "a"]:
 		await _world(folder)
+		if not R.PACKS.is_empty():
+			await _packs(folder)
 	if part in ["", "b"]:
+		if "pack_t" in ch:  # Orlov's packs would be counted as a job's leftovers
+			ch.pack_t = 1e9
 		await _jobs(folder)
+	if part == "k":
+		await _pack_fights()
 	if part in ["", "d"]:
 		await _games(folder)
 	if part in ["", "e"]:
@@ -47,6 +53,119 @@ func run(chapter, folder: String) -> void:
 		await _room(folder)
 	print("ROAM DONE %d checks, %d failed" % [checks, fails])
 	tree.quit(1 if fails else 0)
+
+
+## The bot really fights packs (SOFO_PART=k, SOFO_PACK=<id> for one): how much each one hurts.
+func _pack_fights() -> void:
+	var p = ch.main.player
+	ch.pack_t = 1e9
+	for pk in ch.packs:
+		ch._call_off(pk)
+	for pk in ch.packs:
+		var row: Dictionary = pk["row"]
+		if OS.get_environment("SOFO_PACK") != "" and not row["id"] in OS.get_environment("SOFO_PACK").split(","):
+			continue
+		var from: Vector3 = row["at"] + (Vector3(0, 0.3, 6.0) if row["id"] == "hall" else Vector3(0, 0.3, 9.0))
+		for i in ch.main.toys.size():
+			var tm = ch.main.toys[i]
+			tm.revive(1.0)
+			tm.hp = tm.max_hp
+			tm.global_position = from + Vector3(i * 1.2 - 1.2, 0, 0)
+		ch.put_out(pk)
+		ch.on_spotted(pk["foes"][0])
+		var t := 0.0
+		var ticks := Engine.get_physics_frames()
+		var hurt := 0.0
+		var low := 1.0
+		var hps := {}
+		var last := Time.get_ticks_msec()
+		while not ch._left(pk).is_empty() and pk["out"] and t < 70.0 and not ch.main.toys.all(func(q): return q.is_down()):
+			await ch.get_tree().process_frame
+			var now := Time.get_ticks_msec()
+			var dt := minf((now - last) * 0.001 * Engine.time_scale, 0.1)
+			last = now
+			t += dt
+			for tm in ch.main.toys:
+				hurt += maxf(float(hps.get(tm, tm.hp)) - tm.hp, 0.0)
+				hps[tm] = tm.hp
+			p = ch.main.player
+			low = minf(low, p.hp / p.max_hp)
+			if OS.get_environment("SOFO_TRACE") != "" and Engine.get_physics_frames() % 20 == 0:
+				print("TRACE ", ch._left(pk).map(func(e): return [e.kind, int(e.hp), int(e.max_hp), e.state, int(e.stagger)]))
+			ch._bot_fight(dt)
+		for e in ch._left(pk):
+			print("STUCK %s at %s hp %.0f, toys %s" % [e.kind, e.global_position, e.hp, ch.main.toys.map(func(q): return [q.global_position.snapped(Vector3.ONE * 0.1), int(q.hp)])])
+		var won: bool = pk["out"] and ch._left(pk).is_empty()  # (a wipe sends the pack home)
+		print("PACK %s %s: %.0fs (%.0fs by the physics clock), %.0f damage taken, lowest health %.0f%%, left %d" % [row["id"], "BEATEN" if won else "LOST", t, (Engine.get_physics_frames() - ticks) / 60.0, hurt, low * 100.0, ch._left(pk).size()])
+		ch._call_off(pk)
+
+
+## Orlov: the packs that walk about by themselves, and the fog.
+func _packs(folder: String) -> void:
+	var foggy := true
+	var was: float = ch.day.clock
+	for k in 24:
+		for c in [0.0, 1.0]:
+			ch.day.clock = k / 24.0
+			ch.day.cloud = c
+			ch.day.apply()
+			foggy = foggy and ch.env.fog_enabled and ch.env.fog_density > 0.02 and ch.env.fog_sky_affect > 0.9 and ch.env.fog_light_color.get_luminance() > 0.12
+	ch.day.clock = was
+	ch.day.cloud = 0.0
+	ch.day.apply()
+	_ok(foggy, "foggy at every hour, in every weather")
+	var p = ch.main.player
+	ch.pack_t = 1e9  # we move them along by hand
+	for pk in ch.packs:
+		ch._call_off(pk)
+		pk["t"] = 9999.0
+	for pk in ch.packs:  # every pack comes out where it should and stands on clear ground
+		pk["t"] = 0.0
+		p.global_position = (pk["row"]["at"] as Vector3) + Vector3(0, 0.3, 30)
+		ch._pack_tick(pk, 0.4)
+		_ok(pk["out"] and pk["foes"].size() == pk["row"]["foes"].size() and pk["foes"].all(func(e): return e.unaware), "pack %s is out on its rounds" % pk["row"]["id"])
+		p.global_position = ch.HOME
+		ch._pack_tick(pk, 0.4)
+		_ok(not pk["out"] or (pk["row"]["at"] - p.global_position).length() < 73.0, "pack %s is put away from far off" % pk["row"]["id"])
+		ch._call_off(pk)
+		pk["t"] = 9999.0
+	# one sees you: its own pack comes, no other; run for it and they give up
+	var a: Dictionary = ch.packs[1]
+	var b: Dictionary = ch.packs[2]
+	p.global_position = a["row"]["at"] + Vector3(0, 0.3, 24)
+	ch.put_out(a)
+	ch.put_out(b)
+	a["foes"][0].spotted()
+	_ok(a["hunting"] and a["foes"].all(func(e): return not e.unaware), "being seen calls the whole pack")
+	_ok(not b["hunting"] and b["foes"].all(func(e): return e.unaware), "and only that pack")
+	await _shot(folder, "pack_hunt")
+	p.global_position = ch.HOME
+	ch._pack_tick(a, 0.4)
+	_ok(not a["out"], "run far enough and they give up")
+	# creeping up on a Beast hurts it badly but doesn't end it
+	var beast = b["foes"][0]
+	var full: float = beast.hp
+	beast.finish(Vector3.FORWARD)
+	_ok(beast.is_alive() and beast.hp < full * 0.5 and b["hunting"], "a Beast survives a takedown, and wakes its pack")
+	ch.put_out(a)
+	var last_one = b["foes"][0]
+	last_one.hp = last_one.max_hp
+	last_one.begin_finisher()
+	_ok(last_one in ch._left(b), "one that will survive its finisher still counts")
+	await ch._t_wait(3.6)
+	_ok(last_one.is_alive(), "and gets up again if the finisher never lands")
+	ch._call_off(a)
+	# beating a pack pays in its plant, then it's gone for a while
+	var kind: String = b["row"]["drop"]
+	var n := Stash.get_n("plants", kind)
+	for e in b["foes"]:
+		e.hp = 0.0
+		e._die(Vector3.FORWARD)
+	ch._pack_tick(b, 0.4)
+	_ok(Stash.get_n("plants", kind) == n + int(b["row"]["n"]) and not b["out"] and b["t"] > 200.0, "a beaten pack drops its plant")
+	for pk in ch.packs:
+		ch._call_off(pk)
+		pk["t"] = 9999.0
 
 
 func _world(folder: String) -> void:
@@ -212,7 +331,7 @@ func _sky_test(folder: String) -> void:
 	Badges.did("photo")
 	await ch._t_wait(8.0)
 	_ok(Badges.has("photo") and Stash.gold() == gold + 15, "a photo badge pays once (%d gold)" % (Stash.gold() - gold))
-	_ok(Badges.all_fish().size() == 18 and Badges.goal(Badges.LIST[1]) == R.MISSIONS.size(), "badges count every kingdom")
+	_ok(Badges.all_fish().size() == 23 and Badges.goal(Badges.LIST[1]) == R.MISSIONS.size(), "badges count every kingdom")
 	sky.fixed = true
 	sky.bow_left = 0.0
 	await _hugs(folder)
@@ -435,12 +554,19 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 	var last := Time.get_ticks_msec()
 	var quick := OS.get_environment("SOFO_FIGHT") != "1"
 	var said := 50.0
+	var hurt := 0.0  # damage the squad took, and how low the toy you play got
+	var low := 1.0
+	var hps := {}
 	while ch.director.busy() and int(Missions.rec(row["id"])["wins"]) == wins and t < 240.0:
 		await tree.process_frame
 		var now := Time.get_ticks_msec()
 		var dt := minf((now - last) * 0.001 * Engine.time_scale, 0.1)
 		last = now
 		t += dt
+		for tm in ch.main.toys:
+			hurt += maxf(float(hps.get(tm, tm.hp)) - tm.hp, 0.0)
+			hps[tm] = tm.hp
+		low = minf(low, ch.main.player.hp / ch.main.player.max_hp)
 		if not quick and ch.director.t > said + 10.0:  # a long fight: who's left, and where?
 			said = ch.director.t
 			for e in ch.director._alive():
@@ -455,6 +581,8 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 				for i in 3:
 					if ch.director.busy() and i < ch.director.mark_nodes.size() and not ch.director.mark_nodes[i]["done"]:
 						if quick:
+							if not R.PACKS.is_empty():
+								ch._t_kill_all(ch.F)  # in Orlov they'd win while we stand about
 							await ch._test_use("mark_%d" % i)
 						else:
 							if not ch._foes_near(5.0):
@@ -470,6 +598,8 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 					ch.main.player.global_position = ch.director.place["exit"] + Vector3(0.5, 0.1, 0)
 	for tm in ch.main.toys:
 		tm.move_input = Vector2.ZERO  # let go of the bot's stick
+	if not quick:
+		print("HURT %s: %.0f damage taken, lowest health %.0f%%, foes left %d" % [row["id"], hurt, low * 100.0, ch.director._alive().size()])
 	_ok(int(Missions.rec(row["id"])["wins"]) == wins + 1, "job %s (%s) won in %.0fs of game time, par %.0f, strays: %d, someone fell: %s, seen: %s, prize %.2f, hp %s" % [row["id"], row["type"], ch.director.t, ch.director.par() if ch.director.busy() else 0.0, ch.director.strays, ch.director.fell, ch.director.seen, ch.director.ward_left, ch.main.toys.map(func(z): return int(z.hp))])
 	await _shot(folder, "won_" + row["id"])
 	await ch._t_wait(2.5)
@@ -511,6 +641,17 @@ func _shots(folder: String) -> void:
 			["r_brook", Vector3(20, 3, -114), Vector3(9, 0.5, -127)],
 			["r_far", Vector3(10, 24, 36), Vector3(-8, 0, -60)],
 		]
+	if ch.kingdom() == "orlov":
+		list = [
+			["r_top_a", Vector3(0, 78, 105), Vector3(0.01, 0, 104)], ["r_top_b", Vector3(0, 78, 35), Vector3(0.01, 0, 34)],
+			["r_top_c", Vector3(0, 78, -35), Vector3(0.01, 0, -36)], ["r_top_d", Vector3(0, 78, -80), Vector3(0.01, 0, -81)],
+			["r_top_e", Vector3(0, 78, -140), Vector3(0.01, 0, -141)],
+			["r_home", Vector3(1, 2.4, 137), Vector3(-1, 1.8, 118)], ["r_path", Vector3(-6, 2.6, 108), Vector3(3, 1.4, 84)],
+			["r_shack", Vector3(9, 3, 50), Vector3(0, 1.6, 31)], ["r_stream", Vector3(6, 3, -10), Vector3(-6, 0.6, -30)],
+			["r_glade", Vector3(4, 2.8, -38), Vector3(13, 1, -54)], ["r_post", Vector3(-24, 3, -58), Vector3(-42, 1.4, -68)],
+			["r_gate", Vector3(3, 3, -92), Vector3(0, 4, -118)], ["r_yard", Vector3(-12, 4, -119), Vector3(4, 2, -142)],
+			["r_hall", Vector3(0, 3, -147), Vector3(0, 1.6, -163)],
+		]
 	if ch.kingdom() == "balaria":
 		list = [
 			["r_top_quay", Vector3(0, 48, -37), Vector3(0.01, 0, -38)], ["r_top_rocks", Vector3(-62, 46, -57), Vector3(-61.99, 0, -58)],
@@ -526,7 +667,7 @@ func _shots(folder: String) -> void:
 		]
 	for f in R.FRIENDS:
 		list.append(["f_" + f[0], f[1] + Vector3(-sin(f[2]) * 3.4 + 0.6, 1.5, -cos(f[2]) * 3.4), f[1] + Vector3(0, 0.6, 0)])
-	for i in 3:
+	for i in mini(3, R.PLANT_ORDER.size()):
 		var p: Vector3 = R.PATCHES[R.PLANT_ORDER[i]][0]
 		list.append(["pl_" + R.PLANT_ORDER[i], p + Vector3(1.4, 1.3, 1.8), p + Vector3(0, 0.3, 0)])
 	var t := OS.get_environment("SOFO_CLOCK")
@@ -534,6 +675,11 @@ func _shots(folder: String) -> void:
 		ch.day.running = false
 		ch.day.clock = float(t)
 		ch.day.apply()
+	if OS.get_environment("SOFO_CLEAR") != "":  # see the ground from high up
+		ch.day.gloom = 0.0
+		ch.day.running = false
+		ch.day.apply()
+		ch.env.fog_enabled = false
 	await ch._area_shots(folder, "ROAM", list)
 
 

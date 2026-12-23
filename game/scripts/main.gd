@@ -19,6 +19,7 @@ const CHAPTERS := {
 	"chapter7": preload("res://scripts/chapter7.gd"),
 	"glenwood": preload("res://scripts/roam.gd"),  # free roam: Chapter 6's land in peacetime
 	"quincer": preload("res://scripts/roam_quincer.gd"),  # free roam: Chapter 2's valley in peacetime
+	"orlov": preload("res://scripts/roam_orlov.gd"),  # free roam: Chapter 7's wood, the hard one
 	"balaria": preload("res://scripts/roam_balaria.gd"),  # free roam: Chapter 3's bay after the deal
 }
 const WorldMapScript := preload("res://scripts/world_map.gd")
@@ -528,7 +529,7 @@ func _start_audio() -> void:
 			SFX.ambience("amb_night")
 			SFX.music("music_roam")
 			SFX.music_follows_intensity = false
-		"glenwood", "quincer", "balaria":
+		"glenwood", "quincer", "balaria", "orlov":
 			SFX.ambience("amb_shore" if level == "balaria" else "amb_day")
 			SFX.music("music_roam")
 			SFX.music_follows_intensity = false
@@ -953,7 +954,7 @@ func spawn(key: String) -> void:
 
 func travel(to: String) -> void:
 	FX.next_level = to
-	if level in ["glenwood", "quincer", "balaria"]:
+	if level in ["glenwood", "quincer", "balaria", "orlov"]:
 		Stash.save()
 	get_tree().paused = false
 	Engine.time_scale = 1.0

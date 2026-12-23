@@ -3,9 +3,9 @@ extends RefCounted
 ## The `static var` tables belong to one kingdom and are swapped by use(): Glenwood's are here,
 ## the others' in roam_<kingdom>_data.gd. The `const` ones (plants, potions, furniture) are shared.
 
-const KINGDOMS := {"glenwood": "Glenwood", "quincer": "Quincer", "balaria": "Balaria"}
+const KINGDOMS := {"glenwood": "Glenwood", "quincer": "Quincer", "balaria": "Balaria", "orlov": "Orlov Forest"}
 const LOCAL := ["PLANT_ORDER", "PATCHES", "POTION_ORDER", "PLACES", "MISSIONS", "BUTTONS", "FRIENDS", "SNOWY_AT", "RUNS", "HIDE_HOST",
-	"HIDES", "FISH_SPOTS", "FISH", "FAVOURS", "HOME", "BOARD", "TABLE", "DOOR", "LANTERNS", "LANTERN_NAMES", "BUTTON_PRIZE", "PLACE_LABELS"]
+	"HIDES", "FISH_SPOTS", "FISH", "FAVOURS", "HOME", "BOARD", "TABLE", "DOOR", "LANTERNS", "LANTERN_NAMES", "BUTTON_PRIZE", "PLACE_LABELS", "PACKS", "REGROW"]
 
 static var here := "glenwood"
 static var _own := {}  # Glenwood's tables, kept while another kingdom's are in use
@@ -17,6 +17,8 @@ static var DOOR := Vector3(0, 0, -167.9)  # up to your room (only Glenwood has o
 static var LANTERNS := {"gate": Vector3(6, 0, -141), "green": Vector3(-11, 0, -94), "bridge": Vector3(9, 0, -50), "mill": Vector3(-52, 0, 38), "forest": Vector3(-88, 0, 106)}
 static var LANTERN_NAMES := [["gate", "Palace gate"], ["green", "Village green"], ["bridge", "Stone bridge"], ["mill", "Windmill"], ["forest", "Forest edge"]]
 static var BUTTON_PRIZE := "hoard"
+static var REGROW := 150.0  # seconds until a picked plant is back
+static var PACKS := []  # enemies that walk about whether there's a job on or not (Orlov only)
 static var PLACE_LABELS := [["PALACE", Vector3(50, 0, -164)], ["VILLAGE", Vector3(-84, 0, -118)], ["FIELDS", Vector3(92, 0, 54)], ["GLENWOOD FOREST", Vector3(-92, 0, 166)], ["OLD CAMP", Vector3(8, 0, 168)]]
 
 
@@ -34,7 +36,8 @@ static func use(kingdom: String) -> void:
 	here = kingdom
 	var from = load("res://scripts/roam_%s_data.gd" % kingdom) if kingdom != "glenwood" else null
 	for k in LOCAL:
-		me.set(k, from.get(k) if from else _own[k])
+		var v = from.get(k) if from else _own[k]
+		me.set(k, v if v != null else _own[k])
 
 # ---------- plants ----------
 const PLANTS := {
@@ -47,6 +50,9 @@ const PLANTS := {
 	"kelpcurl": {"name": "Kelp curl", "col": Color(0.25, 0.85, 0.6), "where": "Balaria: wherever it's wet"},
 	"pearlbud": {"name": "Pearl bud", "col": Color(1.0, 0.8, 0.86), "where": "Balaria: cracks in the Kelp Rocks"},
 	"saltstar": {"name": "Saltstar", "col": Color(0.86, 0.95, 1.0), "where": "Balaria: dry sand on the fort beach"},
+	"wolfmoss": {"name": "Wolfmoss", "col": Color(0.62, 1.0, 0.55), "where": "RARE · Orlov Forest: the woods either side of the path"},
+	"ghostcap": {"name": "Ghostcap", "col": Color(0.66, 0.86, 1.0), "where": "RARE · Orlov Forest: the brook, the glade and the post"},
+	"dragonthorn": {"name": "Dragonthorn", "col": Color(1.0, 0.24, 0.36), "where": "RARE · Orlov Forest: inside the Beasts' castle"},
 }
 static var PLANT_ORDER := ["moonpetal", "emberroot", "frostmint"]
 
@@ -96,6 +102,15 @@ const POTIONS := {
 	"whirlpot": {"name": "WHIRLPOT", "col": Color(0.4, 0.6, 1.0), "needs": {"saltstar": 2, "kelpcurl": 1},
 		"desc": "Throw it: a whirlpool drags every soldier near it into the middle, all in one handy heap.",
 		"fx": {"t": "flask", "aim": "enemy", "orb": true, "radius": 5.0, "life": 4.0, "interval": 0.25, "dmg": 3.0, "stagger": 5.0, "pull": 8.0, "burst": 16.0, "color": Color(0.4, 0.65, 1.0)}},
+	"beastblood": {"name": "BEASTBLOOD", "col": Color(1.0, 0.3, 0.3), "needs": {"dragonthorn": 2, "wolfmoss": 1},
+		"desc": "The strong stuff. The whole squad hits twice as hard and takes a third less damage for 18 seconds.",
+		"fx": {"t": "buff", "dmg_mult": 2.0, "dr": 0.33, "speed": 1.15, "dur": 18.0, "allies": 12.0, "color": Color(1.0, 0.3, 0.3)}},
+	"ghostmilk": {"name": "GHOSTMILK", "col": Color(0.8, 0.92, 1.0), "needs": {"ghostcap": 2, "wolfmoss": 1},
+		"desc": "Everybody back on their feet, 120 health each, and half the damage for 10 seconds.",
+		"fx": {"t": "buff", "heal": 120.0, "revive": true, "dr": 0.5, "dur": 10.0, "allies": 12.0, "color": Color(0.8, 0.92, 1.0)}},
+	"blackfrost": {"name": "BLACKFROST", "col": Color(0.5, 0.55, 1.0), "needs": {"ghostcap": 2, "dragonthorn": 1},
+		"desc": "Throw it: a huge burst of cold that hits like a cart and freezes everyone near it for 5 seconds.",
+		"fx": {"t": "flask", "aim": "enemy", "radius": 5.5, "life": 3.0, "interval": 0.4, "sleep": 5.0, "burst": 130.0, "color": Color(0.5, 0.55, 1.0)}},
 	"pearlglow": {"name": "PEARLGLOW", "col": Color(1.0, 0.82, 0.9), "needs": {"pearlbud": 3},
 		"desc": "You shine. Your ultimate jumps up by 70%.",
 		"fx": {"t": "buff", "ult": 70.0, "dur": 2.0, "allies": 0.0, "color": Color(1.0, 0.85, 0.95)}},
@@ -223,6 +238,7 @@ const FURNITURE := [
 	{"id": "cauldron", "name": "Little cauldron", "path": "props/Cauldron.gltf", "price": 45, "s": 0.9, "cosy": 3},
 	{"id": "clock", "name": "Rivett's clock", "path": "quincer_clock", "price": 0, "s": 1.0, "prize": true, "cosy": 15},
 	{"id": "bubble", "name": "Bubble lamp", "path": "balaria_bubble", "price": 0, "s": 1.0, "prize": true, "cosy": 15},
+	{"id": "beastlamp", "name": "Beast's lantern", "path": "props/Lantern_Wall.gltf", "price": 0, "s": 1.6, "prize": true, "light": true, "cosy": 15},
 	{"id": "hoard", "name": "Moon-button hoard", "path": "props/Coin_Pile_2.gltf", "price": 0, "s": 1.2, "prize": true, "cosy": 15},
 ]
 

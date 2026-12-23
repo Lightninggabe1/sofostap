@@ -468,7 +468,7 @@ func _draw_jobs(b: Rect2) -> void:
 		var r := Rect2(Vector2(d.position.x + d.size.x * 0.5 + (k - 1.5) * 128 * u + 6 * u, y), Vector2(116 * u, 50 * u))
 		var ok: bool = Missions.tier_open(row["id"], k)
 		_box(r, Color(0.36, 0.26, 0.5) if k == tier else (Color(0.86, 0.79, 0.64) if ok else Color(0.88, 0.84, 0.75)), Color(0.5, 0.36, 0.24, 0.6 if ok else 0.25), 12.0, 2.0)
-		_t(r.position + Vector2(0, 32 * u), ["Easy", "Tough", "Brutal"][k], 18, Color.WHITE if k == tier else (ink if ok else Color(ink2, 0.4)), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_t(r.position + Vector2(0, 32 * u), (["Hard", "Cruel", "Brutal"] if R.here == "orlov" else ["Easy", "Tough", "Brutal"])[k], 18, Color.WHITE if k == tier else (ink if ok else Color(ink2, 0.4)), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		items.append({"rect": r, "act": "tier:%d" % k, "on": ok})
 	y += 84 * u
 	ch.coin(self, Vector2(d.position.x + d.size.x * 0.5 - 116 * u, y - 7 * u), 12 * u)
@@ -525,10 +525,10 @@ func _draw_map(b: Rect2) -> void:
 	var mr := Rect2(b.position, Vector2(560 * u, b.size.y))
 	_box(mr, Color(0.52, 0.66, 0.4), Color(0.4, 0.28, 0.18), 14.0, 4.0)
 	var where: String = ch.kingdom()
-	var k: float = {"glenwood": minf(mr.size.x / 300.0, mr.size.y / 385.0), "quincer": mr.size.y / 290.0, "balaria": mr.size.y / 190.0}[where]
+	var k: float = {"glenwood": minf(mr.size.x / 300.0, mr.size.y / 385.0), "quincer": mr.size.y / 290.0, "balaria": mr.size.y / 190.0, "orlov": mr.size.y / 345.0}[where]
 	var wide := 1.35 if where != "balaria" else 1.0
 	var mid := mr.get_center()
-	var zc: float = {"glenwood": 6.0, "quincer": 80.0, "balaria": 54.0}[where]
+	var zc: float = {"glenwood": 6.0, "quincer": 80.0, "balaria": 54.0, "orlov": 18.0}[where]
 	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x * k * wide, (p.z + zc) * k)
 	var rc := func(x0: float, z0: float, x1: float, z1: float, col: Color) -> void:
 		var a: Vector2 = at.call(Vector3(x0, 0, z0))
@@ -539,10 +539,13 @@ func _draw_map(b: Rect2) -> void:
 	elif where == "balaria":
 		_box(mr, Color(0.3, 0.6, 0.74), Color(0.4, 0.28, 0.18), 14.0, 4.0)
 		_land_balaria(at, rc)
+	elif where == "orlov":
+		_box(mr, Color(0.24, 0.36, 0.33), Color(0.4, 0.28, 0.18), 14.0, 4.0)
+		_land_orlov(at, rc)
 	else:
 		_land_glenwood(at, rc)
 	for z in R.PLACE_LABELS:
-		_t((at.call(z[1]) as Vector2) - Vector2(80 * u, 0), z[0], 14, Color(1, 1, 1, 0.92) if z[1].z > 110 else Color(0.2, 0.18, 0.12), HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
+		_t((at.call(z[1]) as Vector2) - Vector2(80 * u, 0), z[0], 14, Color(1, 1, 1, 0.92) if z[1].z > 110 or where == "orlov" else Color(0.2, 0.18, 0.12), HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
 	for pl in ch.plants:
 		if pl["t"] <= 0.0:
 			draw_circle(at.call(pl["pos"]), 3.4 * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
@@ -567,7 +570,7 @@ func _draw_map(b: Rect2) -> void:
 	var others: Array = R.KINGDOMS.keys().filter(func(q: String) -> bool: return q != R.here)
 	var ow := (w - (others.size() - 1) * 10 * u) / others.size()
 	for i in others.size():
-		_button(Rect2(Vector2(x + i * (ow + 10 * u), b.position.y + 354 * u), Vector2(ow, 52 * u)), "Go to %s" % R.KINGDOMS[others[i]], "coach:" + others[i], true, Color(0.75, 0.62, 1.0), 18)
+		_button(Rect2(Vector2(x + i * (ow + 10 * u), b.position.y + 354 * u), Vector2(ow, 52 * u)), R.KINGDOMS[others[i]] if others.size() > 2 else "Go to %s" % R.KINGDOMS[others[i]], "coach:" + others[i], true, Color(0.75, 0.62, 1.0), 18)
 	var y := b.position.y + 438 * u
 	for id in R.PLANT_ORDER:
 		draw_circle(Vector2(x + 9 * u, y - 5 * u), 6 * u, R.PLANTS[id]["col"])
@@ -626,6 +629,29 @@ func _land_quincer(at: Callable, rc: Callable) -> void:
 	for t in [Vector3(-52, 0, -106), Vector3(-27, 0, -108), Vector3(-34, 0, -136), Vector3(28, 0, -156), Vector3(52, 0, -148), Vector3(40, 0, -158)]:
 		var c: Vector2 = at.call(t)
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * u, c + Vector2(8, 6) * u, c + Vector2(-8, 6) * u]), Color(0.82, 0.84, 0.9))
+
+
+func _land_orlov(at: Callable, rc: Callable) -> void:
+	rc.call(-74.0, -172.0, 74.0, 140.0, Color(0.2, 0.33, 0.27))
+	for i in 150:  # the trees, thick everywhere but the clearings
+		var p := Vector3(fposmod(i * 37.7, 144.0) - 72.0, 0, fposmod(i * 61.3, 214.0) - 106.0)
+		if absf(p.x) < 6.0 or Vector2(p.x, p.z - 30.0).length() < 20.0 or Vector2(p.x - 12.0, p.z + 52.0).length() < 13.0 or Vector2(p.x + 34.0, p.z + 66.0).length() < 12.0:
+			continue
+		draw_circle(at.call(p), 5.5 * u, Color(0.13, 0.25, 0.2) if i % 2 else Color(0.16, 0.29, 0.22))
+	rc.call(-74.0, -26.0, 74.0, -22.0, Color(0.36, 0.6, 0.66))
+	var way := PackedVector2Array()
+	for q in [Vector2(0, 124), Vector2(-9, 104), Vector2(7, 84), Vector2(-3, 64), Vector2(0, 46), Vector2(0, 12), Vector2(0, -24), Vector2(0, -115)]:
+		way.append(at.call(Vector3(q.x, 0, q.y)))
+	draw_polyline(way, Color(0.52, 0.42, 0.3), 5 * u, true)
+	rc.call(-26.0, 116.0, 26.0, 140.0, Color(0.68, 0.7, 0.66))
+	rc.call(-5.0, 26.0, 5.0, 34.0, Color(0.5, 0.34, 0.2))
+	rc.call(-35.0, -170.0, 35.0, -115.0, Color(0.32, 0.22, 0.18))
+	rc.call(-32.0, -167.0, 32.0, -118.0, Color(0.26, 0.38, 0.28))
+	draw_circle(at.call(Vector3(0, 0, -156)), 13 * u, Color(0.42, 0.28, 0.2))
+	for pk in ch.packs:  # a red mark where something walks; faint once it's beaten
+		var c: Vector2 = at.call(pk["row"]["at"])
+		var col := Color(1.0, 0.36, 0.3, 1.0 if pk["t"] <= 0.0 else 0.3)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * u, c + Vector2(7, 5) * u, c + Vector2(-7, 5) * u]), col)
 
 
 func _land_balaria(at: Callable, rc: Callable) -> void:
@@ -702,7 +728,7 @@ func _draw_album(b: Rect2) -> void:
 		_box(r, CARD, EDGE, 12.0, 1.0)
 		Games.draw_fish(self, f, r.position + Vector2(44 * u, 41 * u), 25 * u, n > 0)
 		_t(r.position + Vector2(84 * u, 32 * u), f[1] if n > 0 else "?", 15, TEXT if n > 0 else SUB)
-		var sub: String = "%d caught · %d in bag" % [n, Stash.get_n("fish", f[0])] if n > 0 else ("After dark" if f[6] else ({"pond": "In the pond", "stream": "In the stream", "brook": "In the brook", "bay": "Off the quay", "reef": "Off the rocks", "": "Anywhere"}[f[5]]))
+		var sub: String = "%d caught · %d in bag" % [n, Stash.get_n("fish", f[0])] if n > 0 else ("After dark" if f[6] else ({"pond": "In the pond", "stream": "In the stream", "brook": "In the brook", "deep": "Deep water", "bay": "Off the quay", "reef": "Off the rocks", "": "Anywhere"}[f[5]]))
 		_t(r.position + Vector2(84 * u, 54 * u), sub, 12.5, SUB)
 	var y := b.position.y + 246 * u
 	_t(Vector2(b.position.x, y), "Records", 22, GOLD)
@@ -780,32 +806,32 @@ func _draw_hats(b: Rect2) -> void:
 
 
 func _draw_badges(b: Rect2) -> void:
-	var cw := (b.size.x - 30 * u) / 4.0
+	var cw := (b.size.x - 40 * u) / 5.0
 	var got := 0
 	for i in Badges.LIST.size():
 		var row: Array = Badges.LIST[i]
 		var on := Badges.has(row[0])
 		got += int(on)
-		var r := Rect2(b.position + Vector2((i % 4) * (cw + 10 * u), (34 + (i / 4) * 83) * u), Vector2(cw, 76 * u))
+		var r := Rect2(b.position + Vector2((i % 5) * (cw + 10 * u), (34 + (i / 5) * 98) * u), Vector2(cw, 90 * u))
 		_box(r, CARD.lightened(0.06) if on else CARD, GOLD.darkened(0.25) if on else EDGE, 12.0, 1.5 if on else 1.0)
-		Badges.draw_patch(self, row, r.position + Vector2(35 * u, 38 * u), 25 * u, on)
-		var x := r.position.x + 70 * u
+		Badges.draw_patch(self, row, r.position + Vector2(30 * u, 45 * u), 22 * u, on)
+		var x := r.position.x + 59 * u
 		_t(Vector2(x, r.position.y + 21 * u), row[1], 15, TEXT if on else SUB.lightened(0.15))
-		var lines: Array = _wrap(row[2], 12.5, cw - 78 * u)
-		for k in mini(lines.size(), 2):
+		var lines: Array = _wrap(row[2], 12.5, cw - 66 * u)
+		for k in mini(lines.size(), 3):
 			_t(Vector2(x, r.position.y + (37 + k * 14) * u), lines[k], 12.5, SUB)
 		var need := Badges.goal(row)
 		if on:
-			_t(Vector2(x, r.position.y + 67 * u), "Sewn on", 12.5, GREEN)
+			_t(Vector2(x, r.position.y + 82 * u), "Sewn on", 12.5, GREEN)
 		elif need > 1:
 			var n := mini(Badges.count(row[0], ch), need)
-			var bar := Rect2(Vector2(x, r.position.y + 60 * u), Vector2(cw - 128 * u, 6 * u))
+			var bar := Rect2(Vector2(x, r.position.y + 75 * u), Vector2(cw - 116 * u, 6 * u))
 			_box(bar, Color(0.12, 0.09, 0.18), Color.TRANSPARENT, 3.0)
 			if n > 0:
 				_box(Rect2(bar.position, Vector2(maxf(bar.size.x * n / need, 6 * u), bar.size.y)), GOLD, Color.TRANSPARENT, 3.0)
-			_t(Vector2(r.end.x - 60 * u, r.position.y + 67 * u), "%d/%d" % [n, need], 12, SUB, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
+			_t(Vector2(r.end.x - 60 * u, r.position.y + 82 * u), "%d/%d" % [n, need], 12, SUB, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
 		else:
-			_t(Vector2(x, r.position.y + 67 * u), "+%d gold" % int(row[4]), 12, Color(1.0, 0.86, 0.5))
+			_t(Vector2(x, r.position.y + 82 * u), "+%d gold" % int(row[4]), 12, Color(1.0, 0.86, 0.5))
 	_t(b.position + Vector2(0, 22 * u), "Badges  %d of %d" % [got, Badges.LIST.size()], 22, GOLD)
 
 

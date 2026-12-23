@@ -79,3 +79,12 @@ By hand, for any kingdom (`SOFO_LEVEL=glenwood`, `quincer` or `balaria`):
 `SOFO_LEVEL=glenwood SOFO_CHTEST=<folder>` runs everything. `SOFO_PART=a|b|c|d|e` runs a part of it (world, jobs, room, games and weather, happenings and hugs), side by side if you like.
 `SOFO_ALLJOBS=1` plays every job, `SOFO_JOB=<id> SOFO_FIGHT=1` really fights one, `SOFO_TIER=0..2` sets the difficulty.
 `SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1` checks nothing you walk to is inside a wall. `SOFO_WEATHER=rain|grey|bow` fixes the weather. `SOFO_LEVEL=title SOFO_TITLETEST=<folder>` checks the title screen.
+
+## Orlov Forest: the hard one
+Gabriel's rules (2026-12-23): the most Soulslike place in the game **in difficulty only**; rare potion ingredients to gather, without the farming being annoying; always foggy.
+
+- **Hard means the enemies.** No stamina, nothing dropped when you're beaten, no notes to read. `harden()` in `roam_orlov.gd` doubles health and triples damage (never past 60 a hit, so nothing one-shots a healthy toy) on top of the job's own difficulty; `fierce` in `enemy.gd` makes swings come early or late and in twos and threes, and light hits don't interrupt; `tough` means a takedown from behind hurts a Beast badly but doesn't end it.
+- **Packs** (`PACKS` in `roam_orlov_data.gd`) walk their rounds with no job on. Being seen calls that pack only. Run 40 m and they give up. A beaten pack drops its plant and is back after 5 minutes.
+- **Rare plants**: wolfmoss, ghostcap, dragonthorn. They grow back in 4 minutes (2.5 elsewhere), always in the same places, and a pack's drop is certain, never a dice roll. The three potions made from them are the strongest in the game and work in every kingdom.
+- **Fog** is `gloom` in `daylight.gd`: every hour, every weather, no moon or stars. The world test checks all 24 hours.
+- **Measuring difficulty**: `SOFO_PART=k` (one pack: `SOFO_PACK=yard`) and `SOFO_PART=b SOFO_FIGHT=1 SOFO_JOB=<id>` make the test bot really fight and print the damage. The bot never dodges. It should scrape through the outer packs and lose in the castle yard and to Old Gnaw; if it beats those two, they're too easy.

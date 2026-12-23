@@ -533,4 +533,4 @@ func _draw_frame() -> void:
 
 func place_name() -> String:
 	return {"mission": "Minnashore", "minnashore": "Minnashore", "chapter2": "Quincer", "chapter3": "Balaria", "chapter4": "Glenwood", "chapter5": "the Powder Ball",
-		"chapter6": "Glenwood", "chapter7": "Orlov Forest", "shore": "Seh'b Shore", "battle": "Glenwood Fields", "glenwood": "Glenwood", "quincer": "Quincer", "balaria": "Balaria"}.get(main.level, "the Kingdom of Moonlit")
+		"chapter6": "Glenwood", "chapter7": "Orlov Forest", "shore": "Seh'b Shore", "battle": "Glenwood Fields", "glenwood": "Glenwood", "quincer": "Quincer", "balaria": "Balaria", "orlov": "Orlov Forest"}.get(main.level, "the Kingdom of Moonlit")

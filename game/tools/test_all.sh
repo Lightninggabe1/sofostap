@@ -10,6 +10,7 @@ AT_ONCE=${AT_ONCE:-6}
 OUT=$(mktemp -d); mkdir -p $OUT/shots
 LIMIT=${LIMIT:-420}
 F=$OUT/shots
+PIDS=()
 TESTS=(
   "ch5 SOFO_LEVEL=chapter5 SOFO_CHTEST=$F" "ch7 SOFO_LEVEL=chapter7 SOFO_CHTEST=$F" "ch6 SOFO_LEVEL=chapter6 SOFO_CHTEST=$F"
   "ch4 SOFO_LEVEL=chapter4 SOFO_CHTEST=$F" "ch3 SOFO_LEVEL=chapter3 SOFO_CHTEST=$F" "ch2 SOFO_LEVEL=chapter2 SOFO_CHTEST=$F"
@@ -26,6 +27,9 @@ TESTS=(
   "balaria_games SOFO_LEVEL=balaria SOFO_CHTEST=$F SOFO_PART=d" "balaria_spots SOFO_LEVEL=balaria SOFO_SOLIDAUDIT=1"
   "roam_extras SOFO_LEVEL=glenwood SOFO_CHTEST=$F SOFO_PART=e" "quincer_extras SOFO_LEVEL=quincer SOFO_CHTEST=$F SOFO_PART=e"
   "balaria_extras SOFO_LEVEL=balaria SOFO_CHTEST=$F SOFO_PART=e"
+  "orlov_world SOFO_LEVEL=orlov SOFO_CHTEST=$F SOFO_PART=a" "orlov_jobs SOFO_LEVEL=orlov SOFO_CHTEST=$F SOFO_PART=b SOFO_ALLJOBS=1"
+  "orlov_games SOFO_LEVEL=orlov SOFO_CHTEST=$F SOFO_PART=d" "orlov_spots SOFO_LEVEL=orlov SOFO_SOLIDAUDIT=1"
+  "orlov_extras SOFO_LEVEL=orlov SOFO_CHTEST=$F SOFO_PART=e"
   "roam_spots SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1"
 )
 for i in 1 2 3; do TESTS+=("moves$i SOFO_FXTEST=1 SOFO_SLICE=$i/3"); done
@@ -48,8 +52,12 @@ one() {  # name env...
 }
 for t in $TESTS; do
   if [ $# -gt 0 ]; then hit=""; for w in "$@"; do [[ ${t%% *} == *$w* ]] && hit=1; done; [ -z "$hit" ] && continue; fi
-  while [ $(jobs -r | wc -l) -ge $AT_ONCE ]; do sleep 0.2; done
+  while :; do  # counted by process id: `jobs` comes back empty in some shells, and then all of them start at once
+    LIVE=(); for q in $PIDS; do kill -0 $q 2>/dev/null && LIVE+=($q); done; PIDS=($LIVE)
+    [ ${#PIDS} -lt $AT_ONCE ] && break; sleep 0.2
+  done
   one ${=t} &
+  PIDS+=($!)
 done
 wait
 echo "$(grep -c '^ok' $OUT/summary) passed, $(grep -c '^FAIL' $OUT/summary) failed · logs in $OUT"

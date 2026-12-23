@@ -117,7 +117,7 @@ func intensity() -> float:
 
 
 func _alive() -> Array:
-	return foes.filter(func(e): return is_instance_valid(e) and e.is_alive())
+	return foes.filter(func(e): return is_instance_valid(e) and e.still_up())
 
 
 ## The record for this kingdom's endless job.
@@ -242,6 +242,8 @@ func _scale(e) -> void:
 	e.max_hp *= k["hp"]
 	e.hp = e.max_hp
 	e.damage *= k["dmg"]
+	if e.fierce:  # Orlov is cruel, but nothing takes a healthy toy out in one blow
+		e.damage = minf(e.damage, 60.0)
 
 
 func _send(n: int) -> void:
@@ -547,7 +549,7 @@ func _win() -> void:
 
 func _clear_foes() -> void:
 	for e in foes:
-		if is_instance_valid(e) and e.is_alive():
+		if is_instance_valid(e) and e.still_up():
 			FX.puff(e.global_position + Vector3(0, 0.5, 0), ch.PUFF, 12, 0.06)
 			e.queue_free()
 	for e in ch._area_enemies(ch.F):  # reinforcements an alarm called in
@@ -567,7 +569,7 @@ func on_wipe(why := "Little Bright carried everyone home. Nothing lost.") -> voi
 	if was_on and endless() and wave > 1:
 		_win()
 		await get_tree().create_timer(1.3).timeout
-		await ch.travel_to(ch.HOME, PI)
+		await ch.travel_to(ch.HOME, ch.home_yaw())
 		return
 	phase = "over"
 	run_id += 1
@@ -577,7 +579,7 @@ func on_wipe(why := "Little Bright carried everyone home. Nothing lost.") -> voi
 	_drop_spots()
 	await get_tree().create_timer(0.8).timeout
 	_clear_foes()
-	await ch.travel_to(ch.HOME, PI)
+	await ch.travel_to(ch.HOME, ch.home_yaw())
 	for tm in ch.main.toys:
 		tm.revive(1.0)
 	m = {}

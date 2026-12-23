@@ -28,6 +28,7 @@ var cloud := 0.0      # weather.gd: 0 fine, 1 grey all over
 var indoors := false  # in the palace room: warm lamplight, whatever the hour
 var fireflies: CPUParticles3D
 var lite := false
+var gloom := 0.0  # 1 under Orlov's trees: dim, green and misty at any hour
 var _tick := 0.0
 
 
@@ -217,6 +218,21 @@ func apply() -> void:
 	fill.light_energy = 0.3 * (1.0 - 0.5 * cloud)
 	fill.visible = not indoors
 	env.ambient_light_energy *= 0.86
+	if gloom > 0.0:
+		var teal := Color(0.36, 0.5, 0.48).lerp(Color(0.19, 0.3, 0.35), n)
+		sun.light_energy *= 1.0 - 0.5 * gloom
+		sun.light_color = sun.light_color.lerp(Color(0.72, 0.9, 0.78), 0.45 * gloom)
+		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.5, 0.7, 0.68), 0.6 * gloom)
+		env.ambient_light_energy *= 1.0 + lerpf(0.8, 1.7, n) * gloom
+		env.fog_light_color = env.fog_light_color.lerp(teal, 0.85 * gloom)
+		env.fog_enabled = true  # the forest is foggy at every hour and in every weather
+		env.fog_density = maxf(env.fog_density, 0.0028) + lerpf(0.019, 0.032, n) * gloom
+		env.fog_sky_affect = 0.92 * gloom  # no stars, no blue: the mist closes over the trees
+		sky_mat.set_shader_parameter("top", top.lerp(teal.darkened(0.15), 0.95 * gloom))
+		sky_mat.set_shader_parameter("low", low.lerp(teal, 0.95 * gloom))
+		sky_mat.set_shader_parameter("sun_col", (a[3] as Color).lerp(b[3], k).lerp(Color.BLACK, 0.85 * gloom))
+		sky_mat.set_shader_parameter("grey", maxf(cloud, 0.5 * gloom))
+		sky_mat.set_shader_parameter("night", n * (1.0 - gloom))  # no stars and no moon through it
 	sun.visible = not indoors
 	if indoors:
 		env.ambient_light_color = Color(1.0, 0.86, 0.7)

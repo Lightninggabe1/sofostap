@@ -200,6 +200,9 @@ void fragment() {
 	float r = length(UV - 0.5) * 2.0;
 	float shape = smoothstep(1.0, 0.3, r);
 	float d = texture(depth_tex, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	d = d * 2.0 - 1.0;  // phones keep depth from -1 to 1
+#endif
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	float soft = clamp((-v.z / v.w + VERTEX.z) / 2.0, 0.0, 1.0);
 	float near = smoothstep(1.5, 6.0, -VERTEX.z);

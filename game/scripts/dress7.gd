@@ -319,7 +319,8 @@ func _clearing() -> void:
 		if k % 3 == 0:
 			rock(p, 0.9, a)
 	# the castle's green glow, far off through the gap to the north (a soft green glimmer)
-	b("ball", Vector3(2, 9, -60), GLOW_GREEN, Vector3(5, 3, 1), 0.0, 0.5)
+	if not "forest" in ch:  # (free roam: no Beasts' beacon now)
+		b("ball", Vector3(2, 9, -60), GLOW_GREEN, Vector3(5, 3, 1), 0.0, 0.5)
 
 
 # ======================================================================== 3. the deep wood
