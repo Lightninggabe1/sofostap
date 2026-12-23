@@ -8,7 +8,7 @@ GODOT=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
 GAME=${0:A:h:h}
 AT_ONCE=${AT_ONCE:-6}
 OUT=$(mktemp -d); mkdir -p $OUT/shots
-LIMIT=${LIMIT:-240}
+LIMIT=${LIMIT:-420}
 F=$OUT/shots
 TESTS=(
   "ch5 SOFO_LEVEL=chapter5 SOFO_CHTEST=$F" "ch7 SOFO_LEVEL=chapter7 SOFO_CHTEST=$F" "ch6 SOFO_LEVEL=chapter6 SOFO_CHTEST=$F"

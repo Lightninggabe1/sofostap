@@ -74,6 +74,8 @@ static func glow(col: Color, energy := 3.0) -> StandardMaterial3D:
 ## one surface, no material_override, or meta "keep" on itself or its body.
 ## Returns how many meshes were folded in.
 static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
+	if Nature.now:
+		Nature.now.survey(root)
 	var inv := root.global_transform.affine_inverse()
 	var groups := {}  # [material, cell] -> SurfaceTool
 	var gone: Array = []
@@ -135,8 +137,10 @@ static func surface(kind: String, col: Color, rough := 0.9) -> Material:
 		return _mats[key]
 	if pbr and PBR_SCALE.has(kind):
 		_mats[key] = real(kind, col, rough)
+		_mats[key].set_meta("kind", kind)
 		return _mats[key]
 	var m := StandardMaterial3D.new()
+	m.set_meta("kind", kind)
 	m.albedo_color = col
 	m.roughness = rough
 	m.albedo_texture = _surface_texture(kind)
@@ -259,7 +263,11 @@ const FLAT_SHADER := """
 shader_type spatial;
 render_mode cull_back;
 void fragment() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 c = COLOR.rgb;
+#else
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
+#endif
 	ALBEDO = c;
 	ROUGHNESS = UV2.y;
 	METALLIC = COLOR.a;
@@ -343,9 +351,15 @@ uniform float inv_metres = 0.33;
 uniform float detail = 0.7;
 uniform float wet = 0.0;
 uniform bool use_normal = true;
+uniform bool wide = false;  // open ground: break up the repeats
 uniform sampler2D tex_a : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_n : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D puddles : filter_linear_mipmap, repeat_enable;
+global uniform sampler2D land_map : filter_linear_mipmap, repeat_disable;
+global uniform vec4 land_rect;
+global uniform sampler2D sun_map : filter_linear, repeat_disable;
+global uniform vec4 sun_rect;
+global uniform vec4 sun_shade;
 varying vec3 wpos;
 varying vec3 wnrm;
 
@@ -375,7 +389,20 @@ void fragment() {
 	}
 	uv *= inv_metres;
 	vec3 a = texture(tex_a, uv).rgb * 2.0;
-	vec3 col = tint.rgb * mix(vec3(1.0), a, detail);
+	float grain = detail;
+	if (wide) {
+		// the same picture again, five times bigger and turned, so no two metres match; and the
+		// fine grain fades out with distance, or it lines up into a plaid
+		vec3 big = texture(tex_a, vec2(uv.x * 0.17 + uv.y * 0.09, uv.y * 0.17 - uv.x * 0.09)).rgb;
+		float d = length(VERTEX);
+		grain *= mix(1.0, 0.25, smoothstep(12.0, 60.0, d));
+		a = mix(a, a * (0.55 + big.g * 0.9), 0.6);
+	}
+	vec3 col = tint.rgb * mix(vec3(1.0), a, grain);
+	if (wide) {
+		float roll = sin(wpos.x * 0.047 + sin(wpos.z * 0.031) * 2.1) * sin(wpos.z * 0.053 + 1.7);
+		col *= vec3(1.0 + 0.09 * roll, 1.0 + 0.05 * roll, 1.0 - 0.05 * roll);
+	}
 	float r = rough;
 	vec3 n = wnrm;
 	if (use_normal) {
@@ -396,6 +423,16 @@ void fragment() {
 		r = mix(r, r * 0.45, damp);
 		r = mix(r, 0.03, pud);
 		n = normalize(mix(n, wnrm, pud));
+	}
+	if (wnrm.y > 0.7 && wpos.y < 0.3 && wpos.y > -0.3) {
+		// nature.gd: the sun's shadows, and a soft dark foot round everything that stands here
+		vec2 lu = (wpos.xz - land_rect.xy) / land_rect.zw;
+		if (lu.x > 0.0 && lu.y > 0.0 && lu.x < 1.0 && lu.y < 1.0) {
+			col *= 1.0 - 0.5 * smoothstep(0.05, 0.9, textureLod(land_map, lu, 1.6).b);
+		}
+		vec2 su = (wpos.xz - sun_rect.xy) / sun_rect.zw;
+		vec2 edge = smoothstep(vec2(0.5), vec2(0.42), abs(su - 0.5));
+		col *= mix(vec3(1.0), sun_shade.rgb, texture(sun_map, su).r * sun_shade.a * edge.x * edge.y);
 	}
 	ALBEDO = col;
 	ROUGHNESS = r;
@@ -422,6 +459,7 @@ static func real(kind: String, col: Color, rough := 0.8, wet := -1.0) -> ShaderM
 	m.set_shader_parameter("tex_a", load("res://assets/mat/%s/%s_a.jpg" % [folder, set_name]))
 	m.set_shader_parameter("tex_n", load("res://assets/mat/%s/%s_n.jpg" % [folder, set_name]))
 	m.set_shader_parameter("use_normal", not lite)
+	m.set_shader_parameter("wide", kind in ["grass", "dirt", "sand"])
 	var w: float = wet if wet >= 0.0 else (0.8 if spec[2] and not dry else 0.0)
 	m.set_shader_parameter("wet", w)
 	if w > 0.0:
@@ -453,7 +491,11 @@ void fragment() {
 	float d = dot(texture(detail_tex, p.zy).rgb, vec3(0.333)) * w.x
 		+ dot(texture(detail_tex, p.xz).rgb, vec3(0.333)) * w.y
 		+ dot(texture(detail_tex, p.xy).rgb, vec3(0.333)) * w.z;
-	vec3 g = pow(c, vec3(1.0 / 2.2));  // judge the colour as it looks (renderers differ on linear)
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 g = c;
+#else
+	vec3 g = pow(c, vec3(1.0 / 2.2));  // judge the colour as it looks
+#endif
 	float hi = max(g.r, max(g.g, g.b));
 	float sat = hi - min(g.r, min(g.g, g.b));
 	float stone = (g.r >= g.g && g.g >= g.b && sat < 0.45 && hi > 0.4) ? 1.0 : 0.0;

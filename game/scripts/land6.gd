@@ -83,17 +83,15 @@ func m(key: String) -> Material:
 		"roof_blue":
 			out = Plush.fabric(Color(0.3, 0.36, 0.7))
 		"wheat":
-			out = Perf.mat(Color(0.78, 0.66, 0.36), 0.95)
+			out = Nature.wheat_mat()
 		"stubble":
 			out = Perf.mat(Color(0.5, 0.44, 0.28), 0.95)
 		"hedge":
-			out = Perf.mat(Color(0.2, 0.32, 0.16), 0.95)
+			out = Nature.hedge_mat()
 		"water":
-			var w := StandardMaterial3D.new()
-			w.albedo_color = Color(0.16, 0.22, 0.24)
-			w.roughness = 0.08
-			w.metallic = 0.3
-			out = w
+			out = Nature.water_mat(Color(0.07, 0.2, 0.26), Color(0.26, 0.46, 0.48), Vector2(0.09, 0.0), 8.0, Vector2(0, STREAM_Z))
+		"pool":
+			out = Nature.water_mat(Color(0.08, 0.22, 0.28), Color(0.3, 0.5, 0.52), Vector2(0.015, 0.01))
 		"bark":
 			out = Perf.mat(Color(0.3, 0.22, 0.15), 0.95)
 		"moss":
@@ -395,7 +393,9 @@ func _fields() -> void:
 			var b: float = xs[k + 1]
 			if b - a < 0.5:
 				continue
-			box(Vector3(b - a, 1.7, 1.8), Vector3((a + b) * 0.5, 0.85, z), m("hedge"))
+			var hm := box(Vector3(b - a, 1.7, 1.8), Vector3((a + b) * 0.5, 0.85, z), m("hedge"))
+			hm.mesh = Nature.hedge(Vector3(b - a, 1.75, 1.8))
+			hm.global_position.y = 0.0
 		# a gate frame in each gap
 		for g in HEDGE_GAPS:
 			if g == 0.0:
@@ -548,7 +548,7 @@ func _camp() -> void:
 	var t := TENT
 	room(t, PI, 12.0, 9.0, 3.4, "leaf_dark", "leaf_dark", -4.0)  # yaw PI: local x -4 is world x 32
 	ch._box(F, Vector3(2.4, 0.9, 1.2), t + Vector3(0, 0.45, 1.8), m("bark"))  # his writing table
-	ch._cyl(F, 1.4, 1.4, 0.08, Vector3(24.6, 0.05, 158.4), m("water"), 16, false)  # his mirror pool
+	ch._cyl(F, 1.4, 1.4, 0.08, Vector3(24.6, 0.05, 158.4), m("pool"), 16, false)  # his mirror pool
 	# the drum stage: a raised platform of logs and four big drums
 	var d := DRUMS
 	ch._box(F, Vector3(11, 1.0, 7), d + Vector3(0, 0.5, 0), m("bark"))

@@ -174,7 +174,7 @@ void fragment() {
 	var fs := Shader.new()
 	fs.code = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, fog_disabled;  // fog on an adding card shows its whole square
 uniform float energy = 3.0;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -194,7 +194,11 @@ void fragment() {
 	float shape = 1.0 - smoothstep(0.15, 0.5, abs(uv.x - 0.5) + h * 0.3);
 	float f = shape * smoothstep(h - 0.1, h + 0.35, n);
 	vec3 col = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.78, 0.3), smoothstep(0.3, 0.8, f));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = col * f * 1.15;  // phones add in screen colours: any more and the flame goes white
+#else
 	ALBEDO = col * f * energy;
+#endif
 	ALPHA = 1.0;
 }
 """

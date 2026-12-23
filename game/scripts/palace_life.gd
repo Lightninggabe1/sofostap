@@ -362,7 +362,11 @@ void vertex() {
 	} else if (UV2.y > 0.5) {
 		base = vec3(UV.x, UV.y, UV2.x);  // a fixed colour (eyes, hats, trays)
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	tint = base;  // phones light in screen colours: converting again made everyone far too dark
+#else
 	tint = pow(base, vec3(2.2));
+#endif
 }
 
 void fragment() {
@@ -371,6 +375,26 @@ void fragment() {
 	EMISSION = tint * glow;
 }
 """
+
+## The same people, pressed flat along the sun's direction: a moving shadow for each of them.
+## Only the sunny side is drawn, so an arm over a body barely counts twice.
+static func folk_shade_code() -> String:
+	var c := FOLK_SHADER.replace("render_mode cull_back, specular_disabled;", "render_mode unshaded, blend_mix, cull_back, depth_draw_never, skip_vertex_transform, shadows_disabled;\nglobal uniform vec4 sun_dir;\nglobal uniform vec4 sun_shade;")
+	var cut := c.find("void fragment()")
+	var head := c.substr(0, cut).rstrip(" \n\t}")
+	return head + """
+	vec4 foot = MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0);
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float up = max(w.y - foot.y, 0.0);
+	w = vec3(w.x + sun_dir.x * up, foot.y + 0.05, w.z + sun_dir.y * up);
+	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz * 0.992;
+}
+void fragment() {
+	ALBEDO = vec3(0.02, 0.03, 0.06);
+	ALPHA = (1.0 - sun_shade.r) * 0.48;
+}
+"""
+
 
 const SMOKE_SHADER := """
 shader_type spatial;
@@ -700,6 +724,17 @@ func _dress(look: String, pal: int) -> Color:
 	return WHITE
 
 
+func _folk_shade_mat() -> ShaderMaterial:
+	if not _folk_mat.has_meta("shade"):
+		var m := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = folk_shade_code()
+		m.shader = sh
+		m.set_shader_parameter("paths", _folk_mat.get_shader_parameter("paths"))
+		_folk_mat.set_meta("shade", m)
+	return _folk_mat.get_meta("shade")
+
+
 func _flush() -> void:
 	_folk_mat = ShaderMaterial.new()
 	var sh := Shader.new()
@@ -725,9 +760,22 @@ func _flush() -> void:
 		mi.extra_cull_margin = g["margin"]  # they walk out of their resting box
 		mi.visibility_range_end = 170.0 if g["look"] == "bird" else (85.0 if g["f"] in ["hall", "cellars"] else 120.0)
 		mi.set_meta("keep", true)
+		mi.set_meta("walks", true)
 		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
 		all_mmis.append(mi)
+		if Nature.now and g["look"] != "bird":
+			var sm := MultiMeshInstance3D.new()
+			sm.multimesh = mm
+			sm.material_override = _folk_shade_mat()
+			sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sm.extra_cull_margin = g["margin"] + 2.0
+			sm.visibility_range_end = 45.0
+			sm.set_meta("keep", true)
+			sm.set_meta("walks", true)
+			ch.floors[g["f"]].add_child(sm)
+			sm.global_transform = Transform3D.IDENTITY
+			all_mmis.append(sm)
 		if g["tag"] == "ball":
 			hall_folk.append(mi)
 	for key in bit_groups:
@@ -2031,7 +2079,11 @@ uniform sampler2DArray sheets : source_color, filter_linear_mipmap, repeat_enabl
 varying vec3 tint;
 varying float layer;
 void vertex() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	tint = pow(COLOR.rgb, vec3(1.0 / 2.2));
+#else
 	tint = COLOR.rgb;  // the model's own tint (made linear on import) times the instance tint
+#endif
 	layer = UV2.x + 0.5;
 }
 void fragment() {
@@ -2053,7 +2105,11 @@ render_mode cull_back, specular_disabled;
 uniform float glow = 0.0;
 varying vec3 tint;
 void vertex() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	tint = COLOR.rgb;
+#else
 	tint = pow(COLOR.rgb, vec3(2.2));
+#endif
 }
 void fragment() {
 	ALBEDO = tint;

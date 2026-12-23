@@ -31,6 +31,14 @@ static func fabric(color: Color, rim := 0.55) -> StandardMaterial3D:
 	return m
 
 
+## Phones add light in screen colours, where a strong edge sheen spreads over the whole toy and
+## leaves it one flat colour: less sheen there, and light that falls off round the curves.
+static func rounder(m: StandardMaterial3D) -> void:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		m.rim = minf(m.rim, 0.16)
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+
+
 ## Real fabric on a toy (tools/make_pbr.py): a weave or pile multiplied over the toy's own
 ## colour and, off phones, the fabric's bumps, both mapped round the toy in its own space so
 ## the pattern moves with it. A stronger edge sheen is what makes plush read as plush.
@@ -49,6 +57,7 @@ static func cloth(m: StandardMaterial3D, kind := "fleece", repeats := 7.0) -> vo
 	m.rim_enabled = true
 	m.rim = maxf(m.rim, 0.7)
 	m.rim_tint = 0.5
+	rounder(m)
 
 
 ## A few shells of fuzz grown out over a toy's mesh (desktop only): each shell keeps fewer

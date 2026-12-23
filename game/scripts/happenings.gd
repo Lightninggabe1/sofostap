@@ -239,7 +239,7 @@ func _glow(col: Color, tall: float) -> void:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode unshaded, cull_disabled, blend_add, shadows_disabled, depth_draw_never;
+render_mode unshaded, cull_disabled, blend_add, shadows_disabled, depth_draw_never, fog_disabled;
 uniform vec3 col : source_color;
 void fragment() {
 	ALBEDO = col;

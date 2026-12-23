@@ -114,8 +114,10 @@ func build() -> void:
 	_build_camp()
 	_build_tent()
 	_clutter()
+	nature_start(sun)
 	for f in floors:
 		Perf.merge_static(floors[f])
+	nature_grow(Rect2(-118, -218, 236, 276), floors.values())
 	_make_fade()
 
 	# everyone arrives together in the courtyard; you lead the gate team
@@ -1643,6 +1645,7 @@ func _build_valley() -> void:
 	var water := _mat(Color(0.25, 0.5, 0.65), 0.1, 0.2)
 	var st := _box(f, Vector3(4, 0.04, 90), Vector3(8, 0.025, -140), water, false)
 	st.rotation.y = 0.12
+	Nature.stream(st as MeshInstance3D)
 	_box(f, Vector3(5, 0.25, 5.5), Vector3(10, 0.12, -128), cart)
 	# rocks scattered about
 	var rock := Perf.surface("rock", Color(0.5, 0.48, 0.45), 0.95)
@@ -1826,9 +1829,8 @@ func _build_camp() -> void:
 	_box(f, Vector3(40, 0.03, 30), Vector3(0, 0.02, -8), _mat(Color(0.48, 0.4, 0.3)), false)
 	# the hiding ditch the team starts in, with a hedge in front of it
 	_box(f, Vector3(9, 0.03, 4), Vector3(0, 0.03, 22.5), _mat(Color(0.32, 0.26, 0.2)), false)
-	var hedge := Plush.fabric(Color(0.22, 0.38, 0.2))
-	_box(f, Vector3(4.0, 1.3, 1.0), Vector3(-3.5, 0.65, 20.0), hedge)
-	_box(f, Vector3(4.0, 1.3, 1.0), Vector3(3.5, 0.65, 20.0), hedge)
+	for x in [-3.5, 3.5]:
+		_hedge(f, Vector3(4.0, 1.3, 1.0), Vector3(x, 0, 20.0))
 	_sign(f, "the old ditch", Vector3(0, 1.6, 20.6), 0.0, Color(0.9, 0.95, 0.8), 36)
 	# palisade round the back and sides
 	var stake := _mat(Color(0.42, 0.3, 0.2))
@@ -2015,9 +2017,8 @@ func _build_tent() -> void:
 		var z := -16.0 + i * 2.9
 		_cyl(f, 0.0, 0.25, 2.8, Vector3(-19.0, 1.4, z), stake, 6)
 		_cyl(f, 0.0, 0.25, 2.8, Vector3(19.0, 1.4, z), stake, 6)
-	var hedge := Plush.fabric(Color(0.22, 0.38, 0.2))
-	_box(f, Vector3(1.0, 1.2, 2.5), Vector3(-4.2, 0.6, 12.8), hedge)
-	_box(f, Vector3(1.0, 1.2, 2.5), Vector3(4.2, 0.6, 12.8), hedge)
+	for x in [-4.2, 4.2]:
+		_hedge(f, Vector3(2.5, 1.2, 1.0), Vector3(x, 0, 12.8), PI * 0.5)
 	# the command tent: open at the front, a map table and the iron chest inside
 	var canvas := Plush.fabric(Color(0.58, 0.6, 0.66))
 	_box(f, Vector3(10, 4.0, 0.2), Vector3(0, 2.0, -12.0), canvas)

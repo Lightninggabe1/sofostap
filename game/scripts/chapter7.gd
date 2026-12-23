@@ -118,8 +118,10 @@ func build() -> void:
 	hall_block = land.block(Vector3(4.0, 4.0, 1.0), Land.HALL + Vector3(0, 2, Land.HALL_D * 0.5))
 	if OS.get_environment("SOFO_ZFIGHT") != "":
 		Scans.zfights(floors)
+	nature_start(night.moon)
 	if OS.get_environment("SOFO_SOLIDAUDIT") == "":
 		Perf.merge_static(floors[F], 64.0)
+		nature_grow(Rect2(-75, -190, 150, 340), [floors[F]])
 	_make_fade()
 	var k := 0
 	for id in ALL:

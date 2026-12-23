@@ -26,6 +26,7 @@ static func plushify(node: Node, fabric := "fleece") -> void:
 			m.rim_enabled = true
 			m.rim = 0.6
 			m.rim_tint = 0.4
+			Plush.rounder(m)
 			m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 			m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			m.cull_mode = BaseMaterial3D.CULL_BACK

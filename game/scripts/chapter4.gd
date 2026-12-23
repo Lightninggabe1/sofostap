@@ -110,8 +110,10 @@ func build() -> void:
 	_build_ridge()
 	_clutter()
 	# only three lamps on the whole map, so big merge cells are fine: far fewer draw calls
+	nature_start(sun)
 	for f in floors:
 		Perf.merge_static(floors[f], 64.0)
+	nature_grow(Rect2(-120, -90, 250, 200), floors.values())
 	_make_fade()
 	# everyone's home: they start together in the courtyard
 	var order := ["ellen", "littlebright", "sophie", "bruno", "sheepy", "rudolph", "thor", "hedwig", "william", "snorlax", "chockles", "vanilia", "paddington"]

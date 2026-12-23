@@ -144,7 +144,6 @@ class PeaceFields extends "res://scripts/fields6.gd":
 		_crash_field()
 		_middle_field()
 		_lookout()
-		_wheat_fringe()
 		# the harvest: farmers working the edge of the wheat
 		for q in [[Vector3(6.0, 0, 31.6), 0.0], [Vector3(16.0, 0, 31.4), 0.3], [Vector3(-9.0, 0, 7.0), PI]]:
 			L.folk(F, "gardener", q[0], q[1], L.WORK, L.CHOP)
@@ -173,6 +172,10 @@ func build() -> void:
 	sky.build()
 	lap("day.build")
 	env = day.env
+	Perf.pbr = true  # real grass, stone and boards, and sunny: no puddles
+	Perf.lite = main.lite
+	Perf.dry = true
+	nature_start(day.sun)
 	_make_areas()
 	lap("_make_areas")
 	_build_land()
@@ -182,11 +185,14 @@ func build() -> void:
 	lap("_lanterns")
 	Perf.merge_static(floors[F], 128.0, true)
 	lap("Perf.merge_static")
+	_grow_nature()
+	lap("_grow_nature")
 	_make_fade()
 	_grow_plants()
 	lap("_grow_plants")
 	_hide_buttons()
 	_place_friends()
+	nature.others = func() -> Array: return friends.values().map(func(q): return q.get("node"))
 	lap("_place_friends")
 	room = RoomScript.new(self)
 	add_child(room)
@@ -233,6 +239,24 @@ func _build_land() -> void:
 	preload("res://scripts/palace6.gd").new(self).build()
 	lap("palace6")
 	stairs[F] = Vector3(0, 0, 106)
+	_horizon()
+
+
+## Rolling hills all round, so the fields end in country and not in a ruled line: low green ones
+## close by, blue-grey ones behind them to the north and west (the way to Quincer).
+func _horizon() -> void:
+	var near := Perf.surface("grass", Color(0.36, 0.5, 0.27), 0.95)
+	var far := Perf.surface("grass", Color(0.33, 0.44, 0.36), 0.95)
+	for h in [[-225, -120, 62, 20], [-240, -20, 74, 26], [-222, 80, 60, 17], [-232, 170, 70, 24], [228, -150, 66, 22], [236, -50, 72, 18], [224, 50, 60, 25], [240, 150, 76, 21],
+			[-150, 268, 62, 19], [-50, 284, 74, 24], [60, 272, 62, 17], [160, 280, 74, 23], [-130, -300, 66, 25], [-20, -330, 84, 34], [110, -306, 70, 24], [215, -262, 62, 28], [-215, -240, 64, 30]]:
+		_peak(F, Vector3(h[0], -1.5, h[1]), h[2], h[3], near, int(absf(h[0] + h[1])))
+	for h in [[-340, -250, 110, 70], [-190, -410, 120, 82], [-40, -450, 130, 95], [120, -430, 120, 76], [-370, -60, 110, 62], [-360, 130, 110, 54], [350, -200, 110, 58], [360, 40, 110, 50]]:
+		_peak(F, Vector3(h[0], -3.0, h[1]), h[2], h[3], far, int(absf(h[0])))
+
+
+## Which part of the world gets real grass and shadows (nature.gd).
+func _grow_nature() -> void:
+	nature_grow(Rect2(-150, -200, 300, 400), [floors[F]])
 
 
 func _spawn_toy(id: String, pos: Vector3, slot: int):
@@ -1290,3 +1314,8 @@ func _leg_check(what: String, a: Vector3, b: Vector3) -> void:
 
 func run_test(folder: String) -> void:
 	await preload("res://scripts/roam_test.gd").new().run(self, folder)
+
+
+func _exit_tree() -> void:
+	Perf.pbr = false  # the next level picks its own surfaces
+	Perf.dry = false

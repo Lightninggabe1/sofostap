@@ -211,7 +211,7 @@ func _ricks() -> void:
 
 func _pond() -> void:
 	var c := Vector3(-68, 0, 22)
-	ch._cyl(F, 3.6, 3.6, 0.06, c + Vector3(0, 0.04, 0), land.m("water"), 20, false)
+	ch._cyl(F, 3.6, 3.6, 0.06, c + Vector3(0, 0.04, 0), land.m("pool"), 20, false)
 	for k in 18:
 		var a := k * TAU / 18.0 + randf_range(-0.1, 0.1)
 		if k % 6 == 2:

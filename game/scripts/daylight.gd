@@ -20,6 +20,7 @@ const KEYS := [
 
 var env: Environment
 var sun: DirectionalLight3D
+var fill: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var clock := 0.62
 var running := true
@@ -119,6 +120,11 @@ void sky() {
 	sun.shadow_enabled = not lite
 	sun.directional_shadow_max_distance = 60.0
 	parent.add_child(sun)
+	fill = DirectionalLight3D.new()  # sky light from the other side: rounds off whatever faces away from the sun
+	fill.shadow_enabled = false
+	fill.light_specular = 0.0
+	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	parent.add_child(fill)
 	fireflies = CPUParticles3D.new()
 	var fm := SphereMesh.new()
 	fm.radius = 0.022
@@ -206,6 +212,11 @@ func apply() -> void:
 		env.ambient_light_energy *= 1.0 + 0.15 * cloud
 		env.fog_light_color = env.fog_light_color.lerp(slate.lightened(0.12), cloud * 0.85)
 	env.fog_density = 0.0028 + 0.0035 * cloud
+	fill.look_at_from_position(Vector3(-from.x, 0.55, -from.z) * 50.0, Vector3.ZERO)
+	fill.light_color = env.ambient_light_color
+	fill.light_energy = 0.3 * (1.0 - 0.5 * cloud)
+	fill.visible = not indoors
+	env.ambient_light_energy *= 0.86
 	sun.visible = not indoors
 	if indoors:
 		env.ambient_light_color = Color(1.0, 0.86, 0.7)

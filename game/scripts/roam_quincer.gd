@@ -268,6 +268,10 @@ const KING := ["More gravy! No, not for me. For the TABLE. It looks hungry.", "A
 var _king_line := 0
 
 
+func _grow_nature() -> void:
+	nature_grow(Rect2(-118, -218, 236, 276), [floors[F]] + valley.floors.values())
+
+
 func _fixed_spots() -> void:
 	super()
 	_spot("king", F, Vector3(0, 0, 9.8), "KING ALDWYN", "Talk to the king", "", 0.2,

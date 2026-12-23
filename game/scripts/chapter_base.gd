@@ -625,6 +625,32 @@ func _box(f: String, size: Vector3, local: Vector3, mat: Material, solid := true
 	mi.global_position = origin[f] + local
 	return mi
 
+## Real grass, sun shadows and soft shadows under everyone (nature.gd). nature_start goes before
+## the areas are merged, nature_grow after; land is the ground it covers, seen from above.
+var nature: Nature
+
+func nature_start(the_sun: DirectionalLight3D) -> void:
+	nature = Nature.new(the_sun, main.lite)
+	add_child(nature)
+
+
+func nature_grow(area: Rect2, roots: Array) -> void:
+	nature.toys = main.toys
+	nature.grow(area)
+	for r in roots:
+		nature.cast(r)
+
+
+## A clipped hedge (along x before the turn) standing at local, solid.
+func _hedge(f: String, size: Vector3, local: Vector3, yaw := 0.0) -> void:
+	var body: Node3D = _box(f, size, local + Vector3(0, size.y * 0.5, 0), Nature.hedge_mat())
+	body.rotation.y = yaw
+	for mi in [body] + body.find_children("*", "MeshInstance3D", true, false):
+		if mi is MeshInstance3D:
+			mi.mesh = Nature.hedge(size)
+			mi.position.y -= size.y * 0.5
+
+
 ## A far hill or mountain for the horizon (no collision): a dome of rings, its outline and
 ## slopes broken up by noise into ridges and gullies, so it doesn't read as a cone. `flat`
 ## takes the top off (a headland); the material is mapped in world space, so real rock and

@@ -125,8 +125,10 @@ func build() -> void:
 	_starting_fires()
 	if OS.get_environment("SOFO_ZFIGHT") != "":
 		Scans.zfights(floors)
+	nature_start(storm.sun)
 	if OS.get_environment("SOFO_SOLIDAUDIT") == "":
 		Perf.merge_static(floors[F], 128.0, true)  # big cells, plain colours baked together: fewer draw calls on a phone
+		nature_grow(Rect2(-150, -200, 300, 400), [floors[F]])
 	_make_fade()
 	# everyone starts on the palace wall-walk and in the gate for the opening
 	var k := 0

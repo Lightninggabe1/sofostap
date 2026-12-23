@@ -269,6 +269,10 @@ const QUEEN := ["Your toys float. I find that very trusting of you.", "The city 
 var _queen_line := 0
 
 
+func _grow_nature() -> void:
+	nature_grow(Rect2(-95, -145, 200, 185), [floors[F]] + bay.floors.values())
+
+
 func _fixed_spots() -> void:
 	super()
 	_spot("queen", F, Vector3(-7.4, 0, -29.8), "QUEEN MARESSA", "Talk to the Tide-Queen", "", 0.2,

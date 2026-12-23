@@ -364,7 +364,7 @@ func _shack() -> void:
 
 func _deep_wood() -> void:
 	# the stream, with stepping stones where the track crosses
-	ch._box(F, Vector3(146, 0.06, 4.0), Vector3(0, 0.0, STREAM_Z), m("water"), false)
+	Nature.stream(ch._box(F, Vector3(146, 0.06, 4.0), Vector3(0, 0.0, STREAM_Z), m("water"), false) as MeshInstance3D, Color(0.04, 0.12, 0.16), Color(0.16, 0.3, 0.32))
 	for k in 5:
 		ch._cyl(F, 0.55, 0.65, 0.3, Vector3(2.0 + k * 0.9 - 1.8, 0.12, STREAM_Z - 1.6 + k * 0.8), m("stone"), 8, false)
 	# the fallen giant: a long log you can walk along
