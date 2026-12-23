@@ -133,8 +133,15 @@ func _grow_nature() -> void:
 # ---------- the enemies ----------
 
 ## foes7.gd asks the chapter's land for bark and bone.
+## A ghost can be hit by lamplight, or while it's swinging at you: jobs put them where there's no lamp.
 func hit_passes(e) -> bool:
-	return e.has_meta("ghost") and not night.lit_at(e.global_position)
+	if e.state in [e.S.WINDUP, e.S.ATTACK, e.S.RECOVER, e.S.STAGGERED, e.S.BLAST]:
+		return false
+	if not e.has_meta("ghost") or night.lit_at(e.global_position):
+		return false
+	if randf() < 0.3:
+		FX.number(e.global_position + Vector3(0, 1.4, 0), "WAIT FOR ITS SWING", Color(0.7, 0.8, 1.0))
+	return true
 
 
 func harden(e) -> Node:
@@ -203,6 +210,12 @@ func _gnaw_tick() -> void:
 
 func boss_text() -> Array:
 	return ["OLD GNAW", "He was here before the trees. Don't trade blows with him"]
+
+
+func practice_foe(look: String, at: Vector3):
+	var e = harden(foes.beast(at, 0) if look == "beast" else super._wilden(at, 0, "melee"))
+	e.set_meta("boss", true)  # he doesn't carry anyone off
+	return e
 
 
 func _pack_foe(kind: String, at: Vector3, beat: Array) -> Node:

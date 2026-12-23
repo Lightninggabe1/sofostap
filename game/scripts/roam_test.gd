@@ -41,10 +41,27 @@ func run(chapter, folder: String) -> void:
 		if "pack_t" in ch:  # Orlov's packs would be counted as a job's leftovers
 			ch.pack_t = 1e9
 		await _jobs(folder)
+	if part == "g":  # a picture in letters of where there's room to drive (each letter 4 m)
+		var sp: PhysicsDirectSpaceState3D = ch.get_world_3d().direct_space_state
+		var box := PhysicsShapeQueryParameters3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(4, 1.6, 4)
+		box.shape = sh
+		box.collision_mask = 1
+		for z in range(-140, 176, 4):
+			var line := ""
+			for x in range(-92, 93, 4):
+				var at: Vector3 = ch.origin[ch.F] + Vector3(x, 1.3, z)
+				box.transform = Transform3D(Basis.IDENTITY, at)
+				var under := sp.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 4, 0), 1))
+				line += "#" if not sp.intersect_shape(box, 1).is_empty() else (" " if under.is_empty() else ("." if absf(under["position"].y) < 0.12 else "o"))
+			print("GRID %5d %s" % [z, line])
 	if part == "k":
 		await _pack_fights()
 	if part in ["", "d"]:
 		await _games(folder)
+	if part in ["", "d", "r"] and ch.games.race.here(ch.kingdom()):
+		await _race_test(folder)
 	if part in ["", "e"]:
 		await _extras(folder)
 	if part == "e":
@@ -53,6 +70,105 @@ func run(chapter, folder: String) -> void:
 		await _room(folder)
 	print("ROAM DONE %d checks, %d failed" % [checks, fails])
 	tree.quit(1 if fails else 0)
+
+
+## A whole race, steered by looking a little way ahead, as a careful player would.
+func _race_test(folder: String) -> void:
+	var g = ch.games
+	var x = g.race
+	var tight := ""
+	var ball := PhysicsShapeQueryParameters3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 1.3
+	ball.shape = sh
+	ball.collision_mask = 1
+	for i in int(x.length):
+		ball.transform = Transform3D(Basis.IDENTITY, x.point(i) + Vector3(0, 1.5, 0))
+		if not ch.get_world_3d().direct_space_state.intersect_shape(ball, 1).is_empty():
+			tight += "%d(%s) " % [i, x.point(i).snapped(Vector3.ONE)]
+	_ok(tight == "", "the track is clear all round (%.0f m) %s" % [x.length, tight])
+	var gold := Stash.gold()
+	g.start_race()
+	await ch._t_wait(1.0)
+	await _shot(folder, "race_start")
+	var t := 0.0
+	var shots := [30.0, 100.0, 180.0, 330.0]
+	var places: Array = []
+	var top := 0.0
+	while g.kind == "race" and t < 200.0:
+		await ch.get_tree().process_frame
+		t += 1.0 / 60.0
+		if x.cars.is_empty():
+			continue
+		var c: Dictionary = x.cars[0]
+		var to: Vector3 = x.point(c["s"] + 7.0) - c["body"].global_position
+		x.auto = Vector2(clampf(-2.6 * angle_difference(x.yaw, atan2(-to.x, -to.z)), -1.0, 1.0), 0.0)
+		if x.nectar >= 1.0 and absf(x.auto.x) < 0.15 and OS.get_environment("SOFO_SLOW") == "":
+			x.press("boost")
+		top = maxf(top, x.speed)
+		if not shots.is_empty() and x.raced(c) > shots[0]:
+			shots.pop_front()
+			await _shot(folder, "race_%d" % (4 - shots.size()))
+		if places.is_empty() or places[-1] != c["place"]:
+			places.append(c["place"])
+	x.auto = Vector2.INF
+	_ok(g.kind == "" and Stash.d["best"].has("race_fields") and Stash.gold() > gold, "race finished in %.1fs, top speed %.0f, places %s" % [float(Stash.d["best"].get("race_fields", 0)), top, places])
+	_ok(ch.main.player.visible and ch.main.camera_rig.target == ch.main.player and ch.main.camera_rig.drive == 0.0 and x.cars.is_empty(), "out of the car, everything put back")
+	g.start_race()
+	await ch._t_wait(4.0)
+	x.auto = Vector2(1.0, 0.0)  # drives off the track on purpose
+	await ch._t_wait(6.0)
+	x.auto = Vector2.INF
+	_ok((x.point(x.cars[0]["s"]) - x.cars[0]["body"].global_position).length() < 25.0, "never lost for long")
+	g.stop("Another time")
+	await ch._t_wait(0.5)
+
+
+## A lesson from start to end, doing what it asks: rolling, blocking, hitting back.
+func _lesson_test(folder: String, g) -> void:
+	var which: String = g.lesson.here(ch.kingdom())
+	var gold := Stash.gold()
+	_ok(str(ch.suggestion()[0]).contains("how to fight") or ch.director.finished() > 0, "a newcomer is sent to the lesson first")
+	g.start_lesson(which)
+	var p = ch.main.player
+	var t := 0.0
+	var seen := {}
+	var health: float = p.hp
+	while g.kind == "lesson" and t < 150.0:
+		await ch.get_tree().process_frame
+		t += 1.0 / 60.0
+		var s: Dictionary = g.lesson.step()
+		var e = g.lesson.foe
+		p.touch_block = false
+		p.move_input = Vector2.ZERO
+		if s.is_empty() or e == null or not is_instance_valid(e):
+			continue
+		if OS.get_environment("SOFO_TRACE") != "" and Engine.get_physics_frames() % 30 == 0:
+			print("LESSON ", s["say"], " foe ", e.state, " at ", e.global_position.snapped(Vector3.ONE * 0.1), " me ", p.state, " ", p.global_position.snapped(Vector3.ONE * 0.1), " tokens ", ch.main.tokens_used, " ", p.tally, " aims at me: ", e.player == p)
+		if not seen.has(s["say"]):
+			seen[s["say"]] = true
+			await _shot(folder, "lesson_%d" % seen.size())
+		var to: Vector3 = e.global_position - p.global_position
+		to.y = 0.0
+		ch.main.camera_rig.yaw = atan2(-to.x, -to.z)
+		if to.length() > 1.8:
+			p.move_input = Vector2(0, -1)
+		match s["what"]:
+			"hits":
+				p.press("light")
+			"block":
+				p.touch_block = to.length() < 3.5
+			"beaten":
+				p.press("finisher" if p.finisher_target else "heavy")
+			_:
+				if e.state == e.S.ATTACK or (e.is_winding_up() and e.state_t > e.windup_time - 0.03):
+					p.press("dodge")
+	p.touch_block = false
+	p.move_input = Vector2.ZERO
+	_ok(g.kind == "" and g.lesson.learnt(which) and Stash.gold() > gold, "%s's lesson finished in %.0fs, every step (%d)" % [which, t, seen.size()])
+	_ok(p.hp >= health and ch.main.toys.all(func(q): return q.process_mode == Node.PROCESS_MODE_INHERIT), "nobody was hurt and everyone's back")
+	await ch._t_wait(1.0)
+	_ok(g.lesson.foe == null and ch._area_enemies(ch.F).all(func(e): return e.drill.is_empty()), "the practice soldier's gone")
 
 
 ## The bot really fights packs (SOFO_PART=k, SOFO_PACK=<id> for one): how much each one hurts.
@@ -422,6 +538,8 @@ func _games(folder: String) -> void:
 			await tree.process_frame
 			await tree.process_frame
 		_ok(Stash.d["best"].has("run_" + r[0]), "lantern run %s (%.0f m, gold %.1f s, silver %.1f s)" % [r[0], g.run_length(r), g.run_times(r)[0], g.run_times(r)[1]])
+	if g.lesson.here(ch.kingdom()) != "":
+		await _lesson_test(folder, g)
 	await ch._t_wait(1.0)
 	g.start_hide()
 	for off in [Vector3(4, 0.1, 0), Vector3(-4, 0.1, 0), Vector3(0, 0.1, 4), Vector3(0, 0.1, -4)]:  # a side with ground (Balaria has a lot of sea)
@@ -571,6 +689,9 @@ func _job(row: Dictionary, tier: int, folder: String) -> void:
 			said = ch.director.t
 			for e in ch.director._alive():
 				print("LONG t=%.0f wave %d %s at %s hp %.0f state %s · toys %s" % [said, ch.director.wave, e.kind, str(e.global_position.snapped(Vector3.ONE * 0.1)), e.hp, str(e.get("state")), str(ch.main.toys.map(func(z): return "%s%s hp%d" % ["*" if z == ch.main.player else "", str(z.global_position.snapped(Vector3.ONE * 0.1)), int(z.hp)]))])
+		if OS.get_environment("SOFO_TRACE") != "" and ch.director.t > 60.0 and Engine.get_physics_frames() % 90 == 0:
+			for e in ch.director._alive():
+				print("LEFT %s ghost %s tough %.2f state %d t %.1f hp %.0f/%.0f at %s vis %s carried %s unaware %s · toys %s" % [e.kind, e.has_meta("ghost"), e.tough, e.state, e.state_t, e.hp, e.max_hp, e.global_position.snapped(Vector3.ONE * 0.1), e.is_in_group("enemies"), ch.foes.carried.has(e), e.unaware, ch.main.toys.map(func(q): return [q.global_position.snapped(Vector3.ONE * 0.1), int(q.hp)])])
 		match row["type"]:
 			"exterminate", "defend":
 				if quick and t > 2.0:

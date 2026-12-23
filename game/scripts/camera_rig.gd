@@ -21,6 +21,7 @@ var arm: SpringArm3D
 var noise_t := 0.0
 var since_look := 99.0
 var fov_kick := 0.0
+var drive := 0.0  # 1 behind the wheel of a Papillon: further back, straight behind, no shoulder
 var tip: Node3D  # where the spring arm says the camera should be; the camera eases toward it
 var combat := 0.0  # 0..1, eased
 var combat_check := 0.0
@@ -96,26 +97,29 @@ func _process(delta: float) -> void:
 				combat_want = 1.0
 				break
 	combat = lerpf(combat, combat_want, 1.0 - exp(-(2.5 if combat_want > combat else 0.8) * delta))
+	if drive > 0.0:
+		combat_want = 0.0
 	var fl: float = target.get("flow") if target and target.get("flow") != null else 0.0
-	speed_fx = lerpf(speed_fx, fl, 1.0 - exp(-3.0 * delta))
-	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx
+	if drive <= 0.0:
+		speed_fx = lerpf(speed_fx, fl, 1.0 - exp(-3.0 * delta))
+	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx + 2.4 * drive
 	if target:
-		var goal := target.global_position + Vector3(0, PIVOT_H, 0)
+		var goal := target.global_position + Vector3(0, PIVOT_H + 0.35 * drive, 0)
 		if target.get("wallrun_t") != null and float(target.get("wallrun_t")) > 0.0:
 			goal += (target.get("wall_n") as Vector3) * 1.2  # wall-running: stand off the wall, not squashed into it
-		global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
+		global_position = global_position.lerp(goal, 1.0 - exp(-(12.0 + 14.0 * drive) * delta))
 		_follow(delta)
 	rotation = Vector3(0, yaw, 0)
 	arm.rotation = Vector3(pitch, 0, 0)
 	var want := tip.global_transform
-	var k := 1.0 - exp(-14.0 * delta)
+	var k := 1.0 - exp(-(14.0 + 10.0 * drive) * delta)
 	cam.global_transform = Transform3D(want.basis, cam.global_position.lerp(want.origin, k)) if cam.global_position.distance_to(want.origin) < 6.0 else want
 	trauma = maxf(trauma - delta * 1.6, 0.0)
 	fov_kick = lerpf(fov_kick, 0.0, 1.0 - exp(-4.0 * delta))
 	cam.fov = 62.0 + 4.0 * combat + 12.0 * speed_fx - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
-	cam.h_offset = SHOULDER + sin(noise_t * 1.3) * 0.14 * s
+	cam.h_offset = SHOULDER * (1.0 - drive) + sin(noise_t * 1.3) * 0.14 * s
 	cam.v_offset = cos(noise_t * 1.7) * 0.11 * s
 	cam.rotation.z = sin(noise_t * 0.9) * 0.035 * s
 

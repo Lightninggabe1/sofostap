@@ -56,6 +56,7 @@ var ice_block: MeshInstance3D
 var max_hp := 40.0
 var hp := 40.0
 var fierce := false  # Orlov: light hits don't stop it, swings come early or late, and often in twos and threes
+var drill: Array = []  # a lesson: only these attacks (["none"]: he just stands there)
 var tough := 0.0  # > 0: a finisher or a takedown only takes this share of its health
 var finish_bite := 0.12  # how much of a boss a finisher takes while a phase floor holds him
 var hp_floor := 0.0  # bosses: can't drop below this until the chapter lowers it (phases)
@@ -335,7 +336,7 @@ func _physics_process(delta: float) -> void:
 				think_t -= delta
 				if think_t <= 0.0:
 					think_t = randf_range(0.2, 0.6)
-					if panic_t <= 0.0 and main.request_token():
+					if panic_t <= 0.0 and drill != ["none"] and main.request_token():
 						has_token = true
 						_start_windup(_pick_move(dist))
 					elif randf() < 0.3:
@@ -439,6 +440,8 @@ func _start_windup(m := "swing") -> void:
 
 ## Choose an attack for this turn, by rank and distance.
 func _pick_move(dist: float) -> String:
+	if not drill.is_empty():
+		return drill.pick_random()
 	if kind == "shield":
 		return "bash" if dist > 1.8 else "swing"
 	match rank:

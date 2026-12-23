@@ -93,6 +93,11 @@ func boss(at: Vector3):
 	return thornknight(at)
 
 
+## Who you practise on in a lesson (lesson.gd).
+func practice_foe(_look: String, at: Vector3):
+	return super._wilden(at, 0, "melee")
+
+
 func boss_text() -> Array:
 	return ["THORNKNIGHT", "Wait for the slow swing, then hit back"]
 
@@ -890,7 +895,7 @@ func _process(delta: float) -> void:
 		_warnings_tick(delta)
 		_loud_tick()
 	if room.editing or games.on():
-		if games.on() and games.kind != "fish":
+		if games.on() and not games.kind in ["fish", "lesson"]:
 			_follow_tick(delta)
 		for s in spots:
 			(s["label"] as Node3D).visible = false
@@ -1152,6 +1157,10 @@ func _refresh_objective() -> void:
 ## What to do next, for anyone who isn't sure: [words, where].
 func suggestion() -> Array:
 	if director.finished() == 0:
+		var teach: String = games.lesson.here(kingdom())
+		if teach != "" and not games.lesson.learnt(teach):
+			var L: Dictionary = games.lesson.LESSONS[teach]
+			return ["%s will show you how to fight" % str(L["who"]).capitalize(), L["spot"]]
 		return ["Take a job from the notice board", BOARD]
 	if int(Stash.d["brewed"]) == 0 and kingdom() == "glenwood":
 		for id in R.POTION_ORDER:
@@ -1288,6 +1297,12 @@ func _spawn_check() -> void:
 		pts["hide_%d" % R.HIDES.find(h)] = h[0]
 	for f in R.FISH_SPOTS:
 		pts["fish_" + f[0]] = f[1]
+	if games.lesson.here(kingdom()) != "":
+		var L: Dictionary = games.lesson.LESSONS[games.lesson.here(kingdom())]
+		pts["lesson"] = L["spot"]
+		pts["lesson_ring"] = L["ring"]
+		pts["lesson_you"] = L["ring"] + Vector3(0, 0, 3.4)
+		pts["lesson_mates"] = L["ring"] + Vector3(-5.6, 0, 2.0)
 	pts["hide_host"] = R.HIDE_HOST + Vector3(0.6, 0, -1.0)
 	for run in R.RUNS:
 		pts["run_%s_start" % run[0]] = run[2] + Vector3(-1.4, 0, 0.6)

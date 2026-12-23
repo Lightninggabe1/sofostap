@@ -88,3 +88,21 @@ Gabriel's rules (2026-12-23): the most Soulslike place in the game **in difficul
 - **Rare plants**: wolfmoss, ghostcap, dragonthorn. They grow back in 4 minutes (2.5 elsewhere), always in the same places, and a pack's drop is certain, never a dice roll. The three potions made from them are the strongest in the game and work in every kingdom.
 - **Fog** is `gloom` in `daylight.gd`: every hour, every weather, no moon or stars. The world test checks all 24 hours.
 - **Measuring difficulty**: `SOFO_PART=k` (one pack: `SOFO_PACK=yard`) and `SOFO_PART=b SOFO_FIGHT=1 SOFO_JOB=<id>` make the test bot really fight and print the damage. The bot never dodges. It should scrape through the outer packs and lose in the castle yard and to Old Gnaw; if it beats those two, they're too easy.
+
+- Ghosts can be hit by lamplight or while they swing. (Before 2026-12-23 one could spawn away from every lamp and a job could never end.)
+
+## Papillon racing: the rough test (2026-12-23)
+Roadmap Phase 6's first step, in `race.gd`. A signpost in Glenwood's front fields starts it.
+- One track (Glenwood Fields, 323 m), three laps, about a minute, against the other two toys in your squad.
+- The car goes by itself. You steer, brake (stick down), BOOST and FLUTTER (a hop). Flowers fill nectar;
+  a boost drinks one of your three petals. Golden flowers are up high: flutter to reach them.
+- Rivals keep to the track, boost now and then, and ease off or push a little so it stays close.
+- Pays 60, 35 or 15 gold. Your best time is saved.
+- **Waiting for Gabriel:** the toys' ages. Until then every toy may drive. The look, the names BOOST, FLUTTER
+  and nectar, and the track are proposals.
+- A new track is a row in `TRACKS`: points, flowers, start.
+
+## Fighting lessons (2026-12-23)
+`lesson.gd`. Bruno by the palace gate teaches hitting, rolling, blocking, red swings and finishers. Dragon in
+Orlov Forest teaches late swings, last-moment rolls and double swings. The practice enemy does no damage and
+you can't fail. 40 and 60 gold the first time. Their lines are proposals.

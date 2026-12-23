@@ -395,6 +395,7 @@ var invuln := 0.0
 var combo := 0
 var combo_timer := 0.0
 var dodge_dir := Vector3.ZERO
+var tally := {}  # what became of the hits that came at us: dodged, perfect, block, parry, hit (lessons read it)
 var face_yaw := 0.0
 var finisher_target: Node3D = null
 var finisher_victim = null
@@ -1630,6 +1631,16 @@ func _state_dodge() -> void:
 
 ## Called by enemies. Returns what happened so the enemy can react.
 func receive_hit(dmg: float, attacker, unblockable: bool) -> String:
+	var perfect := invuln > 0.0 and state == S.DODGE and state_t < PERFECT_WINDOW
+	var what := _receive_hit(dmg, attacker, unblockable)
+	if what == "hit" and is_blocking() and not unblockable:
+		what = "block"  # (only for the count: the enemy still hears "hit")
+	var key := "perfect" if perfect else what
+	tally[key] = int(tally.get(key, 0)) + 1
+	return "hit" if what == "block" else what
+
+
+func _receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 	if state == S.KO:
 		return "none"
 	var head := global_position + Vector3(0, 1.3, 0)

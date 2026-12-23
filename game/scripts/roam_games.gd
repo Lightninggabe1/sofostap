@@ -5,6 +5,8 @@ extends Node3D
 const R := preload("res://scripts/roam_data.gd")
 
 var ch  # roam.gd
+var lesson  # lesson.gd
+var race  # race.gd
 var kind := ""  # "", "run", "hide", "fish"
 var t := 0.0
 # lantern run
@@ -38,7 +40,35 @@ func on() -> bool:
 	return kind != ""
 
 
+func start_race() -> void:
+	kind = "race"
+	race.start()
+	ch._refresh_objective()
+
+
+func start_lesson(id: String) -> void:
+	kind = "lesson"
+	lesson.start(id)
+	ch._refresh_objective()
+	SFX.play("ui_order")
+
+
 func build() -> void:
+	lesson = load("res://scripts/lesson.gd").new(ch)
+	add_child(lesson)
+	race = load("res://scripts/race.gd").new(ch)
+	add_child(race)
+	if race.here(ch.kingdom()):
+		race.build()
+		var at: Vector3 = race.track["post"]
+		_post(at, Color(1.0, 0.55, 0.8))
+		ch._spot("race", ch.F, at + Vector3(0.6, 0, 1.2), "PAPILLON RACE", "Race: " + race.track["name"], "", 0.3,
+			func() -> bool: return not ch.director.busy() and ch._near(at, 18.0), start_race, Color(1.0, 0.6, 0.85))
+	var which: String = lesson.here(ch.kingdom())
+	if which != "":
+		var L: Dictionary = lesson.LESSONS[which]
+		ch._spot("lesson", ch.F, L["spot"], "LEARN TO FIGHT" if which == "bruno" else "LEARN THEIR SWINGS", L["name"], "", 0.3,
+			func() -> bool: return not ch.director.busy() and ch._near(L["spot"], 14.0), func() -> void: start_lesson(which), Color(0.7, 1.0, 0.75))
 	for r in R.RUNS:
 		_post(r[2], Color(1.0, 0.76, 0.36))
 		var rid: String = r[0]
@@ -432,11 +462,19 @@ func tick(delta: float) -> void:
 			_hide_tick(delta)
 		"fish":
 			_fish_tick(delta)
+		"lesson":
+			lesson.tick(delta)
+		"race":
+			race.tick(delta)
 
 
 func stop(why := "") -> void:
 	var was := kind
 	kind = ""
+	if was == "lesson":
+		lesson.stop()
+	elif was == "race":
+		race.stop()
 	for n in rings:
 		(n as Node).queue_free()
 	rings.clear()
@@ -450,7 +488,7 @@ func stop(why := "") -> void:
 	line_mi = null
 	if why != "":
 		ch.main.hud.show_banner("ANOTHER TIME", why, 2.0)
-	ch._rearm_soon({"run": "run_" + (str(run[0]) if not run.is_empty() else ""), "hide": "hide", "fish": "fish_" + (str(spot[0]) if not spot.is_empty() else "")}.get(was, ""), 0.6)
+	ch._rearm_soon({"run": "run_" + (str(run[0]) if not run.is_empty() else ""), "hide": "hide", "lesson": "lesson", "race": "race", "fish": "fish_" + (str(spot[0]) if not spot.is_empty() else "")}.get(was, ""), 0.6)
 	Stash.save()
 	ch._refresh_objective()
 
@@ -463,16 +501,24 @@ func objective() -> String:
 			return "Hide and seek · %d still hiding" % hidden.size()
 		"fish":
 			return "Fishing · walk away to stop"
+		"lesson":
+			return lesson.objective()
+		"race":
+			return race.objective()
 	return ""
 
 
 func goal() -> Variant:
+	if kind == "race":
+		return race.goal()
 	return rings[ring_i].global_position if kind == "run" and ring_i < rings.size() else null
 
 
 ## hud.gd asks here first about every finger that goes down (it owns the touches).
 func touched(p: Vector2) -> bool:
 	var sz := get_viewport().get_visible_rect().size
+	if kind == "race":
+		return race.touched(p, sz)
 	if kind != "fish" or p.x < sz.x * 0.4 or p.y < sz.y * 0.2:
 		return false
 	tap()
@@ -480,6 +526,10 @@ func touched(p: Vector2) -> bool:
 
 
 func _input(e: InputEvent) -> void:
+	if kind == "race" and not ch.main.hud.menu_open and not get_tree().paused and e is InputEventKey and e.pressed and not e.echo:
+		if race.key(e.physical_keycode):
+			get_viewport().set_input_as_handled()
+		return
 	if kind != "fish" or ch.main.hud.menu_open or get_tree().paused:
 		return
 	var hit := false
@@ -495,6 +545,8 @@ func _input(e: InputEvent) -> void:
 func draw(hud, sz: Vector2) -> void:
 	var u: float = hud.u
 	match kind:
+		"race":
+			race.draw(hud, sz)
 		"run":
 			if count > 0.0:
 				hud._text(Vector2(0, sz.y * 0.42), str(ceili(count)), int(90 * u), hud.GOLD, HORIZONTAL_ALIGNMENT_CENTER, sz.x)

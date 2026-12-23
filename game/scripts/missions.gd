@@ -417,10 +417,21 @@ func _strays(delta: float) -> void:
 		var close: bool = d < (12.0 if e.kind == "ranged" else 6.0) and _sees(e.global_position, who.global_position)
 		if close or d < e.get_meta("near", INF) - 1.0:
 			lost = 0.0  # fighting, or on the way
+			if close:
+				e.set_meta("fetched", 0)
 			e.set_meta("near", d)
 		if lost > 10.0:
 			lost = 0.0
 			e.set_meta("near", INF)
+			e.set_meta("fetched", int(e.get_meta("fetched", 0)) + 1)
+			if int(e.get_meta("fetched")) > 4 and not e.has_meta("boss"):  # it can't get to you or you to it: a job must never go on for ever
+				print("GAVE UP %s ghost %s state %d hp %.0f at %s" % [e.kind, e.has_meta("ghost"), e.state, e.hp, e.global_position.snapped(Vector3.ONE * 0.1)])
+				FX.puff(e.global_position + Vector3(0, 0.5, 0), ch.PUFF, 14, 0.06)
+				e._release_token()
+				e.remove_from_group("enemies")
+				e.queue_free()
+				foes.erase(e)
+				continue
 			var p: Vector3 = ch.main.player.global_position
 			var best: Vector3 = place["at"]
 			for q in place["spawn"] + [place["at"]]:

@@ -796,7 +796,7 @@ func nearest_toy(pos: Vector3):
 	var best = null
 	var best_d := INF
 	for t in toys + allies:
-		if t.is_down() or not t.is_visible_in_tree():
+		if t.is_down() or not t.is_visible_in_tree() or t.process_mode == Node.PROCESS_MODE_DISABLED:  # (sitting a lesson out)
 			continue
 		var d: float = (t.global_position - pos).length()
 		if d < best_d:
