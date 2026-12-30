@@ -146,11 +146,10 @@ func _green() -> void:
 	m("Bucket_Metal", Vector3(-15.6, 0, -100.3))
 	# the notice board on the west side of the green
 	var nb := Vector3(-29.0, 0, -102.6)
-	for x in [-0.9, 0.9]:
-		b("cyl", nb + Vector3(x, 1.0, 0), WOOD_DK, Vector3(0.12, 2.0, 0.12))
-	b("box", nb + Vector3(0, 1.45, 0), WOOD, Vector3(2.0, 1.0, 0.08))
-	for k in 4:
-		b("box", nb + Vector3(-0.6 + k * 0.4, 1.45 + (k % 2) * 0.18, 0.06), Color(0.95, 0.92, 0.82), Vector3(0.3, 0.38, 0.01))
+	var board := Plush.part(ch.floors[F], "notice_board", Plush.fabric(WOOD, 0.1), Vector3.ZERO, Vector3.ONE * 0.9, Plush.fabric(Color(0.95, 0.92, 0.82), 0.1))
+	board.set_meta("keep", true)
+	board.global_position = ch.origin[F] + nb
+	board.rotation.y = PI
 	m("Bench", Vector3(-24.5, 0, -103.4), 0.0, 0.9, WOOD)
 	solid(Vector3(2.6, 0.5, 0.5), Vector3(-24.5, 0, -103.4))
 

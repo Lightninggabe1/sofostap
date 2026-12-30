@@ -77,20 +77,6 @@ func way(s: float) -> Vector3:
 
 # ---------- the car ----------
 
-static func _wing(outline: Array, mat: Material, parent: Node3D, lift := 0.0) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_normal(Vector3.UP)
-	for i in range(1, outline.size() - 1):
-		for q in [outline[0], outline[i], outline[i + 1]]:
-			st.add_vertex(Vector3(q.x, lift, q.y))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-
-
 static func _paint(col: Color, glow := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
@@ -107,42 +93,18 @@ static func _paint(col: Color, glow := 0.0) -> StandardMaterial3D:
 static func papillon(col: Color) -> Node3D:
 	var n := Node3D.new()
 	var body := _paint(col.darkened(0.12))
-	var trim := _paint(Color(0.98, 0.93, 0.84))
-	var dark := _paint(Color(0.2, 0.14, 0.26))
-	Plush.blob(n, body, Vector3(0, 0.12, 0.05), Vector3(0.52, 0.34, 1.05), 18)
-	Plush.blob(n, trim, Vector3(0, 0.3, 0.12), Vector3(0.44, 0.24, 0.58), 16)  # the padded rim of the seat
-	Plush.blob(n, dark, Vector3(0, 0.36, 0.1), Vector3(0.34, 0.2, 0.44), 14)
-	Plush.blob(n, body, Vector3(0, 0.26, -0.92), Vector3(0.34, 0.3, 0.32), 16)  # its head
-	for side in [-1.0, 1.0]:
-		Plush.blob(n, _paint(Color(1.0, 0.95, 0.7), 1.6), Vector3(side * 0.17, 0.32, -1.16), Vector3(0.09, 0.09, 0.06), 10)  # headlamp eyes
-		var feeler := MeshInstance3D.new()
-		var cy := CylinderMesh.new()
-		cy.top_radius = 0.012
-		cy.bottom_radius = 0.022
-		cy.height = 0.5
-		cy.radial_segments = 6
-		feeler.mesh = cy
-		feeler.material_override = dark
-		feeler.position = Vector3(side * 0.2, 0.7, -1.04)
-		feeler.rotation = Vector3(-0.5, 0, side * -0.45)
-		n.add_child(feeler)
-		Plush.blob(n, trim, Vector3(side * 0.31, 0.93, -1.17), Vector3(0.06, 0.06, 0.06), 8)
-	var wings: Array = []
-	var pale := _paint(col.lerp(Color.WHITE, 0.62), 0.25)
 	var full := _paint(col, 0.3)
+	for m in [body, full]:
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+	Plush.part(n, "papillon", body, Vector3.ZERO, Vector3.ONE, _paint(Color(0.98, 0.93, 0.84)))
+	var pale := _paint(col.lerp(Color.WHITE, 0.62), 0.25)
+	var wings: Array = []
 	for side in [-1.0, 1.0]:
 		var piv := Node3D.new()
 		piv.position = Vector3(side * 0.42, 0.3, 0.0)
 		n.add_child(piv)
-		var fore := [Vector2(0, -0.1), Vector2(0.3, -0.75), Vector2(0.85, -1.0), Vector2(1.3, -0.85), Vector2(1.36, -0.4), Vector2(1.0, 0.05), Vector2(0.4, 0.16)]
-		var hind := [Vector2(0, 0.05), Vector2(0.5, 0.14), Vector2(0.95, 0.3), Vector2(1.06, 0.7), Vector2(0.78, 1.05), Vector2(0.4, 0.95), Vector2(0.12, 0.5)]
-		for w in [fore, hind]:
-			_wing(w.map(func(q): return Vector2(q.x * side, q.y)), full, piv)
-			var mid := Vector2.ZERO
-			for q in w:
-				mid += q / w.size()
-			for lift in [0.02, -0.02]:
-				_wing(w.map(func(q): return Vector2((mid.x + (q.x - mid.x) * 0.62) * side, mid.y + (q.y - mid.y) * 0.62)), pale, piv, lift)
+		Plush.part(piv, "papillon_wing", full, Vector3.ZERO, Vector3(side, 1, 1), pale).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		piv.set_meta("side", side)
 		wings.append(piv)
 	n.set_meta("wings", wings)
@@ -276,16 +238,10 @@ func _arch(s: float, first: bool) -> void:
 	n.global_position = point(s)
 	var w := way(s)
 	n.rotation.y = atan2(-w.x, -w.z)
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 3.5
-	tm.outer_radius = 3.75
-	tm.rings = 28
-	tm.ring_segments = 6
-	mi.mesh = tm
-	mi.rotation.x = PI * 0.5
-	mi.material_override = _paint(Color(1.0, 0.8, 0.35) if first else Color(0.72, 0.5, 1.0), 0.5)
-	n.add_child(mi)
+	var vine := _paint(Color(1.0, 0.8, 0.35) if first else Color(0.72, 0.5, 1.0), 0.35)
+	vine.vertex_color_use_as_albedo = true
+	vine.vertex_color_is_srgb = true
+	Plush.part(n, "arch", vine, Vector3.ZERO, Vector3.ONE, _paint(Color(1.0, 0.95, 0.8) if first else Color(1.0, 0.72, 0.88), 0.3))
 	if first:
 		var l := Label3D.new()
 		l.text = "START"
@@ -304,10 +260,7 @@ func _flower(s: float, tall: bool) -> void:
 	n.global_position = point(s) + Vector3(-w.z, 0, w.x) * lane + Vector3(0, 2.3 if tall else 0.75, 0)
 	var petal := _paint(Color(1.0, 0.8, 0.25) if tall else Color(1.0, 0.62, 0.85), 0.6)
 	var r := 0.3 if tall else 0.2
-	Plush.blob(n, _paint(Color(1.0, 0.95, 0.6), 0.9), Vector3.ZERO, Vector3.ONE * r * 0.7, 8)
-	for i in 5:
-		var a := TAU * i / 5.0
-		Plush.blob(n, petal, Vector3(cos(a), sin(a), 0) * r * 1.15, Vector3(r * 0.75, r * 0.75, r * 0.3), 8)
+	Plush.part(n, "flower", petal, Vector3.ZERO, Vector3.ONE * r * 2.0, _paint(Color(1.0, 0.95, 0.6), 0.9))
 	flowers.append({"node": n, "tall": tall, "back": 0.0})
 
 

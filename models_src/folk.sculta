@@ -1,0 +1,45 @@
+# SOFOSTAP background folk (palace_life.gd draws hundreds at once, so every piece is tiny and one colour;
+# the game picks the colour and what moves it). Real size, Z up, +Y front.
+def f(m)=m | mat("fur",color=(1,1,1),roughness=1)
+def ball(a,b,c)=icosphere(1,subdiv=1)|scale(a,b,c)
+def oval(a,b,n)=ellipse2d(a,b,segs=n)
+smooth(70)
+# head centred on its middle; the face is at +Y
+folk_head = [f(icosphere(1,subdiv=2)|decimate(faces=90)|scale(0.215,0.2,0.2)), f(icosphere(1,subdiv=0)|scale(0.12,0.11,0.1)|move(0.09,0.06,-0.08)), f(icosphere(1,subdiv=0)|scale(0.12,0.11,0.1)|move(-0.09,0.06,-0.08))]
+folk_muzzle = [f(union([f(ellipsoid(0.1,0.075,0.06,segs=7))])|decimate(faces=32))]
+folk_ear = [f(loft([(-0.05,oval(0.085,0.035,6)),(0.05,oval(0.075,0.035,6)),(0.17,oval(0.012,0.012,6))]))]
+folk_tail = [f(union([f(sweep(circle2d(0.045,segs=5),bezier([(0,-0.12,0),(0,-0.36,-0.1),(0.05,-0.5,0.12),(0.12,-0.42,0.42)],segs=6),scales=[1.1,1.0,0.9,0.5],cap="round"))])|decimate(faces=36))]
+# torso: radius 0.19, 0.58 tall, centred; a pear with shoulders
+folk_torso = [f(union([f(revolve([(0,-0.29),(0.17,-0.27),(0.205,-0.16),(0.19,0.0),(0.165,0.14),(0.12,0.24),(0,0.29)],segs=8))])|decimate(faces=64))]
+folk_arm = [f(union([f(sweep(circle2d(0.062,segs=6),[(0,0,0.19),(0,-0.012,0.06),(0,0,-0.08),(0,0.03,-0.19)],scales=[0.85,1.05,1.0,1.3],cap="round"))])|decimate(faces=44))]
+folk_paw = [f(union([f(ellipsoid(0.066,0.074,0.075,segs=6))])|decimate(faces=28))]
+folk_leg = [f(union([f(revolve([(0,-0.22),(0.085,-0.22),(0.07,-0.05),(0.088,0.22),(0,0.22)],segs=6))])|decimate(faces=30))]
+folk_shoe = [f(union([f(loft([(-0.035,oval(0.065,0.115,8)),(0.01,oval(0.068,0.112,8)),(0.05,oval(0.05,0.07,8))]))])|decimate(faces=28))]
+_pl = [((1.0 if i%2==0 else 0.86)*cos(i*pi/9),(1.0 if i%2==0 else 0.86)*sin(i*pi/9)) for i in range(18)]
+def pleat(k)=[(x*k,y*k) for (x,y) in _pl]
+# a pleated skirt: hem radius 1, height 1, hanging from z=0.5 to -0.5
+folk_skirt = [f(loft([(-0.5,pleat(1.0)),(-0.42,pleat(0.97)),(0.0,pleat(0.62)),(0.32,pleat(0.4)),(0.5,pleat(0.3))]))]
+folk_helmet = [f(union([f(revolve([(0.0,0.25),(0.11,0.22),(0.19,0.13),(0.225,0.0),(0.3,-0.03),(0.29,-0.05),(0.215,-0.03),(0,0.03)],segs=10)), f(box(0.03,0.3,0.07)|move(0,0,0.21)), f(box(0.035,0.03,0.12)|move(0,0.215,-0.06))])|decimate(faces=110))]
+folk_cuirass = [f(loft([(-0.17,oval(0.15,0.05,8)),(-0.05,oval(0.18,0.075,8)),(0.08,oval(0.185,0.08,8)),(0.17,oval(0.1,0.04,8))]))]
+folk_straw = [f(union([f(revolve([(0,0.17),(0.1,0.165),(0.14,0.13),(0.165,0.03),(0.26,0.02),(0.34,-0.03),(0.33,-0.045),(0,0.0)],segs=11))])|decimate(faces=70))]
+folk_tophat = [f(union([f(revolve([(0,0.31),(0.13,0.31),(0.145,0.29),(0.12,0.05),(0.19,0.02),(0.22,0.04),(0.21,0.0),(0,0)],segs=10))])|decimate(faces=64))]
+folk_cap = [f(union([f(revolve([(0,0.07),(0.15,0.06),(0.225,0.015),(0.2,-0.045),(0,-0.045)],segs=9)), f(loft([(-0.05,oval(0.13,0.1,8)),(-0.02,oval(0.12,0.09,8))])|move(0,0.19,0))])|decimate(faces=54))]
+folk_toque = [f(union([f(revolve([(0,-0.13),(0.15,-0.13),(0.145,0.06),(0.2,0.12),(0.225,0.21),(0.16,0.3),(0,0.32)],segs=9))])|decimate(faces=64))]
+folk_tricorn = [f(loft([(-0.03,[(0.3*(1.0 if i%3==0 else 0.72)*sin(i*2*pi/9),0.3*(1.0 if i%3==0 else 0.72)*cos(i*2*pi/9)) for i in range(9)]),(0.07,[(0.33*(1.0 if i%3==0 else 0.66)*sin(i*2*pi/9),0.33*(1.0 if i%3==0 else 0.66)*cos(i*2*pi/9)) for i in range(9)]),(0.05,oval(0.15,0.15,9)),(0.15,oval(0.11,0.11,9))]))]
+# a basket with a rolled rim and a hoop handle: rim radius 1, 1 tall, centred
+folk_basket = [f(union([f(revolve([(0,-0.5),(0.72,-0.5),(0.95,0.36),(1.08,0.42),(1.04,0.54),(0.9,0.5),(0.8,0.1),(0,0.0)],segs=9)), f(sweep(circle2d(0.07,segs=4),[(-0.95,0,0.4),(-0.75,0,1.1),(0,0,1.45),(0.75,0,1.1),(0.95,0,0.4)]))])|decimate(faces=84))]
+# a hood or kerchief over the head: open at the face, a soft point behind
+folk_hood = [f(loft([(-0.16,[(0.2*cos(a*pi/180),0.2*sin(a*pi/180)) for a in range(130,411,40)]),(0.0,[(0.245*cos(a*pi/180),0.235*sin(a*pi/180)-0.01) for a in range(130,411,40)]),(0.14,[(0.225*cos(a*pi/180),0.2*sin(a*pi/180)-0.02) for a in range(130,411,40)]),(0.25,[(0.11*cos(a*pi/180),0.1*sin(a*pi/180)-0.05) for a in range(130,411,40)])]))]
+# aprons, bent round the front: one for a torso (0.32 x 0.46), one flaring with a skirt (hem radius 1, height 1)
+def bow(w,r,t)=[(w*x,r-0.35*w*x*x) for x in [-1,-0.5,0,0.5,1]] + [(w*x,r+t-0.35*w*x*x) for x in [1,0.5,0,-0.5,-1]]
+folk_apron = [f(loft([(-0.23,bow(0.19,0.225,0.02)),(-0.05,bow(0.18,0.222,0.02)),(0.1,bow(0.14,0.2,0.02)),(0.23,bow(0.09,0.165,0.02))]))]
+folk_skirt_apron = [f(loft([(-0.42,bow(0.44,0.99,0.03)),(0.0,bow(0.34,0.67,0.03)),(0.32,bow(0.26,0.45,0.03)),(0.5,bow(0.22,0.37,0.03))]))]
+# animals: standing with the chest towards +Y, in the same spots as the old ones
+folk_horse_body = [f(sweep(circle2d(0.33,segs=9),[(0,0.22,1.2),(0,0.0,1.18),(0,-0.5,1.12),(0,-1.05,1.18),(0,-1.42,1.16)],scales=[0.72,1.0,0.94,1.06,0.5],cap="round"))]
+folk_horse_neck = [f(sweep(circle2d(0.19,segs=8),bezier([(0,0.02,1.18),(0,0.24,1.4),(0,0.34,1.6),(0,0.36,1.84)],segs=5),scales=[1.35,1.0,0.8],cap="round")), f(sweep(circle2d(0.135,segs=8),[(0,0.28,1.86),(0,0.46,1.74),(0,0.66,1.6),(0,0.78,1.52)],scales=[0.95,1.05,0.75,0.72],cap="round"))]
+folk_horse_leg = [f(revolve([(0,-0.5),(0.075,-0.5),(0.05,-0.38),(0.055,-0.06),(0.08,0.02),(0.12,0.42),(0,0.55)],segs=6))]
+folk_horse_mane = [f(sweep(oval(0.045,0.1,6),bezier([(0,-0.04,1.36),(0,0.1,1.56),(0,0.18,1.84),(0,0.36,2.0)],segs=5),scales=[1.0,1.3,0.9],cap="round"))]
+folk_horse_tail = [f(sweep(circle2d(0.09,segs=6),bezier([(0,-1.38,1.24),(0,-1.62,1.2),(0,-1.6,0.8),(0,-1.52,0.5)],segs=6),scales=[0.7,1.1,1.0,0.3],cap="round"))]
+folk_dog_body = [f(sweep(circle2d(0.2,segs=8),[(0,0.16,0.66),(0,0.0,0.63),(0,-0.35,0.6),(0,-0.62,0.61)],scales=[0.75,1.0,0.82,0.72],cap="round")), f(sweep(circle2d(0.13,segs=7),[(0,0.08,0.7),(0,0.18,0.95)],scales=[1.1,0.9],cap="round"))]
+folk_dog_head = [f(ball(0.175,0.18,0.17)), f(sweep(circle2d(0.085,segs=7),[(0,0.08,-0.04),(0,0.27,-0.06)],scales=[1.15,0.8],cap="round"))]
+folk_flop = [f(loft([(-0.13,oval(0.03,0.06,6)),(-0.06,oval(0.035,0.075,6)),(0.09,oval(0.025,0.04,6))]))]

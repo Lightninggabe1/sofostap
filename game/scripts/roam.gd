@@ -331,17 +331,17 @@ func start() -> void:
 ## Snowy's brewing corner: against the palace's west wall, beyond the field kitchen's tables.
 ## Glenwood's notice board stands on its green already (village6.gd); other kingdoms get this one.
 func _notice_board() -> void:
-	var wood: Material = land.m("planks")
 	var b := BOARD + Vector3(0, 0, -1.0)
-	for x in [-1.0, 1.0]:
-		_cyl(F, 0.08, 0.1, 2.3, b + Vector3(x, 1.15, 0), wood, 8, false)
-	_box(F, Vector3(2.4, 1.3, 0.12), b + Vector3(0, 1.45, 0), wood)
-	_box(F, Vector3(2.7, 0.12, 0.5), b + Vector3(0, 2.3, 0), wood, false)
-	var i := 0
-	for q in [Vector3(-0.75, 1.6, 0), Vector3(-0.1, 1.35, 0), Vector3(0.6, 1.62, 0), Vector3(0.75, 1.1, 0), Vector3(-0.7, 1.08, 0)]:
-		var p := _box(F, Vector3(0.42, 0.5, 0.02), b + q + Vector3(0, 0, 0.08), _mat(Color(0.95, 0.9, 0.76).darkened(0.05 * i)), false)
-		p.rotation.z = [0.06, -0.08, 0.03, -0.05, 0.1][i]
-		i += 1
+	_own_model("notice_board", b, PI, Color(0.62, 0.43, 0.27), Color(0.95, 0.9, 0.76))
+	_wall_box(F, b + Vector3(0, 1.2, 0), Vector3(2.5, 2.4, 0.3))
+
+
+## One of our own models (models_src/world_props.sculta), standing in the world.
+func _own_model(id: String, at: Vector3, yaw: float, col: Color, second := Color.WHITE) -> void:
+	var mi := Plush.part(floors[F], id, Plush.fabric(col, 0.1), Vector3.ZERO, Vector3.ONE, Plush.fabric(second, 0.1) if second != Color.WHITE else null)
+	mi.set_meta("keep", true)
+	mi.global_position = origin[F] + at
+	mi.rotation.y = yaw
 
 
 func _brew_corner() -> void:
@@ -373,10 +373,8 @@ func _brew_corner() -> void:
 func _lanterns() -> void:
 	for id in R.LANTERNS:
 		var p: Vector3 = R.LANTERNS[id]
-		_cyl(F, 0.34, 0.42, 0.3, p + Vector3(0, 0.15, 0), land.m("stone"), 10)
-		_cyl(F, 0.05, 0.07, 1.9, p + Vector3(0, 1.2, 0), _mat(Color(0.16, 0.15, 0.17), 0.5, 0.6), 8, false)
-		_box(F, Vector3(0.34, 0.42, 0.34), p + Vector3(0, 2.3, 0), _glow(Color(1.0, 0.76, 0.4), 2.2), false)
-		_cyl(F, 0.02, 0.3, 0.2, p + Vector3(0, 2.62, 0), _mat(Color(0.16, 0.15, 0.17), 0.5, 0.6), 4, false)
+		_own_model("lantern", p, 0.0, Color(0.6, 0.58, 0.55))
+		_wall_box(F, p + Vector3(0, 0.15, 0), Vector3(0.7, 0.3, 0.7))
 		lamps.append(p + Vector3(0, 2.3, 0))
 	for p in _lamp_posts() + [R.SNOWY_AT + Vector3(0.6, 2.2, 0.4)]:
 		lamps.append(p)

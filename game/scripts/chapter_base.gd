@@ -1058,27 +1058,10 @@ func _ally(kit_id: String, f: String, pos: Vector3):
 ## from a distance but don't fight, so a battle can look huge and still run on a phone.
 ## Returns the node so it can be moved, shown or hidden.
 func _crowd(f: String, center: Vector3, size: Vector2, count: int, col: Color, yaw := 0.0, seed := 7) -> MultiMeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body := CapsuleMesh.new()
-	body.radius = 0.24
-	body.height = 0.85
-	body.radial_segments = 6
-	body.rings = 2
-	st.append_from(body, 0, Transform3D(Basis(), Vector3(0, 0.45, 0)))
-	var head := SphereMesh.new()
-	head.radius = 0.2
-	head.height = 0.38
-	head.radial_segments = 6
-	head.rings = 3
-	st.append_from(head, 0, Transform3D(Basis(), Vector3(0, 1.02, 0)))
-	var ears := PrismMesh.new()
-	ears.size = Vector3(0.36, 0.22, 0.06)
-	st.append_from(ears, 0, Transform3D(Basis(), Vector3(0, 1.25, 0)))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = st.commit()
+	mm.mesh = Plush.part_mesh("crowd_soldier")
 	mm.instance_count = count
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -1092,6 +1075,7 @@ func _crowd(f: String, center: Vector3, size: Vector2, count: int, col: Color, y
 	var mat := StandardMaterial3D.new()  # its own: _mat() materials are shared
 	mat.roughness = 0.9
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mi.material_override = mat
 	mi.set_meta("keep", true)
 	floors[f].add_child(mi)

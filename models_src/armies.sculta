@@ -1,0 +1,19 @@
+# SOFOSTAP armies seen by the hundred: each piece is one small mesh. Real size, Z up, +Y front.
+# "fur" is the team's colour; shades and own colours are painted on.
+def fur(m)=m | mat("fur",color=(1,1,1),roughness=1)
+def seam(m)=m | mat("seam",color=(0.62,0.6,0.6),roughness=1)
+def ink(m)=m | mat("ink",color=(0.1,0.08,0.09),roughness=1)
+def light(m)=m | mat("light",color=(1,1,1),roughness=1)
+smooth(60)
+def body(s)=revolve([(0,0),(0.2,0.0),(0.25,0.12),(0.23,0.4),(0.14,0.72),(0,0.78)],segs=6)
+def ear(s)=cone(0.09,0.015,0.24,segs=5)|move(0,0,0.12)|rot(0,s*18,0)|move(s*0.12,0,1.12)
+def boot(s)=ink((icosphere(1,subdiv=1)|scale(0.09,0.14,0.07))|move(s*0.12,0.06,0.05))
+def sleeve(s)=tube([(s*0.16,0,0.62),(s*0.27,0.08,0.46),(s*0.24,0.2,0.4)],r=0.06,segs=6)
+crowd_soldier = [fur(body(1)), fur((icosphere(1,subdiv=1)|scale(0.2,0.19,0.18))|move(0,0,0.96)), fur(ear(1)), fur(ear(-1)), seam((icosphere(1,subdiv=1)|scale(0.1,0.08,0.07))|move(0,0.16,0.91)), boot(1), boot(-1), fur(sleeve(1)), fur(sleeve(-1)), seam(cyl(0.255,0.06,segs=6)|move(0,0,0.32)), seam(cyl(0.018,1.5,segs=5)|move(0.24,0.2,0.72)), ink(cone(0.05,0.005,0.2,segs=5)|move(0.24,0.2,1.56))]
+# regiment pieces: drawn separately, centred where the old balls were (body radius 0.42, head 0.3)
+army_body = [fur(revolve([(0,-0.42),(0.32,-0.42),(0.42,-0.26),(0.4,0.02),(0.26,0.36),(0,0.44)],segs=7)), seam(cyl(0.425,0.09,segs=7)|move(0,0,-0.12)), ink((icosphere(1,subdiv=1)|scale(0.13,0.2,0.09))|move(0.18,0.14,-0.4)), ink((icosphere(1,subdiv=1)|scale(0.13,0.2,0.09))|move(-0.18,0.14,-0.4)), fur(tube([(0.28,0,0.2),(0.44,0.12,-0.02),(0.38,0.32,-0.08)],r=0.09,segs=6)), fur(tube([(-0.28,0,0.2),(-0.44,0.12,-0.02),(-0.38,0.32,-0.08)],r=0.09,segs=6)), seam(cyl(0.028,1.7,segs=5)|move(0.4,0.34,0.4)), ink(cone(0.075,0.006,0.26,segs=5)|move(0.4,0.34,1.36))]
+army_head = [fur((icosphere(1,subdiv=1)|scale(0.3,0.28,0.27))), fur((icosphere(1,subdiv=1)|scale(0.1,0.05,0.1))|move(0.22,0,0.24)), fur((icosphere(1,subdiv=1)|scale(0.1,0.05,0.1))|move(-0.22,0,0.24)), seam((icosphere(1,subdiv=1)|scale(0.13,0.1,0.1))|move(0,0.24,-0.08)), ink((icosphere(1,subdiv=0)|scale(0.04,0.03,0.045))|move(0.11,0.255,0.06)), ink((icosphere(1,subdiv=0)|scale(0.04,0.03,0.045))|move(-0.11,0.255,0.06)), ink((icosphere(1,subdiv=0)|scale(0.05,0.04,0.035))|move(0,0.335,-0.05))]
+def hoof(x,y)=union([fur(cone(0.085,0.065,0.42,segs=5)|move(x,y,-0.42)), ink(cyl(0.09,0.1,segs=5)|move(x,y,-0.62))])
+army_horse = [fur((icosphere(1,subdiv=1)|scale(0.27,0.62,0.29))), fur(sweep(circle2d(0.17,segs=6),bezier([(0,0.4,0.05),(0,0.66,0.25),(0,0.7,0.6)],segs=5),scales=[1.2,1.0,0.8],cap="round")), fur((icosphere(1,subdiv=1)|scale(0.13,0.26,0.15))|rot(-25,0,0)|move(0,0.84,0.62)), fur(cone(0.045,0.008,0.15,segs=5)|move(0.07,0.7,0.8)), fur(cone(0.045,0.008,0.15,segs=5)|move(-0.07,0.7,0.8)), ink((icosphere(1,subdiv=1)|scale(0.05,0.12,0.32))|rot(20,0,0)|move(0,0.52,0.52)), ink(tube([(0,-0.58,0.1),(0,-0.76,-0.06),(0,-0.78,-0.36)],r=0.065,segs=6)), hoof(0.15,0.38), hoof(-0.15,0.38), hoof(0.15,-0.38), hoof(-0.15,-0.38), seam((icosphere(1,subdiv=1)|scale(0.29,0.24,0.24))|move(0,-0.02,0.1))]
+# cannon barrel: along Z like the old one (muzzle up), turned by the game
+army_cannon = [fur(revolve([(0,-0.96),(0.09,-0.94),(0.07,-0.86),(0.26,-0.8),(0.27,-0.4),(0.235,-0.36),(0.21,0.4),(0.18,0.78),(0.23,0.82),(0.23,0.9),(0.13,0.9),(0.12,0.5),(0,0.5)],segs=10)), seam(torus(0.262,0.03,segs=10,rings=5)|move(0,0,-0.4)), seam(torus(0.215,0.026,segs=10,rings=5)|move(0,0,0.36))]

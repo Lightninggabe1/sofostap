@@ -16,6 +16,8 @@ static func fabric(color: Color, rim := 0.55) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	_cache[key] = m
 	m.albedo_color = color
+	m.vertex_color_use_as_albedo = true  # the modelled parts carry their seams and stitches as shades
+	m.vertex_color_is_srgb = true
 	m.roughness = 1.0
 	m.metallic = 0.0
 	m.rim_enabled = true  # soft fabric sheen around the edges
@@ -232,6 +234,106 @@ static func capsule(parent: Node3D, mat: Material, pos: Vector3, radius: float, 
 	return mi
 
 
+## A modelled piece (models_src/*.sculta, built with models_src/build.py), merged into one surface per
+## kind of material, so most pieces are a single draw call. Colours are vertex colours. Kinds: "fur" takes
+## the material you give (with the piece's seams and stitches as darker shades), "own" keeps the model's
+## colours (times `second`, if given), "metal" shines, "bolt" and "lamp" are lit from inside.
+const PART_FILES := ["plush_parts", "plush_extras", "weapons", "world_props", "armies", "folk"]
+const OWN := ["pale", "band", "grip", "dark", "wood", "red", "orange", "leaf"]
+const METAL := ["steel", "steel_edge", "gold"]
+const GLOW := {"bolt": Color(0.5, 0.75, 1.0), "lamp": Color(1.0, 0.76, 0.4)}
+static var _parts := {}
+static var _part_mats := {}
+
+
+static func part_mesh(id: String) -> ArrayMesh:
+	if _parts.is_empty():
+		for f in PART_FILES:
+			var sc: Node = (load("res://models/parts/%s.glb" % f) as PackedScene).instantiate()
+			for mi in sc.find_children("*", "MeshInstance3D", true, false):
+				var at := Transform3D.IDENTITY
+				var n: Node = mi
+				while n is Node3D:
+					at = (n as Node3D).transform * at
+					n = n.get_parent()
+				_parts[str(mi.name)] = [mi.mesh, at]
+			sc.free()
+	var got = _parts.get(id)
+	if got is ArrayMesh or got == null:
+		return got
+	var src: Mesh = got[0]
+	var xf: Transform3D = got[1]
+	var tools := {}
+	for i in src.get_surface_count():
+		var m := src.surface_get_material(i) as BaseMaterial3D
+		var col := m.albedo_color if m else Color.WHITE
+		var named := m.resource_name.trim_suffix("_Mat") if m else ""
+		var kind := "own" if named in OWN else ("metal" if named in METAL else (named if GLOW.has(named) else "fur"))
+		if not tools.has(kind):
+			tools[kind] = SurfaceTool.new()
+			tools[kind].begin(Mesh.PRIMITIVE_TRIANGLES)
+		var st: SurfaceTool = tools[kind]
+		var a := src.surface_get_arrays(i)
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] else PackedInt32Array(range(vs.size()))
+		for v in idx:
+			st.set_color(col)
+			st.set_normal((xf.basis * ns[v]).normalized())
+			st.add_vertex(xf * vs[v])
+	var out := ArrayMesh.new()
+	var kinds := []
+	for kind in ["fur", "own", "metal", "bolt", "lamp"]:
+		if tools.has(kind):
+			tools[kind].index()
+			tools[kind].commit(out)
+			kinds.append(kind)
+	out.set_meta("kinds", kinds)
+	_parts[id] = out
+	return out
+
+
+static func _part_mat(kind: String) -> Material:
+	if not _part_mats.has(kind):
+		var m := fabric(Color.WHITE)
+		if kind != "own":
+			m = StandardMaterial3D.new()
+			m.vertex_color_use_as_albedo = true
+			m.vertex_color_is_srgb = true
+			m.metallic = 0.65 if kind == "metal" else 0.0
+			m.roughness = 0.28
+		if GLOW.has(kind):
+			m.emission_enabled = true
+			m.emission = GLOW[kind]
+			m.emission_energy_multiplier = 1.6 if kind == "lamp" else 0.7
+		_part_mats[kind] = m
+	return _part_mats[kind]
+
+
+static func part(parent: Node3D, id: String, mat: Material, pos: Vector3, scl := Vector3.ONE, second: Material = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = part_mesh(id)
+	var kinds: Array = mi.mesh.get_meta("kinds")
+	if kinds == ["fur"]:
+		mi.material_override = mat
+	else:
+		for i in kinds.size():
+			mi.set_surface_override_material(i, mat if kinds[i] == "fur" else (second if second and kinds[i] == "own" else _part_mat(kinds[i])))
+	mi.position = pos
+	mi.scale = scl
+	parent.add_child(mi)
+	return mi
+
+
+static func eyes(head: Node3D, x: float, y: float, z: float, r := 0.024, look := "eye") -> void:
+	var m: StandardMaterial3D = gloss(Color.WHITE)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	for side in [-1.0, 1.0]:
+		var e := part(head, look, m, Vector3(side * x, y, z), Vector3(r, r * 1.12, r * 0.6))
+		e.rotation.y = side * -0.3
+
+
 static func _frame(root: Node3D, hip: float) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.name = "Pivot"
@@ -253,35 +355,28 @@ static func make_rabbit(fur_col: Color) -> Node3D:
 	var body := _frame(root, 0.3)
 	var fur := fabric(fur_col)
 	var pale := fabric(fur_col.lightened(0.4))
-	var inner := fabric(Color(0.94, 0.74, 0.72))
-	var eye := gloss(Color(0.03, 0.03, 0.05))
-	blob(body, fur, Vector3(0, 0.27, 0), Vector3(0.21, 0.25, 0.19))
-	blob(body, pale, Vector3(0, 0.25, -0.12), Vector3(0.13, 0.16, 0.08))
+	part(body, "torso", fur, Vector3(0, 0.27, 0), Vector3(0.21, 0.25, 0.19))
+	part(body, "belly", pale, Vector3(0, 0.27, 0), Vector3(0.21, 0.25, 0.19))
 	var head := Node3D.new()
-	head.position = Vector3(0, 0.57, 0)
+	head.position = Vector3(0, 0.58, 0)
 	body.add_child(head)
-	blob(head, fur, Vector3.ZERO, Vector3(0.17, 0.155, 0.155))
-	blob(head, pale, Vector3(0, -0.045, -0.115), Vector3(0.07, 0.05, 0.05))
-	blob(head, eye, Vector3(-0.062, 0.025, -0.135), Vector3(0.022, 0.026, 0.012), 12)
-	blob(head, eye, Vector3(0.062, 0.025, -0.135), Vector3(0.022, 0.026, 0.012), 12)
-	blob(head, fabric(Color(0.48, 0.3, 0.3)), Vector3(0, -0.025, -0.163), Vector3(0.016, 0.011, 0.01), 10)
+	part(head, "head", fur, Vector3.ZERO, Vector3(0.175, 0.16, 0.16))
+	part(head, "snout", pale, Vector3(0, -0.05, -0.125), Vector3(0.062, 0.052, 0.05))
+	eyes(head, 0.068, 0.028, -0.138)
 	var ears: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var ear := Node3D.new()
 		ear.position = Vector3(side * 0.07, 0.1, 0.01)
 		head.add_child(ear)
-		var e := capsule(ear, fur, Vector3(0, 0.19, 0), 0.05, 0.4)
-		e.scale = Vector3(1, 1, 0.45)
-		var ei := capsule(ear, inner, Vector3(0, 0.19, -0.02), 0.03, 0.31)
-		ei.scale = Vector3(1, 1, 0.2)
-		ear.rotation = Vector3(0.15, 0, side * -0.22)
+		part(ear, "ear_long", fur, Vector3.ZERO, Vector3(0.24, 0.42, 0.26))
+		ear.rotation = Vector3(0.15, side * -0.15, side * -0.22)
 		ears.append(ear)
 	var arms: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.19, 0.38, 0)
+		arm.position = Vector3(side * 0.17, 0.39, 0)
 		body.add_child(arm)
-		capsule(arm, fur, Vector3(0, -0.09, 0), 0.045, 0.2)
+		part(arm, "arm", fur, Vector3.ZERO, Vector3(0.22, 0.21, 0.22))
 		arm.rotation = Vector3(0, 0, side * 0.35)
 		arms.append(arm)
 	var feet: Array[Node3D] = []
@@ -289,9 +384,9 @@ static func make_rabbit(fur_col: Color) -> Node3D:
 		var foot := Node3D.new()
 		foot.position = Vector3(side * 0.1, 0.06, 0)
 		body.add_child(foot)
-		blob(foot, fur, Vector3(0, 0, -0.04), Vector3(0.075, 0.055, 0.11))
+		part(foot, "foot", fur, Vector3(0, 0, -0.05), Vector3(0.078, 0.06, 0.13))
 		feet.append(foot)
-	blob(body, fabric(Color(1, 1, 1)), Vector3(0, 0.16, 0.19), Vector3(0.06, 0.06, 0.06), 12)
+	part(body, "puff", fabric(Color(1, 1, 1)), Vector3(0, 0.16, 0.2), Vector3.ONE * 0.068)
 	root.set_meta("head", head)
 	root.set_meta("ears", ears)
 	root.set_meta("arms", arms)
@@ -305,32 +400,29 @@ static func make_teddy() -> Node3D:
 	var body := _frame(root, 0.4)
 	var fur := fabric(Color(0.48, 0.32, 0.2))
 	var light := fabric(Color(0.78, 0.6, 0.42))
-	var eye := gloss(Color(0.03, 0.03, 0.05))
-	blob(body, fur, Vector3(0, 0.38, 0), Vector3(0.27, 0.33, 0.24))
-	blob(body, light, Vector3(0, 0.36, -0.15), Vector3(0.17, 0.21, 0.1))
+	part(body, "torso", fur, Vector3(0, 0.38, 0), Vector3(0.27, 0.33, 0.24))
+	part(body, "belly", light, Vector3(0, 0.38, 0), Vector3(0.27, 0.33, 0.24))
 	var head := Node3D.new()
-	head.position = Vector3(0, 0.82, 0)
+	head.position = Vector3(0, 0.83, 0)
 	body.add_child(head)
-	blob(head, fur, Vector3.ZERO, Vector3(0.21, 0.19, 0.19))
-	blob(head, light, Vector3(0, -0.05, -0.15), Vector3(0.09, 0.07, 0.07))
-	blob(head, eye, Vector3(-0.075, 0.035, -0.165), Vector3(0.024, 0.026, 0.012), 12)
-	blob(head, eye, Vector3(0.075, 0.035, -0.165), Vector3(0.024, 0.026, 0.012), 12)
-	blob(head, eye, Vector3(0, -0.02, -0.215), Vector3(0.03, 0.02, 0.018), 12)
+	part(head, "head", fur, Vector3.ZERO, Vector3(0.215, 0.195, 0.195))
+	part(head, "snout", light, Vector3(0, -0.055, -0.16), Vector3(0.092, 0.078, 0.07))
+	eyes(head, 0.08, 0.04, -0.17, 0.026)
 	for side in [-1.0, 1.0]:
-		blob(head, fur, Vector3(side * 0.15, 0.15, 0.01), Vector3(0.07, 0.07, 0.045))
-		blob(head, light, Vector3(side * 0.15, 0.15, -0.02), Vector3(0.045, 0.045, 0.02))
+		var ear := part(head, "ear_round", fur, Vector3(side * 0.155, 0.15, 0.01), Vector3(0.075, 0.075, 0.075))
+		ear.rotation = Vector3(0, side * -0.2, side * -0.3)
 	var arms: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.28, 0.55, 0)
+		arm.position = Vector3(side * 0.25, 0.55, 0)
 		body.add_child(arm)
-		capsule(arm, fur, Vector3(0, -0.13, 0), 0.075, 0.3)
-		blob(arm, fur, Vector3(0, -0.3, 0), Vector3(0.11, 0.11, 0.11))  # the massive fists
+		part(arm, "arm", fur, Vector3.ZERO, Vector3(0.36, 0.34, 0.36))
+		part(arm, "fist", fur, Vector3(0, -0.3, 0), Vector3(0.115, 0.115, 0.115))  # the massive fists
 		arm.rotation = Vector3(0, 0, side * 0.35)
 		arms.append(arm)
 	for side in [-1.0, 1.0]:
-		blob(body, fur, Vector3(side * 0.13, 0.07, -0.05), Vector3(0.11, 0.075, 0.15))
-		blob(body, light, Vector3(side * 0.13, 0.06, -0.19), Vector3(0.07, 0.05, 0.02))
+		part(body, "foot", fur, Vector3(side * 0.13, 0.08, -0.06), Vector3(0.115, 0.085, 0.17))
+	part(body, "puff", fur, Vector3(0, 0.18, 0.24), Vector3.ONE * 0.06)
 	root.set_meta("head", head)
 	root.set_meta("arms", arms)
 	return root
@@ -480,6 +572,7 @@ static func creature_skin() -> StandardMaterial3D:
 	_cache[key] = m
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
+	m.vertex_color_is_srgb = true
 	m.albedo_color = Color.WHITE
 	m.roughness = 0.62
 	m.rim_enabled = true
@@ -567,19 +660,27 @@ static func make_simple(spec: Dictionary) -> Node3D:
 	var hm := fabric(spec.get("head", col))
 	var bs: Vector3 = spec.get("body", Vector3(0.22, 0.26, 0.2))
 	var extras: Array = spec.get("extras", [])
-	var eye := gloss(Color(0.03, 0.03, 0.05))
-	blob(body, fur, Vector3(0, bs.y + 0.02, 0), bs)
+	part(body, "torso", fur, Vector3(0, bs.y + 0.02, 0), bs)
 	if extras.has("snowman"):  # a bigger snowball underneath
-		blob(body, fur, Vector3(0, bs.y * 0.7, 0), bs * 1.25)
+		part(body, "torso", fur, Vector3(0, bs.y * 0.72, 0), bs * Vector3(1.32, 1.0, 1.32))
 	if spec.has("belly"):
-		blob(body, fabric(spec["belly"]), Vector3(0, bs.y, -bs.z * 0.62), Vector3(bs.x * 0.65, bs.y * 0.7, bs.z * 0.42))
+		part(body, "belly", fabric(spec["belly"]), Vector3(0, bs.y + 0.02, 0), bs)
 	var hr: float = spec.get("head_r", 0.16)
 	var head := Node3D.new()
 	head.position = Vector3(0, bs.y * 2.0 + hr * 0.75, 0)
 	body.add_child(head)
-	blob(head, hm, Vector3.ZERO, Vector3(hr, hr * 0.93, hr * 0.95))
-	for side in [-1.0, 1.0]:
-		blob(head, eye, Vector3(side * hr * 0.4, hr * 0.15, -hr * 0.88), Vector3(0.022, 0.026, 0.012), 10)
+	part(head, "head", hm, Vector3.ZERO, Vector3(hr, hr * 0.93, hr * 0.95))
+	eyes(head, hr * 0.42, hr * 0.17, -hr * 0.86, 0.026 if extras.has("owl") else 0.024, "eye_amber" if extras.has("owl") else "eye")
+	var hc: Color = spec.get("head", col)
+	var face: String = spec.get("face", "none" if extras.has("owl") or extras.has("beak") or extras.has("bill") or extras.has("snowman") else ("smile" if extras.has("xmas_tree") or extras.has("shell") else ("small" if spec.get("ears", "none") == "long" else "snout")))
+	var muzzle := fabric(spec.get("muzzle", hc.lerp(spec.get("belly", hc), 0.75).lightened(0.12)))
+	match face:
+		"snout":
+			part(head, "snout", muzzle, Vector3(0, -hr * 0.3, -hr * 0.84), Vector3(hr * 0.4, hr * 0.34, hr * 0.34))
+		"small":
+			part(head, "snout", muzzle, Vector3(0, -hr * 0.3, -hr * 0.84), Vector3(hr * 0.27, hr * 0.23, hr * 0.2))
+		"smile":
+			part(head, "smile", hm, Vector3(0, -hr * 0.3, -hr * 0.93), Vector3.ONE * hr * 0.8)
 	var ears: Array[Node3D] = []
 	match spec.get("ears", "none"):
 		"long":
@@ -587,200 +688,112 @@ static func make_simple(spec: Dictionary) -> Node3D:
 				var ear := Node3D.new()
 				ear.position = Vector3(side * hr * 0.42, hr * 0.6, 0.01)
 				head.add_child(ear)
-				var e := capsule(ear, hm, Vector3(0, hr * 1.15, 0), hr * 0.3, hr * 2.4)
-				e.scale = Vector3(1, 1, 0.45)
+				part(ear, "ear_long", hm, Vector3.ZERO, Vector3(hr * 1.35, hr * 2.45, hr * 1.5))
 				ear.rotation = Vector3(0.15, 0, side * -0.22)
 				ears.append(ear)
 		"round":
 			for side in [-1.0, 1.0]:
-				blob(head, hm, Vector3(side * hr * 0.75, hr * 0.75, 0), Vector3.ONE * hr * 0.38, 12)
+				part(head, "ear_round", hm, Vector3(side * hr * 0.74, hr * 0.74, 0), Vector3.ONE * hr * 0.4).rotation = Vector3(0, side * -0.2, side * -0.35)
 		"pointy":
 			for side in [-1.0, 1.0]:
-				var cone := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.0
-				cm.bottom_radius = hr * 0.3
-				cm.height = hr * 0.7
-				cone.mesh = cm
-				cone.material_override = hm
-				cone.position = Vector3(side * hr * 0.55, hr * 0.95, 0)
-				cone.rotation.z = side * -0.35
-				head.add_child(cone)
+				part(head, "ear_pointy", hm, Vector3(side * hr * 0.55, hr * 0.62, 0), Vector3(hr * 0.72, hr * 0.85, hr * 0.8)).rotation = Vector3(0, side * -0.2, side * -0.3)
 		"floppy":
 			for side in [-1.0, 1.0]:
-				blob(head, fabric(col.darkened(0.25)), Vector3(side * hr * 0.95, -hr * 0.15, 0.02), Vector3(hr * 0.3, hr * 0.75, hr * 0.4), 12)
+				part(head, "ear_floppy", fabric(col.darkened(0.25)), Vector3(side * hr * 0.78, hr * 0.5, 0.0), Vector3(hr * 1.1, hr * 1.25, hr * 1.1)).rotation = Vector3(0, side * 1.1, side * 0.32)
+	match spec.get("tail", "puff" if spec.get("ears", "none") == "long" else "none"):
+		"puff":
+			part(body, "puff", fabric(col.lightened(0.3)), Vector3(0, bs.y * 0.6, bs.z * 1.02), Vector3.ONE * 0.062)
+		"bushy":
+			part(body, "tail_bushy", fur, Vector3(0, bs.y * 0.45, bs.z * 0.85), Vector3.ONE * bs.y * 1.05)
+		"thin":
+			part(body, "tail_thin", fur, Vector3(0, bs.y * 0.45, bs.z * 0.85), Vector3.ONE * bs.y * 1.1)
 	var gold := fabric(Color(0.95, 0.78, 0.3), 0.3)
 	for x in extras:
 		match x:
 			"antlers":
 				var brown := fabric(Color(0.45, 0.3, 0.18))
 				for side in [-1.0, 1.0]:
-					var a := capsule(head, brown, Vector3(side * hr * 0.5, hr * 1.2, 0), 0.018, hr * 1.4)
-					a.rotation.z = side * -0.5
-					var b := capsule(head, brown, Vector3(side * hr * 0.85, hr * 1.45, 0), 0.015, hr * 0.8)
-					b.rotation.z = side * 0.4
+					var a := part(head, "antler", brown, Vector3(side * hr * 0.38, hr * 0.72, 0), Vector3(hr * 1.35, hr * 1.55, hr * 1.35))
+					a.rotation.y = 0.0 if side > 0.0 else PI
 			"red_nose":
 				var glow := fabric(Color(1.0, 0.15, 0.12))
 				glow.emission_enabled = true
 				glow.emission = Color(1.0, 0.1, 0.1)
 				glow.emission_energy_multiplier = 1.5
-				blob(head, glow, Vector3(0, -hr * 0.15, -hr * 0.98), Vector3.ONE * hr * 0.2, 12)
+				blob(head, glow, Vector3(0, -hr * 0.17, -hr * 1.14), Vector3.ONE * hr * 0.2, 12)
 			"carrot_nose":
-				var nose := MeshInstance3D.new()
-				var nm := CylinderMesh.new()
-				nm.top_radius = 0.0
-				nm.bottom_radius = hr * 0.14
-				nm.height = hr * 0.8
-				nose.mesh = nm
-				nose.material_override = fabric(Color(1.0, 0.5, 0.1))
-				nose.position = Vector3(0, -hr * 0.05, -hr * 1.2)
-				nose.rotation.x = -PI / 2
-				head.add_child(nose)
+				part(head, "carrot", fabric(Color(1.0, 0.5, 0.1)), Vector3(0, -hr * 0.05, -hr * 0.82), Vector3.ONE * hr * 0.9).rotation.x = -PI / 2
+				part(head, "smile", hm, Vector3(0, -hr * 0.42, -hr * 0.88), Vector3.ONE * hr * 0.7)
 			"top_hat":
-				var felt := fabric(Color(0.06, 0.05, 0.08), 0.25)
-				for spec2 in [[hr * 1.1, 0.02, hr * 0.8], [hr * 0.7, hr * 1.1, hr * 1.35]]:
-					var mi := MeshInstance3D.new()
-					var cyl := CylinderMesh.new()
-					cyl.top_radius = spec2[0]
-					cyl.bottom_radius = spec2[0]
-					cyl.height = spec2[1]
-					mi.mesh = cyl
-					mi.material_override = felt
-					mi.position.y = spec2[2]
-					head.add_child(mi)
+				part(head, "top_hat", fabric(Color(0.1, 0.09, 0.13), 0.25), Vector3(0, hr * 0.7, 0), Vector3.ONE * hr * 0.98, fabric(Color(0.85, 0.15, 0.2)))
 			"scarf":
-				var scarf := MeshInstance3D.new()
-				var tm := TorusMesh.new()
-				tm.inner_radius = hr * 0.75
-				tm.outer_radius = hr * 1.05
-				scarf.mesh = tm
-				scarf.material_override = fabric(Color(0.85, 0.15, 0.2))
-				scarf.position = Vector3(0, bs.y * 2.0, 0)
-				body.add_child(scarf)
+				var wrap: Color = spec.get("scarf", Color(0.85, 0.15, 0.2))
+				part(body, "scarf", fabric(wrap), Vector3(0, bs.y * 1.93, 0), Vector3(hr * 0.86, hr * 0.8, hr * 0.86), fabric(wrap.lightened(0.6)))
 			"beak":
-				blob(head, fabric(spec.get("beak", Color(1.0, 0.6, 0.15))), Vector3(0, -hr * 0.2, -hr * 0.95), Vector3(hr * 0.35, hr * 0.15, hr * 0.35), 12)
+				part(head, "beak", fabric(spec.get("beak", Color(1.0, 0.6, 0.15))), Vector3(0, -hr * 0.18, -hr * 0.84), Vector3(hr * 0.34, hr * 0.32, hr * 0.5))
 			"shell":  # Timmy's turtle shell: a wide dome over the back with a paler rim
 				var sh_col := fabric(spec.get("shell", Color(0.36, 0.42, 0.24)))
-				blob(body, sh_col, Vector3(0, bs.y * 1.05, bs.z * 0.25), Vector3(bs.x * 1.25, bs.y * 0.75, bs.z * 1.1), 16)
-				blob(body, fabric(spec.get("shell", Color(0.36, 0.42, 0.24)).lightened(0.3)), Vector3(0, bs.y * 0.62, bs.z * 0.25), Vector3(bs.x * 1.32, bs.y * 0.12, bs.z * 1.16), 16)
+				part(body, "shell", sh_col, Vector3(0, bs.y * 1.05, bs.z * 0.3), Vector3(bs.x * 1.2, bs.y * 1.05, bs.z * 1.05), fabric(spec.get("shell", Color(0.36, 0.42, 0.24)).lightened(0.35)))
 			"bill":  # Pretzy's platypus bill and flat tail
-				blob(head, fabric(Color(0.22, 0.2, 0.2)), Vector3(0, -hr * 0.25, -hr * 1.05), Vector3(hr * 0.55, hr * 0.12, hr * 0.5), 12)
+				part(head, "bill", fabric(Color(0.3, 0.27, 0.27)), Vector3(0, -hr * 0.28, -hr * 1.05), Vector3(hr * 0.55, hr * 0.3, hr * 0.5))
 				blob(body, fabric(col.darkened(0.15)), Vector3(0, bs.y * 0.3, bs.z * 1.25), Vector3(bs.x * 0.7, bs.y * 0.08, bs.z * 0.6), 12)
 			"stripe":  # Boubou's rainbow stripe across her tummy
 				var bands := [Color(1, 0.4, 0.45), Color(1, 0.75, 0.3), Color(0.5, 0.85, 0.5), Color(0.45, 0.65, 1)]
 				for i in bands.size():
-					blob(body, fabric(bands[i]), Vector3(0, bs.y * (1.15 - i * 0.14), -bs.z * 0.93), Vector3(bs.x * 0.7, bs.y * 0.07, bs.z * 0.12), 10)
+					part(body, ["band_a", "band_b", "band_c", "band_d"][i], fabric(bands[i]), Vector3(0, bs.y + 0.02, 0), bs)
 			"horn":
-				var horn := MeshInstance3D.new()
-				var hm2 := CylinderMesh.new()
-				hm2.top_radius = 0.0
-				hm2.bottom_radius = hr * 0.16
-				hm2.height = hr * 1.0
-				horn.mesh = hm2
-				horn.material_override = gold
-				horn.position = Vector3(0, hr * 0.95, -hr * 0.55)
-				horn.rotation.x = -0.5
-				head.add_child(horn)
+				part(head, "horn", gold, Vector3(0, hr * 0.62, -hr * 0.6), Vector3(hr * 0.9, hr * 1.1, hr * 0.9)).rotation.x = -0.5
 			"cape":
-				var cape := blob(body, fabric(Color(0.75, 0.12, 0.12)), Vector3(0, bs.y * 1.2, bs.z * 0.75), Vector3(bs.x * 0.95, bs.y * 1.05, 0.035), 12)
-				cape.rotation.x = 0.12
+				part(body, "cape", fabric(Color(0.75, 0.12, 0.12)), Vector3(0, bs.y * 1.0, bs.z * 0.72), Vector3(bs.x * 1.05, bs.y * 0.88, bs.z * 0.9), gold)
 			"helmet":
 				var steel := fabric(Color(0.75, 0.77, 0.82), 0.35)
-				blob(head, steel, Vector3(0, hr * 0.35, 0.01), Vector3(hr * 1.04, hr * 0.7, hr * 1.0), 14)
+				part(head, "helmet", steel, Vector3(0, hr * 0.32, 0.01), Vector3(hr * 1.02, hr * 0.8, hr * 1.02), gold)
 				for side in [-1.0, 1.0]:  # little wings
-					var w := blob(head, fabric(Color(0.95, 0.95, 0.97)), Vector3(side * hr * 1.0, hr * 0.6, 0.02), Vector3(0.02, hr * 0.45, hr * 0.3), 8)
-					w.rotation.z = side * -0.5
+					var w := part(head, "wing", fabric(Color(0.95, 0.95, 0.97)), Vector3(side * hr * 0.95, hr * 0.5, 0.0), Vector3.ONE * hr * 0.85)
+					w.rotation = Vector3(0, 0.5 if side > 0.0 else PI - 0.5, 0.75)
 			"hammer":
 				var arm_r := Node3D.new()
 				arm_r.name = "PropHammer"
 				arm_r.position = Vector3(bs.x + 0.06, bs.y * 0.9, -0.05)
 				body.add_child(arm_r)
-				capsule(arm_r, fabric(Color(0.45, 0.3, 0.18)), Vector3(0, 0.0, 0), 0.018, 0.3)
-				blob(arm_r, fabric(Color(0.6, 0.62, 0.68), 0.35), Vector3(0, -0.16, 0), Vector3(0.09, 0.06, 0.06), 8)
+				part(arm_r, "hammer", fabric(Color(0.6, 0.62, 0.68), 0.35), Vector3(0, 0.12, 0), Vector3.ONE * 0.3).rotation.x = PI
 			"medic":
-				var band := MeshInstance3D.new()
-				var bt := TorusMesh.new()
-				bt.inner_radius = bs.x * 0.88
-				bt.outer_radius = bs.x * 1.02
-				band.mesh = bt
-				band.material_override = fabric(Color(0.97, 0.97, 0.97))
-				band.position = Vector3(0, bs.y * 1.1, 0)
-				body.add_child(band)
-				var red := fabric(Color(0.9, 0.15, 0.15))
-				blob(body, red, Vector3(0, bs.y * 1.1, -bs.z * 0.98), Vector3(0.045, 0.014, 0.01), 6)
-				blob(body, red, Vector3(0, bs.y * 1.1, -bs.z * 0.98), Vector3(0.014, 0.045, 0.01), 6)
+				part(body, "belt", fabric(Color(0.97, 0.97, 0.97)), Vector3(0, bs.y + 0.02, 0), bs)
+				part(body, "cross", fabric(Color(0.9, 0.15, 0.15)), Vector3(0, bs.y + 0.02, 0), bs)
+			"mask":
+				part(head, "mask", hm, Vector3.ZERO, Vector3(hr, hr * 0.93, hr * 0.95))
+			"owl":  # Hedwig, from her photos
+				part(body, "owl_back", fur, Vector3(0, bs.y + 0.02, 0), bs)
+				part(body, "owl_tail", fur, Vector3(0, bs.y * 0.42, bs.z * 0.8), Vector3.ONE * bs.y * 0.85).rotation.x = 0.35
+				blob(head, gloss(Color(0.05, 0.05, 0.06)), Vector3(0, -hr * 0.1, -hr * 0.95), Vector3(hr * 0.13, hr * 0.2, hr * 0.1), 12)
 			"moose_antlers":
 				var horn_col := fabric(Color(0.82, 0.72, 0.55))
 				for side in [-1.0, 1.0]:
-					var stem := capsule(head, horn_col, Vector3(side * hr * 0.75, hr * 1.0, 0), 0.025, hr * 0.8)
-					stem.rotation.z = side * -0.9
-					var palm := blob(head, horn_col, Vector3(side * hr * 1.45, hr * 1.35, 0), Vector3(hr * 0.6, hr * 0.12, hr * 0.45), 10)
-					palm.rotation.z = side * 0.35
+					var horn_m := part(head, "moose_antler", horn_col, Vector3(side * hr * 0.55, hr * 0.68, 0), Vector3.ONE * hr * 1.25)
+					horn_m.rotation = Vector3(0, 0.25 if side > 0.0 else PI - 0.25, 0.45)
 			"sweater":  # Lasagna's knitted jumper, with a white stripe
 				var knit := fabric(spec.get("sweater", Color(0.78, 0.22, 0.2)))
-				var jumper := blob(body, knit, Vector3(0, bs.y * 1.05, 0), Vector3(bs.x * 1.06, bs.y * 0.62, bs.z * 1.06), 16)
+				cloth(knit, "knit", 9.0)
+				var jumper := part(body, "jumper", knit, Vector3(0, bs.y + 0.02, 0), bs * Vector3(1.0, 1.0, 1.0), fabric(Color(0.96, 0.94, 0.88)))
 				jumper.name = "Sweater"
-				var stripe := MeshInstance3D.new()
-				var st := TorusMesh.new()
-				st.inner_radius = bs.x * 0.98
-				st.outer_radius = bs.x * 1.1
-				stripe.mesh = st
-				stripe.material_override = fabric(Color(0.96, 0.94, 0.88))
-				stripe.position = Vector3(0, bs.y * 1.15, 0)
-				stripe.scale = Vector3(1.0, 0.5, bs.z / bs.x)
-				body.add_child(stripe)
 			"spines":  # Melon's prickles: soft felt spikes over the back and the top of the head
 				var spine := fabric(col.darkened(0.3))
 				for i in 18:
 					var a := (i % 6) / 5.0 * 2.4 - 1.2
 					var row := i / 6
-					var sp := MeshInstance3D.new()
-					var cm := CylinderMesh.new()
-					cm.top_radius = 0.0
-					cm.bottom_radius = 0.035
-					cm.height = 0.13
-					sp.mesh = cm
-					sp.material_override = spine
 					var up := 0.55 + row * 0.45
-					sp.position = Vector3(sin(a) * bs.x * 0.92, bs.y * up, bs.z * 0.55 + cos(a) * bs.z * 0.35)
+					var sp := part(body, "spike", spine, Vector3(sin(a) * bs.x * 0.86, bs.y * up, bs.z * 0.5 + cos(a) * bs.z * 0.32), Vector3(0.075, 0.13, 0.12))
 					sp.rotation = Vector3(0.9 - row * 0.25, 0, -sin(a) * 0.8)
-					body.add_child(sp)
 				for i in 5:
-					var sp2 := MeshInstance3D.new()
-					var cm2 := CylinderMesh.new()
-					cm2.top_radius = 0.0
-					cm2.bottom_radius = 0.03
-					cm2.height = 0.1
-					sp2.mesh = cm2
-					sp2.material_override = spine
-					sp2.position = Vector3((i - 2) * hr * 0.32, hr * 0.85, hr * 0.35)
+					var sp2 := part(head, "spike", spine, Vector3((i - 2) * hr * 0.32, hr * 0.78, hr * 0.35), Vector3(0.065, 0.1, 0.1))
 					sp2.rotation = Vector3(0.7, 0, -(i - 2) * 0.25)
-					head.add_child(sp2)
 			"xmas_tree":  # Fizz: a frog in a Christmas-tree costume, three tiers of felt branches,
 				# a star on top and baubles that turn black when enemies are near (chapter7.gd)
 				var pine := fabric(Color(0.14, 0.42, 0.22))
 				for tier in 3:
-					var cone := MeshInstance3D.new()
-					var cm := CylinderMesh.new()
-					cm.top_radius = 0.02
-					cm.bottom_radius = bs.x * (1.55 - tier * 0.32)
-					cm.height = bs.y * 0.9
-					cm.radial_segments = 10
-					cone.mesh = cm
-					cone.material_override = pine
-					cone.position = Vector3(0, bs.y * (0.75 + tier * 0.62), 0)
-					body.add_child(cone)
-				var hood := MeshInstance3D.new()  # the costume's hood, over the frog's head
-				var hood_m := CylinderMesh.new()
-				hood_m.top_radius = 0.0
-				hood_m.bottom_radius = hr * 1.15
-				hood_m.height = hr * 1.6
-				hood_m.radial_segments = 10
-				hood.mesh = hood_m
-				hood.material_override = pine
-				hood.position = Vector3(0, hr * 1.1, 0.02)
-				head.add_child(hood)
-				var star := blob(head, fabric(Color(1.0, 0.85, 0.25)), Vector3(0, hr * 2.0, 0.02), Vector3(0.05, 0.05, 0.02), 6)
+					part(body, "fir_tier", pine, Vector3(0, bs.y * (0.32 + tier * 0.62), 0), Vector3(bs.x * (1.55 - tier * 0.32), bs.y * 0.95, bs.x * (1.55 - tier * 0.32)))
+				part(head, "fir_tier", pine, Vector3(0, hr * 0.42, 0.02), Vector3(hr * 1.2, hr * 1.55, hr * 1.2))  # the costume's hood, over the frog's head
+				var star := part(head, "star", fabric(Color(1.0, 0.85, 0.25)), Vector3(0, hr * 2.05, 0.02), Vector3.ONE * 0.06)
 				star.name = "TreeStar"
 				var bauble := StandardMaterial3D.new()  # one shared material: chapter7 recolours it
 				bauble.albedo_color = Color(0.95, 0.2, 0.2)
@@ -795,20 +808,32 @@ static func make_simple(spec: Dictionary) -> Node3D:
 					var r := bs.x * (1.5 - tier2 * 0.32)
 					var orn := blob(body, bauble, Vector3(sin(a) * r, bs.y * (0.5 + tier2 * 0.62), cos(a) * r), Vector3.ONE * 0.035, 8)
 					orn.name = "Ornament%d" % i
+			"dragon":  # Dragon's wings, back spikes and tail
+				var wing_col := fabric(spec.get("belly", col).lerp(Color(1.0, 0.6, 0.25), 0.4))
+				for side in [-1.0, 1.0]:
+					var dw := part(body, "dragon_wing", fur, Vector3(side * bs.x * 0.45, bs.y * 1.35, bs.z * 0.72), Vector3.ONE * bs.y * 1.35, wing_col)
+					dw.rotation = Vector3(0, -0.45 if side > 0.0 else PI + 0.45, 0.1)
+				part(body, "dragon_tail", fur, Vector3(0, bs.y * 0.42, bs.z * 0.7), Vector3.ONE * bs.y * 0.95)
+				for i in 4:
+					part(body if i > 0 else head, "spike", wing_col, Vector3(0, bs.y * (1.75 - i * 0.36), bs.z * (0.6 + 0.12 * i)) if i > 0 else Vector3(0, hr * 0.8, hr * 0.35), Vector3(0.05, 0.1, 0.32)).rotation.x = 0.9
 			"mane":
 				var colours := [Color(1, 0.4, 0.5), Color(1, 0.75, 0.3), Color(0.5, 0.9, 0.5), Color(0.45, 0.7, 1), Color(0.75, 0.5, 1)]
 				for i in colours.size():
-					blob(head, fabric(colours[i]), Vector3(0, hr * (0.8 - i * 0.3), hr * 0.85), Vector3.ONE * hr * 0.3, 10)
+					part(head, "puff", fabric(colours[i]), Vector3(0, hr * (0.86 - i * 0.32), hr * (0.62 + 0.3 * sin(i * 0.8))), Vector3.ONE * hr * 0.36)
 	var arms: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
-		arm.position = Vector3(side * (bs.x - 0.01), bs.y * 1.45, 0)
+		arm.position = Vector3(side * (bs.x * 0.8), bs.y * 1.47, 0)
 		body.add_child(arm)
-		capsule(arm, fur, Vector3(0, -0.09, 0), 0.05, 0.22)
+		if extras.has("owl"):
+			part(arm, "owl_wing", fur, Vector3.ZERO, Vector3(0.3, 0.36, 0.34))
+		else:
+			var sleeve := fabric(spec["sweater"]) if spec.has("sweater") else fur
+			part(arm, "arm", sleeve, Vector3.ZERO, Vector3(0.235, 0.22, 0.235))
 		arm.rotation = Vector3(0, 0, side * 0.35)
 		arms.append(arm)
 	for side in [-1.0, 1.0]:
-		blob(body, fabric(spec.get("feet", col)), Vector3(side * bs.x * 0.45, 0.055, -0.04), Vector3(bs.x * 0.36, 0.055, bs.z * 0.55), 12)
+		part(body, "owl_foot" if extras.has("owl") else "foot", fabric(spec.get("feet", col)), Vector3(side * bs.x * 0.46, 0.06, -0.05), Vector3(bs.x * 0.37, 0.062, bs.z * 0.62))
 	root.set_meta("head", head)
 	root.set_meta("arms", arms)
 	root.set_meta("ears", ears)

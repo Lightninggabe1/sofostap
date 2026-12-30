@@ -93,7 +93,7 @@ const KITS := {
 	},
 	"rudolph": {
 		"name": "RUDOLPH", "el": "fire", "hp": 130.0, "speed": 4.6, "scale": 1.45, "model": "simple",
-		"spec": {"col": Color(0.55, 0.36, 0.22), "belly": Color(0.86, 0.72, 0.55), "body": Vector3(0.26, 0.27, 0.24), "head_r": 0.16, "ears": "pointy", "extras": ["antlers", "red_nose"]},
+		"spec": {"col": Color(0.55, 0.36, 0.22), "belly": Color(0.86, 0.72, 0.55), "body": Vector3(0.26, 0.27, 0.24), "head_r": 0.16, "ears": "pointy", "tail": "puff", "extras": ["antlers", "red_nose"]},
 		"light": L_HEAVY, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "BOMB", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 30.0, "stagger": 40.0, "speed": 9.0, "lob": true, "radius": 2.4, "launch": 6.0, "color": FIRE, "size": 0.15}]},
@@ -103,7 +103,7 @@ const KITS := {
 	},
 	"smanbow": {
 		"name": "SMANBOW", "el": "magic", "hp": 95.0, "speed": 5.0, "scale": 1.35, "model": "simple",
-		"spec": {"col": Color(0.98, 0.94, 1.0), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "extras": ["horn", "mane"]},
+		"spec": {"col": Color(0.98, 0.94, 1.0), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "tail": "bushy", "extras": ["horn", "mane"]},
 		"light": L_FAST, "heavy": {"type": "shot", "dmg": 16.0, "stagger": 20.0, "start": 0.2, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 12.0, "arm": 2, "knock": 3.0},
 		"abilities": [
 			{"name": "BLAST", "cd": 3.0, "dur": 0.45, "anim": "raise", "fx": [{"t": "proj", "at": 0.15, "dmg": 22.0, "stagger": 28.0, "speed": 20.0, "radius": 1.6, "color": PINK, "size": 0.14}]},
@@ -123,7 +123,7 @@ const KITS := {
 	},
 	"bruno": {
 		"name": "BRUNO", "el": "dust", "hp": 160.0, "speed": 4.4, "scale": 1.5, "model": "simple",
-		"spec": {"col": Color(0.62, 0.55, 0.45), "head": Color(0.68, 0.6, 0.5), "belly": Color(0.85, 0.8, 0.7), "body": Vector3(0.27, 0.27, 0.25), "head_r": 0.17, "ears": "floppy"},
+		"spec": {"col": Color(0.62, 0.55, 0.45), "head": Color(0.68, 0.6, 0.5), "belly": Color(0.85, 0.8, 0.7), "body": Vector3(0.27, 0.27, 0.25), "head_r": 0.17, "ears": "floppy", "tail": "thin"},
 		"light": L_HEAVY, "heavy": H_SLAM,
 		"abilities": [
 			{"name": "POUNCE", "cd": 5.0, "dur": 0.75, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 8.0}, {"t": "aoe", "at": 0.45, "radius": 2.2, "dmg": 35.0, "stagger": 55.0, "launch": 5.0, "color": Color(0.9, 0.85, 0.7)}]},
@@ -154,7 +154,7 @@ const KITS := {
 	# ---- allies (never in the swap menu) ----
 	"knight": {
 		"name": "KNIGHT", "el": "karate", "hp": 110.0, "speed": 4.4, "scale": 1.3, "model": "simple", "ally": true,
-		"spec": {"col": Color(0.62, 0.62, 0.66), "belly": Color(0.86, 0.66, 0.3), "body": Vector3(0.24, 0.26, 0.22), "head_r": 0.16, "ears": "round"},
+		"spec": {"col": Color(0.62, 0.62, 0.66), "belly": Color(0.86, 0.66, 0.3), "body": Vector3(0.24, 0.26, 0.22), "head_r": 0.16, "ears": "round", "muzzle": Color(0.82, 0.82, 0.86)},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "SHIELD BASH", "cd": 6.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 5.0, "dmg": 14.0, "stagger": 35.0, "launch": 5.0}]},
@@ -174,7 +174,7 @@ const KITS := {
 	},
 	"guard": {
 		"name": "HOME GUARD", "el": "karate", "hp": 105.0, "speed": 4.6, "scale": 1.2, "model": "simple", "ally": true,
-		"spec": {"col": Color(0.95, 0.8, 0.35), "belly": Color(0.25, 0.3, 0.6), "body": Vector3(0.23, 0.25, 0.21), "head_r": 0.16, "ears": "pointy"},
+		"spec": {"col": Color(0.95, 0.8, 0.35), "belly": Color(0.25, 0.3, 0.6), "body": Vector3(0.23, 0.25, 0.21), "head_r": 0.16, "ears": "pointy", "muzzle": Color(1.0, 0.92, 0.7)},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "PIKE THRUST", "cd": 6.0, "dur": 0.55, "anim": "lunge", "fx": [{"t": "dash", "at": 0.08, "dist": 4.5, "dmg": 14.0, "stagger": 30.0, "launch": 4.0}]},
@@ -186,7 +186,7 @@ const KITS := {
 	"edith": {
 		"double_jump": true,
 		"name": "EDITH", "el": "karate", "hp": 90.0, "speed": 5.6, "scale": 1.25, "model": "simple",
-		"spec": {"col": Color(0.42, 0.42, 0.48), "belly": Color(0.92, 0.9, 0.88), "body": Vector3(0.2, 0.24, 0.19), "head_r": 0.15, "ears": "pointy"},
+		"spec": {"col": Color(0.42, 0.42, 0.48), "belly": Color(0.92, 0.9, 0.88), "body": Vector3(0.2, 0.24, 0.19), "head_r": 0.15, "ears": "pointy", "tail": "thin"},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "POUNCE", "cd": 5.0, "dur": 0.7, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.4, "radius": 1.8, "dmg": 26.0, "stagger": 45.0, "color": Color(0.8, 0.8, 0.9)}]},
@@ -196,7 +196,7 @@ const KITS := {
 	},
 	"hedwig": {
 		"name": "HEDWIG", "el": "dust", "hp": 85.0, "speed": 5.8, "scale": 1.2, "model": "simple",
-		"spec": {"col": Color(0.95, 0.95, 0.92), "belly": Color(0.99, 0.99, 0.97), "feet": Color(0.85, 0.7, 0.3), "beak": Color(0.2, 0.18, 0.15), "body": Vector3(0.22, 0.25, 0.2), "head_r": 0.17, "ears": "pointy", "extras": ["beak"]},
+		"spec": {"col": Color(0.97, 0.96, 0.92), "feet": Color(0.93, 0.87, 0.76), "body": Vector3(0.22, 0.25, 0.2), "head_r": 0.17, "extras": ["owl"]},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "DIVE", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 18.0, "stagger": 30.0, "launch": 6.0}]},
@@ -206,7 +206,7 @@ const KITS := {
 	},
 	"rocket": {
 		"name": "ROCKET", "el": "gun", "hp": 95.0, "speed": 5.2, "scale": 1.25, "model": "simple",
-		"spec": {"col": Color(0.46, 0.43, 0.4), "head": Color(0.52, 0.49, 0.46), "belly": Color(0.86, 0.82, 0.74), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy"},
+		"spec": {"col": Color(0.46, 0.43, 0.4), "head": Color(0.52, 0.49, 0.46), "belly": Color(0.86, 0.82, 0.74), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "round", "tail": "bushy", "extras": ["mask"]},
 		"light": L_FAST,
 		"heavy": {"type": "shot", "dmg": 16.0, "stagger": 20.0, "start": 0.15, "active": 0.05, "recover": 0.26, "lunge": 0.0, "range": 13.0, "arm": 1, "knock": 3.0},
 		"abilities": [
@@ -238,7 +238,7 @@ const KITS := {
 	},	# ---- Chapter 4: home in Glenwood ----
 	"thor": {
 		"name": "THOR", "el": "magic", "hp": 135.0, "speed": 4.7, "scale": 1.45, "model": "simple",
-		"spec": {"col": Color(0.86, 0.72, 0.5), "head": Color(0.9, 0.78, 0.6), "belly": Color(0.3, 0.35, 0.5), "body": Vector3(0.25, 0.27, 0.23), "head_r": 0.16, "extras": ["cape", "helmet", "hammer"]},
+		"spec": {"col": Color(0.86, 0.72, 0.5), "head": Color(0.9, 0.78, 0.6), "belly": Color(0.3, 0.35, 0.5), "body": Vector3(0.25, 0.27, 0.23), "head_r": 0.16, "muzzle": Color(0.98, 0.9, 0.76), "extras": ["cape", "helmet", "hammer"]},
 		"light": L_HEAVY, "heavy": H_SLAM,
 		"abilities": [
 			{"name": "HAMMER THROW", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.18, "dmg": 26.0, "stagger": 40.0, "speed": 18.0, "radius": 1.8, "launch": 4.0, "color": Color(0.7, 0.85, 1.0), "size": 0.15}]},
@@ -248,7 +248,7 @@ const KITS := {
 	},
 	"littlebright": {
 		"name": "LITTLE BRIGHT", "el": "magic", "hp": 95.0, "speed": 5.0, "scale": 1.3, "model": "simple",
-		"spec": {"col": Color(1.0, 0.97, 0.9), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "extras": ["horn", "mane"]},
+		"spec": {"col": Color(1.0, 0.97, 0.9), "body": Vector3(0.21, 0.25, 0.2), "head_r": 0.16, "ears": "pointy", "tail": "bushy", "extras": ["horn", "mane"]},
 		"light": L_FAST, "heavy": {"type": "shot", "dmg": 14.0, "stagger": 18.0, "start": 0.2, "active": 0.05, "recover": 0.3, "lunge": 0.0, "range": 12.0, "arm": 2, "knock": 2.0},
 		"abilities": [
 			{"name": "MEND", "cd": 8.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "heal": 35.0, "allies": 7.0, "color": Color(0.5, 1.0, 0.6)}]},
@@ -258,7 +258,7 @@ const KITS := {
 	},
 	"sophie": {
 		"name": "SOPHIE", "el": "dust", "hp": 100.0, "speed": 5.6, "scale": 1.2, "model": "simple",
-		"spec": {"col": Color(0.9, 0.6, 0.3), "belly": Color(0.98, 0.95, 0.9), "body": Vector3(0.23, 0.22, 0.24), "head_r": 0.15, "ears": "pointy", "extras": ["medic"]},
+		"spec": {"col": Color(0.9, 0.6, 0.3), "belly": Color(0.98, 0.95, 0.9), "body": Vector3(0.23, 0.22, 0.24), "head_r": 0.15, "ears": "pointy", "tail": "puff", "extras": ["medic"]},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "ZOOMIES", "cd": 4.5, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.5, "dmg": 14.0, "stagger": 28.0, "launch": 4.0}]},
@@ -310,7 +310,7 @@ const KITS := {
 	# Dragon on foot: under Orlov's leaves there's no room to fly
 	"dragon": {
 		"name": "DRAGON", "el": "fire", "hp": 150.0, "speed": 4.8, "scale": 1.5, "model": "simple",
-		"spec": {"col": Color(0.3, 0.6, 0.35), "belly": Color(0.9, 0.82, 0.5), "body": Vector3(0.3, 0.32, 0.28), "head_r": 0.2, "ears": "pointy"},
+		"spec": {"col": Color(0.3, 0.6, 0.35), "belly": Color(0.9, 0.82, 0.5), "body": Vector3(0.3, 0.32, 0.28), "head_r": 0.2, "ears": "pointy", "extras": ["dragon"]},
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "FIRE BREATH", "cd": 3.5, "dur": 0.6, "anim": "raise", "fx": [{"t": "proj", "at": 0.1, "dmg": 18.0, "stagger": 24.0, "speed": 14.0, "radius": 2.2, "color": Color(1.0, 0.5, 0.15), "size": 0.2}, {"t": "proj", "at": 0.3, "dmg": 18.0, "stagger": 24.0, "speed": 14.0, "radius": 2.2, "color": Color(1.0, 0.5, 0.15), "size": 0.2}]},

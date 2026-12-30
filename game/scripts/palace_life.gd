@@ -920,44 +920,44 @@ const SACK := Color(0.8, 0.72, 0.52)
 
 
 ## One part of a look: a mesh at a spot, its colour and what moves it.
-func _q(parts: Array, mesh: PrimitiveMesh, pos: Vector3, col, role := 0, scl := Vector3.ONE, rot := Basis()) -> void:
+func _own(id: String) -> ArrayMesh:
+	return Plush.part_mesh(id)  # modelled: models_src/folk.sculta
+
+
+func _q(parts: Array, mesh: Mesh, pos: Vector3, col, role := 0, scl := Vector3.ONE, rot := Basis()) -> void:
 	parts.append([mesh, pos, col, scl, rot, role])
 
 
 func _legs(parts: Array, col, shoe = Color(0.14, 0.11, 0.09), col_l = null) -> void:
 	for s in [1, -1]:
 		var role := R_RLEG if s > 0 else R_LLEG
-		_q(parts, _cyl(0.075, 0.07, 0.44, 6), Vector3(0.08 * s, 0.22, 0), col if s > 0 or col_l == null else col_l, role)
-		_q(parts, _box(Vector3(0.12, 0.07, 0.2)), Vector3(0.08 * s, 0.035, -0.04), shoe, role)
+		_q(parts, _own("folk_leg"), Vector3(0.08 * s, 0.24, 0), col if s > 0 or col_l == null else col_l, role)
+		_q(parts, _own("folk_shoe"), Vector3(0.08 * s, 0.035, -0.035), shoe, role)
 
 
 func _arms(parts: Array, sleeve, x := 0.24, sleeve_l = null) -> void:
 	for s in [1, -1]:
 		var role := R_RARM if s > 0 else R_LARM
-		_q(parts, _caps(0.065, 0.38), Vector3(x * s, 0.76, 0), sleeve if s > 0 or sleeve_l == null else sleeve_l, role)
-		_q(parts, _sph(0.07), Vector3(x * s, 0.56, 0), FUR(1.1), role)
+		_q(parts, _own("folk_arm"), Vector3(x * s, 0.76, 0), sleeve if s > 0 or sleeve_l == null else sleeve_l, role)
+		_q(parts, _own("folk_paw"), Vector3(x * s, 0.53, -0.03), FUR(1.1), role)
 
 
 ## A flat cap with a peak.
 func _cap(parts: Array, y: float, col, role: int) -> void:
-	_q(parts, _cyl(0.2, 0.21, 0.08, 8), Vector3(0, y, 0), col, role)
-	_q(parts, _box(Vector3(0.24, 0.025, 0.13)), Vector3(0, y - 0.03, -0.2), col, role)
+	_q(parts, _own("folk_cap"), Vector3(0, y, 0), col, role)
 
 
 func _straw_hat(parts: Array, y: float, role: int, brim := 0.34) -> void:
-	_q(parts, _cyl(brim, brim, 0.03, 10), Vector3(0, y, 0), Color(0.88, 0.75, 0.42), role)
-	_q(parts, _cyl(0.15, 0.17, 0.14, 8), Vector3(0, y + 0.08, 0), Color(0.88, 0.75, 0.42), role)
+	_q(parts, _own("folk_straw"), Vector3(0, y - 0.02, 0), Color(0.88, 0.75, 0.42), role, Vector3(brim / 0.34, 1, brim / 0.34))
 
 
 func _tricorn(parts: Array, y: float, role: int) -> void:
-	_q(parts, _cyl(0.29, 0.29, 0.02, 3), Vector3(0, y - 0.02, 0), GOLD, role, Vector3.ONE, Basis(Vector3.UP, PI * 0.5))
-	_q(parts, _cyl(0.28, 0.28, 0.06, 3), Vector3(0, y, 0), BLACK, role, Vector3.ONE, Basis(Vector3.UP, PI * 0.5))
-	_q(parts, _cyl(0.13, 0.15, 0.12, 6), Vector3(0, y + 0.07, 0), BLACK, role)
+	_q(parts, _own("folk_tricorn"), Vector3(0, y, 0), BLACK, role)
+	_q(parts, _cyl(0.135, 0.15, 0.03, 8), Vector3(0, y + 0.08, 0), GOLD, role)
 
 
 func _basket(parts: Array, p: Vector3, role: int, r := 0.16, fill = null) -> void:
-	_q(parts, _cyl(r, r * 0.8, r, 6), p, WICKER, role)
-	_q(parts, _box(Vector3(0.02, r * 1.2, 0.02)), p + Vector3(0, r * 0.8, 0), WICKER.darkened(0.2), role)
+	_q(parts, _own("folk_basket"), p, WICKER, role, Vector3.ONE * r)
 	if fill != null:
 		_q(parts, _sph(r * 0.8), p + Vector3(0, r * 0.45, 0), fill, role, Vector3(1, 0.5, 1))
 
@@ -968,9 +968,9 @@ func _look_mesh(look: String) -> ArrayMesh:
 	var P: Array = []
 	match look:
 		"gown":
-			_q(P, _cone(0.12, 0.46, 0.64, 10), Vector3(0, 0.32, 0), DRESS(), R_SKIRT)
+			_q(P, _own("folk_skirt"), Vector3(0, 0.32, 0), DRESS(), R_SKIRT, Vector3(0.46, 0.64, 0.46))
 			_q(P, _cone(0.45, 0.47, 0.06, 10), Vector3(0, 0.04, 0), DRESS(0.75), R_SKIRT)
-			_q(P, _caps(0.16, 0.5), Vector3(0, 0.74, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.74, 0), DRESS(), 0, Vector3(0.84, 0.86, 0.84))
 			_q(P, _box(Vector3(0.4, 0.07, 0.07)), Vector3(0, 0.62, -0.13), ACC())  # sash
 			_q(P, _sph(0.035), Vector3(0, 0.94, -0.15), WHITE)  # pearl
 			_arms(P, DRESS(0.9), 0.21)
@@ -986,15 +986,14 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _cone(0.02, 0.5, 0.22, 8), Vector3(-0.24, 1.55, -0.05), ACC(1.05), R_SLOT_LH + 3)
 		"suit", "musician":
 			_legs(P, Color(0.12, 0.12, 0.15))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
 			_q(P, _box(Vector3(0.3, 0.32, 0.06)), Vector3(0, 0.48, 0.15), DRESS(0.8))  # coat tails
 			_q(P, _box(Vector3(0.14, 0.26, 0.05)), Vector3(0, 0.78, -0.18), WHITE)
 			_q(P, _box(Vector3(0.13, 0.06, 0.05)), Vector3(0, 0.92, -0.2), ACC())  # cravat
 			_arms(P, DRESS(0.9))
 			_head(P, 1.13)
 			if look == "suit":
-				_q(P, _cyl(0.2, 0.2, 0.03, 10), Vector3(0, 1.33, 0), BLACK, R_SLOT_HEAD + 0)  # top hat
-				_q(P, _cyl(0.13, 0.13, 0.26, 8), Vector3(0, 1.47, 0), BLACK, R_SLOT_HEAD + 0)
+				_q(P, _own("folk_tophat"), Vector3(0, 1.3, 0), BLACK, R_SLOT_HEAD + 0)
 				_q(P, _box(Vector3(0.27, 0.04, 0.27)), Vector3(0, 1.38, 0), ACC(0.8), R_SLOT_HEAD + 0)
 				_tricorn(P, 1.33, R_SLOT_HEAD + 1)
 				_q(P, _cyl(0.02, 0.02, 0.6, 4), Vector3(0.25, 0.27, -0.06), Color(0.25, 0.15, 0.1), R_SLOT_RH + 2)  # cane
@@ -1007,11 +1006,10 @@ func _look_mesh(look: String) -> ArrayMesh:
 				_q(P, _cone(0.03, 0.13, 0.45, 8), Vector3(0.05, 1.02, -0.4), GOLD, R_SLOT + 1, Vector3.ONE, Basis(Vector3.RIGHT, -PI * 0.5))  # horn
 				_q(P, _cyl(0.22, 0.22, 0.26, 8), Vector3(0, 0.66, -0.34), ACC(), R_SLOT + 2)  # drum
 				_q(P, _cyl(0.23, 0.23, 0.03, 8), Vector3(0, 0.8, -0.34), WHITE, R_SLOT + 2)
-				_q(P, _cyl(0.2, 0.2, 0.03, 10), Vector3(0, 1.33, 0), BLACK, R_SLOT_HEAD + 3)
-				_q(P, _cyl(0.13, 0.13, 0.22, 8), Vector3(0, 1.45, 0), BLACK, R_SLOT_HEAD + 3)
+				_q(P, _own("folk_tophat"), Vector3(0, 1.3, 0), BLACK, R_SLOT_HEAD + 3)
 		"waiter":
 			_legs(P, Color(0.12, 0.12, 0.15))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
 			_q(P, _box(Vector3(0.14, 0.26, 0.05)), Vector3(0, 0.78, -0.18), WHITE)
 			_q(P, _box(Vector3(0.12, 0.05, 0.04)), Vector3(0, 0.92, -0.2), BLACK)
 			_arms(P, DRESS(0.9))
@@ -1023,13 +1021,12 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _cyl(0.04, 0.03, 0.14, 6), Vector3(0.0, 0.94, -0.32), Color(0.8, 0.2, 0.3), R_CARRY)
 		"cook":
 			_legs(P, Color(0.85, 0.84, 0.8))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
-			_q(P, _box(Vector3(0.32, 0.46, 0.04)), Vector3(0, 0.56, -0.2), ACC(1.1))  # apron
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
+			_q(P, _own("folk_apron"), Vector3(0, 0.62, 0), ACC(1.1))  # apron
 			_q(P, _box(Vector3(0.22, 0.07, 0.07)), Vector3(0, 0.95, -0.15), ACC(0.8))  # neckerchief
 			_arms(P, DRESS(0.95))
 			_head(P, 1.13)
-			_q(P, _cyl(0.15, 0.15, 0.26, 8), Vector3(0, 1.42, 0), WHITE, R_SLOT_HEAD + 0)  # toque
-			_q(P, _sph(0.2), Vector3(0, 1.58, 0), WHITE, R_SLOT_HEAD + 0)
+			_q(P, _own("folk_toque"), Vector3(0, 1.4, 0), WHITE, R_SLOT_HEAD + 0)
 			_q(P, _cyl(0.2, 0.21, 0.09, 8), Vector3(0, 1.3, 0), ACC(), R_SLOT_HEAD + 1)  # kerchief cap
 			_q(P, _cyl(0.015, 0.015, 0.5, 4), Vector3(0.25, 0.74, -0.08), STEEL, R_SLOT_RH + 2)  # ladle
 			_q(P, _sph(0.06), Vector3(0.25, 0.48, -0.08), STEEL, R_SLOT_RH + 2)
@@ -1037,14 +1034,14 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _cyl(0.2, 0.2, 0.18, 8), Vector3(0, 0.88, -0.42), Color(0.35, 0.35, 0.38), R_CARRY)  # a pot of something
 			_q(P, _sph(0.17), Vector3(0, 0.98, -0.42), Color(0.88, 0.58, 0.3), R_CARRY, Vector3(1, 0.5, 1))
 		"maid":
-			_q(P, _cone(0.14, 0.42, 0.7, 10), Vector3(0, 0.35, 0), DRESS(), R_SKIRT)
-			_q(P, _caps(0.17, 0.5), Vector3(0, 0.76, 0), DRESS())
-			_q(P, _box(Vector3(0.32, 0.56, 0.04)), Vector3(0, 0.42, -0.27), WHITE, R_SKIRT)  # apron
+			_q(P, _own("folk_skirt"), Vector3(0, 0.35, 0), DRESS(), R_SKIRT, Vector3(0.42, 0.7, 0.42))
+			_q(P, _own("folk_torso"), Vector3(0, 0.76, 0), DRESS(), 0, Vector3(0.89, 0.86, 0.89))
+			_q(P, _own("folk_skirt_apron"), Vector3(0, 0.35, 0), WHITE, R_SKIRT, Vector3(0.42, 0.7, 0.42))  # apron
 			_q(P, _box(Vector3(0.22, 0.14, 0.04)), Vector3(0, 0.88, -0.17), WHITE)
 			_arms(P, DRESS(0.9), 0.21)
 			_head(P, 1.12)
 			_q(P, _cyl(0.16, 0.18, 0.08, 8), Vector3(0, 1.3, 0), WHITE, R_SLOT_HEAD + 0)  # mob cap
-			_q(P, _sph(0.23, true), Vector3(0, 1.16, 0.02), ACC(), R_SLOT_HEAD + 1)  # headscarf
+			_q(P, _own("folk_hood"), Vector3(0, 1.15, 0.02), ACC(), R_SLOT_HEAD + 1)  # headscarf
 			_q(P, _cyl(0.02, 0.02, 0.6, 4), Vector3(0.24, 0.82, -0.06), WOOD, R_SLOT_RH + 2)  # feather duster
 			_q(P, _sph(0.12), Vector3(0.24, 1.15, -0.06), Color(0.95, 0.8, 0.85), R_SLOT_RH + 2)
 			_q(P, _cyl(0.02, 0.02, 1.3, 4), Vector3(0.25, 0.6, -0.05), WOOD, R_SLOT_RH + 3)  # broom
@@ -1052,8 +1049,8 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_basket(P, Vector3(0, 0.82, -0.38), R_CARRY, 0.24, WHITE)  # the laundry
 		"gardener":
 			_legs(P, Color(0.35, 0.28, 0.2))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
-			_q(P, _box(Vector3(0.32, 0.5, 0.04)), Vector3(0, 0.6, -0.2), Color(0.45, 0.35, 0.2))
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
+			_q(P, _own("folk_apron"), Vector3(0, 0.62, 0), Color(0.45, 0.35, 0.2))
 			_arms(P, DRESS(0.9))
 			_head(P, 1.13)
 			_straw_hat(P, 1.32, R_SLOT_HEAD + 0)
@@ -1065,7 +1062,7 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_basket(P, Vector3(0, 0.82, -0.38), R_CARRY, 0.22, Color(0.9, 0.45, 0.15))
 		"footman":
 			_legs(P, WHITE, BLACK)
-			_q(P, _caps(0.19, 0.6), Vector3(0, 0.73, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.73, 0), DRESS(), 0, Vector3(1.00, 1.03, 1.00))
 			_q(P, _box(Vector3(0.3, 0.06, 0.3)), Vector3(0, 0.98, 0), GOLD)  # epaulettes
 			_q(P, _box(Vector3(0.06, 0.4, 0.04)), Vector3(0, 0.75, -0.19), GOLD)
 			_arms(P, DRESS(0.9))
@@ -1082,7 +1079,7 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _sph(0.17, true), Vector3(0, 0.88, -0.42), Color(0.88, 0.89, 0.92), R_CARRY)
 		"porter":
 			_legs(P, Color(0.35, 0.28, 0.2))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
 			_q(P, _cyl(0.2, 0.2, 0.07, 8), Vector3(0, 0.55, 0), Color(0.25, 0.18, 0.12))  # belt
 			_q(P, _box(Vector3(0.22, 0.07, 0.07)), Vector3(0, 0.95, -0.15), ACC())  # neckerchief
 			_arms(P, DRESS(0.9))
@@ -1094,12 +1091,12 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _box(Vector3(0.54, 0.06, 0.44)), Vector3(0, 0.9, -0.42), Color(0.38, 0.26, 0.15), R_CARRY)
 		"soldier":
 			_legs(P, Color(0.15, 0.15, 0.17))
-			_q(P, _caps(0.2, 0.6), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.05, 1.03, 1.05))
 			_q(P, _cone(0.2, 0.26, 0.24, 8), Vector3(0, 0.5, 0), DRESS(0.85))
-			_q(P, _box(Vector3(0.3, 0.3, 0.08)), Vector3(0, 0.8, -0.18), GOLD)
+			_q(P, _own("folk_cuirass"), Vector3(0, 0.77, -0.15), GOLD)
 			_arms(P, DRESS(0.9))
 			_head(P, 1.13)
-			_q(P, _sph(0.22, true), Vector3(0, 1.22, 0), GOLD, R_HEAD)  # helmet
+			_q(P, _own("folk_helmet"), Vector3(0, 1.21, 0), GOLD, R_HEAD)  # helmet
 			_q(P, _box(Vector3(0.06, 0.22, 0.3)), Vector3(0, 1.44, 0.04), ACC(), R_SLOT_HEAD + 0)  # plume
 			_q(P, _cyl(0.025, 0.025, 1.9, 4), Vector3(0.26, 0.95, -0.04), WOOD, R_SLOT_RH + 1)  # spear
 			_q(P, _cone(0.0, 0.06, 0.2, 4), Vector3(0.26, 1.98, -0.04), STEEL, R_SLOT_RH + 1)
@@ -1109,7 +1106,7 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _sph(0.06), Vector3(-0.37, 0.7, -0.02), GOLD, R_SLOT_LH + 2)
 		"sweep":
 			_legs(P, Color(0.12, 0.12, 0.15))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
 			_arms(P, DRESS(0.9))
 			_head(P, 1.13)
 			_q(P, _cyl(0.13, 0.13, 0.3, 8), Vector3(0, 1.48, 0), BLACK, R_HEAD)
@@ -1117,34 +1114,34 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _sph(0.16), Vector3(0.26, 1.75, -0.04), BLACK, R_RARM)
 		"towns":
 			_legs(P, DRESS(0.55), Color(0.3, 0.2, 0.12))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
 			_q(P, _cone(0.19, 0.25, 0.26, 8), Vector3(0, 0.52, 0), DRESS(0.9))  # tunic skirt
 			_q(P, _cyl(0.2, 0.2, 0.06, 8), Vector3(0, 0.64, 0), Color(0.3, 0.2, 0.12))  # belt
 			_q(P, _box(Vector3(0.24, 0.08, 0.08)), Vector3(0, 0.95, -0.15), ACC())
 			_arms(P, DRESS(0.85))
 			_head(P, 1.13)
-			_q(P, _sph(0.24, true), Vector3(0, 1.15, 0.04), ACC(0.85), R_SLOT_HEAD + 0)  # hood
+			_q(P, _own("folk_hood"), Vector3(0, 1.15, 0.02), ACC(0.85), R_SLOT_HEAD + 0)  # hood
 			_q(P, _box(Vector3(0.3, 0.22, 0.08)), Vector3(0, 1.0, 0.18), ACC(0.8), R_SLOT_HEAD + 0)
 			_cap(P, 1.3, Color(0.4, 0.3, 0.2), R_SLOT_HEAD + 1)
 			_basket(P, Vector3(-0.25, 0.45, -0.06), R_SLOT_LH + 2, 0.15, Color(0.85, 0.65, 0.35))
 			_q(P, _cyl(0.025, 0.025, 1.2, 4), Vector3(0.25, 0.6, -0.06), WOOD, R_SLOT_RH + 3)  # walking stick
 			_q(P, _sph(0.24), Vector3(0, 0.85, -0.38), SACK, R_CARRY, Vector3(1, 0.9, 0.8))
 		"towna":
-			_q(P, _cone(0.13, 0.42, 0.66, 10), Vector3(0, 0.33, 0), DRESS(), R_SKIRT)
-			_q(P, _box(Vector3(0.3, 0.5, 0.04)), Vector3(0, 0.4, -0.25), Color(0.92, 0.9, 0.82), R_SKIRT)
-			_q(P, _caps(0.17, 0.5), Vector3(0, 0.75, 0), DRESS(0.85))
+			_q(P, _own("folk_skirt"), Vector3(0, 0.33, 0), DRESS(), R_SKIRT, Vector3(0.42, 0.66, 0.42))
+			_q(P, _own("folk_skirt_apron"), Vector3(0, 0.33, 0), Color(0.92, 0.9, 0.82), R_SKIRT, Vector3(0.42, 0.66, 0.42))
+			_q(P, _own("folk_torso"), Vector3(0, 0.75, 0), DRESS(0.85), 0, Vector3(0.89, 0.86, 0.89))
 			_q(P, _cyl(0.2, 0.25, 0.14, 8), Vector3(0, 0.9, 0), ACC())  # shawl
 			_arms(P, DRESS(0.85), 0.21)
 			_head(P, 1.12)
-			_q(P, _sph(0.23, true), Vector3(0, 1.16, 0.02), ACC(1.1), R_SLOT_HEAD + 0)  # kerchief
-			_q(P, _sph(0.25, true), Vector3(0, 1.14, 0.05), WHITE, R_SLOT_HEAD + 1, Vector3.ONE, Basis(Vector3.RIGHT, 0.5))  # bonnet
+			_q(P, _own("folk_hood"), Vector3(0, 1.15, 0.02), ACC(1.1), R_SLOT_HEAD + 0)  # kerchief
+			_q(P, _own("folk_hood"), Vector3(0, 1.15, 0.02), WHITE, R_SLOT_HEAD + 1, Vector3.ONE * 1.06)  # bonnet
 			_basket(P, Vector3(-0.24, 0.45, -0.06), R_SLOT_LH + 2, 0.15, Color(0.85, 0.2, 0.2))
 			for k in 3:
 				_q(P, _sph(0.06), Vector3(0.22 + k * 0.04, 0.72 + (k % 2) * 0.05, -0.12), ACC(1.25), R_SLOT_RH + 3)  # flowers
 			_basket(P, Vector3(0, 0.82, -0.38), R_CARRY, 0.24, Color(0.9, 0.3, 0.25))
 		"kid":
 			_legs(P, DRESS(0.6))
-			_q(P, _caps(0.19, 0.55), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 0.95, 1.00))
 			_q(P, _box(Vector3(0.24, 0.08, 0.08)), Vector3(0, 0.93, -0.15), ACC())
 			_arms(P, DRESS(0.9))
 			_head(P, 1.13)
@@ -1156,7 +1153,7 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _sph(0.13), Vector3(-0.25, 0.48, -0.14), ACC(1.1), R_SLOT_LH + 3)  # a ball
 		"scribe":
 			_q(P, _cone(0.17, 0.34, 0.95, 8), Vector3(0, 0.475, 0), DRESS(), R_SKIRT)
-			_q(P, _caps(0.18, 0.5), Vector3(0, 0.8, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.8, 0), DRESS(), 0, Vector3(0.95, 0.86, 0.95))
 			_q(P, _box(Vector3(0.2, 0.08, 0.06)), Vector3(0, 0.96, -0.15), WHITE)
 			_q(P, _box(Vector3(0.05, 0.3, 0.03)), Vector3(0, 0.78, -0.18), GOLD)  # chain of office
 			_arms(P, DRESS(0.9))
@@ -1170,8 +1167,8 @@ func _look_mesh(look: String) -> ArrayMesh:
 				_q(P, _box(Vector3(0.36, 0.08, 0.26)), Vector3(0, 0.82 + k * 0.08, -0.38), [Color(0.55, 0.2, 0.2), Color(0.2, 0.3, 0.5), Color(0.3, 0.45, 0.25)][k], R_CARRY, Vector3.ONE, Basis(Vector3.UP, k * 0.2))
 		"groom":
 			_legs(P, Color(0.35, 0.28, 0.2), Color(0.2, 0.14, 0.1))
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), Color(0.9, 0.88, 0.82))
-			_q(P, _caps(0.205, 0.42), Vector3(0, 0.75, 0), DRESS())  # waistcoat
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), Color(0.9, 0.88, 0.82), 0, Vector3(1.00, 1.00, 1.00))
+			_q(P, _own("folk_torso"), Vector3(0, 0.75, 0), DRESS(), 0, Vector3(1.08, 0.72, 1.08))  # waistcoat
 			_arms(P, Color(0.9, 0.88, 0.82))
 			_head(P, 1.13)
 			_cap(P, 1.3, Color(0.35, 0.28, 0.2), R_SLOT_HEAD + 0)
@@ -1182,7 +1179,7 @@ func _look_mesh(look: String) -> ArrayMesh:
 			_q(P, _box(Vector3(0.5, 0.36, 0.42)), Vector3(0, 0.84, -0.42), Color(0.88, 0.78, 0.42), R_CARRY)  # hay
 		"jester":
 			_legs(P, ACC(), BLACK, DRESS())
-			_q(P, _caps(0.19, 0.58), Vector3(0, 0.72, 0), DRESS())
+			_q(P, _own("folk_torso"), Vector3(0, 0.72, 0), DRESS(), 0, Vector3(1.00, 1.00, 1.00))
 			for k in 3:
 				_q(P, _box(Vector3(0.1, 0.1, 0.04)), Vector3(0, 0.55 + k * 0.15, -0.19), ACC(), 0, Vector3.ONE, Basis(Vector3(0, 0, 1), PI * 0.25))
 			_q(P, _cone(0.12, 0.3, 0.12, 6), Vector3(0, 0.98, 0), ACC(0.9))  # collar
@@ -1208,41 +1205,36 @@ func _look_mesh(look: String) -> ArrayMesh:
 			for s in [1, -1]:
 				_q(P, _box(Vector3(0.03, 0.03, 0.02)), Vector3(0.09 * s, 1.14, -0.37), BLACK, R_HEAD)
 		"dog":
-			_q(P, _caps(0.2, 0.85), Vector3(0, 0.6, 0.25), DRESS(), 0, Vector3.ONE, Basis(Vector3.RIGHT, PI * 0.5))
+			_q(P, _own("folk_dog_body"), Vector3.ZERO, DRESS())
 			for s in [1, -1]:
 				for z in [-0.05, 0.55]:
-					_q(P, _cyl(0.06, 0.055, 0.44, 5), Vector3(0.12 * s, 0.22, z), DRESS(0.9))
-			_q(P, _sph(0.19), Vector3(0, 0.98, -0.18), DRESS(), R_HEAD)
-			_q(P, _box(Vector3(0.14, 0.12, 0.2)), Vector3(0, 0.93, -0.36), DRESS(1.1), R_HEAD)
-			_q(P, _box(Vector3(0.06, 0.05, 0.04)), Vector3(0, 0.97, -0.46), BLACK, R_HEAD)
-			for s in [1, -1]:
-				_q(P, _box(Vector3(0.07, 0.2, 0.11)), Vector3(0.16 * s, 0.96, -0.14), DRESS(0.6), R_HEAD)
-				_q(P, _box(Vector3(0.03, 0.03, 0.02)), Vector3(0.07 * s, 1.03, -0.36), BLACK, R_HEAD)
-			_q(P, _cyl(0.15, 0.17, 0.05, 6), Vector3(0, 0.83, -0.08), ACC(), 0)  # collar
-			_q(P, _box(Vector3(0.05, 0.05, 0.36)), Vector3(0, 0.82, 0.7), DRESS(0.9), R_TAIL, Vector3.ONE, Basis(Vector3.RIGHT, 0.7))
+					_q(P, _own("folk_leg"), Vector3(0.12 * s, 0.24, z), DRESS(0.9), 0, Vector3(0.8, 1.05, 0.9))
+				_q(P, _own("folk_flop"), Vector3(0.165 * s, 1.02, -0.14), DRESS(0.6), R_HEAD)
+				_q(P, _box(Vector3(0.03, 0.035, 0.02)), Vector3(0.07 * s, 1.04, -0.33), BLACK, R_HEAD)
+			_q(P, _own("folk_dog_head"), Vector3(0, 0.98, -0.18), DRESS(), R_HEAD)
+			_q(P, _box(Vector3(0.06, 0.05, 0.04)), Vector3(0, 0.96, -0.51), BLACK, R_HEAD)
+			_q(P, _cyl(0.15, 0.17, 0.05, 6), Vector3(0, 0.83, -0.12), ACC(), 0)  # collar
+			_q(P, _own("folk_tail"), Vector3(0, 0.72, 0.52), DRESS(0.9), R_TAIL)
 		"horse":
-			_q(P, _caps(0.33, 1.5), Vector3(0, 1.15, 0.6), DRESS(), 0, Vector3.ONE, Basis(Vector3.RIGHT, PI * 0.5))
+			_q(P, _own("folk_horse_body"), Vector3.ZERO, DRESS())
 			for s in [1, -1]:
 				for z in [0.0, 1.15]:
-					_q(P, _cyl(0.07, 0.06, 1.0, 5), Vector3(0.17 * s, 0.5, z), DRESS(0.9))
-					_q(P, _box(Vector3(0.13, 0.08, 0.15)), Vector3(0.17 * s, 0.04, z - 0.02), Color(0.15, 0.12, 0.1))
-			_q(P, _box(Vector3(0.22, 0.78, 0.32)), Vector3(0, 1.38, -0.14), DRESS(), R_HEAD, Vector3.ONE, Basis(Vector3.RIGHT, -0.55))
-			_q(P, _box(Vector3(0.24, 0.26, 0.56)), Vector3(0, 1.66, -0.5), DRESS(1.05), R_HEAD, Vector3.ONE, Basis(Vector3.RIGHT, 0.45))
-			_q(P, _box(Vector3(0.2, 0.18, 0.12)), Vector3(0, 1.5, -0.74), DRESS(0.7), R_HEAD)
-			_q(P, _box(Vector3(0.07, 0.74, 0.12)), Vector3(0, 1.52, 0.02), DRESS(0.35), R_HEAD, Vector3.ONE, Basis(Vector3.RIGHT, -0.55))  # mane
-			for s in [1, -1]:
-				_q(P, _prism(Vector3(0.07, 0.14, 0.05)), Vector3(0.07 * s, 1.86, -0.36), DRESS(0.8), R_HEAD)
-				_q(P, _box(Vector3(0.02, 0.04, 0.04)), Vector3(0.12 * s, 1.72, -0.56), BLACK, R_HEAD)
-			_q(P, _box(Vector3(0.1, 0.7, 0.12)), Vector3(0, 0.95, 1.42), DRESS(0.35), 0, Vector3.ONE, Basis(Vector3.RIGHT, 0.3))  # tail
-			_q(P, _box(Vector3(0.72, 0.06, 0.62)), Vector3(0, 1.48, 0.52), ACC(), R_SLOT + 0)  # saddle cloth
-			_q(P, _box(Vector3(0.34, 0.12, 0.42)), Vector3(0, 1.54, 0.52), Color(0.35, 0.22, 0.12), R_SLOT + 0)
+					_q(P, _own("folk_horse_leg"), Vector3(0.17 * s, 0.5, z), DRESS(0.9))
+					_q(P, _own("folk_shoe"), Vector3(0.17 * s, 0.04, z - 0.01), Color(0.15, 0.12, 0.1), 0, Vector3(1.2, 1.2, 0.85))
+				_q(P, _own("folk_ear"), Vector3(0.075 * s, 1.95, -0.3), DRESS(0.8), R_HEAD, Vector3(0.6, 0.8, 0.8))
+				_q(P, _box(Vector3(0.025, 0.05, 0.05)), Vector3(0.125 * s, 1.8, -0.45), BLACK, R_HEAD)
+			_q(P, _own("folk_horse_neck"), Vector3.ZERO, DRESS(), R_HEAD)
+			_q(P, _own("folk_horse_mane"), Vector3.ZERO, DRESS(0.35), R_HEAD)
+			_q(P, _own("folk_horse_tail"), Vector3.ZERO, DRESS(0.35))
+			_q(P, _box(Vector3(0.72, 0.06, 0.62)), Vector3(0, 1.46, 0.52), ACC(), R_SLOT + 0)  # saddle cloth
+			_q(P, _box(Vector3(0.34, 0.12, 0.42)), Vector3(0, 1.52, 0.52), Color(0.35, 0.22, 0.12), R_SLOT + 0)
 		"cat":
 			_q(P, _sph(0.28), Vector3(0, 0.6, 0.1), DRESS(), 0, Vector3(0.9, 1.15, 1.1))
 			for s in [1, -1]:
 				_q(P, _cyl(0.05, 0.05, 0.42, 4), Vector3(0.08 * s, 0.21, -0.14), DRESS(0.95))
 			_q(P, _sph(0.22), Vector3(0, 1.05, -0.05), DRESS(), R_HEAD)
 			for s in [1, -1]:
-				_q(P, _prism(Vector3(0.12, 0.16, 0.05)), Vector3(0.12 * s, 1.27, -0.05), DRESS(0.7), R_HEAD)
+				_q(P, _own("folk_ear"), Vector3(0.12 * s, 1.22, -0.05), DRESS(0.7), R_HEAD, Vector3.ONE * 0.9)
 				_q(P, _box(Vector3(0.04, 0.04, 0.02)), Vector3(0.08 * s, 1.08, -0.25), Color(0.3, 0.75, 0.3), R_HEAD)
 			_q(P, _box(Vector3(0.04, 0.03, 0.03)), Vector3(0, 1.0, -0.27), Color(0.9, 0.5, 0.55), R_HEAD)
 			_q(P, _box(Vector3(0.07, 0.07, 0.5)), Vector3(0.12, 0.08, 0.6), DRESS(0.85), R_TAIL)
@@ -1272,21 +1264,21 @@ func _look_mesh(look: String) -> ArrayMesh:
 
 
 func _head(parts: Array, y: float) -> void:
-	_q(parts, _sph(0.21), Vector3(0, y, 0), FUR(), R_HEAD)
-	_q(parts, _sph(0.09), Vector3(0, y - 0.05, -0.17), FUR(1.3), R_HEAD)
-	_q(parts, _sph(0.025), Vector3(0, y - 0.01, -0.26), Color(0.3, 0.2, 0.2), R_HEAD)  # nose
+	_q(parts, _own("folk_head"), Vector3(0, y, 0), FUR(), R_HEAD)
+	_q(parts, _own("folk_muzzle"), Vector3(0, y - 0.055, -0.165), FUR(1.3), R_HEAD)
+	_q(parts, _sph(0.025), Vector3(0, y - 0.02, -0.235), Color(0.3, 0.2, 0.2), R_HEAD)  # nose
 	_q(parts, _sph(0.03), Vector3(-0.08, y + 0.04, -0.18), Color(0.15, 0.35, 0.55), R_HEAD)  # blue Tonkinese eyes
 	_q(parts, _sph(0.03), Vector3(0.08, y + 0.04, -0.18), Color(0.15, 0.35, 0.55), R_HEAD)
-	_q(parts, _prism(Vector3(0.13, 0.18, 0.05)), Vector3(-0.12, y + 0.2, 0), FUR(0.6), R_HEAD)
-	_q(parts, _prism(Vector3(0.13, 0.18, 0.05)), Vector3(0.12, y + 0.2, 0), FUR(0.6), R_HEAD)
-	_q(parts, _box(Vector3(0.07, 0.45, 0.07)), Vector3(0, 0.45, 0.26), FUR(0.7), 0, Vector3.ONE, Basis(Vector3.RIGHT, -0.7))  # tail
+	_q(parts, _own("folk_ear"), Vector3(-0.12, y + 0.17, 0), FUR(0.6), R_HEAD, Vector3.ONE, Basis(Vector3(0, 0, 1), 0.25))
+	_q(parts, _own("folk_ear"), Vector3(0.12, y + 0.17, 0), FUR(0.6), R_HEAD, Vector3.ONE, Basis(Vector3(0, 0, 1), -0.25))
+	_q(parts, _own("folk_tail"), Vector3(0, 0.5, 0), FUR(0.7))  # tail
 
 
 func _bake_parts(parts: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for part in parts:
-		var pm: PrimitiveMesh = part[0]
+		var pm: Mesh = part[0]
 		var scl: Vector3 = part[3] if part.size() > 3 else Vector3.ONE
 		var rot: Basis = part[4] if part.size() > 4 else Basis()
 		var xf := Transform3D((rot * Basis.from_scale(scl)), part[1])
@@ -1306,7 +1298,7 @@ func _bake_parts(parts: Array) -> ArrayMesh:
 				var k := clampf(spec.y, 0.0, 1.0)
 				vc = Color(k, k, k)
 		vc.a = float(part[5] if part.size() > 5 else 0) / 31.0  # what moves it (see the shader)
-		var arr := pm.get_mesh_arrays()
+		var arr := pm.surface_get_arrays(0)
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]

@@ -85,8 +85,7 @@ func build() -> void:
 
 ## A signpost with a little lantern: where a run starts.
 func _post(at: Vector3, col: Color) -> void:
-	ch._cyl(ch.F, 0.06, 0.08, 2.0, at + Vector3(0, 1.0, 0), ch.land.m("planks"), 8, false)
-	ch._box(ch.F, Vector3(1.1, 0.34, 0.07), at + Vector3(0.3, 1.7, 0), ch.land.m("planks"), false)
+	ch._own_model("signpost", at, 0.0, Color(0.62, 0.43, 0.27))
 	ch._box(ch.F, Vector3(0.2, 0.26, 0.2), at + Vector3(0, 2.14, 0), ch._glow(col, 2.2), false)
 
 

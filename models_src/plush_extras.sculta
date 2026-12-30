@@ -1,0 +1,46 @@
+# SOFOSTAP plush extras: horns, hats, shells, wings. Z up, +Y front. "fur" takes the colour the game gives the part.
+def fur(m)=m | mat("fur",color=(1,1,1),roughness=1)
+def seam(m)=m | mat("seam",color=(0.68,0.67,0.66),roughness=1)
+def ink(m)=m | mat("ink",color=(0.1,0.08,0.09),roughness=1)
+def pale(m)=m | mat("pale",color=(1.0,0.97,0.9),roughness=1)
+def slab(k,t)=ellipse2d(k,t,segs=16)
+smooth(60)
+# antler: root at the origin, 1 tall, leaning out to +X
+antler = [fur(sweep(circle2d(0.075,segs=8),bezier([(0,0,0),(0.1,0,0.4),(0.5,0,0.5),(0.45,0,1.0)],segs=10),scales=[1.1,1.0,0.85,0.5],cap="round")), fur(sweep(circle2d(0.06,segs=8),bezier([(0.14,0,0.3),(0.05,0.1,0.5),(0,0.12,0.7)],segs=6),scales=[1,0.8,0.5],cap="round")), fur(sweep(circle2d(0.055,segs=8),bezier([(0.38,0,0.52),(0.6,0.02,0.55),(0.75,0.04,0.78)],segs=6),scales=[1,0.8,0.5],cap="round"))]
+# moose antler: a broad palm with four points
+_palm = fillet2d([(0,-0.09),(0.35,-0.1),(0.62,-0.28),(1.05,-0.3),(0.98,-0.1),(1.32,-0.04),(1.08,0.14),(1.34,0.34),(1.02,0.36),(1.1,0.62),(0.74,0.46),(0.5,0.3),(0.3,0.1),(0,0.09)],r=0.05,segs=3)
+moose_antler = [fur(extrude2d(_palm,-0.07,0.07,plane="xz")|bevel(outer_rim,0.045,segs=2))]
+# unicorn horn: 1 tall, twisted
+horn = [fur(cone(0.2,0.015,1.0,segs=16)|move(0,0,0.5)), seam(thread(0.2,0.05,0.2,4)|move(0,0,0.05)) if False else seam(torus(0.185,0.02,segs=16,rings=5)|rot(14,0,0)|move(0,0,0.12)), seam(torus(0.15,0.02,segs=16,rings=5)|rot(14,0,0)|move(0,0,0.32)), seam(torus(0.11,0.018,segs=16,rings=5)|rot(14,0,0)|move(0,0,0.52)), seam(torus(0.075,0.015,segs=16,rings=5)|rot(14,0,0)|move(0,0,0.7))]
+beak = [fur(loft([(0,slab(0.95,0.5)),(0.35,slab(0.8,0.42)),(0.75,slab(0.45,0.28)),(1.0,slab(0.1,0.08))])|rot(-90,0,0)|move(0,-0.1,0.12)), seam(loft([(0,slab(0.8,0.3)),(0.35,slab(0.66,0.26)),(0.7,slab(0.3,0.16)),(0.82,slab(0.08,0.05))])|rot(-90,0,0)|move(0,-0.1,-0.28))]
+bill = [fur(ellipsoid(1,1,0.55,segs=20)|scale(1,1,0.6)|move(0,0.1,0.1)), seam(ellipsoid(0.94,0.94,0.3,segs=20)|move(0,0.06,-0.2)), ink(ellipsoid(0.09,0.07,0.06,segs=8)|move(0.22,0.35,0.38)), ink(ellipsoid(0.09,0.07,0.06,segs=8)|move(-0.22,0.35,0.38))]
+# turtle shell: a dome over the back (dome points -Y), stitched into plates, with a rolled rim
+_dome = sphere(1,segs=24,rings=14)
+shell = [fur(_dome), pale(torus(0.99,0.1,segs=28,rings=7)|rot(90,0,0)|move(0,0.12,0)), seam(torus(0.42,0.025,segs=6,rings=5)|rot(90,0,0)|move(0,-0.915,0)), seam([tube([(0.42*cos(a),-0.91,0.42*sin(a)),(0.72*cos(a),-0.71,0.72*sin(a)),(0.96*cos(a),-0.3,0.96*sin(a))],r=0.025,segs=6) for a in [0,1.0472,2.0944,3.1416,4.1888,5.236]]|union())]
+# scarf: a ring round the neck of radius 1, a knot and two tails down the front
+scarf = [fur(torus(0.98,0.24,segs=28,rings=9)|scale(1,1,1.05)), seam(torus(1.2,0.03,segs=28,rings=5)|move(0,0,0.06)), fur(ellipsoid(0.24,0.2,0.22,segs=12)|move(0.35,1.12,-0.05)), fur(box(0.34,0.1,1.1)|bevel(all,0.04,segs=2)|rot(6,-10,0)|move(0.46,1.18,-0.62)), fur(box(0.32,0.1,0.8)|bevel(all,0.04,segs=2)|rot(6,14,0)|move(0.16,1.16,-0.46)), pale(box(0.35,0.12,0.12)|bevel(all,0.03,segs=2)|rot(6,-10,0)|move(0.52,1.12,-0.95)), pale(box(0.33,0.12,0.12)|bevel(all,0.03,segs=2)|rot(6,14,0)|move(0.1,1.12,-0.7))]
+# top hat: brim radius 1.1, 1.3 tall, a slightly squashed crown and a band
+top_hat = [fur(revolve([(0,0),(0.9,0),(1.12,0.05),(1.16,0.1),(1.1,0.11),(0.8,0.09),(0.7,0.14),(0.66,0.6),(0.7,1.1),(0.74,1.24),(0.68,1.3),(0.3,1.27),(0,1.26)],segs=28)), mat(revolve([(0.62,0.14),(0.73,0.14),(0.7,0.36),(0.6,0.36)],segs=28),"band",color=(1,1,1))]
+# round helmet with a nose guard and riveted band (unit half-dome)
+helmet = [fur(revolve([(0,1.0),(0.35,0.95),(0.7,0.74),(0.93,0.4),(1.02,0),(0.96,-0.02),(0.88,0.02),(0,0.6)],segs=24)), seam(torus(1.0,0.055,segs=26,rings=6)|move(0,0,0.03)), seam(torus(0.985,0.04,segs=24,rings=5)|rot(0,90,0)|intersect(box(3,3,3)|move(0,0,1.5))), pale(sphere(0.06,segs=8)|array(1,(0,0,0)) if False else sphere(0.07,segs=8)|move(0.62,0.8,0.05)), pale(sphere(0.07,segs=8)|move(-0.62,0.8,0.05))]
+# one wing, root at the origin, out to +X=1 with three feather lobes
+_w = fillet2d([(0,0.1),(0.35,0.42),(0.8,0.55),(1.02,0.42),(0.9,0.2),(0.98,0.02),(0.72,-0.1),(0.7,-0.28),(0.42,-0.26),(0,-0.16)],r=0.07,segs=3)
+wing = [fur(extrude2d(_w,-0.05,0.05,plane="xz")|bevel(outer_rim,0.035,segs=2)), seam(tube([(0.08,0,0.08),(0.45,0.06,0.3),(0.85,0.055,0.38)],r=0.016,segs=6)), seam(tube([(0.08,0.056,-0.02),(0.45,0.06,0.06),(0.86,0.055,0.06)],r=0.016,segs=6))]
+# dragon wing: a stretched leather fan on three bones
+_dw = fillet2d([(0,0),(0.3,0.62),(0.62,0.95),(0.78,0.55),(1.12,0.5),(0.86,0.16),(0.98,-0.18),(0.55,-0.1),(0.3,-0.26)],r=0.04,segs=3)
+dragon_wing = [pale(extrude2d(_dw,-0.02,0.02,plane="xz")), fur(tube([(0,0,0),(0.32,0,0.6),(0.62,0,0.95)],r=0.05,segs=8)), fur(tube([(0.1,0,0.15),(0.6,0,0.42),(1.1,0,0.5)],r=0.036,segs=8)), fur(tube([(0.05,0,0),(0.5,0,0.04),(0.96,0,-0.17)],r=0.032,segs=8))]
+# one soft triangular spike, and a hedgehog's prickle, 1 tall
+spike = [fur(loft([(-0.1,slab(0.5,0.16)),(0.3,slab(0.4,0.14)),(0.8,slab(0.14,0.07)),(1.0,slab(0.04,0.03))]))]
+dragon_tail = [fur(sweep(circle2d(0.26,segs=12),bezier([(0,0.1,0),(0,-0.6,-0.05),(0,-1.0,-0.02),(0.12,-1.35,0.35)],segs=12),scales=[1.0,0.7,0.4,0.12],cap="round")), fur(loft([(0,slab(0.03,0.03)),(0.12,slab(0.2,0.05)),(0.38,slab(0.04,0.02))])|rot(20,8,0)|move(0.12,-1.33,0.3))]
+# jumper: a knitted tube on a torso of radius 1 (ribbed collar and hem)
+jumper = [fur(revolve([(1.0,-0.62),(1.1,-0.6),(1.13,-0.4),(1.09,-0.05),(1.0,0.28),(0.86,0.6),(0.74,0.78),(0.66,0.72),(0.8,0.4),(0.9,0.1),(0.99,-0.4)],segs=28)), seam(torus(1.06,0.07,segs=28,rings=6)|move(0,0,-0.6)), seam(torus(0.71,0.1,segs=26,rings=6)|move(0,0,0.78)), pale(torus(1.1,0.045,segs=28,rings=6)|scale(1,1,1.8)|move(0,0,-0.12))]
+# cape: hangs from a collar at the top (z=1) to z=-1, folded, behind the toy (-Y)
+def fold(k)=[(-1.0*k,0.25),(-0.8*k,-0.12),(-0.55*k,0.0),(-0.28*k,-0.16),(0,-0.03),(0.28*k,-0.16),(0.55*k,0.0),(0.8*k,-0.12),(1.0*k,0.25)]
+cape = [fur(sheet([[(x*0.62,y*0.4,1.0) for (x,y) in fold(1.0)],[(x*0.78,y*0.7-0.12,0.5) for (x,y) in fold(1.0)],[(x*0.92,y-0.28,-0.2) for (x,y) in fold(1.0)],[(x*1.05,y*1.2-0.42,-1.0) for (x,y) in fold(1.0)]],t=0.05)), pale(tube([(-0.62,0.12,1.0),(-0.3,-0.08,1.02),(0,-0.05,1.02),(0.3,-0.08,1.02),(0.62,0.12,1.0)],r=0.08,segs=8))]
+# a fir tier with a scalloped, drooping hem: radius 1, height 1
+_star = [((1.0 if i%2==0 else 0.8)*cos(i*pi/9),(1.0 if i%2==0 else 0.8)*sin(i*pi/9)) for i in range(18)]
+fir_tier = [fur(loft([(-0.06,_star),(0.05,[(x*0.94,y*0.94) for (x,y) in _star]),(0.4,[(x*0.72,y*0.72) for (x,y) in _star]),(0.75,[(x*0.4,y*0.4) for (x,y) in _star]),(1.0,[(x*0.06,y*0.06) for (x,y) in _star])]))]
+star = [fur(extrude2d([((1.0 if i%2==0 else 0.45)*sin(i*pi/5),(1.0 if i%2==0 else 0.45)*cos(i*pi/5)) for i in range(10)],-0.16,0.16,plane="xz")|bevel(outer_rim,0.07,segs=2))]
+carrot = [fur(revolve([(0,0),(0.17,0.02),(0.2,0.1),(0.16,0.4),(0.09,0.75),(0.03,0.97),(0,1.0)],segs=14)), seam(torus(0.165,0.014,segs=14,rings=5)|move(0,0,0.3)), seam(torus(0.118,0.012,segs=14,rings=5)|move(0,0,0.58))]
+# storm hammer: a chunky head with bevelled ends on a wrapped handle (handle up from the origin, 1 tall)
+hammer = [mat(cyl(0.055,0.8,segs=12)|move(0,0,0.36),"grip",color=(0.45,0.28,0.16)), seam(torus(0.058,0.014,segs=12,rings=5)|move(0,0,0.15)), seam(torus(0.058,0.014,segs=12,rings=5)|move(0,0,0.3)), seam(torus(0.058,0.014,segs=12,rings=5)|move(0,0,0.45)), fur(box(0.62,0.32,0.34)|bevel(all,0.05,segs=2)|move(0,0,0.88)), pale(box(0.1,0.35,0.37)|bevel(all,0.03,segs=2)|move(0.18,0,0.88)), pale(box(0.1,0.35,0.37)|bevel(all,0.03,segs=2)|move(-0.18,0,0.88))]

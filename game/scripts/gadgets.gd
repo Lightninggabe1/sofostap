@@ -548,147 +548,33 @@ static func dress_weapon(arms: Array, look: String, height := 1.0, strip_props :
 			if (strip_props and c is MeshInstance3D) or c.name.begins_with("Weapon"):
 				arm.remove_child(c)  # now, so the new one can take the name
 				c.queue_free()
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.84, 0.88, 0.96)
-	steel.metallic = 0.9
-	steel.roughness = 0.22
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.16, 0.12, 0.12)
-	dark.roughness = 0.7
-	var gold := StandardMaterial3D.new()
-	gold.albedo_color = Color(0.95, 0.75, 0.3)
-	gold.metallic = 0.8
-	gold.roughness = 0.3
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.55, 0.36, 0.2)
-	wood.roughness = 0.8
-	var orange := StandardMaterial3D.new()
-	orange.albedo_color = Color(1.0, 0.5, 0.12)
-	orange.roughness = 0.6
-	var leaf := StandardMaterial3D.new()
-	leaf.albedo_color = Color(0.3, 0.7, 0.25)
-	leaf.roughness = 0.7
-	var bolt := StandardMaterial3D.new()
-	bolt.albedo_color = Color(0.7, 0.85, 1.0)
-	bolt.emission_enabled = true
-	bolt.emission = Color(0.5, 0.75, 1.0)
-	bolt.emission_energy_multiplier = 1.5
 	var h := height
-	var hold := func(arm: Node3D, side: float) -> Node3D:
+	# look -> [model, one in each paw?, how far in towards the middle]
+	var kit: Array = LOOKS.get(look, [])
+	if kit.is_empty():  # "none": Vanilia's ears are the nunchucks
+		return
+	for k in ([0, 1] if kit[1] else [1]):
+		var side := -1.0 if k == 0 else 1.0
 		var w := Node3D.new()
 		w.name = "Weapon"
-		arm.add_child(w)
-		w.position = Vector3(side * 0.05, -h * 0.22, -h * 0.05)
-		return w
-	match look:
-		"twin":
-			for k in 2:
-				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
-				_mesh(w, _box(Vector3(0.021, 0.049, 0.59) * h), steel, Vector3(0, 0, -h * 0.2))
-				_mesh(w, _box(Vector3(0.1, 0.03, 0.03) * h), dark, Vector3(0, 0, h * 0.08))
-		"katanas":
-			for k in 2:
-				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
-				var blade := _mesh(w, _box(Vector3(0.016, 0.04, 0.8) * h), steel, Vector3(0, 0.03 * h, -h * 0.32))
-				blade.rotation.x = 0.08  # a slight curve up
-				_mesh(w, _cyl(0.045 * h, 0.045 * h, 0.012 * h, 10), gold, Vector3(0, 0, h * 0.09)).rotation.x = PI * 0.5
-				_mesh(w, _box(Vector3(0.03, 0.03, 0.18) * h), dark, Vector3(0, 0, h * 0.19))
-		"greatsword":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			w.position.x = -0.06 * h  # held in front, between both paws
-			_mesh(w, _box(Vector3(0.03, 0.14, 1.05) * h), steel, Vector3(0, 0, -h * 0.5))
-			_mesh(w, _prism_tip(h), steel, Vector3(0, 0, -h * 1.06))
-			_mesh(w, _box(Vector3(0.34, 0.05, 0.05) * h), gold, Vector3(0, 0, h * 0.04))
-			_mesh(w, _box(Vector3(0.04, 0.04, 0.26) * h), dark, Vector3(0, 0, h * 0.18))
-		"scythe":
-			var w: Node3D = hold.call(arms[1], 1.0)
+		(arms[k] as Node3D).add_child(w)
+		w.position = Vector3(side * 0.05 if kit[2] == 0.0 else -kit[2] * h, -h * 0.22, -h * 0.05)
+		if look == "scythe":
 			w.rotation.x = -0.5  # the pole leans up and forward
-			_mesh(w, _cyl(0.022 * h, 0.022 * h, 1.4 * h, 8), dark, Vector3(0, 0, -h * 0.35)).rotation.x = PI * 0.5
-			var blade := _mesh(w, _box(Vector3(0.62, 0.1, 0.015) * h), steel, Vector3(-0.3 * h, 0, -h * 1.02))
-			blade.rotation.z = -0.25
-			_mesh(w, _box(Vector3(0.06, 0.06, 0.06) * h), gold, Vector3(0, 0, -h * 1.04))
-		"rapier":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			_mesh(w, _box(Vector3(0.012, 0.012, 0.95) * h), steel, Vector3(0, 0, -h * 0.42))
-			var guard := _mesh(w, _ball(0.06 * h), gold, Vector3(0, 0, h * 0.06))
-			guard.scale = Vector3(1, 1, 0.5)
-			_mesh(w, _box(Vector3(0.025, 0.025, 0.12) * h), dark, Vector3(0, 0, h * 0.14))
-		# ---- Haneda: kitchen knives ----
-		"santoku":
-			for k in 2:
-				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
-				_mesh(w, _box(Vector3(0.016, 0.07, 0.32) * h), steel, Vector3(0, 0, -h * 0.13))
-				_mesh(w, _box(Vector3(0.03, 0.035, 0.13) * h), wood, Vector3(0, 0, h * 0.08))
-		"cleaver":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			_mesh(w, _box(Vector3(0.018, 0.22, 0.36) * h), steel, Vector3(0, -0.06 * h, -h * 0.2))
-			_mesh(w, _box(Vector3(0.035, 0.04, 0.16) * h), wood, Vector3(0, 0, h * 0.06))
-		"yanagiba":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			_mesh(w, _box(Vector3(0.012, 0.045, 0.72) * h), steel, Vector3(0, 0, -h * 0.33))
-			_mesh(w, _box(Vector3(0.03, 0.035, 0.18) * h), wood, Vector3(0, 0, h * 0.1))
-		"throwknives":
-			for k in 2:
-				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
-				for f in 3:
-					var kn := Node3D.new()
-					w.add_child(kn)
-					kn.rotation.y = (f - 1) * 0.35
-					_mesh(kn, _box(Vector3(0.012, 0.035, 0.2) * h), steel, Vector3(0, 0, -h * 0.1))
-					_mesh(kn, _box(Vector3(0.02, 0.02, 0.06) * h), dark, Vector3(0, 0, h * 0.02))
-		# ---- Thor ----
-		"hammer":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			_mesh(w, _cyl(0.025 * h, 0.025 * h, 0.45 * h, 8), wood, Vector3(0, 0, -h * 0.12)).rotation.x = PI * 0.5
-			_mesh(w, _box(Vector3(0.26, 0.15, 0.15) * h), steel, Vector3(0, 0, -h * 0.38))
-			_mesh(w, _box(Vector3(0.27, 0.03, 0.16) * h), bolt, Vector3(0, 0.05 * h, -h * 0.38))
-		"axe":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			w.position.x = -0.06 * h
-			_mesh(w, _cyl(0.025 * h, 0.025 * h, 0.95 * h, 8), wood, Vector3(0, 0, -h * 0.3)).rotation.x = PI * 0.5
-			var head := _mesh(w, _cyl(0.2 * h, 0.2 * h, 0.02 * h, 16), steel, Vector3(0.12 * h, 0, -h * 0.68))
-			head.rotation.z = PI * 0.5
-			head.scale = Vector3(1, 1, 1.25)
-			_mesh(w, _box(Vector3(0.06, 0.06, 0.12) * h), dark, Vector3(0, 0, -h * 0.68))
-		"twinhammers":
-			for k in 2:
-				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
-				_mesh(w, _cyl(0.02 * h, 0.02 * h, 0.3 * h, 8), wood, Vector3(0, 0, -h * 0.06)).rotation.x = PI * 0.5
-				_mesh(w, _box(Vector3(0.17, 0.1, 0.1) * h), steel, Vector3(0, 0, -h * 0.23))
-		"spear":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			_mesh(w, _cyl(0.02 * h, 0.02 * h, 1.4 * h, 8), wood, Vector3(0, 0, -h * 0.35)).rotation.x = PI * 0.5
-			var tip := _mesh(w, _cyl(0.0, 0.05 * h, 0.24 * h, 8), bolt, Vector3(0, 0, -h * 1.15))
-			tip.rotation.x = -PI * 0.5
-			_mesh(w, _cyl(0.03 * h, 0.03 * h, 0.04 * h, 8), gold, Vector3(0, 0, -h * 1.02)).rotation.x = PI * 0.5
-		# ---- Vanilia ----
-		"none":
-			pass  # her ears are the nunchucks
-		"bostaff":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			_mesh(w, _cyl(0.022 * h, 0.022 * h, 1.5 * h, 8), wood, Vector3(0, 0, -h * 0.2)).rotation.x = PI * 0.5
-			for z in [-0.9, 0.5]:
-				_mesh(w, _cyl(0.028 * h, 0.028 * h, 0.08 * h, 8), dark, Vector3(0, 0, h * z)).rotation.x = PI * 0.5
-		"carrotclub":
-			var w: Node3D = hold.call(arms[1], 1.0)
-			w.position.x = -0.05 * h
-			var c := _mesh(w, _cyl(0.11 * h, 0.025 * h, 0.85 * h, 12), orange, Vector3(0, 0, -h * 0.35))
-			c.rotation.x = PI * 0.5
+		if look == "throwknives":
 			for f in 3:
-				var l := _mesh(w, _box(Vector3(0.03, 0.03, 0.2) * h), leaf, Vector3((f - 1) * 0.04 * h, 0.02 * h, h * 0.13))
-				l.rotation.y = (f - 1) * 0.4
-				l.rotation.x = 0.3
-		"tonfa":
-			for k in 2:
-				var w: Node3D = hold.call(arms[k], -1.0 if k == 0 else 1.0)
-				_mesh(w, _box(Vector3(0.035, 0.035, 0.42) * h), dark, Vector3(0, -0.03 * h, -h * 0.1))
-				_mesh(w, _cyl(0.018 * h, 0.018 * h, 0.1 * h, 8), wood, Vector3(0, 0.02 * h, -h * 0.02))
+				Plush.part(w, kit[0], null, Vector3.ZERO, Vector3.ONE * h).rotation.y = (f - 1) * 0.35
+		else:
+			Plush.part(w, kit[0], null, Vector3.ZERO, Vector3.ONE * h)
 
 
-static func _prism_tip(h: float) -> PrismMesh:
-	var p := PrismMesh.new()
-	p.size = Vector3(0.14 * h, 0.18 * h, 0.03 * h)
-	return p
+const LOOKS := {
+	"twin": ["twin", true, 0.0], "katanas": ["katana", true, 0.0], "greatsword": ["greatsword", false, 0.06],
+	"scythe": ["scythe", false, 0.0], "rapier": ["rapier", false, 0.0],
+	"santoku": ["santoku", true, 0.0], "cleaver": ["cleaver", false, 0.0], "yanagiba": ["yanagiba", false, 0.0], "throwknives": ["throwknife", true, 0.0],
+	"hammer": ["stormhammer", false, 0.0], "axe": ["axe", false, 0.06], "twinhammers": ["smallhammer", true, 0.0], "spear": ["spear", false, 0.0],
+	"bostaff": ["bostaff", false, 0.0], "carrotclub": ["carrotclub", false, 0.05], "tonfa": ["tonfa", true, 0.0],
+}
 
 
 static func has_bag(id: String) -> bool:

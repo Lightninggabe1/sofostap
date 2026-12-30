@@ -61,10 +61,10 @@ func beast_look(e) -> Node:
 	var eye: Material = ch._glow(Color(1.0, 0.85, 0.25), 5.0)
 	for side in [-1.0, 1.0]:
 		Plush.blob(head, eye, Vector3(side * 0.07, 0.05, -0.19), Vector3(0.028, 0.02, 0.012), 6)
-		var ear := Plush.blob(head, Perf.mat(Color(0.18, 0.14, 0.12), 0.9), Vector3(side * 0.14, 0.17, 0.0), Vector3(0.05, 0.1, 0.03), 6)
+		var ear := Plush.part(head, "ear_pointy", Plush.fabric(Color(0.18, 0.14, 0.12), 0.1), Vector3(side * 0.13, 0.12, 0.0), Vector3(0.13, 0.2, 0.14))
 		ear.rotation.z = side * -0.4
-	Plush.blob(body, _m("bone"), Vector3(0, 0.56, 0.0), Vector3(0.3, 0.07, 0.24), 8)  # a bone collar
-	Plush.blob(body, _m("bark"), Vector3(0, 0.4, -0.2), Vector3(0.22, 0.16, 0.06), 8)  # bark chest plate
+	Plush.part(body, "fang_collar", Plush.fabric(Color(0.3, 0.2, 0.14), 0.1), Vector3(0, 0.56, 0.0), Vector3(0.27, 0.2, 0.22), Plush.fabric(Color(0.92, 0.88, 0.76), 0.1))  # a collar of fangs
+	Plush.part(body, "bark_plate", Plush.fabric(Color(0.36, 0.26, 0.18), 0.1), Vector3(0, 0.37, -0.19), Vector3(0.2, 0.16, 0.2))  # bark chest plate
 	# rank wear for the Beasts: woven bark top hats (Grizzlemaw's)
 	for c in head.find_children("*", "MeshInstance3D", true, false):
 		if (c as MeshInstance3D).mesh is CylinderMesh:

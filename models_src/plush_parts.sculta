@@ -1,0 +1,56 @@
+# SOFOSTAP plush parts: bodies, faces, limbs. Z up, +Y is the toy's front; unit parts fill a radius-1 sphere.
+# Colours are shades of the toy's own colour: fur 1, seam darker, ink nearly black, inner pinkish.
+def fur(m)=m | mat("fur",color=(1,1,1),roughness=1)
+def seam(m)=m | mat("seam",color=(0.7,0.69,0.68),roughness=1)
+def ink(m)=m | mat("ink",color=(0.08,0.07,0.08),roughness=1)
+def stitch(m)=m | mat("stitch",color=(0.42,0.4,0.4),roughness=1)
+def inner(m)=m | mat("inner",color=(1.0,0.74,0.74),roughness=1)
+def slab(k,t)=ellipse2d(k,t,segs=16)
+smooth(60)
+_tp = [(0,-1),(0.45,-0.99),(0.74,-0.93),(0.92,-0.74),(1.0,-0.45),(0.98,-0.12),(0.89,0.22),(0.77,0.52),(0.62,0.77),(0.42,0.93),(0.2,0.99),(0,1.0)]
+_side = [(0.74,-0.93),(0.92,-0.74),(1.0,-0.45),(0.98,-0.12),(0.89,0.22),(0.77,0.52),(0.62,0.77),(0.42,0.93),(0.2,0.995)]
+torso = [fur(revolve(_tp,segs=28)), seam(tube(nurbs([(0,r*1.015,z*1.005) for (r,z) in _side] + [(0,0,1.012)] + [(0,0-_side[8-i][0]*1.015,_side[8-i][1]*1.005) for i in range(9)],segs=44),r=0.018,segs=6))]
+# things sewn onto the torso follow its shape exactly: a slightly bigger torso, cut out (give them the torso's transform)
+def skin(k)=revolve([(r*k,z*k) for (r,z) in _tp],segs=32)
+belly = [fur(skin(1.038)|intersect(extrude2d(ellipse2d(0.6,0.6,at=(0,-0.22),segs=28),0.2,1.4,plane="xz"))), seam(skin(1.05)|intersect(extrude2d(ellipse2d(0.625,0.625,at=(0,-0.22),segs=28),0.2,1.4,holes=[ellipse2d(0.585,0.585,at=(0,-0.22),segs=28)],plane="xz")))]
+belt = [fur(skin(1.045)|intersect(box(3,3,0.2)|move(0,0,0.0)))]
+cross = [fur(skin(1.07)|intersect(box(0.36,2,0.12)|move(0,1,0.0))), fur(skin(1.07)|intersect(box(0.12,2,0.36)|move(0,1,0.0)))]
+band_a = [fur(skin(1.03)|intersect(box(1.5,2,0.155)|move(0,1.1,0.16)))]
+band_b = [fur(skin(1.03)|intersect(box(1.5,2,0.155)|move(0,1.1,0.0)))]
+band_c = [fur(skin(1.03)|intersect(box(1.5,2,0.155)|move(0,1.1,-0.16)))]
+band_d = [fur(skin(1.03)|intersect(box(1.5,2,0.155)|move(0,1.1,-0.32)))]
+# raccoon's mask, on the head's transform
+mask = [stitch(ellipsoid(1.0,0.985,0.985,segs=26)|intersect(extrude2d(ellipse2d(0.36,0.25,at=(0.44,0.13),segs=18),0.3,1.4,plane="xz"))), stitch(ellipsoid(1.0,0.985,0.985,segs=26)|intersect(extrude2d(ellipse2d(0.36,0.25,at=(-0.44,0.13),segs=18),0.3,1.4,plane="xz")))]
+# Hedwig, from her photos: spotted back, folded wings, a stitched fan tail, cream feet with claw dots, amber eyes
+def spot(m)=m | mat("spot",color=(0.42,0.42,0.45),roughness=1)
+def dot(x,z,r)=cyl(r,1.4,segs=10,axis=y)|move(x,-0.9,z)
+owl_back = [spot(skin(1.012)|intersect(union([dot(-0.45,0.42,0.075),dot(0.4,0.48,0.07),dot(0.02,0.62,0.065),dot(-0.12,0.22,0.08),dot(0.3,0.1,0.075),dot(-0.55,0.05,0.075),dot(0.62,-0.12,0.07),dot(0.05,-0.12,0.085),dot(-0.32,-0.3,0.08),dot(0.36,-0.42,0.075),dot(-0.62,-0.5,0.07),dot(0.0,-0.6,0.07)])))]
+def feather(k)=loft([(-1.0*k,ellipse2d(0.05*k,0.1*k,at=(0,-0.22),segs=18)),(-0.86*k,ellipse2d(0.1*k,0.26*k,at=(0,-0.16),segs=18)),(-0.55*k,ellipse2d(0.14*k,0.4*k,at=(0,-0.08),segs=18)),(-0.2*k,ellipse2d(0.14*k,0.36*k,at=(0,-0.02),segs=18)),(0.02*k,ellipse2d(0.1*k,0.2*k,segs=18)),(0.1*k,ellipse2d(0.04*k,0.08*k,segs=18))])
+def wdot(y,z)=cyl(0.055,2,segs=10,axis=x)|move(0,y,z)
+owl_wing = [fur(feather(1.0)), spot(feather(1.025)|intersect(union([wdot(0.05,-0.15),wdot(-0.18,-0.28),wdot(0.12,-0.42),wdot(-0.1,-0.55),wdot(-0.34,-0.6),wdot(-0.16,-0.8)]))), seam(tube([(0.13,-0.3,-0.45),(0.11,-0.3,-0.7),(0.07,-0.27,-0.93)],r=0.012,segs=6)), seam(tube([(-0.13,-0.3,-0.45),(-0.11,-0.3,-0.7),(-0.07,-0.27,-0.93)],r=0.012,segs=6))]
+def lobe(a)=ellipsoid(0.26,0.62,0.11,segs=16)|move(0,-0.55,0)|rot(0,0,a)
+owl_tail = [fur(lobe(0)), fur(lobe(24)), fur(lobe(-24)), spot(cyl(0.06,0.3,segs=10)|move(0,-0.8,0)|intersect(ellipsoid(0.28,0.64,0.125,segs=16)|move(0,-0.55,0))), spot(cyl(0.06,0.3,segs=10)|move(0.02,-0.62,0)|intersect(ellipsoid(0.28,0.64,0.125,segs=16)|move(0,-0.55,0))|rot(0,0,24)), spot(cyl(0.06,0.3,segs=10)|move(0.02,-0.62,0)|intersect(ellipsoid(0.28,0.64,0.125,segs=16)|move(0,-0.55,0))|rot(0,0,-24))]
+owl_foot = [fur(ellipsoid(1,1,1,segs=13)), spot(ellipsoid(0.16,0.14,0.2,segs=7)|move(0,0.9,0.3)), spot(ellipsoid(0.16,0.14,0.2,segs=7)|move(0.45,0.78,0.28)), spot(ellipsoid(0.16,0.14,0.2,segs=7)|move(-0.45,0.78,0.28))]
+eye_amber = [ellipsoid(1,0.7,1,segs=11)|mat("amber",color=(0.85,0.48,0.08)), ellipsoid(0.62,0.3,0.62,segs=9)|move(0,0.5,0)|mat("ink2",color=(0.03,0.03,0.05)), ellipsoid(0.2,0.1,0.2,segs=7)|move(0.25,0.74,0.28)|mat("white",color=(1,1,1))]
+smile = [ink(tube(bezier([(-0.5,0,0.12),(-0.25,0.06,-0.2),(0.25,0.06,-0.2),(0.5,0,0.12)],segs=10),r=0.035,segs=6)), ink(ellipsoid(0.07,0.05,0.05,segs=8)|move(0.13,0.04,0.42)), ink(ellipsoid(0.07,0.05,0.05,segs=8)|move(-0.13,0.04,0.42))]
+_hd = ellipsoid(0.97,0.95,0.95) | smooth_add(ellipsoid(0.46,0.5,0.42)|move(0.5,0.18,-0.3), 0.3) | smooth_add(ellipsoid(0.46,0.5,0.42)|move(-0.5,0.18,-0.3), 0.3)
+head = [fur(_hd|decimate(faces=900)), seam(tube([(0,0-0.955*cos(a*pi/180),0.955*sin(a*pi/180)) for a in [-60,-40,-20,0,20,40,60,80,100,115]],r=0.016,segs=6))]
+def mouth(s)=ink(tube(bezier([(0,0.66,-0.1),(s*0.1,0.74,-0.36),(s*0.3,0.78,-0.36),(s*0.5,0.7,-0.18)],segs=6),r=0.04,segs=6))
+snout = [fur(ellipsoid(0.6,0.7,0.58,segs=11)|move(0.36,0,0)), fur(ellipsoid(0.6,0.7,0.58,segs=11)|move(-0.36,0,0)), fur(ellipsoid(0.42,0.55,0.35,segs=9)|move(0,0,-0.45)), ink(ellipsoid(0.32,0.2,0.22,segs=9)|move(0,0.7,0.34)), ink(tube([(0,0.75,0.2),(0,0.66,-0.1)],r=0.04,segs=6)), mouth(1), mouth(-1)]
+eye = [ellipsoid(1,0.8,1,segs=11)|mat("ink2",color=(0.03,0.03,0.05),roughness=0.1), ellipsoid(0.24,0.12,0.24,segs=7)|move(0.32,0.7,0.36)|mat("white",color=(1,1,1))]
+def toe(x)=stitch(tube([(x,0.95,0.2),(x*0.9,0.74,0.64)],r=0.045,segs=6))
+foot = [fur(ellipsoid(1,1,1,segs=13)), toe(0.3), toe(-0.3)]
+# arm: shoulder at the origin, hanging to z=-1, a mitten with stitched fingers
+def finger(x,y)=stitch(tube([(x,y,-0.88),(x*0.62,y*0.62,-0.985)],r=0.013,segs=6))
+arm = [fur(revolve([(0,-1),(0.12,-0.985),(0.22,-0.92),(0.265,-0.8),(0.24,-0.67),(0.19,-0.56),(0.2,-0.4),(0.215,-0.2),(0.2,-0.02),(0.13,0.08),(0,0.11)],segs=13)), seam(torus(0.192,0.014,segs=13,rings=5)|move(0,0,-0.56)), fur(ellipsoid(0.09,0.13,0.13,segs=9)|move(0,0.2,-0.72)), finger(0.2,0.13), finger(0.235,0), finger(0.2,-0.13), finger(-0.2,0.13), finger(-0.235,0), finger(-0.2,-0.13)]
+def knuckle(x)=stitch(tube([(x,0.9,-0.3),(x*0.9,0.7,-0.68)],r=0.035,segs=6))
+fist = [fur(ellipsoid(0.95,0.95,1,segs=20)), fur(ellipsoid(0.34,0.3,0.42,segs=9)|move(0,0.78,0.35)), knuckle(-0.32), knuckle(0), knuckle(0.32), seam(torus(0.68,0.05,segs=20,rings=5)|move(0,0,0.72))]
+# ears stand from the origin to z=1 (floppy ones hang to z=-1)
+ear_long = [fur(loft([(-0.02,slab(0.12,0.06)),(0.15,slab(0.19,0.08)),(0.45,slab(0.25,0.085)),(0.68,slab(0.25,0.08)),(0.86,slab(0.19,0.065)),(0.96,slab(0.1,0.045)),(1.0,slab(0.03,0.02))])), inner(loft([(0.1,slab(0.07,0.03)),(0.3,slab(0.14,0.04)),(0.55,slab(0.17,0.04)),(0.75,slab(0.14,0.035)),(0.88,slab(0.05,0.02))])|move(0,0.062,0))]
+ear_pointy = [fur(loft([(-0.08,slab(0.44,0.16)),(0.15,slab(0.46,0.18)),(0.45,slab(0.33,0.15)),(0.75,slab(0.18,0.1)),(0.94,slab(0.08,0.06)),(1.0,slab(0.03,0.03))])), inner(loft([(0.1,slab(0.24,0.05)),(0.25,slab(0.27,0.06)),(0.5,slab(0.18,0.05)),(0.75,slab(0.06,0.03))])|move(0,0.13,0))]
+ear_round = [fur(ellipsoid(1,0.5,1,segs=13)), inner(ellipsoid(0.66,0.2,0.66,segs=11)|move(0,0.36,0.04)), seam(torus(0.7,0.05,segs=13,rings=5)|rot(90,0,0)|move(0,0.36,0.04))]
+ear_floppy = [fur(loft([(-1.0,slab(0.1,0.07)),(-0.92,slab(0.26,0.12)),(-0.65,slab(0.36,0.15)),(-0.35,slab(0.29,0.13)),(-0.1,slab(0.2,0.11)),(0.06,slab(0.1,0.07))]))]
+puff = [fur(icosphere(0.9,subdiv=2)|deform("noise",amount=0.22,scale=2.2,octaves=2,seed=3))]
+# tails: root at the origin, back (-Y) and up
+tail_bushy = [fur(sweep(circle2d(0.3,segs=14),bezier([(0,0,0),(0,-0.5,-0.05),(0,-0.95,0.25),(0,-1.0,0.95)],segs=10),scales=[0.3,0.75,1.05,1.0,0.12],cap="round"))]
+tail_thin = [fur(sweep(circle2d(0.09,segs=10),bezier([(0,0,0),(0,-0.6,-0.1),(0.1,-0.9,0.35),(0.25,-0.75,1.0)],segs=12),scales=[1.0,1.0,0.9,0.7],cap="round"))]

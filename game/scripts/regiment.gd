@@ -61,21 +61,15 @@ func setup(t: String, k: String, at: Vector3, yaw: float, m) -> void:
 
 func _ready() -> void:
 	var col: Color = TEAM_COLOR[team]
-	mm_body = _batch(_sphere(0.42), Plush.fabric(col))
-	mm_head = _batch(_sphere(0.3), Plush.fabric(col.lightened(0.15)))
+	mm_body = _batch(Plush.part_mesh("army_body"), Plush.fabric(col))
+	mm_head = _batch(Plush.part_mesh("army_head"), Plush.fabric(col.lightened(0.15)))
 	if kind == "cavalry":
-		var horse := BoxMesh.new()
-		horse.size = Vector3(0.5, 0.6, 1.3)
-		mm_extra = _batch(horse, Plush.fabric(Color(0.55, 0.4, 0.28)))
+		mm_extra = _batch(Plush.part_mesh("army_horse"), Plush.fabric(Color(0.55, 0.4, 0.28)))
 	elif kind == "cannon":
-		var barrel := CylinderMesh.new()
-		barrel.top_radius = 0.18
-		barrel.bottom_radius = 0.26
-		barrel.height = 1.8
 		var m: StandardMaterial3D = Plush.fabric(Color(0.18, 0.17, 0.2), 0.2).duplicate()
 		m.metallic = 0.6
 		m.roughness = 0.4
-		mm_extra = _batch(barrel, m)
+		mm_extra = _batch(Plush.part_mesh("army_cannon"), m)
 	ring = MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.92
@@ -96,15 +90,6 @@ func _ready() -> void:
 	label.pixel_size = 0.02
 	label.modulate = col.lightened(0.5)
 	add_child(label)
-
-
-func _sphere(r: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	s.radial_segments = 10
-	s.rings = 5
-	return s
 
 
 func _batch(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
@@ -440,8 +425,8 @@ func _draw_soldiers(moving: bool) -> void:
 		if mm_extra:
 			var e := t
 			if kind == "cavalry":
-				e = t.translated_local(Vector3(0, 0.45, 0))
+				e = t.translated_local(Vector3(0, 0.67, 0))
 			else:
 				# barrel tilted up a little, just in front of the crew member
-				e = Transform3D(t.basis * Basis(Vector3.RIGHT, PI / 2 - 0.25), t.origin + t.basis * Vector3(0, 0.55, -0.9))
+				e = Transform3D(t.basis * Basis(Vector3.RIGHT, -PI / 2 + 0.25), t.origin + t.basis * Vector3(0, 0.55, -0.9))
 			mm_extra.multimesh.set_instance_transform(i, e)

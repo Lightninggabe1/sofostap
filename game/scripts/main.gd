@@ -2320,6 +2320,17 @@ func _look_shots(folder: String) -> void:
 		cam.look_at_from_position(ep + to * 3.2 + Vector3(0.8, 1.6, 0), ep + Vector3(0, 0.9, 0))
 		await get_tree().create_timer(0.6).timeout
 		_save_shot("%s/%s_enemy.png" % [folder, tag])
+	if mission and "BOARD" in mission:  # free roam: the notice board, a lantern and the parked racer
+		var o: Vector3 = mission.origin[mission.F]
+		var sights := {"board": mission.BOARD + Vector3(0, 1.4, -1.0), "lantern": mission.R.LANTERNS.values()[0] + Vector3(0, 1.6, 0)}
+		if "race" in mission.games and mission.games.race and mission.games.race.track.has("post"):
+			sights["racer"] = mission.games.race.track["post"] + Vector3(0, 0.8, 0)
+		for id in sights:
+			var at: Vector3 = o + sights[id]
+			cam.look_at_from_position(at + Vector3(1.8, 0.9, 4.2), at)
+			player.global_position = at + Vector3(1.4, 0.2 - (at.y - o.y), 1.0)
+			await get_tree().create_timer(1.5).timeout
+			_save_shot("%s/%s_%s.png" % [folder, tag, id])
 	print("LOOKSHOTS done ", tag)
 	get_tree().quit()
 

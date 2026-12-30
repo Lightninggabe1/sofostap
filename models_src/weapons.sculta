@@ -1,0 +1,38 @@
+# SOFOSTAP hand weapons. Held at the origin, pointing +Y (forward), Z up. Sizes are for a toy 1 tall.
+def steel(m)=m | mat("steel",color=(0.84,0.88,0.96),roughness=0.25)
+def edge(m)=m | mat("steel_edge",color=(1,1,1),roughness=0.15)
+def gold(m)=m | mat("gold",color=(0.95,0.75,0.3),roughness=0.3)
+def dark(m)=m | mat("dark",color=(0.17,0.13,0.14),roughness=0.7)
+def wood(m)=m | mat("wood",color=(0.55,0.36,0.2),roughness=0.8)
+def red(m)=m | mat("red",color=(0.72,0.14,0.16),roughness=0.8)
+def orange(m)=m | mat("orange",color=(1.0,0.5,0.12),roughness=0.6)
+def leaf(m)=m | mat("leaf",color=(0.3,0.7,0.25),roughness=0.7)
+def bolt(m)=m | mat("bolt",color=(0.6,0.82,1.0),roughness=0.3)
+smooth(40)
+# a flat blade from its outline in (length, height), t thick, with bevelled edges
+def blade(p,t)=steel(extrude2d(p,0-t/2,t/2,plane="yz")|bevel(outer_rim,t*0.42,segs=1))
+def rod(r,a,b)=cyl(r,b-a,segs=10,axis=y)|move(0,(a+b)/2,0)
+def wrap(r,a,b,n)=union([torus(r,0.006,segs=12,rings=5)|rot(90,0,0)|move(0,a+(b-a)*(i+0.5)/n,0) for i in range(n)])
+def disc(r,t,y0)=cyl(r,t,segs=16,axis=y)|move(0,y0,0)
+twin = [blade([(-0.04,-0.022),(0.4,-0.03),(0.52,-0.005),(0.42,0.03),(-0.04,0.022)],0.022), gold(box(0.1,0.03,0.05)|bevel(all,0.01,segs=2)|move(0,-0.05,0)), red(rod(0.018,-0.17,-0.06)), dark(wrap(0.019,-0.16,-0.07,4)), gold(sphere(0.024,segs=10)|move(0,-0.18,0))]
+katana = [blade([(-0.05,-0.018),(0.2,-0.01),(0.45,0.008),(0.68,0.04),(0.75,0.075),(0.66,0.076),(0.44,0.046),(0.2,0.028),(-0.05,0.02)],0.018), gold(disc(0.05,0.014,-0.07)), red(rod(0.019,-0.29,-0.08)), dark(wrap(0.02,-0.28,-0.09,7)), gold(disc(0.022,0.02,-0.295))]
+greatsword = [blade([(0,-0.06),(0.2,-0.075),(0.85,-0.07),(1.02,-0.045),(1.16,0),(1.02,0.045),(0.85,0.07),(0.2,0.075),(0,0.06)],0.034), dark(box(0.038,0.66,0.022)|move(0,0.42,0)), gold(tube(nurbs([(-0.2,0.03,0),(-0.12,-0.03,0),(0,-0.045,0),(0.12,-0.03,0),(0.2,0.03,0)],segs=12),r=0.026,segs=8)), gold(sphere(0.036,segs=10)|move(0.2,0.03,0)), gold(sphere(0.036,segs=10)|move(-0.2,0.03,0)), red(rod(0.024,-0.3,-0.05)), dark(wrap(0.025,-0.28,-0.07,7)), gold(sphere(0.042,segs=12)|move(0,-0.32,0)), bolt(sphere(0.03,segs=10)|move(0,-0.03,0.03))]
+_sc = [(0.02,0.95),(-0.1,1.08),(-0.32,1.13),(-0.56,1.04),(-0.7,0.84),(-0.5,0.95),(-0.3,0.99),(-0.12,0.95),(0.02,0.86)]
+scythe = [dark(tube(nurbs([(0,-0.36,0.03),(0,0,0),(0,0.45,0.02),(0,1.0,0)],segs=14),r=0.022,segs=8)), steel(extrude2d(_sc,-0.011,0.011,plane="xy")|bevel(outer_rim,0.005,segs=1)), gold(disc(0.036,0.12,0.94)), red(wrap(0.025,-0.05,0.12,6)), red(wrap(0.025,0.4,0.55,5)), gold(sphere(0.034,segs=10)|move(0,-0.37,0.03))]
+rapier = [steel(revolve([(0.013,-0.08),(0.011,0.4),(0.007,0.8),(0,0.92)],segs=8)|rot(-90,0,0)), gold(torus(0.05,0.008,segs=16,rings=5)|rot(90,0,0)|move(0,-0.04,0)), gold(revolve([(0,0.02),(0.04,0.01),(0.062,-0.03),(0.056,-0.034),(0.034,0),(0,0.008)],segs=16)|rot(-90,0,0)|move(0,-0.06,0)), gold(tube(bezier([(0.055,-0.09,0),(0.075,-0.14,0),(0.05,-0.2,0),(0,-0.2,0)],segs=8),r=0.007,segs=6)), dark(rod(0.016,-0.2,-0.06)), gold(sphere(0.022,segs=10)|move(0,-0.21,0))]
+def grip(a,b)=wood(rod(0.02,a,b)|scale(0.85,1,1.1))
+def rivet(y0)=gold(cyl(0.007,0.042,segs=8,axis=x)|move(0,y0,0))
+santoku = [blade([(-0.02,-0.03),(0.2,-0.036),(0.27,-0.02),(0.29,0.01),(0.24,0.034),(-0.02,0.036)],0.016), grip(-0.16,-0.02), rivet(-0.06), rivet(-0.12)]
+cleaver = [blade([(0.0,-0.16),(0.36,-0.17),(0.385,-0.15),(0.38,0.04),(0.35,0.055),(0.0,0.045)],0.02), dark(cyl(0.018,0.024,segs=12,axis=x)|move(0,0.33,0.02)), grip(-0.18,0.01), rivet(-0.05), rivet(-0.13), gold(disc(0.024,0.02,0.0))]
+yanagiba = [blade([(-0.02,-0.02),(0.5,-0.02),(0.64,0.0),(0.7,0.022),(0.5,0.026),(-0.02,0.024)],0.014), grip(-0.2,-0.02), gold(disc(0.024,0.025,-0.03))]
+throwknife = [blade([(0,-0.012),(0.1,-0.022),(0.21,0),(0.1,0.022),(0,0.012)],0.013), dark(rod(0.01,-0.07,0.0)), gold(torus(0.016,0.005,segs=12,rings=5)|rot(0,90,0)|move(0,-0.085,0)), red(wrap(0.011,-0.06,-0.01,3))]
+def mallet(k,y0)=union([steel(box(0.26*k,0.15*k,0.15*k)|bevel(all,0.022*k,segs=2)|move(0,y0,0)), gold(box(0.035*k,0.162*k,0.162*k)|bevel(all,0.01*k,segs=1)|move(0.08*k,y0,0)), gold(box(0.035*k,0.162*k,0.162*k)|bevel(all,0.01*k,segs=1)|move(-0.08*k,y0,0)), bolt(tube([(-0.03*k,y0-0.04*k,0.079*k),(0.014*k,y0-0.005*k,0.079*k),(-0.014*k,y0+0.005*k,0.079*k),(0.03*k,y0+0.045*k,0.079*k)],r=0.008*k,segs=6))])
+stormhammer = [mallet(1.15,0.4), wood(rod(0.024,-0.1,0.34)), dark(wrap(0.026,-0.08,0.12,7)), gold(sphere(0.034,segs=10)|move(0,-0.115,0))]
+smallhammer = [mallet(0.7,0.23), wood(rod(0.018,-0.09,0.19)), dark(wrap(0.02,-0.07,0.05,4))]
+_ax = [(0.6,0.03),(0.52,0.16),(0.42,0.25),(0.6,0.31),(0.68,0.32),(0.76,0.31),(0.94,0.25),(0.84,0.16),(0.76,0.03)]
+axe = [steel(extrude2d([(x,y) for (y,x) in _ax],-0.013,0.013,plane="xy")|bevel(outer_rim,0.006,segs=1)), steel(extrude2d([(0-x*0.6,0.68+(y-0.68)*0.6) for (y,x) in _ax],-0.013,0.013,plane="xy")|bevel(outer_rim,0.006,segs=1)), dark(box(0.09,0.2,0.06)|bevel(all,0.015,segs=2)|move(0,0.68,0)), wood(rod(0.025,-0.2,0.8)), dark(wrap(0.027,-0.16,0.1,8)), gold(sphere(0.034,segs=10)|move(0,-0.2,0)), bolt(sphere(0.03,segs=10)|move(0,0.68,0.03))]
+spear = [wood(rod(0.02,-0.36,1.0)), bolt(loft([(0,ellipse2d(0.022,0.014,segs=8)),(0.08,ellipse2d(0.065,0.018,segs=8)),(0.2,ellipse2d(0.035,0.012,segs=8)),(0.3,ellipse2d(0.004,0.003,segs=8))])|rot(-90,0,0)|move(0,1.02,0)), gold(disc(0.034,0.05,1.0)), gold(disc(0.03,0.03,-0.36)), red(wrap(0.023,0.86,0.96,4)), dark(wrap(0.022,-0.08,0.14,6))]
+bostaff = [wood(revolve([(0,-0.56),(0.024,-0.55),(0.02,-0.3),(0.023,0.2),(0.02,0.7),(0.024,0.94),(0,0.95)],segs=10)|rot(-90,0,0)), dark(wrap(0.024,-0.08,0.14,6)), gold(rod(0.03,0.84,0.95)), gold(rod(0.03,-0.56,-0.45)), red(wrap(0.024,0.7,0.8,3)), red(wrap(0.024,-0.42,-0.32,3))]
+def frond(a,k)=leaf(sweep(circle2d(0.02,segs=8),bezier([(0,-0.06,0),(a*0.3,-0.16,0.03),(a*0.8,-0.24,0.05),(a,-0.28*k,0.02)],segs=6),scales=[0.8,1.3,1.0,0.2],cap="round"))
+carrotclub = [orange(revolve([(0,-0.08),(0.024,-0.07),(0.03,0.02),(0.05,0.2),(0.085,0.45),(0.115,0.65),(0.11,0.74),(0.06,0.79),(0,0.79)],segs=16)|rot(-90,0,0)), dark(torus(0.052,0.006,segs=14,rings=5)|rot(90,0,0)|move(0,0.2,0)), dark(torus(0.086,0.007,segs=16,rings=5)|rot(90,0,0)|move(0,0.45,0)), dark(torus(0.107,0.007,segs=16,rings=5)|rot(90,0,0)|move(0,0.6,0)), frond(0.07,1.0), frond(-0.07,1.05), frond(0.005,1.2)]
+tonfa = [dark(rod(0.022,-0.12,0.32)|move(0,0,-0.03)), wood(cyl(0.016,0.12,segs=10)|move(0,0.02,0.02)), gold(rod(0.026,0.28,0.32)|move(0,0,-0.03)), gold(rod(0.026,-0.12,-0.09)|move(0,0,-0.03)), gold(sphere(0.022,segs=10)|move(0,0.02,0.08))]
