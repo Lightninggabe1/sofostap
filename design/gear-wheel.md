@@ -57,10 +57,10 @@ Each weapon changes the J attack string, the K heavy, the special move at the to
 
 | Toy | Weapon | How it fights | Special on U |
 |---|---|---|---|
-| Sheepy | Moon Threads | a blade of moonlight in each hand: quick cuts, every other one lets a crescent fly; so does the heavy | Crescent Volley |
-| Sheepy | Seam Ripper | a huge forked greatsword: 3 slow heavy hits, slam heavy | Rip the Seam |
-| Sheepy | The Thimble | hand cannon: one big shot a press, a bigger one on the heavy | Knock Knock |
-| Sheepy | Triple Stitch | sewing-machine rifle: a burst of 3 a press, 6 on the heavy | Running Stitch |
+| Sheepy | Silverwake | a blade of moonlight in each hand: quick cuts, every other one lets a crescent fly; so does the heavy | Crescent Storm |
+| Sheepy | Eventide | a curved heavy blade longer than he is: rising cut, 45° corkscrew into the ground, full-circle sweep; charged slam | Tidebreak |
+| Sheepy | Duskhammer | hand cannon: one big shot a press, a charged one on the heavy | Sundering Shot |
+| Sheepy | Nightpiercer | three-railed rifle: a burst of 3 a press, 6 on the heavy | Starfall |
 | Sheepy | Twin Blades | his old quick cuts, pistol heavy | Flurry |
 | Sheepy | Dual Katanas | 5 fast cuts, lunge heavy | Iai Slash |
 | Sheepy | Scythe | every swing sweeps all round him | Reap |

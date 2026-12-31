@@ -11,6 +11,7 @@ const ARM := Vector3(0.172, 0.555, 0.0)
 const LEG := Vector3(0.112, 0.188, 0.0)
 const TAIL := Vector3(0, 0.30, 0.13)
 
+const Gadgets := preload("res://scripts/gadgets.gd")
 static var _mesh := {}
 static var _skin: StandardMaterial3D
 static var _tuft: ShaderMaterial
@@ -24,6 +25,26 @@ var clock := randf() * TAU
 var stride := 0.0
 var walk := 0.0  # 0 standing .. 1 running
 var _was := Vector3.ZERO
+
+# his own four weapons (arsenal.gd), swung through the poses in forms.gd
+const GRIP := {"silverwake": Vector3(0, 0, 0.095), "eventide": Vector3(0, 0, 0.10), "duskhammer": Vector3(0, -0.045, 0.035), "nightpiercer": Vector3(0, -0.035, 0.015)}
+const GRIP2 := {"eventide": Vector3(0, 0, 0.24), "duskhammer": Vector3(0, -0.055, 0.03), "nightpiercer": Vector3(0, -0.03, -0.14)}  # where the left paw goes
+const HAND := 0.20
+static var _forms := {}
+var arms: Array[Node3D] = []
+var pivot: Node3D
+var now: Array = []  # the pose he's in: [_, [lean, spin, tilt, rise], hand, blade, hand, blade, legs, twirl]
+var track: Array = []  # the move he's in, from the pose he started it in
+var last_t := 0.0
+var last_state := -1
+var jolt := 0.0  # a gun going off in his paws
+var shots := 0
+var ups := [Vector3.UP, Vector3.UP]
+var was_b := [Vector3.FORWARD, Vector3.FORWARD]
+var was_tip := [Vector3.ZERO, Vector3.ZERO]
+var trails: Array = [null, null]
+var stance := 0.0  # how far his legs belong to the pose rather than to walking
+var motes: CPUParticles3D
 
 
 static func build() -> Node3D:
@@ -125,7 +146,7 @@ func _make(root: Node3D) -> void:
 		eye.rotation = Vector3(-0.35, side * -0.32, 0)
 	tail = _joint(body, TAIL)
 	_put(tail, "tail")
-	var arms: Array[Node3D] = []
+	pivot = body.get_parent()
 	for side in [-1.0, 1.0]:
 		arms.append(_pair(body, "arm", ARM, side))
 		ears.append(_pair(head, "ear", EAR, side))
@@ -133,6 +154,7 @@ func _make(root: Node3D) -> void:
 	root.set_meta("arms", arms)
 	root.set_meta("ears", ears)
 	root.set_meta("head", head)
+	root.set_meta("rig_anim", self)
 
 
 ## On his own two feet: how fast he's really going comes from how far he moved (in step with the
@@ -151,6 +173,397 @@ func _physics_process(delta: float) -> void:
 	walk = lerpf(walk, clampf(pace / 4.0, 0.0, 1.0), 1.0 - exp(-12.0 * delta))
 	stride += delta * (3.0 + 9.5 * walk)
 	for i in 2:
-		legs[i].rotation.x = sin(stride + PI * i) * 0.75 * walk
-	head.rotation = Vector3(sin(clock * 1.3) * 0.025 + 0.10 * walk, sin(clock * 0.6) * 0.05 * (1.0 - walk), sin(stride) * 0.05 * walk)
+		legs[i].rotation.x = lerpf(sin(stride + PI * i) * 0.75 * walk, now[6][i] if stance > 0.0 else 0.0, stance)
+	var look := 0.0
+	if stance > 0.0 and absf(now[1][1]) < 1.4:  # he keeps his eyes on them while his shoulders turn
+		look = clampf(-now[1][1] * 0.8, -0.75, 0.75)
+	head.rotation = Vector3(sin(clock * 1.3) * 0.025 + 0.10 * walk, sin(clock * 0.6) * 0.05 * (1.0 - walk) + look, sin(stride) * 0.05 * walk)
 	tail.rotation = Vector3(0.15 * sin(clock * 2.1), sin(clock * (3.0 + 9.0 * walk)) * (0.12 + 0.3 * walk), 0)
+
+
+# ---------- fighting ----------
+
+func pose(_t, p: Dictionary, _delta: float) -> Dictionary:  # drake.gd's way in; his is fight()
+	return p
+
+
+func held(i: int) -> Arsenal:
+	var w := arms[i].get_node_or_null("Weapon")
+	return w.get_child(0) as Arsenal if w and w.get_child_count() > 0 else null
+
+
+## toy.gd asks every frame. True: he has posed himself, weapon and all.
+func fight(t, delta: float, move: float) -> bool:
+	var w := held(1)
+	var S: Dictionary = t.S
+	if w == null or t.wallrun_t > 0.0 or not (t.state in [S.FREE, S.ATTACK, S.ABILITY]):
+		stance = move_toward(stance, 0.0, delta * 8.0)
+		last_state = -1
+		_trail(delta, false)
+		if w:
+			w.want = 0.0
+		return false
+	if _forms.is_empty():
+		_forms = Forms.all()
+	var form: Dictionary = _forms[w.look]
+	var fresh: bool = t.state != last_state or t.state_t < last_t * 0.5
+	last_state = t.state
+	last_t = t.state_t
+	var beat := 0.0
+	var keys: Array = []
+	var glow := 0.0
+	if t.state == S.ATTACK:
+		var a: Dictionary = t.attack
+		var heavy: bool = t._is_heavy(a)
+		keys = form["heavy"] if heavy else form["light"][t.combo_step % form["light"].size()]
+		beat = beat_of(t.state_t, a["start"], a["active"], a["recover"])
+		glow = 0.55
+		if heavy:
+			glow = 1.0 if t.charged else clampf(beat, 0.0, 1.0) * 0.7 if beat < 1.0 else 0.8 * clampf(3.0 - beat, 0.0, 1.0)
+			_gather(w, beat < 0.95)
+	elif t.state == S.ABILITY:
+		keys = form.get("ability", form["heavy"])
+		var at: float = t.ability.get("beat", t.ability["dur"] / 3.0)
+		beat = beat_of(t.state_t, at, (t.ability["dur"] - at) * 0.4, (t.ability["dur"] - at) * 0.6)
+		glow = 1.0 if beat < 2.0 else 0.4
+		_gather(w, w.look == "duskhammer" and beat < 0.9)
+		if fresh:
+			shots = 0
+		if t.ability_done.size() > shots:
+			shots = t.ability_done.size()
+			if Gadgets.LOOKS[w.look].size() > 3:
+				recoil(1.4 if w.look == "duskhammer" else 0.8)
+				if w.look == "nightpiercer":
+					SFX.at("pulse", w.muzzle(), -3.0 if t.controlled else -12.0, 0.06, false, 0.0)
+	else:
+		_gather(w, false)
+	for i in 2:
+		if held(i):
+			held(i).want = glow
+	if keys.is_empty():
+		var g: Array = _full(form["block"] if t.is_blocking() else form["guard"]).duplicate(true)
+		var bob := sin(t.anim_t)
+		g[1][0] -= 0.16 * move
+		g[1][1] *= 1.0 - 0.45 * move
+		g[1][3] += sin(clock * 1.7) * 0.005 + absf(bob) * 0.045 * move
+		g[2] = (g[2] + Vector3(0, 0.03 * sin(clock * 1.7), 0.35 * bob * move)).normalized()
+		if g[4] != null:
+			g[4] = (g[4] + Vector3(0, 0.03 * sin(clock * 1.7), -0.45 * bob * move)).normalized()
+		_ease_to(g, 1.0 - exp(-13.0 * delta))
+		stance = lerpf(stance, 1.0 - move, 1.0 - exp(-10.0 * delta))
+	else:
+		if fresh or track.is_empty() or not is_same(track[-1], _full(keys[-1])):
+			begin(keys)
+		now = sample(track, beat)
+		stance = move_toward(stance, 1.0, delta * 12.0)
+	show_pose(delta, w, not keys.is_empty())
+	var ear: float = 0.15 + 0.35 * move if keys.is_empty() else 0.75
+	for i in 2:
+		ears[i].rotation.x = lerpf(ears[i].rotation.x, ear + sin(clock * 1.3 + i) * 0.04, 1.0 - exp(-11.0 * delta))
+	return true
+
+
+## 0..1 winding up, 1..2 cutting, 2..3 following through.
+static func beat_of(s: float, start: float, active: float, recover: float) -> float:
+	if s < start:
+		return s / maxf(start, 0.001)
+	if s < start + active:
+		return 1.0 + (s - start) / maxf(active, 0.001)
+	return minf(2.0 + (s - start - active) / maxf(recover, 0.001), 3.0)
+
+
+static var _filled := {}
+
+
+## Fills in what a pose leaves out, once.
+static func _full(k: Array) -> Array:
+	var id := hash(k)
+	if not _filled.has(id):
+		var o := k.duplicate(true)
+		for i in [2, 3, 4, 5]:
+			if o[i] != null:
+				o[i] = o[i].normalized()
+		if o.size() < 8:
+			o.append(0.0)
+		_filled[id] = o
+	return _filled[id]
+
+
+func begin(keys: Array) -> void:
+	if now.is_empty():
+		now = _full(_forms[held(1).look]["guard"]).duplicate(true)
+	var from := now.duplicate(true)
+	from[0] = 0.0
+	from[1][1] = wrapf(from[1][1], -PI, PI)
+	from[7] = 0.0
+	if from[4] == null and _full(keys[0])[4] != null:
+		from[4] = _left_paw(from)
+		from[5] = Vector3.FORWARD
+	track = [from]
+	for k in keys:
+		track.append(_full(k))
+
+
+func _left_paw(p: Array) -> Vector3:
+	var id := held(1).look
+	var b := Basis.looking_at(p[3], ups[1] if absf(ups[1].dot(p[3])) < 0.95 else Vector3.BACK)
+	return (ARM * Vector3(2, 0, 0) + p[2] * HAND + b * (GRIP2.get(id, GRIP[id]) - GRIP[id])).normalized()
+
+
+## A curve through b and c that never swings past a key: where the numbers turn round, it stops there.
+static func _curve(a: float, b: float, c: float, d: float, f: float, span: float, pt: float, qt: float) -> float:
+	var m := (c - b) / span
+	var m0 := (b - a) / maxf(-pt, 0.001)
+	var m1 := (d - c) / maxf(qt - span, 0.001)
+	var t0 := 0.0 if m0 * m <= 0.0 else signf(m) * minf(absf(m0 + m) * 0.5, 3.0 * minf(absf(m0), absf(m)))
+	var t1 := 0.0 if m1 * m <= 0.0 else signf(m) * minf(absf(m1 + m) * 0.5, 3.0 * minf(absf(m1), absf(m)))
+	var f2 := f * f
+	var f3 := f2 * f
+	return b * (2.0 * f3 - 3.0 * f2 + 1.0) + t0 * span * (f3 - 2.0 * f2 + f) + c * (3.0 * f2 - 2.0 * f3) + t1 * span * (f3 - f2)
+
+
+## The pose at a beat: a smooth curve through the keys.
+static func sample(tr: Array, beat: float) -> Array:
+	var i := 0
+	while i < tr.size() - 2 and beat > tr[i + 1][0]:
+		i += 1
+	var b: Array = tr[i]
+	var c: Array = tr[i + 1]
+	var a: Array = tr[maxi(i - 1, 0)]
+	var d: Array = tr[mini(i + 2, tr.size() - 1)]
+	var span: float = maxf(c[0] - b[0], 0.001)
+	var f := clampf((beat - b[0]) / span, 0.0, 1.0)
+	var pt: float = a[0] - b[0] if i > 0 else -span
+	var qt: float = d[0] - b[0] if d != c else span * 2.0
+	var o := [beat, [0.0, 0.0, 0.0, 0.0], null, null, null, null, [0.0, 0.0], 0.0]
+	for k in 4:
+		o[1][k] = _curve(a[1][k], b[1][k], c[1][k], d[1][k], f, span, pt, qt)
+	for k in [2, 3, 4, 5]:
+		if b[k] != null and c[k] != null:
+			var p: Vector3 = a[k] if a[k] != null else b[k]
+			var q: Vector3 = d[k] if d[k] != null else c[k]
+			var v := Vector3.ZERO
+			for x in 3:
+				v[x] = _curve(p[x], b[k][x], c[k][x], q[x], f, span, pt, qt)
+			o[k] = v.normalized()
+		elif c[k] != null:
+			o[k] = c[k]  # the left paw lets go
+	for k in 2:
+		o[6][k] = lerpf(b[6][k], c[6][k], smoothstep(0.0, 1.0, f))
+	o[7] = lerpf(b[7], c[7], f)
+	return o
+
+
+func _ease_to(g: Array, k: float) -> void:
+	if now.is_empty():
+		now = g
+		return
+	now[1][1] = wrapf(now[1][1], -PI, PI)
+	now[7] = 0.0
+	for i in 4:
+		now[1][i] = lerpf(now[1][i], g[1][i], k)
+	if g[4] != null and now[4] == null:
+		now[4] = _left_paw(now)
+		now[5] = Vector3.FORWARD
+	elif g[4] == null:
+		now[4] = null
+		now[5] = null
+	for i in [2, 3, 4, 5]:
+		if g[i] != null:
+			now[i] = _turn(now[i], g[i], k)
+	for i in 2:
+		now[6][i] = lerpf(now[6][i], g[6][i], k)
+
+
+## From one direction towards another, the short way round (over the front if they're opposite).
+static func _turn(a: Vector3, b: Vector3, k: float) -> Vector3:
+	if a.dot(b) < -0.98:
+		a = (a + Vector3(0.1, -0.2, -0.3)).normalized()
+	return a.slerp(b, k).normalized()
+
+
+## Puts him into `now`: body, both arms, and each weapon turned so that its edge leads the cut.
+func show_pose(delta: float, w: Arsenal, moving := true) -> void:
+	jolt = move_toward(jolt, 0.0, delta * 6.0)
+	var b: Array = now[1]
+	var gun: bool = Gadgets.LOOKS[w.look].size() > 3
+	pivot.basis = Basis.from_euler(Vector3(b[0] + jolt * 0.10, 0, b[2])) * Basis(Vector3.UP, b[1])
+	pivot.position.y = 0.32 + b[3]
+	body.position.y = -0.32
+	var frame := pivot.basis.inverse() if gun else Basis.IDENTITY  # guns stay on target whatever he does under them
+	var dirs := [now[4], now[2]]
+	var blades := [now[5], now[3]]
+	for i in [1, 0]:
+		var h = dirs[i]
+		if h == null:
+			continue
+		h = frame * h
+		var a := held(i)
+		if a == null:
+			arms[i].quaternion = _to(h)
+			continue
+		var dir: Vector3 = frame * blades[i]
+		var up: Vector3 = frame * Vector3.UP
+		if gun and jolt > 0.0:
+			var side := dir.cross(up).normalized()
+			var kick := jolt * (0.55 if w.look == "duskhammer" else 0.07)
+			dir = dir.rotated(side, kick)
+			h = (h as Vector3).rotated(side, kick * 0.6)
+		if not gun:
+			# which way is the edge going? turn it into the cut
+			var sweep: Vector3 = (pivot.basis * dir - was_b[i]) / maxf(delta, 0.001)
+			was_b[i] = pivot.basis * dir
+			var fast := clampf((sweep.length() - 3.0) / 6.0, 0.0, 1.0) if moving else 0.0
+			var to: Vector3 = Vector3.UP.lerp(pivot.basis.inverse() * -sweep.normalized(), fast)
+			ups[i] = (ups[i] as Vector3).lerp(to, 1.0 - exp(-(30.0 if fast > 0.3 else 9.0) * delta))
+			up = ups[i]
+		up = up - dir * up.dot(dir)
+		if up.length() < 0.05:
+			up = Vector3.BACK - dir * Vector3.BACK.dot(dir)
+		arms[i].quaternion = _to(h)
+		var hold := Basis.looking_at(dir, up.normalized())
+		if now[7] != 0.0:
+			hold = hold * Basis(Vector3.RIGHT, now[7])  # round his finger
+		var node := a.get_parent() as Node3D
+		var s: float = a.scale.x
+		node.basis = arms[i].basis.inverse() * hold
+		node.position = Vector3(0, -HAND, 0) - node.basis * (GRIP[w.look] * s)
+		if i == 1 and dirs[0] == null:  # the left paw goes to the same weapon
+			var at: Vector3 = arms[1].position + arms[1].basis * node.position + hold * (GRIP2[w.look] * s)
+			arms[0].quaternion = _to((at - arms[0].position).normalized())
+	_trail(delta, moving and not gun)
+
+
+static func _to(h: Vector3) -> Quaternion:
+	return Quaternion(Vector3.DOWN, h) if h.y < 0.999 else Quaternion(Vector3.RIGHT, PI)
+
+
+func _trail(delta: float, on: bool) -> void:
+	for i in 2:
+		var a := held(i)
+		if a == null or not a.is_inside_tree() or not Arsenal.TIP.has(a.look):
+			if trails[i]:
+				trails[i].queue_free()
+				trails[i] = null
+			continue
+		if trails[i] == null:
+			trails[i] = BladeTrail.new()
+			add_child(trails[i])
+		var e := a.edge()
+		var fast: float = (body.global_basis.inverse() * (e[1] - body.global_position) - was_tip[i]).length() / maxf(delta, 0.001) if on else 0.0
+		var swing: float = (e[1] - body.global_position - was_tip[i]).length() / maxf(delta, 0.001) if on else 0.0
+		was_tip[i] = e[1] - body.global_position
+		trails[i].feed(e[0], e[1], clampf((swing - 5.0) / 7.0, 0.0, 1.0) if fast > 0.0 else 0.0, delta)
+
+
+## Light drawn into the weapon while he holds it back.
+func _gather(w: Arsenal, on: bool) -> void:
+	if motes and not is_instance_valid(motes):
+		motes = null
+	if on and (motes == null or motes.get_parent() != w):
+		if motes:
+			motes.queue_free()
+		motes = CPUParticles3D.new()
+		motes.amount = 26
+		motes.lifetime = 0.42
+		motes.local_coords = true
+		motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+		motes.emission_sphere_radius = 0.75
+		motes.gravity = Vector3.ZERO
+		motes.radial_accel_min = -9.0
+		motes.radial_accel_max = -7.0
+		motes.initial_velocity_max = 0.0
+		motes.position = Vector3(0, 0.05, -Arsenal.REACH[w.look][1] * 0.45)
+		motes.particle_flag_align_y = true
+		var bit := BoxMesh.new()
+		bit.size = Vector3(0.010, 0.085, 0.010)
+		motes.mesh = bit
+		motes.material_override = MFX.umat(Color(0.45, 0.70, 1.0), false)
+		w.add_child(motes)
+	if motes:
+		motes.emitting = on
+
+
+func recoil(hard: float) -> void:
+	jolt = maxf(jolt, hard)
+	if held(1):
+		held(1).kick(minf(hard, 1.2))
+
+
+## toy.gd: a cut has just landed (or missed).
+func landed(t, a: Dictionary) -> void:
+	var w := held(1)
+	if w == null or w.look != "eventide":
+		return
+	if a.get("crash", false):
+		crash(t, 1.4 if t._is_heavy(a) else 1.0)
+
+
+## The big blade meets the ground.
+func crash(t, size: float) -> void:
+	var at: Vector3 = t.global_position + t._forward() * 1.25
+	MFX.cracks(at, Color(0.42, 0.68, 1.0), 7, 1.5 * size, false)
+	MFX.sparks(at + Vector3(0, 0.15, 0), Color(0.75, 0.88, 1.0), int(16 * size), Vector2(4, 9))
+	FX.puff(at + Vector3(0, 0.1, 0), Color(0.62, 0.64, 0.70), int(12 * size), 0.10)
+	FX.flash(at + Vector3(0, 0.4, 0), Color(0.5, 0.7, 1.0), 4.0 * size, 5.0, 0.16)
+	SFX.at("blade_crash", at, 0.0 if t.controlled else -8.0)
+	if t.controlled:
+		FX.shake(0.55 * size)
+
+
+## toy.gd: a round leaves the barrel. True: drawn here.
+func shot(t, a: Dictionary, end: Vector3) -> bool:
+	var w := held(1)
+	if w == null or Gadgets.LOOKS[w.look].size() < 4:
+		return false
+	var big: bool = w.look == "duskhammer"
+	var hard: float = a.get("power", 1.0) * (1.25 if big and t._is_heavy(t.attack) else 1.0)
+	recoil((1.0 if big else 0.7) * minf(hard, 1.5))
+	var from := w.muzzle()
+	var way := (end - from).normalized()
+	var wide := (0.05 if big else 0.018) * hard
+	var root := Node3D.new()
+	t.get_tree().current_scene.add_child(root)
+	root.global_position = (from + end) * 0.5
+	if absf(way.y) < 0.98 and from.distance_to(end) > 0.05:
+		root.look_at(end, Vector3.UP)
+	var tw := root.create_tween().set_parallel(true)
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.radial_segments = 6
+		cy.rings = 1
+		cy.height = from.distance_to(end)
+		cy.top_radius = wide * (0.35 if k == 0 else 1.0)
+		cy.bottom_radius = cy.top_radius * 0.4
+		mi.mesh = cy
+		mi.rotation.x = -PI / 2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := MFX.umat(Color(0.90, 0.97, 1.0) if k == 0 else Color(0.25, 0.52, 1.0, 0.55), false, true)
+		mi.material_override = m
+		root.add_child(mi)
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.10 + (0.10 if big else 0.02))
+	# rings thrown off the muzzle
+	for k in (3 if big else 1):
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.80
+		tm.outer_radius = 1.0
+		tm.rings = 20
+		tm.ring_segments = 4
+		ring.mesh = tm
+		ring.rotation.x = PI / 2
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := MFX.umat(Color(0.35, 0.62, 1.0, 0.8), false, true)
+		ring.material_override = m
+		root.add_child(ring)
+		ring.global_position = from + way * (0.05 + 0.22 * k)
+		ring.scale = Vector3.ONE * 0.03
+		var r := (0.20 - 0.05 * k) * (1.0 if big else 0.5) * hard
+		tw.tween_property(ring, "scale", Vector3(r, r * 0.4, r), 0.13)
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.16)
+	tw.chain().tween_callback(root.queue_free)
+	MFX.sparks(end, Color(0.7, 0.85, 1.0), 10 if big else 4, Vector2(2, 6))
+	FX.flash(from, Color(0.5, 0.7, 1.0), 4.0 if big else 2.0, 4.0, 0.09)
+	SFX.at("handcannon" if big else "pulse", from, (0.0 if t.controlled else -9.0) - (0.0 if big else 4.0), 0.05, false, 0.0)
+	return true

@@ -1191,8 +1191,10 @@ func _start_attack(a: Dictionary, running := false) -> void:
 	velocity.x = fwd.x * lunge
 	velocity.z = fwd.z * lunge
 	var quiet := 0.0 if controlled else -6.0
-	if a.has("burst"):
-		pass  # each round of the burst makes its own noise
+	if a.has("burst") or a.get("snd", "") == "none":
+		pass  # each round makes its own noise as it goes
+	elif a.has("snd"):
+		SFX.at(a["snd"], global_position + Vector3(0, 0.7, 0), quiet, 0.07, false, 0.0)
 	elif a.get("type", "") == "shot":
 		SFX.at("shoot", global_position + Vector3(0, 0.7, 0), quiet)
 	else:
@@ -1254,7 +1256,7 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 
 
 func _do_hit(a: Dictionary) -> void:
-	if a.has("burst"):  # Triple Stitch: so many rounds a squeeze, each finding its own target
+	if a.has("burst"):  # Nightpiercer: so many rounds a squeeze, each finding its own target
 		var one := a.duplicate()
 		one.erase("burst")
 		one["power"] = 1.8 if _is_heavy(a) and charged else 1.0
@@ -1263,7 +1265,7 @@ func _do_hit(a: Dictionary) -> void:
 		for k in int(a["burst"]):
 			get_tree().create_timer(0.065 * k).timeout.connect(_burst_round.bind(a, one))
 		return
-	if a.has("wave"):  # Moon Threads: the cut flies on as a crescent of light
+	if a.has("wave"):  # Silverwake: the cut flies on as a crescent of light
 		var w: Dictionary = {"t": "wave"}.merged(a["wave"])
 		w["dmg"] *= 1.8 if _is_heavy(a) and charged else 1.0
 		Gadgets.run(self, w)
@@ -1294,8 +1296,9 @@ func _do_hit(a: Dictionary) -> void:
 			best.take_hit(a["dmg"] * power, a["stagger"] * power, fwd * a.get("knock", 1.5), true, extra)
 			FX.burst(best.global_position + Vector3(0, 0.7, 0), "gun")
 			hits = 1
-		FX.tracer(muzzle, end)
-		FX.flash(muzzle, Color(1.0, 0.85, 0.5), 3.0, 3.0, 0.08)
+		if not (rig_anim and rig_anim.has_method("shot") and rig_anim.shot(self, a, end)):
+			FX.tracer(muzzle, end)
+			FX.flash(muzzle, Color(1.0, 0.85, 0.5), 3.0, 3.0, 0.08)
 	else:
 		for e in _enemies():
 			if not e.is_alive():
@@ -1325,6 +1328,8 @@ func _do_hit(a: Dictionary) -> void:
 			FX.shake(0.5 if controlled else 0.2)
 	if channels.has("claws"):
 		_claw_marks(a, hits)
+	if rig_anim and rig_anim.has_method("landed"):
+		rig_anim.landed(self, a)
 	if hits > 0:
 		combo += hits
 		combo_timer = 2.5
@@ -1335,8 +1340,7 @@ func _do_hit(a: Dictionary) -> void:
 
 
 func _burst_round(a: Dictionary, one: Dictionary) -> void:
-	if state == S.ATTACK and attack == a:  # knocked over or rolled away: the rest stays in the reel
-		SFX.at("shoot", global_position + Vector3(0, 0.7, 0), -3.0 if controlled else -9.0)
+	if state == S.ATTACK and attack == a:  # knocked over or rolled away: the rest stays in the barrel
 		_do_hit(one)
 
 
@@ -2369,6 +2373,9 @@ func _animate(delta: float) -> void:
 	var turn := 25.0 if state == S.FREE else 40.0
 	var show_face := FACE_TILT if controlled and state == S.FREE and not is_blocking() else 0.0
 	model.rotation.y = lerp_angle(model.rotation.y, face_yaw + show_face, 1.0 - exp(-turn * delta))
+
+	if rig_anim and rig_anim.has_method("fight") and rig_anim.fight(self, delta, move):
+		return  # Sheepy with one of his own weapons
 
 	var piv := Vector3.ZERO
 	var piv_y := hip

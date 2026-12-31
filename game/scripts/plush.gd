@@ -238,7 +238,7 @@ static func capsule(parent: Node3D, mat: Material, pos: Vector3, radius: float, 
 ## kind of material, so most pieces are a single draw call. Colours are vertex colours. Kinds: "fur" takes
 ## the material you give (with the piece's seams and stitches as darker shades), "own" keeps the model's
 ## colours (times `second`, if given), "metal" shines, "bolt" and "lamp" are lit from inside.
-const PART_FILES := ["plush_parts", "plush_extras", "weapons", "world_props", "armies", "folk", "sheepy_arms"]
+const PART_FILES := ["plush_parts", "plush_extras", "weapons", "world_props", "armies", "folk"]
 const OWN := ["pale", "band", "grip", "dark", "wood", "red", "orange", "leaf"]
 const METAL := ["steel", "steel_edge", "gold"]
 const ENAMEL := ["ivory", "slate"]

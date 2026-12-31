@@ -191,6 +191,37 @@ func spike(pos: Vector3, col: Color, height := 0.7, life := 0.9, delay := 0.0) -
 	t.chain().tween_callback(mi.queue_free)
 
 
+## The ground splitting open along a line: a jagged crack that races away, with light standing up out of it.
+func rift(pos: Vector3, dir: Vector3, length: float, col: Color) -> void:
+	var side := dir.cross(Vector3.UP)
+	var n := 14
+	var at: Array[Vector3] = []
+	for i in n + 1:
+		at.append(Vector3(pos.x, 0.05, pos.z) + dir * length * i / n + side * (randf_range(-0.22, 0.22) if i > 0 else 0.0))
+	for k in 3:  # the crack, a hot line inside it, and the curtain of light
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in n + 1:
+			var f := float(i) / n
+			var wide := (0.20 if k == 0 else 0.07) * (1.0 - 0.75 * f) * (1.0 if i % 2 == 0 else 0.55)
+			var tall := randf_range(0.5, 1.3) * (1.0 - 0.6 * f) if i > 0 else 0.4
+			for e in [0, 1]:
+				im.surface_set_color(Color(1, 1, 1, 1) if k < 2 or e == 0 else Color(1, 1, 1, 0))
+				im.surface_add_vertex(at[i] - pos + (side * wide * (e * 2 - 1) + Vector3(0, 0.01 * k, 0) if k < 2 else Vector3(0, tall * e, 0)))
+		im.surface_end()
+		var mat := umat(Color(0.05, 0.06, 0.12, 0.85) if k == 0 else (Color(0.72, 0.88, 1.0) if k == 1 else Color(0.30, 0.55, 1.0, 0.62)), false, true)
+		mat.vertex_color_use_as_albedo = true
+		var mi := _spawn(im, mat, pos)
+		var t := mi.create_tween()
+		t.tween_property(mat, "albedo_color:a", 0.0, 0.28 if k == 2 else 0.8).set_delay(0.12 if k == 2 else 0.45)
+		t.tween_callback(mi.queue_free)
+	for i in range(1, n + 1, 3):
+		var p := at[i]
+		get_tree().create_timer(0.016 * i).timeout.connect(func():
+			FX.puff(p, Color(0.62, 0.64, 0.70), 7, 0.09)
+			sparks(p + Vector3(0, 0.1, 0), Color(0.75, 0.88, 1.0), 6, Vector2(3, 7)))
+
+
 ## Jagged lightning between two points (thin glowing boxes), flickers a few times.
 func bolt(a: Vector3, b: Vector3, col: Color, life := 0.35) -> void:
 	var root := Node3D.new()
@@ -407,8 +438,8 @@ func explosion(pos: Vector3, s := 1.0) -> void:
 	FX.shake(0.45 * s)
 
 
-func cracks(pos: Vector3, col: Color, n := 8, length := 3.0) -> void:
-	var mat := umat(col * 1.5, true, true)
+func cracks(pos: Vector3, col: Color, n := 8, length := 3.0, add := true) -> void:
+	var mat := umat(col * 1.5 if add else col, add, true)
 	var root := Node3D.new()
 	_scene().add_child(root)
 	root.global_position = Vector3(pos.x, 0.04, pos.z)

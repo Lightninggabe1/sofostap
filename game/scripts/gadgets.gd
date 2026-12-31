@@ -412,39 +412,39 @@ const STEEL_SLASH := Color(0.85, 0.9, 1.0)
 const MOONLIGHT := Color(0.62, 0.75, 1.0)
 const WEAPONS := {
 	"sheepy": [
-		{"name": "MOON THREADS", "look": "moonthreads", "desc": "A blade of moonlight in each hand. Every other cut lets a crescent of light fly.",
+		{"name": "SILVERWAKE", "look": "silverwake", "desc": "Two hilts that hold blades of pure moonlight. The light flies on past the end of the cut.",
 			"light": [
-				{"dmg": 8.0, "stagger": 9.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.8, "range": 2.0, "arm": 1},
-				{"dmg": 8.0, "stagger": 9.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.8, "range": 2.0, "arm": 0, "wave": {"dmg": 6.0, "stagger": 8.0, "range": 9.0, "width": 0.8}},
-				{"dmg": 9.0, "stagger": 10.0, "start": 0.05, "active": 0.08, "recover": 0.14, "lunge": 2.8, "range": 2.0, "arm": 1},
-				{"dmg": 16.0, "stagger": 24.0, "start": 0.1, "active": 0.1, "recover": 0.3, "lunge": 3.6, "range": 2.2, "arm": 2, "knock": 4.0, "wave": {"dmg": 10.0, "stagger": 14.0, "range": 10.0, "width": 1.2, "cross": true}}],
-			"heavy": {"dmg": 22.0, "stagger": 30.0, "start": 0.2, "active": 0.12, "recover": 0.34, "lunge": 3.0, "range": 2.2, "arm": 2, "knock": 5.0, "wave": {"dmg": 18.0, "stagger": 26.0, "range": 13.0, "width": 1.6, "cross": true}},
-			"ability": {"name": "CRESCENT VOLLEY", "desc": "Spins both blades and sends five crescents of moonlight out in a fan.", "cd": 5.0, "dur": 0.65, "anim": "spin", "fx": [{"t": "aoe", "at": 0.1, "radius": 2.4, "dmg": 12.0, "stagger": 18.0, "color": MOONLIGHT}, {"t": "wave", "at": 0.25, "count": 5, "spread": 0.3, "dmg": 16.0, "stagger": 24.0, "range": 12.0, "width": 1.1, "color": MOONLIGHT}]}},
-		{"name": "SEAM RIPPER", "look": "seamripper", "desc": "A forked blade bigger than he is. Slow, enormous swings that send soldiers flying.",
+				{"dmg": 10.0, "stagger": 11.0, "start": 0.09, "active": 0.09, "recover": 0.16, "lunge": 3.0, "range": 2.0, "arm": 1, "snd": "blade_light"},
+				{"dmg": 10.0, "stagger": 11.0, "start": 0.09, "active": 0.09, "recover": 0.16, "lunge": 3.0, "range": 2.0, "arm": 0, "snd": "blade_light", "wave": {"dmg": 7.0, "stagger": 9.0, "range": 9.0, "width": 0.8}},
+				{"dmg": 12.0, "stagger": 13.0, "start": 0.10, "active": 0.08, "recover": 0.18, "lunge": 4.4, "range": 2.2, "arm": 1, "snd": "blade_light"},
+				{"dmg": 22.0, "stagger": 30.0, "start": 0.30, "active": 0.12, "recover": 0.32, "lunge": 4.0, "range": 2.3, "arm": 2, "snd": "blade_spin", "knock": 4.0, "wave": {"dmg": 12.0, "stagger": 16.0, "range": 10.0, "width": 1.2, "cross": true}}],
+			"heavy": {"dmg": 24.0, "stagger": 32.0, "start": 0.28, "active": 0.12, "recover": 0.36, "lunge": 3.0, "range": 2.2, "arm": 2, "snd": "blade_draw", "knock": 5.0, "wave": {"dmg": 20.0, "stagger": 28.0, "range": 13.0, "width": 1.6, "cross": true}},
+			"ability": {"name": "CRESCENT STORM", "desc": "Turns through the air with both blades out and throws five crescents of moonlight in a fan.", "cd": 5.0, "dur": 0.75, "beat": 0.3, "anim": "spin", "fx": [{"t": "aoe", "at": 0.12, "radius": 2.4, "dmg": 12.0, "stagger": 18.0, "color": MOONLIGHT}, {"t": "wave", "at": 0.3, "count": 5, "spread": 0.3, "dmg": 16.0, "stagger": 24.0, "range": 12.0, "width": 1.1, "color": MOONLIGHT}]}},
+		{"name": "EVENTIDE", "look": "eventide", "desc": "A curved blade longer than he is, with light running in the steel. Slow, and nobody stays standing.",
 			"light": [
-				{"dmg": 26.0, "stagger": 42.0, "start": 0.22, "active": 0.14, "recover": 0.36, "lunge": 1.8, "range": 2.9, "arm": 1, "knock": 4.0},
-				{"dmg": 28.0, "stagger": 46.0, "start": 0.24, "active": 0.14, "recover": 0.38, "lunge": 1.8, "range": 2.9, "arm": 0, "knock": 4.0},
-				{"dmg": 48.0, "stagger": 90.0, "start": 0.34, "active": 0.16, "recover": 0.58, "lunge": 2.4, "range": 3.2, "arm": 2, "knock": 9.0}],
-			"heavy": {"type": "slam", "dmg": 54.0, "stagger": 100.0, "start": 0.55, "active": 0.15, "recover": 0.6, "lunge": 1.0, "range": 3.4, "arm": 2, "knock": 10.0},
-			"ability": {"name": "RIP THE SEAM", "desc": "Brings the blade down and tears the ground open in a long line.", "cd": 5.0, "dur": 0.7, "anim": "slam", "fx": [{"t": "beam", "at": 0.35, "length": 9.0, "width": 1.9, "dmg": 46.0, "stagger": 75.0, "launch": 6.0, "color": MOONLIGHT}]}},
-		{"name": "THE THIMBLE", "look": "thimble", "gun": 1, "desc": "A hand cannon. One shot at a time, and each one hits like a door.",
+				{"dmg": 27.0, "stagger": 44.0, "start": 0.24, "active": 0.14, "recover": 0.34, "lunge": 2.4, "range": 2.9, "arm": 1, "snd": "blade_heavy", "knock": 4.0},
+				{"dmg": 38.0, "stagger": 70.0, "start": 0.46, "active": 0.14, "recover": 0.40, "lunge": 4.2, "range": 3.0, "arm": 2, "snd": "blade_corkscrew", "knock": 5.0, "crash": true},
+				{"type": "slam", "dmg": 48.0, "stagger": 90.0, "start": 0.30, "active": 0.24, "recover": 0.50, "lunge": 2.4, "range": 3.2, "arm": 2, "snd": "blade_heavy", "knock": 9.0}],
+			"heavy": {"type": "slam", "dmg": 56.0, "stagger": 100.0, "start": 0.55, "active": 0.15, "recover": 0.6, "lunge": 1.0, "range": 3.4, "arm": 2, "snd": "blade_draw", "knock": 10.0, "crash": true},
+			"ability": {"name": "TIDEBREAK", "desc": "Corkscrews high into the air, comes down blade first and splits the ground in a long line.", "cd": 5.0, "dur": 1.05, "beat": 0.6, "anim": "spin", "fx": [{"t": "beam", "at": 0.62, "look": "rift", "length": 9.0, "width": 1.9, "dmg": 48.0, "stagger": 75.0, "launch": 6.0, "color": MOONLIGHT}]}},
+		{"name": "DUSKHAMMER", "look": "duskhammer", "gun": 1, "desc": "A hand cannon. One round at a time, and each one ends an argument.",
 			"light": [
-				{"type": "shot", "dmg": 34.0, "stagger": 42.0, "start": 0.09, "active": 0.05, "recover": 0.34, "lunge": -0.6, "range": 18.0, "arm": 1, "knock": 5.0},
-				{"type": "shot", "dmg": 34.0, "stagger": 42.0, "start": 0.09, "active": 0.05, "recover": 0.34, "lunge": -0.6, "range": 18.0, "arm": 1, "knock": 5.0},
-				{"type": "shot", "dmg": 34.0, "stagger": 42.0, "start": 0.09, "active": 0.05, "recover": 0.34, "lunge": -0.6, "range": 18.0, "arm": 1, "knock": 5.0}],
-			"heavy": {"type": "shot", "dmg": 58.0, "stagger": 80.0, "start": 0.34, "active": 0.05, "recover": 0.5, "lunge": -1.6, "range": 20.0, "arm": 1, "knock": 9.0},
-			"ability": {"name": "KNOCK KNOCK", "desc": "One huge slug that goes straight through everyone in the line.", "cd": 5.0, "dur": 0.55, "anim": "aim", "fx": [{"t": "beam", "at": 0.22, "length": 16.0, "width": 1.0, "dmg": 62.0, "stagger": 80.0, "launch": 4.0, "color": GOLD}]}},
-		{"name": "TRIPLE STITCH", "look": "triplestitch", "gun": 2, "desc": "A rifle made from a sewing machine. Every squeeze sews a burst of three.",
+				{"type": "shot", "dmg": 34.0, "stagger": 42.0, "start": 0.10, "active": 0.05, "recover": 0.34, "lunge": -0.6, "range": 18.0, "arm": 1, "snd": "none", "knock": 5.0},
+				{"type": "shot", "dmg": 34.0, "stagger": 42.0, "start": 0.10, "active": 0.05, "recover": 0.34, "lunge": -0.6, "range": 18.0, "arm": 1, "snd": "none", "knock": 5.0},
+				{"type": "shot", "dmg": 34.0, "stagger": 42.0, "start": 0.10, "active": 0.05, "recover": 0.34, "lunge": -0.6, "range": 18.0, "arm": 1, "snd": "none", "knock": 5.0}],
+			"heavy": {"type": "shot", "dmg": 58.0, "stagger": 80.0, "start": 0.36, "active": 0.10, "recover": 0.52, "lunge": -1.6, "range": 20.0, "arm": 1, "snd": "blade_draw", "knock": 9.0},
+			"ability": {"name": "SUNDERING SHOT", "desc": "Holds one round until it burns, then puts it through everyone in the line.", "cd": 5.0, "dur": 0.95, "beat": 0.36, "anim": "aim", "fx": [{"t": "beam", "at": 0.36, "length": 16.0, "width": 1.0, "dmg": 62.0, "stagger": 80.0, "launch": 4.0, "snd": "handcannon", "color": MOONLIGHT}]}},
+		{"name": "NIGHTPIERCER", "look": "nightpiercer", "gun": 2, "desc": "A rifle with three rails round one line of light. Every squeeze is a burst of three.",
 			"light": [
 				{"type": "shot", "burst": 3, "dmg": 10.0, "stagger": 11.0, "start": 0.07, "active": 0.2, "recover": 0.16, "lunge": 0.0, "range": 16.0, "arm": 1, "knock": 1.2},
 				{"type": "shot", "burst": 3, "dmg": 10.0, "stagger": 11.0, "start": 0.07, "active": 0.2, "recover": 0.16, "lunge": 0.0, "range": 16.0, "arm": 1, "knock": 1.2},
 				{"type": "shot", "burst": 3, "dmg": 10.0, "stagger": 11.0, "start": 0.07, "active": 0.2, "recover": 0.16, "lunge": 0.0, "range": 16.0, "arm": 1, "knock": 1.2},
 				{"type": "shot", "burst": 3, "dmg": 10.0, "stagger": 11.0, "start": 0.07, "active": 0.2, "recover": 0.26, "lunge": 0.0, "range": 16.0, "arm": 1, "knock": 1.2}],
 			"heavy": {"type": "shot", "burst": 6, "dmg": 10.0, "stagger": 14.0, "start": 0.24, "active": 0.4, "recover": 0.3, "lunge": 0.0, "range": 17.0, "arm": 1, "knock": 1.6},
-			"ability": {"name": "RUNNING STITCH", "desc": "Three quick bursts of needles, sewn right across the crowd.", "cd": 5.0, "dur": 0.75, "anim": "aim", "fx": [
-				{"t": "proj", "at": 0.1, "count": 5, "spread": 0.12, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": STEEL_SLASH, "size": 0.04},
-				{"t": "proj", "at": 0.28, "count": 5, "spread": 0.17, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": STEEL_SLASH, "size": 0.04},
-				{"t": "proj", "at": 0.46, "count": 5, "spread": 0.12, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": STEEL_SLASH, "size": 0.04}]}},
+			"ability": {"name": "STARFALL", "desc": "Throws himself over sideways and fires right across the crowd.", "cd": 5.0, "dur": 0.8, "beat": 0.28, "anim": "aim", "fx": [
+				{"t": "proj", "at": 0.12, "count": 5, "spread": 0.12, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": MOONLIGHT, "size": 0.05},
+				{"t": "proj", "at": 0.30, "count": 5, "spread": 0.17, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": MOONLIGHT, "size": 0.05},
+				{"t": "proj", "at": 0.48, "count": 5, "spread": 0.12, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": MOONLIGHT, "size": 0.05}]}},
 		{"name": "TWIN BLADES", "look": "twin", "desc": "His own two short swords: quick cuts, and his pistol for the heavy.",
 			"light": "own", "heavy": "own",
 			"ability": {"name": "FLURRY", "desc": "A dash and a flurry of cuts.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.35, "radius": 2.0, "dmg": 10.0, "stagger": 14.0, "ticks": 2, "interval": 0.08, "color": STEEL_SLASH}]}},
@@ -604,16 +604,18 @@ static func dress_weapon(arms: Array, look: String, height := 1.0, strip_props :
 		if look == "throwknives":
 			for f in 3:
 				Plush.part(w, kit[0], null, Vector3.ZERO, Vector3.ONE * h).rotation.y = (f - 1) * 0.35
+		elif look in Arsenal.LOOKS:
+			var a := Arsenal.build(look)
+			a.scale = Vector3.ONE * h
+			w.add_child(a)
 		else:
 			Plush.part(w, kit[0], null, Vector3.ZERO, Vector3.ONE * h)
-		if look == "moonthreads":
-			Plush.part(w, "moonhalo", null, Vector3.ZERO, Vector3.ONE * h)
 
 
 const LOOKS := {
-	# Sheepy's own four (models_src/sheepy_arms.sculta); a fourth value means a gun: it points along the arm
-	"moonthreads": ["moonthread", true, 0.0], "seamripper": ["seamripper", false, 0.06],
-	"thimble": ["thimble", false, 0.0, true], "triplestitch": ["triplestitch", false, 0.0, true],
+	# Sheepy's own four (arsenal.gd); a fourth value means a gun: it points along the arm
+	"silverwake": ["", true, 0.0], "eventide": ["", false, 0.06],
+	"duskhammer": ["", false, 0.0, true], "nightpiercer": ["", false, 0.0, true],
 	"twin": ["twin", true, 0.0], "katanas": ["katana", true, 0.0], "greatsword": ["greatsword", false, 0.06],
 	"scythe": ["scythe", false, 0.0], "rapier": ["rapier", false, 0.0],
 	"santoku": ["santoku", true, 0.0], "cleaver": ["cleaver", false, 0.0], "yanagiba": ["yanagiba", false, 0.0], "throwknives": ["throwknife", true, 0.0],
@@ -784,6 +786,12 @@ static func _beam(t, fx: Dictionary, first: bool) -> void:
 	if not hit.is_empty() and not (hit["collider"] in t.get_tree().get_nodes_in_group("enemies")):
 		length = maxf((hit["position"] - a).length(), 1.0)
 	var col: Color = fx.get("color", RED)
+	if fx.get("look", "") == "rift":  # not a beam at all: the ground splits
+		if t.rig_anim and t.rig_anim.has_method("crash"):
+			t.rig_anim.crash(t, 1.5)
+		MFX.rift(t.global_position + fwd * 1.0, fwd, length, col)
+		_beam_hits(t, fx, a, fwd, length)
+		return
 	# the beam: a bright core and a soft glow round it
 	var root := Node3D.new()
 	_scene(t).add_child(root)
@@ -798,7 +806,12 @@ static func _beam(t, fx: Dictionary, first: bool) -> void:
 	tw.chain().tween_callback(root.queue_free)
 	FX.flash(a, col, 3.0, 4.0, 0.15)
 	if first:
-		SFX.at("el_ice" if fx.has("freeze") else "shoot", a, -4.0)
+		SFX.at("el_ice" if fx.has("freeze") else fx.get("snd", "shoot"), a, -4.0)
+	_beam_hits(t, fx, a, fwd, length)
+
+
+## Everybody along the line.
+static func _beam_hits(t, fx: Dictionary, a: Vector3, fwd: Vector3, length: float) -> void:
 	var w: float = fx.get("width", 0.8)
 	var mult := 1.0 / float(fx.get("ticks", 1))
 	for e in t.get_tree().get_nodes_in_group("enemies"):

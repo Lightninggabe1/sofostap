@@ -562,6 +562,35 @@ def make_dragon():
     save("claws_out", ring, 0.6)
 
 
+def make_arsenal():
+    """Sheepy's four weapons: steel and moonlight cutting air, the big blade landing, a cannon and a pulse rifle."""
+    def rush(secs, lo, hi, peak, sharp=2.0):  # air torn by an edge: swells to its peak and drops away
+        x = np.linspace(0, 1, int(SR * secs))
+        shape = np.where(x < peak, (x / peak) ** sharp, ((1 - x) / (1 - peak)) ** sharp)
+        return bp(noise(secs), lo, hi) * shape
+
+    def steel(secs, f, k=6):
+        return sum(sine(f * r, secs) * env(secs, 0.002, curve=k + i * 2) * a for i, (r, a) in enumerate(((1, 1), (2.76, .5), (5.4, .3), (8.9, .15))))
+
+    hum = lambda secs, f0, f1: (tri(glide(f0, f1, secs), secs) + 0.6 * tri(glide(f0 * 1.51, f1 * 1.5, secs), secs))
+    d = 0.26
+    save("blade_light", mix(rush(d, 1800, 7500, 0.35), hum(d, 240, 520) * env(d, 0.05, curve=3) * 0.16, at(steel(0.2, 2300, 8), 0.05, d) * 0.05), 0.55)
+    d = 0.75
+    save("blade_spin", mix(rush(d, 1200, 6000, 0.36, 3), at(rush(0.4, 2000, 8000, 0.4, 2), 0.33, d) * 1.1, hum(d, 180, 620) * env(d, 0.3, curve=2) * 0.16), 0.6)
+    d = 0.7
+    save("blade_heavy", reverb(mix(rush(d, 260, 2600, 0.36, 2.6) * 1.2, rush(d, 2600, 8000, 0.38, 5) * 0.5, at(steel(0.4, 640), 0.22, d) * 0.07, lp(noise(d), 160) * env(d, 0.2, curve=2) * 1.4), 0.12), 0.72)
+    d = 0.8
+    save("blade_corkscrew", reverb(mix(rush(0.4, 300, 2600, 0.6, 2), at(rush(0.5, 380, 3600, 0.5, 2.6), 0.22, d) * 1.3, at(rush(0.3, 2600, 8500, 0.6, 3), 0.28, d) * 0.6, hum(d, 95, 330) * env(d, 0.4, curve=2) * 0.22), 0.12), 0.72)
+    d = 0.7
+    save("blade_draw", mix(hum(d, 70, 420) * np.linspace(0, 1, int(SR * d)) ** 1.6 * 0.4, bp(noise(d), 2500, 8000) * np.linspace(0, 1, int(SR * d)) ** 3 * 0.35, steel(d, 1250, 5) * 0.10), 0.42)
+    d = 0.9
+    save("blade_crash", reverb(mix(sine(glide(150, 34, d, 0.45), d) * env(d, 0.002, curve=3.5) * 1.3, lp(noise(d), 900) * env(d, 0.001, curve=7) * 1.3, hp(noise(d), 2500) * env(d, 0.001, curve=14) * 0.7, steel(d, 410, 5) * 0.20, at(lp(noise(0.5), 1500) * env(0.5, 0.04, curve=3), 0.10, d) * 0.35), 0.3), 0.92)
+    d = 0.6
+    save("handcannon", reverb(mix(sine(glide(210, 38, d, 0.4), d) * env(d, 0.001, curve=4) * 1.3, noise(d) * env(d, 0.001, curve=20) * 1.0, hum(d, 900, 130) * env(d, 0.001, curve=6) * 0.30, bp(noise(d), 300, 1800) * env(d, 0.002, curve=7) * 0.7, at(steel(0.2, 1500, 8), 0.10, d) * 0.12), 0.28), 0.88)
+    d = 0.2
+    save("pulse", mix(hum(d, 1500, 260) * env(d, 0.001, curve=6) * 0.45, hp(noise(d), 1800) * env(d, 0.001, curve=14) * 0.8, sine(glide(260, 70, d), d) * env(d, 0.001, curve=5) * 0.8), 0.6)
+
+
 def make_rain():
     """Free roam: a soft steady shower with single drops pattering in it (loops)."""
     secs = 7.0
@@ -587,6 +616,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "dragon":
         make_dragon()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "arsenal":
+        make_arsenal()
+        raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "roam":
         make_roam()  # only free roam's sounds
         raise SystemExit
@@ -597,4 +629,5 @@ if __name__ == "__main__":
     make_loops()
     make_rain()
     make_dragon()
+    make_arsenal()
     print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "sounds to", os.path.abspath(OUT))

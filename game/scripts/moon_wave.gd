@@ -1,5 +1,5 @@
 extends Node3D
-## A crescent of moonlight off Sheepy's Moon Threads: flies straight ahead and cuts each soldier it
+## A crescent of moonlight off Sheepy's Silverwake: flies straight ahead and cuts each soldier it
 ## passes once, fading as it goes. "cross" lays a second crescent over the first.
 
 const SPEED := 17.0
@@ -18,7 +18,7 @@ func setup(t, effect: Dictionary, way: Vector3) -> void:
 	t.get_tree().current_scene.add_child(self)
 	global_position = t.global_position + Vector3(0, 0.75, 0) + dir * 0.5
 	look_at(global_position + dir)
-	mat = MFX.umat(fx.get("color", Color(0.62, 0.75, 1.0)) * 1.6, true, true)
+	mat = MFX.umat(Color(1, 1, 1), false, true)
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo = true
 	var tilt := randf_range(-0.5, 0.5)
@@ -44,7 +44,7 @@ static func _crescent(w: float) -> ArrayMesh:
 			var rim := Vector3(sin(a) * w, 0, -cos(a) * w * 0.62)
 			q.append([rim, rim + Vector3(0, 0, w * 0.55 * pow(cos(a / 1.25 * PI / 2), 0.8))])
 		for v in [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]:
-			st.set_color(Color(1, 1, 1, 1) if v[1] == 0 else Color(0, 0, 0, 0))
+			st.set_color(Color(0.80, 0.92, 1.0, 1) if v[1] == 0 else Color(0.12, 0.36, 1.0, 0.0))
 			st.add_vertex(q[v[0]][v[1]])
 	return st.commit()
 
