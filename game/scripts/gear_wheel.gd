@@ -136,6 +136,8 @@ func _equip(e: Dictionary) -> void:
 	else:
 		p.equip_from_bag(e["slot"], e["idx"])
 	SFX.play("ui_select", -2.0)
+	if main.hud.cinema:
+		return  # Sheepy is picking Waddle up: nothing hangs over that
 	MFX.label(p.global_position + Vector3(0, 1.75, 0), e["name"], SLOT_COL[e["slot"]], 40, 0.3, 1.2)
 
 

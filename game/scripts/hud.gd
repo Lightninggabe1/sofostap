@@ -529,6 +529,8 @@ func _touch_down(i: int, p: Vector2) -> void:
 			player.set_touch_heavy(true)
 			player.press("heavy")
 		else:
+			if role == "light":
+				player.set_touch_light(true)
 			player.press(role)
 		return
 	if p.x < get_viewport_rect().size.x * 0.42:
@@ -574,6 +576,8 @@ func _touch_up(i: int) -> void:
 		player.set_touch_block(false)
 	elif role == "heavy" and player:
 		player.set_touch_heavy(false)
+	elif role == "light" and player:
+		player.set_touch_light(false)
 	elif role == "use":
 		use_held = false
 	touches.erase(i)
@@ -794,8 +798,50 @@ func _draw() -> void:
 			if role == "pounce" and not _pounce_ready():
 				continue
 			_draw_button(role, buttons[role])
+	_draw_ammo(sz)
 	if menu_open:
 		_draw_menu(sz)
+
+
+## What's left in a weapon that runs out: rounds in the cylinders, or fish in Waddle and in the bucket.
+func _draw_ammo(sz: Vector2) -> void:
+	if player == null or player.is_down():
+		return
+	var n: int = player._mag()
+	var fish: bool = player.kit_id == "waddle" or player.has_pal()
+	if n <= 0 and not fish:
+		return
+	var w := (196.0 if fish else 160.0) * u
+	var h := 30.0 * u
+	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, sz.y - (34.0 if show_touch else 146.0) * u - h), Vector2(w, h))
+	_panel(r, Color(PANEL, 0.62), Color(EDGE, 0.5), 8 * u, 1.0)
+	if fish:
+		var step := (w - 48 * u) / 6.0
+		for i in 6:
+			var c := r.position + Vector2(9 * u + step * (i + 0.5), h * 0.5)
+			var k := clampf(Larder.tummy - i, 0.0, 1.0)
+			_fish_mark(c, step * 0.42, Color(1, 1, 1, 0.16), 1.0)
+			if k > 0.0:
+				_fish_mark(c, step * 0.42, Color(0.66, 0.80, 0.88) if Larder.tummy > 1.0 else Color(1.0, 0.62, 0.40), k)
+		_text(r.position + Vector2(w - 34 * u, h * 0.5 + 5 * u), "+%d" % Larder.bucket, int(13 * u), TEXT if Larder.bucket > 0 else SUB)
+	else:
+		var step := (w - 16 * u) / n
+		for i in n:
+			var c := Rect2(r.position + Vector2(8 * u + step * i + 1.5 * u, 6 * u), Vector2(step - 3 * u, h - 12 * u))
+			draw_rect(c, Color(1.0, 0.62, 0.20) if i < player.rounds else Color(1, 1, 1, 0.13))
+
+
+## A fish seen from the side, `k` of it filled from the tail.
+func _fish_mark(c: Vector2, s: float, col: Color, k: float) -> void:
+	var top: PackedVector2Array = []
+	var low: PackedVector2Array = []
+	for i in 9:
+		var f := float(i) / 8.0 * k
+		var y := (0.42 - 0.34 * f / 0.22) if f < 0.22 else 0.08 + 0.36 * sin(PI * pow((f - 0.22) / 0.78, 0.8))
+		top.append(c + Vector2(1.0 - 2.0 * f, -maxf(y, 0.03)) * s)
+		low.append(c + Vector2(1.0 - 2.0 * f, maxf(y, 0.03)) * s)
+	low.reverse()
+	draw_colored_polygon(top + low, col)
 
 
 func _draw_cinema(sz: Vector2) -> void:

@@ -591,6 +591,52 @@ def make_arsenal():
     save("pulse", mix(hum(d, 1500, 260) * env(d, 0.001, curve=6) * 0.45, hp(noise(d), 1800) * env(d, 0.001, curve=14) * 0.8, sine(glide(260, 70, d), d) * env(d, 0.001, curve=5) * 0.8), 0.6)
 
 
+def make_casework():
+    """Paddington's revolvers and scanner, Waddle's harpoon, and what Sheepy gets out of him."""
+    def steel(secs, f, k=6):
+        return sum(sine(f * r, secs) * env(secs, 0.001, curve=k + i * 2) * a for i, (r, a) in enumerate(((1, 1), (2.76, .5), (5.4, .3), (8.9, .15))))
+    click = lambda f=2600, secs=0.05: mix(steel(secs, f, 10) * 0.5, hp(noise(secs), 2500) * env(secs, 0.0005, curve=22) * 0.6)
+
+    d = 0.55  # a big service revolver: the crack, the chest, the street answering
+    save("revolver", reverb(mix(noise(d) * env(d, 0.0005, curve=34) * 1.3, sine(glide(190, 46, d, 0.3), d) * env(d, 0.001, curve=7) * 1.2, bp(noise(d), 350, 2400) * env(d, 0.001, curve=12) * 0.9, lp(noise(d), 500) * env(d, 0.01, curve=5) * 0.5, at(click(1900), 0.10, d) * 0.10), 0.22), 0.8)
+    d = 1.1
+    save("long_rifle", reverb(mix(noise(d) * env(d, 0.0005, curve=30) * 1.4, sine(glide(150, 30, d, 0.35), d) * env(d, 0.001, curve=4) * 1.4, bp(noise(d), 200, 1700) * env(d, 0.001, curve=7) * 1.0, at(hp(noise(0.7), 900) * env(0.7, 0.08, curve=4), 0.12, d) * 0.22), 0.36), 0.92)
+    d = 0.7  # catch, cylinder out, brass on the ground, wrist, shut
+    brass = sum(at(steel(0.16, f, 7), p, d) * a for f, p, a in ((3900, .20, .30), (4600, .24, .25), (3500, .29, .28), (4200, .33, .2), (5000, .37, .16)))
+    ratchet = sum(at(click(3200, 0.02), 0.40 + i * 0.016, d) * 0.35 for i in range(9))
+    save("reload", mix(at(click(1700), 0.0, d), at(click(1200, 0.07), 0.07, d) * 0.8, brass, ratchet, at(mix(click(900, 0.09), lp(noise(0.09), 700) * env(0.09, 0.001, curve=9)), 0.57, d) * 1.2), 0.6)
+    d = 0.3
+    save("cylinder", mix(at(click(1500), 0, d), sum(at(click(2900, 0.02), 0.05 + i * 0.022, d) * 0.4 for i in range(9))), 0.42)
+    d = 0.75  # the scanner: a tape motor winding up, a sweep, one tone when it's done
+    save("study", mix(tri(glide(320, 1250, d), d) * env(d, 0.12, curve=3) * 0.16, bp(noise(d), 1800, 5200) * np.sin(np.linspace(0, np.pi, int(SR * d))) ** 2 * 0.30, at(sine(1760, 0.16) * env(0.16, 0.002, curve=5), 0.50, d) * 0.22, at(click(2100), 0.0, d) * 0.6), 0.42)
+    d = 0.9
+    save("study_up", mix(at(sine(880, 0.5) * env(0.5, 0.004, curve=5), 0, d) * 0.4, at(sine(1318.5, 0.6) * env(0.6, 0.004, curve=5), 0.12, d) * 0.4, at(click(1800), 0, d) * 0.4), 0.36)
+    d = 1.0
+    save("case_ring", mix(sine(glide(62, 118, d), d) * np.linspace(0, 1, int(SR * d)) ** 1.5 * 0.9, bp(noise(d), 500, 2200) * np.linspace(0, 1, int(SR * d)) ** 3 * 0.35, sum(at(click(1500, 0.03), 0.1 * i + 0.02 * i * (8 - i) / 8, d) * 0.35 for i in range(8))), 0.5)
+    d = 0.4  # compressed air, the spear leaving its rails, line running out
+    save("harpoon", mix(hp(noise(d), 1400) * env(d, 0.001, curve=11) * 0.9, sine(glide(240, 70, d, 0.3), d) * env(d, 0.001, curve=9) * 0.9, at(steel(0.25, 780, 7), 0.01, d) * 0.22, at(bp(noise(0.3), 2500, 7000) * env(0.3, 0.05, curve=4), 0.06, d) * 0.35), 0.62)
+    d = 0.6
+    save("reel", mix(sum(at(click(2300 + 40 * i, 0.02), i * 0.026, d) * 0.6 for i in range(20)), bp(noise(d), 300, 1100) * env(d, 0.05, curve=2) * 0.25), 0.42)
+
+    def wet(secs, lo, hi, seed_n, depth=1.0):  # thick liquid under pressure: many small bubbles tearing in low noise
+        out = lp(noise(secs), 420) * env(secs, 0.004, curve=5) * 0.9
+        for _ in range(seed_n):
+            p0 = rng.uniform(0, secs * 0.75)
+            f = rng.uniform(lo, hi)
+            q = rng.uniform(0.018, 0.045)
+            out = out + at(sine(glide(f, f * rng.uniform(1.3, 2.2), q), q) * env(q, 0.002, curve=6), p0, secs) * rng.uniform(0.15, 0.5) * depth
+        return out
+    d = 0.16
+    save("squeeze", mix(wet(d, 180, 620, 7), noise(d) * env(d, 0.001, curve=26) * 0.35, sine(glide(170, 62, d), d) * env(d, 0.001, curve=9) * 0.8), 0.6)
+    d = 0.34
+    fade = np.minimum(1, np.minimum(np.linspace(0, 8, int(SR * d)), np.linspace(8, 0, int(SR * d))))
+    save("stream", mix(bp(noise(d), 250, 1500) * 0.7, hp(noise(d), 2500) * 0.12, wet(d, 160, 520, 16) * 0.8) * fade, 0.5)
+    d = 0.8
+    save("blast_wet", reverb(mix(wet(d, 90, 460, 26), noise(d) * env(d, 0.001, curve=16) * 0.8, sine(glide(130, 32, d, 0.4), d) * env(d, 0.001, curve=5) * 1.3, bp(noise(d), 200, 1300) * env(d, 0.004, curve=5) * 0.8), 0.2), 0.85)
+    d = 0.26
+    save("fish", mix(wet(d, 300, 900, 5) * 0.6, lp(noise(d), 900) * env(d, 0.002, curve=14) * 0.8), 0.4)
+
+
 def make_rain():
     """Free roam: a soft steady shower with single drops pattering in it (loops)."""
     secs = 7.0
@@ -619,6 +665,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "arsenal":
         make_arsenal()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "casework":
+        make_casework()
+        raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "roam":
         make_roam()  # only free roam's sounds
         raise SystemExit
@@ -630,4 +679,5 @@ if __name__ == "__main__":
     make_rain()
     make_dragon()
     make_arsenal()
+    make_casework()
     print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "sounds to", os.path.abspath(OUT))

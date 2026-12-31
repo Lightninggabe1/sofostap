@@ -2,7 +2,7 @@ extends RefCounted
 ## Gadgets, potions and spells: the moves that need more than a dash, a burst or a shot.
 ##
 ## Every toy has a choice on each key, picked on the gear wheel (gear_wheel.gd): MOVES is the
-## library, LOADOUTS says who can pick what, WEAPONS what Sheepy holds. Squadmates the AI plays
+## library, LOADOUTS says who can pick what, WEAPONS what each toy holds. Squadmates the AI plays
 ## work through their whole list. toy.gd hands any effect type it doesn't know to run() here.
 ##
 ## Effect types (an ability's "fx" entries):
@@ -14,6 +14,10 @@ extends RefCounted
 ##   blink   a short teleport forward, with a burst where you leave and where you land
 ##   pull    yanks every soldier nearby in towards you
 ##   wave    a crescent of light that flies ahead and cuts everyone it passes (moon_wave.gd)
+##   study   Paddington finds the weak point of everyone in reach (research.gd); ring draws the circle closing in
+##   volley  a string of aimed rounds, the studied first (research.gd)
+##   hook    harpoon lines into soldiers, and them dragged in (rounds.gd);  blast  two fish at once out of Waddle
+##   feed    fish into Waddle's tummy (larder.gd)
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
 
@@ -75,7 +79,7 @@ const MOVES := {
 	"STICKY MINE": {"name": "STICKY MINE", "desc": "Plants a mine. It blows up under the first soldier to walk over it.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "trap", "at": 0.15, "dist": 2.5, "radius": 2.6, "dmg": 45.0, "stagger": 60.0, "launch": 8.0, "life": 16.0, "look": "mine", "color": Color(1.0, 0.55, 0.2)}]},
 	"FIREBOMB": {"name": "FIREBOMB", "desc": "A bomb that leaves the ground burning.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 2.8, "life": 3.0, "interval": 0.4, "dmg": 8.0, "stagger": 10.0, "burst": 24.0, "bomb": true, "color": Color(1.0, 0.55, 0.2)}]},
 	"FISH TOSS": {"name": "FISH TOSS", "desc": "Flings three fish. Slippery, and they hurt.", "cd": 4.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "count": 3, "spread": 0.3, "dmg": 12.0, "stagger": 16.0, "speed": 16.0, "color": Color(0.6, 0.75, 0.9), "size": 0.09}]},
-	"STINK CLOUD": {"name": "STINK CLOUD", "desc": "A pong so bad soldiers inside it panic and choke.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.2, "life": 4.0, "interval": 0.5, "dmg": 5.0, "stagger": 6.0, "panic": 2.5, "burst": 6.0, "color": Color(0.55, 0.9, 0.25)}]},
+	"STINK CLOUD": {"name": "STINK CLOUD", "desc": "A stench so bad soldiers inside it panic and choke.", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.2, "life": 4.0, "interval": 0.5, "dmg": 5.0, "stagger": 6.0, "panic": 2.5, "burst": 6.0, "gas": true, "color": Color(0.36, 0.38, 0.15)}]},
 	"BODY DROP": {"name": "BODY DROP", "desc": "Jumps up and lands with his whole weight.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 7.0}, {"t": "aoe", "at": 0.5, "radius": 3.2, "dmg": 30.0, "stagger": 70.0, "launch": 7.0, "color": Color(0.85, 0.7, 0.5)}]},
 	"BONE TOSS": {"name": "BONE TOSS", "desc": "Hurls an old bone. It knocks the target down.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 28.0, "stagger": 55.0, "speed": 16.0, "launch": 5.0, "color": Color(0.95, 0.92, 0.82), "size": 0.12}]},
 	"CARROT BOMB": {"name": "CARROT BOMB", "desc": "A huge carrot lobbed into the crowd. It explodes.", "cd": 3.5, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.15, "dmg": 26.0, "stagger": 35.0, "speed": 10.0, "lob": true, "radius": 2.2, "launch": 5.0, "color": Color(1.0, 0.5, 0.1), "size": 0.16}]},
@@ -131,8 +135,8 @@ const MOVES := {
 	"WADDLE SPIN": {"name": "WADDLE SPIN", "desc": "Spins round and round, flippers out.", "cd": 4.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.0, "dmg": 9.0, "stagger": 14.0, "color": Color(0.6, 0.75, 0.9), "ticks": 3.0, "interval": 0.12}]},
 	"PECK PECK": {"name": "PECK PECK", "desc": "Runs up and pecks a soldier lots of times.", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 3.0, "dmg": 8.0, "stagger": 10.0}, {"t": "aoe", "at": 0.25, "radius": 1.5, "dmg": 6.0, "stagger": 10.0, "color": Color(1.0, 0.8, 0.4), "ticks": 4.0, "interval": 0.08}]},
 	"FLIPPER SLAP": {"name": "FLIPPER SLAP", "desc": "A big wet slap that knocks soldiers over.", "cd": 4.0, "dur": 0.45, "anim": "slam", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.2, "dmg": 16.0, "stagger": 45.0, "color": Color(0.6, 0.75, 0.9), "launch": 6.0}]},
-	"ONION BOMB": {"name": "ONION BOMB", "desc": "Throws an onion. Soldiers near it cry and run.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 3.0, "interval": 0.4, "color": Color(0.55, 0.9, 0.25), "dmg": 6.0, "stagger": 8.0, "burst": 18.0, "panic": 2.5}]},
-	"BIG STINK": {"name": "BIG STINK", "desc": "The biggest pong ever. Every soldier nearby panics and chokes.", "dur": 1.0, "anim": "raise", "fx": [{"t": "flask", "at": 0.3, "aim": "enemy", "radius": 6.0, "life": 5.0, "interval": 0.4, "color": Color(0.55, 0.9, 0.25), "dmg": 8.0, "stagger": 10.0, "burst": 25.0, "panic": 5.0}]},
+	"ONION BOMB": {"name": "ONION BOMB", "desc": "Throws an onion. Soldiers near it cry and run.", "cd": 5.0, "dur": 0.45, "anim": "throw", "fx": [{"t": "flask", "at": 0.15, "aim": "enemy", "radius": 3.0, "life": 3.0, "interval": 0.4, "gas": true, "color": Color(0.36, 0.38, 0.15), "dmg": 6.0, "stagger": 8.0, "burst": 18.0, "panic": 2.5}]},
+	"BIG STINK": {"name": "BIG STINK", "desc": "The worst of it, all at once. Every soldier nearby panics and chokes.", "dur": 1.0, "anim": "raise", "fx": [{"t": "flask", "at": 0.3, "aim": "enemy", "radius": 6.0, "life": 5.0, "interval": 0.4, "gas": true, "color": Color(0.36, 0.38, 0.15), "dmg": 8.0, "stagger": 10.0, "burst": 25.0, "panic": 5.0}]},
 	"SHOULDER BARGE": {"name": "SHOULDER BARGE", "desc": "Puts his shoulder down and barges through.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 26.0, "stagger": 55.0, "launch": 7.0}]},
 	"TAIL SWEEP": {"name": "TAIL SWEEP", "desc": "Swings round low and knocks everyone's legs out.", "cd": 5.0, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.6, "dmg": 14.0, "stagger": 50.0, "color": Color(0.9, 0.82, 0.62), "launch": 3.0}]},
 	"SNEAK": {"name": "SNEAK", "desc": "Old watchman's trick: quick and hard to hit for 6 seconds.", "cd": 10.0, "dur": 0.4, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.6, 0.6, 0.66), "speed": 1.4, "dr": 0.5, "dmg_mult": 1.2, "dur": 6.0}]},
@@ -161,7 +165,9 @@ const MOVES := {
 	"MECH SUIT": {"name": "MECH SUIT", "desc": "Climbs into a trash-can mech: 8 seconds of armour and huge hits.", "dur": 0.9, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "color": CYAN, "dr": 0.35, "dmg_mult": 1.8, "speed": 1.2, "dur": 8.0}, {"t": "aoe", "at": 0.5, "radius": 3.0, "dmg": 25.0, "stagger": 50.0, "color": CYAN, "launch": 6.0}]},
 	"BEAR HUG": {"name": "BEAR HUG", "desc": "Pulls soldiers in for a hug. A very tight hug.", "cd": 5.0, "dur": 0.6, "anim": "spin", "fx": [{"t": "pull", "at": 0.1, "radius": 4.5, "dmg": 6.0, "stagger": 20.0, "color": Color(1.0, 0.6, 0.15)}, {"t": "aoe", "at": 0.35, "radius": 2.0, "dmg": 22.0, "stagger": 45.0, "color": Color(1.0, 0.6, 0.15)}]},
 	"SUITCASE SWING": {"name": "SUITCASE SWING", "desc": "Swings his old suitcase round. It's heavy.", "cd": 5.0, "dur": 0.55, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 2.6, "dmg": 20.0, "stagger": 45.0, "color": Color(0.75, 0.55, 0.35), "launch": 6.0}]},
-	"WELLY STOMP": {"name": "WELLY STOMP", "desc": "Stamps in his wellies: soldiers nearby stumble.", "cd": 5.0, "dur": 0.5, "anim": "slam", "fx": [{"t": "aoe", "at": 0.25, "radius": 3.0, "dmg": 14.0, "stagger": 40.0, "color": Color(0.3, 0.45, 0.85), "freeze": 1.0}]},
+	"STUDY": {"name": "STUDY", "desc": "One pass with the scanner. Everyone it touches shows a weak point for ten seconds: the squad hits them harder, and his revolvers go for the spot and do double.", "cd": 6.0, "dur": 0.75, "beat": 0.16, "prop": "scanner", "anim": "raise", "fx": [{"t": "study", "at": 0.14, "radius": 9.0, "secs": 10.0}]},
+	"QUICKDRAW": {"name": "QUICKDRAW", "desc": "Both guns out and four rounds gone before anyone has moved. The studied go first.", "cd": 4.0, "dur": 0.75, "beat": 0.16, "anim": "aim", "fx": [{"t": "volley", "at": 0.16, "n": 4, "gap": 0.07, "range": 13.0, "wide": 0.2, "dmg": 20.0, "stagger": 26.0, "knock": 3.0}]},
+	"CASE CLOSED": {"name": "CASE CLOSED", "desc": "Feet planted, brim down. A ring closes on everyone he can find, and then he goes through them one after another.", "dur": 3.1, "beat": 0.95, "anim": "aim", "fx": [{"t": "study", "at": 0.1, "radius": 13.0, "secs": 9.0, "quiet": true}, {"t": "ring", "at": 0.1, "radius": 12.0, "secs": 0.8}, {"t": "volley", "at": 0.95, "n": 16, "gap": 0.095, "range": 14.0, "wide": -2.0, "turn": true, "dmg": 26.0, "stagger": 34.0, "knock": 3.0}]},
 	"STUMBLE CHARGE": {"name": "STUMBLE CHARGE", "desc": "Trips forward by accident, knocking everyone over.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 16.0, "stagger": 45.0, "launch": 6.0}]},
 	"RADIO CALL": {"name": "RADIO CALL", "desc": "Radios the squad: friends nearby get faster and tougher.", "cd": 12.0, "dur": 0.5, "anim": "raise", "fx": [{"t": "buff", "at": 0.2, "color": Color(0.5, 0.8, 1.0), "speed": 1.25, "dr": 0.75, "dur": 7.0, "allies": 10.0}]},
 	"AIR STRIKE": {"name": "AIR STRIKE", "desc": "Radios Dragon: fireballs rain down on the soldiers.", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 8.0, "interval": 0.18, "dmg": 28.0, "stagger": 40.0, "speed": 10.0, "color": Color(1.0, 0.5, 0.15), "size": 0.15, "lob": true, "radius": 2.4, "launch": 5.0}]},
@@ -294,7 +300,7 @@ const LOADOUTS := {
 		"o": ["ult", "METEOR SHOWER"],
 	},
 	"waddle": {
-		"u": ["own0", "WADDLE SPIN", "PECK PECK", "FLIPPER SLAP"],
+		"u": ["weapon", "own0", "WADDLE SPIN", "PECK PECK", "FLIPPER SLAP"],
 		"i": ["own1", "FISH TOSS", "STINK CLOUD", "ONION BOMB"],
 		"o": ["ult", "BIG STINK"],
 	},
@@ -329,9 +335,9 @@ const LOADOUTS := {
 		"o": ["ult", "MECH SUIT"],
 	},
 	"paddington": {
-		"u": ["BEAR HUG", "SUITCASE SWING", "WELLY STOMP", "STUMBLE CHARGE"],
-		"i": ["own0", "own1", "STICKY JAR", "HAT TOSS", "RADIO CALL"],
-		"o": ["ult", "AIR STRIKE"],
+		"u": ["weapon", "QUICKDRAW", "BEAR HUG", "SUITCASE SWING", "STUMBLE CHARGE"],
+		"i": ["STUDY", "own0", "own1", "STICKY JAR", "HAT TOSS", "RADIO CALL"],
+		"o": ["CASE CLOSED", "ult", "AIR STRIKE"],
 	},
 	"haneda": {
 		"u": ["weapon", "own1", "SPIN CUT", "FILLET DASH", "ROLLING CUT"],
@@ -411,6 +417,39 @@ const LOADOUTS := {
 const STEEL_SLASH := Color(0.85, 0.9, 1.0)
 const MOONLIGHT := Color(0.62, 0.75, 1.0)
 const WEAPONS := {
+	"paddington": [
+		{"name": "WITNESS & VERDICT", "look": "witness", "gun": 1, "mag": 12, "desc": "A pair of heavy service revolvers from the late nineties. Witness opens the weak point, Verdict goes through it.",
+			"light": [
+				{"type": "shot", "auto": true, "eye": 2.0, "dmg": 13.0, "stagger": 13.0, "start": 0.07, "active": 0.2, "recover": 0.14, "lunge": 0.0, "range": 16.0, "arm": 0, "snd": "none", "knock": 1.4},
+				{"type": "shot", "auto": true, "eye": 2.0, "dmg": 13.0, "stagger": 13.0, "start": 0.07, "active": 0.2, "recover": 0.14, "lunge": 0.0, "range": 16.0, "arm": 1, "snd": "none", "knock": 1.4},
+				{"type": "shot", "auto": true, "eye": 2.0, "dmg": 13.0, "stagger": 13.0, "start": 0.07, "active": 0.2, "recover": 0.14, "lunge": 0.0, "range": 16.0, "arm": 0, "snd": "none", "knock": 1.4},
+				{"type": "shot", "auto": true, "eye": 2.0, "dmg": 13.0, "stagger": 13.0, "start": 0.07, "active": 0.2, "recover": 0.14, "lunge": 0.0, "range": 16.0, "arm": 1, "snd": "none", "knock": 1.4},
+				{"type": "shot", "auto": true, "eye": 2.0, "cost": 2, "dmg": 30.0, "stagger": 34.0, "start": 0.14, "active": 0.26, "recover": 0.24, "lunge": -1.4, "range": 16.0, "arm": 2, "snd": "none", "knock": 5.0}],
+			"heavy": {"type": "shot", "burst": 6, "alt": true, "gap": 0.075, "eye": 2.0, "dmg": 13.0, "stagger": 16.0, "start": 0.26, "active": 0.5, "recover": 0.4, "lunge": 0.0, "range": 16.0, "arm": 1, "snd": "cylinder", "knock": 1.6},
+			"reload": {"type": "reload", "pose": "reload", "dmg": 0.0, "stagger": 0.0, "start": 0.3, "active": 0.26, "recover": 0.3, "lunge": 0.0, "range": 0.0, "arm": 2, "snd": "reload"},
+			"ability": {"name": "CROSSFIRE", "desc": "Throws himself sideways, flat on the air, and empties both guns on the way. The stick says which side.", "cd": 4.5, "dur": 0.85, "beat": 0.16, "anim": "aim", "fx": [{"t": "dash", "side": true, "at": 0.10, "time": 0.36, "dist": 4.6, "dmg": 0.0, "stagger": 0.0}, {"t": "volley", "at": 0.14, "n": 8, "gap": 0.055, "range": 14.0, "wide": 0.2, "dmg": 14.0, "stagger": 16.0, "knock": 1.5}]}},
+		{"name": "LONG VERDICT", "look": "verdict", "gun": 2, "mag": 6, "desc": "Both revolvers locked together behind one long barrel. Slow, and it goes straight through a line of them.",
+			"light": [{"type": "shot", "auto": true, "eye": 2.0, "pierce": 0.6, "dmg": 40.0, "stagger": 46.0, "start": 0.16, "active": 0.6, "recover": 0.26, "lunge": -0.8, "range": 24.0, "arm": 1, "snd": "none", "knock": 5.0}],
+			"heavy": {"type": "shot", "eye": 2.4, "pierce": 0.8, "dmg": 74.0, "stagger": 90.0, "start": 0.42, "active": 0.14, "recover": 0.6, "lunge": -1.8, "range": 28.0, "arm": 1, "snd": "cylinder", "knock": 9.0},
+			"reload": {"type": "reload", "pose": "reload", "dmg": 0.0, "stagger": 0.0, "start": 0.4, "active": 0.4, "recover": 0.35, "lunge": 0.0, "range": 0.0, "arm": 1, "snd": "reload"},
+			"ability": {"name": "LAST WORD", "desc": "Down on one knee, one slow breath, one round. Whatever is in the line is out of the argument.", "cd": 6.0, "dur": 1.25, "beat": 0.55, "anim": "aim", "fx": [{"t": "volley", "at": 0.55, "n": 1, "range": 28.0, "wide": 0.4, "dmg": 60.0, "stagger": 60.0, "knock": 6.0}, {"t": "beam", "at": 0.56, "look": "round", "length": 26.0, "width": 0.9, "dmg": 70.0, "stagger": 90.0, "launch": 5.0, "snd": "long_rifle", "color": Color(1.0, 0.56, 0.13)}]}},
+	],
+	"waddle": [
+		{"name": "SLIPSTREAM", "look": "slipstream", "desc": "A curved blade strapped along each flipper. Wherever his flippers go, the edge goes first.",
+			"light": [
+				{"dmg": 11.0, "stagger": 12.0, "start": 0.08, "active": 0.09, "recover": 0.15, "lunge": 3.4, "range": 1.8, "arm": 1, "snd": "blade_light"},
+				{"dmg": 11.0, "stagger": 12.0, "start": 0.08, "active": 0.09, "recover": 0.15, "lunge": 3.4, "range": 1.8, "arm": 0, "snd": "blade_light"},
+				{"type": "slam", "quiet": true, "dmg": 20.0, "stagger": 26.0, "start": 0.28, "active": 0.14, "recover": 0.26, "lunge": 5.0, "range": 2.1, "arm": 2, "snd": "blade_spin", "knock": 3.0},
+				{"type": "slam", "quiet": true, "dmg": 28.0, "stagger": 44.0, "start": 0.22, "active": 0.26, "recover": 0.34, "lunge": 7.0, "range": 2.3, "arm": 2, "snd": "blade_spin", "knock": 6.0}],
+			"heavy": {"dmg": 46.0, "stagger": 64.0, "start": 0.30, "active": 0.12, "recover": 0.34, "lunge": 6.5, "range": 2.1, "arm": 2, "snd": "blade_draw", "knock": 7.0},
+			"ability": {"name": "TORPEDO", "desc": "Head first and flat out, turning on his own length like a drill, straight through all of them.", "cd": 4.5, "dur": 0.8, "beat": 0.14, "anim": "lunge", "fx": [{"t": "dash", "at": 0.12, "time": 0.42, "dist": 9.5, "dmg": 34.0, "stagger": 50.0, "launch": 5.0}]}},
+		{"name": "LONGLINE", "look": "longline", "gun": 1, "desc": "A harpoon launcher over his shoulder, on forty metres of line. K hooks a soldier in, or hauls Waddle across to a big one.",
+			"light": [
+				{"type": "shot", "auto": true, "dmg": 26.0, "stagger": 30.0, "start": 0.12, "active": 0.42, "recover": 0.2, "lunge": -0.4, "range": 17.0, "arm": 1, "snd": "none", "knock": 3.0},
+				{"type": "shot", "auto": true, "dmg": 26.0, "stagger": 30.0, "start": 0.12, "active": 0.42, "recover": 0.2, "lunge": -0.4, "range": 17.0, "arm": 1, "snd": "none", "knock": 3.0}],
+			"heavy": {"type": "hook", "dmg": 24.0, "stagger": 55.0, "start": 0.26, "active": 0.35, "recover": 0.25, "lunge": 0.0, "range": 13.0, "arm": 1, "snd": "none"},
+			"ability": {"name": "DEEP HAUL", "desc": "Five lines out at once. He sits back on them and drags the lot to his feet.", "cd": 6.0, "dur": 1.0, "beat": 0.24, "anim": "aim", "fx": [{"t": "hook", "at": 0.24, "n": 5, "wide": 0.2, "range": 13.0, "dmg": 26.0, "stagger": 60.0}]}},
+	],
 	"sheepy": [
 		{"name": "SILVERWAKE", "look": "silverwake", "desc": "Two hilts that hold blades of pure moonlight. The light flies on past the end of the cut.",
 			"light": [
@@ -445,6 +484,11 @@ const WEAPONS := {
 				{"t": "proj", "at": 0.12, "count": 5, "spread": 0.12, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": MOONLIGHT, "size": 0.05},
 				{"t": "proj", "at": 0.30, "count": 5, "spread": 0.17, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": MOONLIGHT, "size": 0.05},
 				{"t": "proj", "at": 0.48, "count": 5, "spread": 0.12, "dmg": 9.0, "stagger": 12.0, "speed": 30.0, "color": MOONLIGHT, "size": 0.05}]}},
+		{"name": "WADDLE", "look": "waddle", "gun": 2, "fish": true, "desc": "One paw round his beak, the other on his tummy. J: rapid fire. K, held: a constant stream. Runs on fish, and a meal lasts a very long time.",
+			"light": [{"type": "shot", "auto": true, "soft": true, "fish": 1.0 / 60.0, "dmg": 8.0, "stagger": 8.0, "start": 0.03, "active": 0.15, "recover": 0.12, "lunge": 0.0, "range": 15.0, "arm": 1, "snd": "none", "knock": 0.6}],
+			"heavy": {"type": "shot", "stream": true, "dmg": 6.5, "stagger": 6.0, "start": 0.18, "active": 0.1, "recover": 0.2, "lunge": 0.0, "range": 7.5, "arm": 1, "snd": "none", "knock": 0.8},
+			"reload": {"type": "reload", "pose": "reload", "dmg": 0.0, "stagger": 0.0, "start": 0.28, "active": 0.22, "recover": 0.3, "lunge": 0.0, "range": 0.0, "arm": 1, "snd": "fish"},
+			"ability": {"name": "FULL RELEASE", "desc": "Winds him right up and lets two whole fish go at once. Nobody in front of it stays standing.", "cd": 6.0, "dur": 1.0, "beat": 0.42, "anim": "aim", "fx": [{"t": "blast", "at": 0.42, "fish": 2.0, "range": 7.5, "dmg": 60.0, "stagger": 90.0, "launch": 6.0, "knock": 9.0}]}},
 		{"name": "TWIN BLADES", "look": "twin", "desc": "His own two short swords: quick cuts, and his pistol for the heavy.",
 			"light": "own", "heavy": "own",
 			"ability": {"name": "FLURRY", "desc": "A dash and a flurry of cuts.", "cd": 5.0, "dur": 0.5, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 5.0, "dmg": 12.0, "stagger": 20.0}, {"t": "aoe", "at": 0.35, "radius": 2.0, "dmg": 10.0, "stagger": 14.0, "ticks": 2, "interval": 0.08, "color": STEEL_SLASH}]}},
@@ -616,6 +660,7 @@ const LOOKS := {
 	# Sheepy's own four (arsenal.gd); a fourth value means a gun: it points along the arm
 	"silverwake": ["", true, 0.0], "eventide": ["", false, 0.06],
 	"duskhammer": ["", false, 0.0, true], "nightpiercer": ["", false, 0.0, true],
+	"witness": ["", true, 0.0, true], "verdict": ["", false, 0.0, true], "slipstream": ["", true, 0.0], "longline": ["", false, 0.0, true], "waddle": ["", false, 0.0, true],
 	"twin": ["twin", true, 0.0], "katanas": ["katana", true, 0.0], "greatsword": ["greatsword", false, 0.06],
 	"scythe": ["scythe", false, 0.0], "rapier": ["rapier", false, 0.0],
 	"santoku": ["santoku", true, 0.0], "cleaver": ["cleaver", false, 0.0], "yanagiba": ["yanagiba", false, 0.0], "throwknives": ["throwknife", true, 0.0],
@@ -662,6 +707,20 @@ static func run(t, fx: Dictionary) -> bool:
 			for k in int(fx.get("count", 1)):
 				var w = preload("res://scripts/moon_wave.gd").new()
 				w.setup(t, fx, t._forward().rotated(Vector3.UP, (k - (int(fx.get("count", 1)) - 1) / 2.0) * fx.get("spread", 0.0)))
+		"study":
+			Research.sweep(t, fx)
+		"volley":
+			Research.volley(t, fx)
+		"ring":
+			t.invuln = maxf(t.invuln, 2.6)  # nobody interrupts this
+			Research.close_in(t, fx)
+		"hook":
+			Rounds.hook(t, fx)
+			t.dash_t = maxf(t.dash_t, 0.0)
+		"blast":
+			Rounds.blast(t, fx)
+		"feed":
+			Larder.feed(fx["n"])
 		_:
 			return false
 	return true
@@ -790,6 +849,9 @@ static func _beam(t, fx: Dictionary, first: bool) -> void:
 		if t.rig_anim and t.rig_anim.has_method("crash"):
 			t.rig_anim.crash(t, 1.5)
 		MFX.rift(t.global_position + fwd * 1.0, fwd, length, col)
+		_beam_hits(t, fx, a, fwd, length)
+		return
+	if fx.get("look", "") == "round":  # a rifle round: the shot itself is drawn by rounds.gd
 		_beam_hits(t, fx, a, fwd, length)
 		return
 	# the beam: a bright core and a soft glow round it
@@ -953,7 +1015,8 @@ static func _trap(t, fx: Dictionary) -> void:
 			tw.tween_property(j[0], "rotation:x", 0.0, 0.06)
 		FX.shake(0.3)
 		SFX.at("block", root.global_position, 0.0)
-		MFX.label(root.global_position + Vector3(0, 1.4, 0), "SNAP!", col, 64)
+		if fx.get("look", "") != "jar":
+			MFX.label(root.global_position + Vector3(0, 1.4, 0), "SNAP!", col, 64)
 		FX.burst(root.global_position + Vector3(0, 0.5, 0), "dust", true)
 		for e in near:
 			_hit(t, e, fx, Vector3.ZERO)
@@ -976,6 +1039,11 @@ static func _flask(t, fx: Dictionary) -> void:
 	if fx.get("orb", false):
 		_mesh(flask, _ball(0.22), _glow(col, 4.0), Vector3.ZERO)
 		_mesh(flask, _ball(0.12), _glow(Color(0.05, 0.0, 0.1), 0.0), Vector3.ZERO)
+	elif fx.has("gas"):  # nothing that shines: a clod, or an onion
+		var clod := StandardMaterial3D.new()
+		clod.albedo_color = Color(0.20, 0.13, 0.07) if fx["burst"] != 18.0 else Color(0.62, 0.36, 0.13)
+		clod.roughness = 0.45
+		_mesh(flask, _ball(0.12), clod, Vector3.ZERO)
 	else:
 		var glass := StandardMaterial3D.new()
 		glass.albedo_color = Color(0.9, 0.95, 1.0, 0.35)
@@ -987,7 +1055,7 @@ static func _flask(t, fx: Dictionary) -> void:
 		_mesh(flask, _cyl(0.06, 0.05, 0.06, 8), _glow(Color(0.55, 0.38, 0.25), 0.0), Vector3(0, 0.28, 0))
 	var light := OmniLight3D.new()
 	light.light_color = col
-	light.light_energy = 1.2
+	light.light_energy = 0.0 if fx.has("gas") else 1.2
 	light.omni_range = 2.0
 	flask.add_child(light)
 	var flight := clampf(Vector2(goal.x - start.x, goal.z - start.z).length() / 12.0, 0.3, 0.9)
@@ -1010,8 +1078,13 @@ static func _pool(t, fx: Dictionary, at: Vector3) -> void:
 		return
 	var col: Color = fx.get("color", GREEN)
 	var r: float = fx.get("radius", 3.0)
-	FX.burst(at + Vector3(0, 0.4, 0), "magic", true)
-	FX.ring(at + Vector3(0, 0.05, 0), r, col)
+	var gas: bool = fx.has("gas")
+	if gas:
+		MFX.haze(at + Vector3(0, 0.35, 0), Color(col, 0.8), 14, r * 0.75, r * 0.25, Vector2(1.5, 4.0), 1.6)
+		MFX.haze(at + Vector3(0, 0.5, 0), Color(col, 0.6), 22, r * 0.7, r * 0.7, Vector2(0.1, 0.5), 2.2, fx.get("life", 4.0) - 0.6)
+	else:
+		FX.burst(at + Vector3(0, 0.4, 0), "magic", true)
+		FX.ring(at + Vector3(0, 0.05, 0), r, col)
 	SFX.at("poof" if not fx.get("orb", false) else "el_dark", at, -2.0)
 	if fx.get("burst", 0.0) > 0.0:
 		for e in _alive(t, at, r):
@@ -1040,6 +1113,9 @@ static func _pool(t, fx: Dictionary, at: Vector3) -> void:
 	fog.scale_amount_max = 1.6
 	root.add_child(fog)
 	fog.position.y = 0.3
+	if gas:
+		fog.visible = false
+		disc.visible = false
 	if fx.get("orb", false):
 		var core := _mesh(root, _ball(0.5), _glow(Color(0.08, 0.0, 0.15), 0.0), Vector3(0, 1.0, 0))
 		var halo := _mesh(root, _ball(0.75), _glow(col, 3.0, 0.4), Vector3(0, 1.0, 0))
@@ -1048,7 +1124,7 @@ static func _pool(t, fx: Dictionary, at: Vector3) -> void:
 		spin.tween_property(halo, "scale", Vector3.ONE, 0.25)
 	var light := OmniLight3D.new()
 	light.light_color = col
-	light.light_energy = 1.5
+	light.light_energy = 0.0 if gas else 1.5
 	light.omni_range = r + 1.5
 	root.add_child(light)
 	light.position.y = 1.0

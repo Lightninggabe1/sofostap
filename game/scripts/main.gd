@@ -266,6 +266,10 @@ func _ready() -> void:
 		_dragon_test(env("SOFO_DRAGONTEST"))
 	if env("SOFO_SHEEPYTEST") != "":
 		_sheepy_test(env("SOFO_SHEEPYTEST"))
+	if env("SOFO_KITTEST") != "":
+		var kt = load("res://tools/kit_test.gd").new()
+		add_child(kt)
+		kt.run(self, env("SOFO_KITTEST"))
 
 
 ## The title screen (title.gd) needs none of the fighting: no toys, no HUD, no camera rig.
@@ -308,7 +312,7 @@ func _on_chapter_done(key: String, first: bool) -> void:
 
 ## A test or a link that asks for something never lands on the title screen.
 func _testing() -> bool:
-	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "SHEEPYTEST", "LOOKSHOTS", "HITCH", "SCREENTEST", "PHOTOTEST"]:
+	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "SHEEPYTEST", "KITTEST", "LOOKSHOTS", "HITCH", "SCREENTEST", "PHOTOTEST"]:
 		if env("SOFO_" + k) != "":
 			return true
 	return false

@@ -31,7 +31,7 @@ const PINK := Color(1.0, 0.45, 0.7)
 const PURPLE := Color(0.7, 0.3, 1.0)
 const ICE := Color(0.55, 0.85, 1.0)
 const FIRE := Color(1.0, 0.55, 0.2)
-const STINK := Color(0.55, 0.9, 0.25)
+const STINK := Color(0.40, 0.42, 0.18)
 const CARROT := Color(1.0, 0.5, 0.1)
 
 const L_FAST := [
@@ -115,14 +115,13 @@ const KITS := {
 		"ult": {"name": "DARK NOVA", "dur": 1.3, "anim": "raise", "fx": [{"t": "aoe", "at": 0.7, "radius": 5.0, "dmg": 50.0, "stagger": 80.0, "launch": 7.0, "color": PURPLE}]},
 	},
 	"waddle": {
-		"name": "WADDLE", "el": "stink", "hp": 90.0, "speed": 4.8, "scale": 1.0, "model": "scan", "scan": "res://models/waddle.glb", "height": 1.0,
-		"spec": {"col": Color(0.1, 0.12, 0.22), "belly": Color(0.95, 0.94, 0.9), "feet": Color(0.85, 0.72, 0.55), "beak": Color(0.08, 0.08, 0.1), "body": Vector3(0.21, 0.27, 0.19), "head_r": 0.15, "extras": ["beak"]},
+		"name": "WADDLE", "el": "gun", "plain": true, "hp": 90.0, "speed": 5.4, "scale": 1.0, "model": "pip", "height": 1.0,
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
-			{"name": "SLIDE", "cd": 4.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 14.0, "stagger": 25.0, "launch": 5.0}]},
-			{"name": "FISH+ONION", "cd": 12.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "ult": 45.0, "heal": 20.0, "color": STINK}]},
+			{"name": "SLIDE", "cd": 4.0, "dur": 0.6, "beat": 0.08, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 7.0, "dmg": 14.0, "stagger": 25.0, "launch": 5.0}]},
+			{"name": "FISH+ONION", "desc": "Two fish and an onion, straight down. Fills him up, patches him up and charges his ultimate.", "cd": 12.0, "dur": 0.75, "beat": 0.25, "anim": "raise", "fx": [{"t": "feed", "at": 0.3, "n": 2.0}, {"t": "buff", "at": 0.35, "ult": 45.0, "heal": 20.0, "color": STINK}]},
 		],
-		"ult": {"name": "SECRET WEAPON", "dur": 1.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 12.0, "stagger": 25.0, "panic": 4.0, "ticks": 5, "interval": 0.22, "color": STINK}]},
+		"ult": {"name": "SECRET WEAPON", "desc": "Turns round, and lets go of everything he has eaten. The more fish in him, the longer it lasts.", "dur": 2.6, "beat": 0.45, "anim": "spin", "fx": [{"t": "aoe", "at": 0.45, "radius": 4.6, "dmg": 13.0, "stagger": 25.0, "panic": 4.0, "ticks": 3, "interval": 0.22, "fish": true, "color": STINK}]},
 	},
 	"bruno": {
 		"name": "BRUNO", "el": "dust", "hp": 160.0, "speed": 4.4, "scale": 1.5, "model": "simple",
@@ -219,14 +218,13 @@ const KITS := {
 		"ult": {"name": "HACKED TURRETS", "dur": 1.6, "anim": "throw", "fx": [{"t": "barrage", "at": 0.1, "count": 10, "interval": 0.13, "dmg": 15.0, "stagger": 18.0, "speed": 30.0, "color": Color(1, 0.9, 0.5), "size": 0.05}]},
 	},
 	"paddington": {
-		"name": "PADDINGTON", "el": "carrot", "hp": 120.0, "speed": 4.8, "scale": 1.35, "model": "simple",
-		"spec": {"col": Color(0.6, 0.4, 0.22), "belly": Color(0.75, 0.56, 0.36), "body": Vector3(0.24, 0.26, 0.22), "head_r": 0.16, "ears": "round", "extras": ["scarf"]},
+		"name": "PADDINGTON", "el": "gun", "plain": true, "hp": 120.0, "speed": 4.8, "scale": 1.0, "model": "bruin", "height": 1.0,
 		"light": L_HEAVY, "heavy": H_MELEE,
 		"abilities": [
-			{"name": "MARMALADE", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 12.0, "stagger": 20.0, "speed": 12.0, "radius": 1.8, "freeze": 1.2, "color": Color(1.0, 0.6, 0.15), "size": 0.13}]},
-			{"name": "HARD STARE", "cd": 10.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "aoe", "at": 0.3, "radius": 4.0, "dmg": 0.0, "stagger": 35.0, "panic": 4.0, "color": Color(1.0, 0.7, 0.3)}]},
+			{"name": "MARMALADE", "cd": 4.0, "dur": 0.5, "beat": 0.2, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 12.0, "stagger": 20.0, "speed": 12.0, "radius": 1.8, "freeze": 1.2, "color": Color(1.0, 0.6, 0.15), "size": 0.13}]},
+			{"name": "HARD STARE", "desc": "He looks at one soldier until he knows everything about him, and everyone near him loses their nerve.", "cd": 10.0, "dur": 0.9, "beat": 0.3, "anim": "raise", "fx": [{"t": "study", "at": 0.3, "radius": 9.0, "one": true, "n": 3, "secs": 18.0}, {"t": "aoe", "at": 0.35, "radius": 4.5, "dmg": 0.0, "stagger": 35.0, "panic": 4.0, "color": Color(1.0, 0.7, 0.3)}]},
 		],
-		"ult": {"name": "SANDWICH BREAK", "dur": 0.6, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "heal": 60.0, "dr": 0.5, "dur": 6.0, "allies": 6.0, "color": Color(1.0, 0.6, 0.15)}]},
+		"ult": {"name": "SANDWICH BREAK", "dur": 0.8, "anim": "raise", "fx": [{"t": "buff", "at": 0.3, "heal": 60.0, "dr": 0.5, "dur": 6.0, "allies": 6.0, "color": Color(1.0, 0.6, 0.15)}]},
 	},
 	"haneda": {
 		"name": "HANEDA", "el": "karate", "hp": 90.0, "speed": 5.4, "scale": 1.3, "model": "simple",
@@ -443,6 +441,15 @@ var might := 1.0  # free roam: toy level (stash.gd); 1 in every story chapter
 var buff_dr := 0.0
 var buff_speed := 1.0
 var touch_heavy := false
+var touch_light := false
+var rounds := 12  # left in a weapon that has to be loaded (gadgets.gd WEAPONS "mag")
+var since_shot := 0.0
+var dive := -1.0  # which way a sideways move goes: -1 his left, 1 his right
+var hauled := 0.0  # seconds left of being pulled along his own harpoon line
+var stream_t := 0.0  # how long the constant stream has been running
+var wet_t := 0.0
+var pal  # the Waddle from the squad that this Sheepy is holding, if there is one
+var carried_by  # ... and the Sheepy holding this Waddle
 var charge := 0.0
 var charged := false
 var aura: OmniLight3D
@@ -538,6 +545,10 @@ func _ready() -> void:
 			model = Plush.make_simple(kit["spec"])
 		"lambkin":
 			model = preload("res://scripts/lambkin.gd").build()
+		"bruin":
+			model = preload("res://scripts/bruin.gd").build()
+		"pip":
+			model = preload("res://scripts/pip.gd").build()
 		"scan":
 			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:
@@ -592,6 +603,14 @@ func press(action: String) -> void:
 
 func set_touch_heavy(on: bool) -> void:
 	touch_heavy = on
+
+
+func set_touch_light(on: bool) -> void:
+	touch_light = on
+
+
+func light_held() -> bool:
+	return controlled and (Input.is_action_pressed("light") or touch_light)
 
 
 func heavy_held() -> bool:
@@ -651,6 +670,15 @@ func _physics_process(delta: float) -> void:
 	block_time += delta
 	invuln = maxf(invuln - delta, 0.0)
 	word_cd -= delta
+	if carried_by != null:
+		_carried()
+		return
+	since_shot += delta
+	if since_shot > 4.0 and rounds < _mag():
+		rounds = _mag()  # nobody's looking: he tops them up as he walks
+	if kit_id == "waddle" or has_pal():
+		Larder.tick(self, delta)
+	hauled = maxf(hauled - delta, 0.0)
 	for i in cooldowns.size():
 		cooldowns[i] = maxf(cooldowns[i] - delta, 0.0)
 	if main.infinite_ult:
@@ -1177,7 +1205,9 @@ func _nearest_downed_ally(max_dist: float):
 # ---------- attacks ----------
 
 func _start_attack(a: Dictionary, running := false) -> void:
+	a = _loaded(a)
 	attack = a
+	stream_t = 0.0
 	state = S.ATTACK
 	state_t = 0.0
 	attack_hit = false
@@ -1208,6 +1238,14 @@ func _is_heavy(a: Dictionary) -> bool:
 func _state_attack(delta: float, dir: Vector3) -> void:
 	_damp(delta, 9.0)
 	var a := attack
+	if a.get("type", "") == "reload" and dir != Vector3.ZERO:  # loading doesn't root him
+		velocity.x = dir.x * speed * pace * 0.6
+		velocity.z = dir.z * speed * pace * 0.6
+	if hauled > 0.0:
+		velocity.x = dash_dir.x * dash_speed
+		velocity.z = dash_dir.z * dash_speed
+	if a.has("stream") and attack_hit and _stream(delta, a, dir):
+		return
 	# steer: during the wind-up and the recovery you turn where the stick points (onto the
 	# enemy that way if there is one); only the swing itself is locked
 	var swinging: bool = state_t >= a["start"] and state_t < a["start"] + a["active"]
@@ -1227,7 +1265,7 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 		state = S.FREE  # the jump itself happens in _parkour this frame
 		return
 	# hold heavy to charge it: stronger, launches, and breaks shields
-	if _is_heavy(a) and not attack_hit and state_t >= a["start"] * 0.9 and heavy_held() and charge < CHARGE_TIME:
+	if _is_heavy(a) and not a.has("stream") and not attack_hit and state_t >= a["start"] * 0.9 and heavy_held() and charge < CHARGE_TIME:
 		charge += delta
 		state_t = a["start"] * 0.9
 		aura.light_color = Color(1.0, 0.85, 0.3)
@@ -1239,11 +1277,13 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 	if not attack_hit and state_t >= a["start"]:
 		attack_hit = true
 		_do_hit(a)
+	if a.has("auto") and light_held() and state_t >= a["start"] + a["active"] * 0.5:
+		queued = "light"  # the trigger's still down
 	if state_t >= a["start"] + a["active"] * 0.6:  # chain the next hit a touch sooner
 		var heavy := _is_heavy(a)
 		var lights: Array = kit["light"]
-		if queued == "light" and not heavy and combo_step < lights.size() - 1:
-			combo_step += 1
+		if queued == "light" and not heavy and (combo_step < lights.size() - 1 or a.has("auto")) and a.get("type", "") != "reload":
+			combo_step = (combo_step + 1) % lights.size()
 			_start_attack(lights[combo_step])
 			return
 		if queued == "heavy" and not heavy:
@@ -1255,15 +1295,107 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 		combo_step = 0
 
 
+## What pulling the trigger really does: with nothing left in it he loads it instead (or feeds Waddle).
+func _loaded(a: Dictionary) -> Dictionary:
+	if Gadgets.weapons(kit_id).is_empty() or a.get("type", "") == "reload":
+		return a
+	var w: Dictionary = Gadgets.weapons(kit_id)[weapon_i]
+	var dry := false
+	if w.has("mag"):
+		dry = rounds <= 0
+		since_shot = 0.0
+	elif w.has("fish"):
+		dry = Larder.tummy < Larder.SHOT
+	if not dry:
+		return a
+	combo_step = 0
+	return w["reload"]
+
+
+func _mag() -> int:
+	var ws := Gadgets.weapons(kit_id)
+	return int(ws[weapon_i].get("mag", 0)) if weapon_i < ws.size() else 0
+
+
+## The constant stream: as long as the button is down and there is fish left, wherever he looks. True while it runs.
+func _stream(delta: float, a: Dictionary, dir: Vector3) -> bool:
+	stream_t += delta
+	var w: Arsenal = rig_anim.held(1) if rig_anim else null
+	var more: bool = stream_t < 0.35 or (heavy_held() if controlled else stream_t < 1.4)
+	if w == null or not more or not Larder.spend(Larder.STREAM * delta):
+		return false
+	state_t = a["start"] + a["active"] * 0.5
+	if controlled and camera_rig:
+		# where he looks, eased onto the soldier nearest that line
+		var look := Vector3.FORWARD.rotated(Vector3.UP, camera_rig.yaw)
+		var goal: float = camera_rig.yaw
+		var best := cos(0.65)
+		for e in _enemies():
+			var to: Vector3 = (e.global_position - global_position) * Vector3(1, 0, 1)
+			if e.is_alive() and to.length() < a["range"] and look.dot(to.normalized()) > best:
+				best = look.dot(to.normalized())
+				goal = _yaw_to(e.global_position)
+		face_yaw = lerp_angle(face_yaw, goal, 1.0 - exp(-12.0 * delta))
+	elif _nearest_enemy(8.0):
+		face_yaw = lerp_angle(face_yaw, _yaw_to(_nearest_enemy(8.0).global_position), 1.0 - exp(-8.0 * delta))
+	velocity.x = dir.x * speed * pace * 0.45
+	velocity.z = dir.z * speed * pace * 0.45
+	var fwd := _forward()
+	Rounds.stream(self, w, fwd, a["range"])
+	SFX.at("stream", w.muzzle(), -3.0 if controlled else -11.0, 0.05, false, 0.22)
+	wet_t += delta
+	if wet_t < 0.1:
+		return true
+	wet_t = 0.0
+	var far: float = a["range"]
+	for e in _enemies():
+		if not e.is_alive():
+			continue
+		var to: Vector3 = (e.global_position - global_position) * Vector3(1, 0, 1)
+		var d := to.length()
+		if d < a["range"] and (d < 0.5 or fwd.dot(to / d) > cos(atan2(0.55, d) + 0.05)):
+			far = minf(far, d)
+			e.take_hit(a["dmg"] * buff_dmg * might, a["stagger"], fwd * a.get("knock", 1.0), false, {"source": self})
+			Rounds.splat(e.global_position + Vector3(0, 0.6, 0), fwd, 0.6)
+			combo_timer = 2.5
+	if fmod(stream_t, 0.4) < 0.1:
+		Larder.puddle(self, global_position + fwd * maxf(far - 0.3, 1.2))
+	return true
+
+
 func _do_hit(a: Dictionary) -> void:
+	match a.get("type", ""):
+		"reload":
+			if _mag() > 0:
+				rounds = _mag()
+			elif Larder.meal() > 0:
+				FX.number(global_position + Vector3(0, 1.5, 0), "FED", Color(0.75, 0.85, 0.9))
+			elif controlled:
+				FX.number(global_position + Vector3(0, 1.5, 0), "NO FISH", Color(1.0, 0.6, 0.4))
+			return
+		"hook":
+			var hooked := Rounds.hook(self, a.merged({"power": 1.5 if charged else 1.0}))
+			if hooked > 0:
+				combo += hooked
+				combo_timer = 2.5
+				combo_changed.emit(combo)
+			aura.light_energy = 0.0
+			return
+	if a.has("stream"):
+		return
+	if a.has("fish") and not Larder.spend(a["fish"]):
+		return
 	if a.has("burst"):  # Nightpiercer: so many rounds a squeeze, each finding its own target
 		var one := a.duplicate()
 		one.erase("burst")
 		one["power"] = 1.8 if _is_heavy(a) and charged else 1.0
 		if _is_heavy(a) and charged:
 			aura.light_energy = 0.0
-		for k in int(a["burst"]):
-			get_tree().create_timer(0.065 * k).timeout.connect(_burst_round.bind(a, one))
+		for k in (mini(int(a["burst"]), rounds) if _mag() > 0 else int(a["burst"])):
+			var its := one
+			if a.has("alt"):  # one gun, then the other
+				its = one.merged({"arm": k % 2}, true)
+			get_tree().create_timer(a.get("gap", 0.065) * k).timeout.connect(_burst_round.bind(a, its))
 		return
 	if a.has("wave"):  # Silverwake: the cut flies on as a crescent of light
 		var w: Dictionary = {"t": "wave"}.merged(a["wave"])
@@ -1277,6 +1409,11 @@ func _do_hit(a: Dictionary) -> void:
 	var extra := {"source": self, "launch": 7.5 if heavy and charged else 0.0}
 	if heavy and charged:
 		aura.light_energy = 0.0
+	if a.has("eye"):
+		extra["eye"] = a["eye"]
+	if _mag() > 0:
+		rounds = maxi(rounds - int(a.get("cost", 1)), 0)
+		since_shot = 0.0
 	if kind == "shot":
 		var best = null
 		var best_d: float = a["range"]
@@ -1286,16 +1423,29 @@ func _do_hit(a: Dictionary) -> void:
 			var to: Vector3 = e.global_position - global_position
 			to.y = 0.0
 			var d := to.length()
-			if d < best_d and fwd.dot(to / maxf(d, 0.01)) > 0.6:
-				best_d = d
+			var sure: float = 0.35 if a.has("eye") and e.weak != null else 1.0  # his guns go to what he has studied
+			if d < a["range"] and d * sure < best_d and fwd.dot(to / maxf(d, 0.01)) > 0.6:
+				best_d = d * sure
 				best = e
 		var muzzle := global_position + Vector3(0, 0.75, 0) + fwd * 0.45
 		var end: Vector3 = muzzle + fwd * a["range"]
 		if best:
 			end = best.global_position + Vector3(0, 0.7, 0)
-			best.take_hit(a["dmg"] * power, a["stagger"] * power, fwd * a.get("knock", 1.5), true, extra)
-			FX.burst(best.global_position + Vector3(0, 0.7, 0), "gun")
-			hits = 1
+			if a.has("eye") and best.weak != null and is_instance_valid(best.weak):
+				end = best.weak.spot()
+			if a.has("pierce"):  # straight through, and on into everyone behind
+				var line: Vector3 = ((end - global_position) * Vector3(1, 0, 1)).normalized()
+				for e in _enemies():
+					var to: Vector3 = (e.global_position - global_position) * Vector3(1, 0, 1)
+					var along := to.dot(line)
+					if e != best and e.is_alive() and along > 0.0 and along < a["range"] and (to - line * along).length() < a["pierce"]:
+						e.take_hit(a["dmg"] * power, a["stagger"] * power, line * a.get("knock", 1.5), true, extra)
+						hits += 1
+				end = muzzle + line * a["range"]
+			best.take_hit(a["dmg"] * power, a["stagger"] * power, fwd * a.get("knock", 1.5), not a.has("soft"), extra)
+			if not kit.has("plain") and not a.has("soft"):
+				FX.burst(best.global_position + Vector3(0, 0.7, 0), "gun")
+			hits += 1
 		if not (rig_anim and rig_anim.has_method("shot") and rig_anim.shot(self, a, end)):
 			FX.tracer(muzzle, end)
 			FX.flash(muzzle, Color(1.0, 0.85, 0.5), 3.0, 3.0, 0.08)
@@ -1316,13 +1466,13 @@ func _do_hit(a: Dictionary) -> void:
 				SFX.at("hit_heavy" if heavy else "hit", e.global_position + Vector3(0, 0.7, 0), 0.0 if controlled else -6.0, 0.12, false, 0.0)
 				if controlled:
 					FX.burst(e.global_position + Vector3(0, 0.7, 0), _el(), heavy and charged)
-					if heavy:
+					if heavy and not kit.has("plain"):
 						FX.word(e.global_position + Vector3(0, 1.4, 0), _el(), charged)
 				elif heavy:
 					FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())
 				MFX.dash_hit(self, ability, e)  # squadmates: only their big hits get the full effect
 			hits += 1
-		if kind == "slam":
+		if kind == "slam" and not a.has("quiet"):
 			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], FX.el_color(_el()))
 			FX.burst(global_position + Vector3(0, 0.3, 0), _el(), true)
 			FX.shake(0.5 if controlled else 0.2)
@@ -1417,7 +1567,12 @@ func equip_weapon(k: int) -> void:
 	if k < 0 or k >= ws.size():
 		return
 	var w: Dictionary = ws[k]
+	if w["look"] == "waddle" and not _take_pal():
+		return
+	if w["look"] != "waddle":
+		_let_pal_go()
 	weapon_i = k
+	rounds = _mag()
 	kit["light"] = KITS[kit_id]["light"] if w["light"] is String else w["light"]
 	kit["heavy"] = KITS[kit_id]["heavy"] if w["heavy"] is String else w["heavy"]
 	if _picked_u() == "weapon":
@@ -1429,6 +1584,63 @@ func equip_weapon(k: int) -> void:
 	var prop := body.find_child("PropHammer", true, false) if body != null else null
 	if prop != null:
 		prop.visible = false  # Thor's hammer on his back: it's in his hand now
+	if has_pal() and controlled and rig_anim and is_inside_tree() and main and main.hud:
+		if main.has_meta("show_flip") or (not main._testing() and Stash.first("flip_waddle")):
+			Stash.save()
+			FlipScene.play(main, self)
+		else:
+			rig_anim.held(1).flip()
+
+
+func has_pal() -> bool:
+	return Gadgets.weapons(kit_id).size() > weapon_i and Gadgets.weapons(kit_id)[weapon_i]["look"] == "waddle"
+
+
+## Sheepy picks Waddle up. If he's in this squad it's really him, and he can't fight on his own meanwhile; on any other
+## mission he comes along inside Sheepy's kit.
+func _take_pal() -> bool:
+	if pal != null:
+		return true
+	for t in _toys():
+		if t.kit_id == "waddle" and t != self and t.carried_by == null and t.main == main and main != null and main.toys.has(t):
+			if t.is_down():
+				FX.number(global_position + Vector3(0, 1.7, 0), "WADDLE IS DOWN", Color(1.0, 0.6, 0.4))
+				return false
+			pal = t
+			t.carried_by = self
+			t.model.visible = false
+			t.velocity = Vector3.ZERO
+			t.collision_layer = 0
+	return true
+
+
+## And puts him down again, on his feet.
+func _let_pal_go() -> void:
+	if pal == null:
+		return
+	var p = pal
+	pal = null
+	if not is_instance_valid(p):
+		return
+	p.carried_by = null
+	p.model.visible = true
+	p.collision_layer = 4
+	p.global_position = global_position + _forward().rotated(Vector3.UP, -1.2) * 0.8 + Vector3(0, 0.1, 0)
+	p.state = S.FREE
+	p.invuln = 0.8
+
+
+## Every frame while he's being held: he goes where Sheepy goes. Tap his picture and he wriggles free.
+func _carried() -> void:
+	if not is_instance_valid(carried_by) or carried_by.is_queued_for_deletion():
+		carried_by = null
+		model.visible = true
+		collision_layer = 4
+		return
+	invuln = 0.5
+	global_position = carried_by.global_position
+	if controlled or carried_by.is_down():
+		carried_by.equip_weapon(0)
 
 
 ## Everything this toy can put on slot i (0 = U moves, 1 = I powers): gadgets.gd LOADOUTS.
@@ -1492,7 +1704,14 @@ func _start_ability(ab: Dictionary) -> void:
 	state_t = 0.0
 	queued = ""
 	dash_t = 0.0
+	hauled = 0.0
+	var stick := last_dir
+	if ab["fx"].any(func(f): return f.has("side")):  # sideways: he keeps facing them, and the stick says which way
+		var across := stick.dot(_forward().cross(Vector3.UP))
+		dive = signf(across) if absf(across) > 0.25 else -dive
+		last_dir = Vector3.ZERO
 	_aim(14.0)
+	last_dir = stick
 	MFX.start(self, ab)
 
 
@@ -1505,6 +1724,8 @@ func _state_ability(delta: float) -> void:
 			_run_effect(fx)
 	if dash_t > 0.0:
 		dash_t -= delta
+		if dash_fx.has("time"):  # through them, not up against them
+			collision_mask = 1 if dash_t > 0.0 else 3
 		velocity.x = dash_dir.x * dash_speed
 		velocity.z = dash_dir.z * dash_speed
 		for e in _enemies():
@@ -1512,7 +1733,7 @@ func _state_ability(delta: float) -> void:
 				dash_hit.append(e)
 				e.take_hit(dash_fx["dmg"] * buff_dmg * might, dash_fx["stagger"], dash_dir * 4.0, true, {"source": self, "launch": dash_fx.get("launch", 0.0)})
 				FX.burst(e.global_position + Vector3(0, 0.7, 0), _el())
-				if dash_hit.size() == 1:
+				if dash_hit.size() == 1 and not kit.has("plain"):
 					FX.word(e.global_position + Vector3(0, 1.4, 0), _el())
 				if controlled:
 					FX.hitstop(0.04)
@@ -1520,6 +1741,7 @@ func _state_ability(delta: float) -> void:
 		_damp(delta, 10.0)
 	if state_t >= ability["dur"]:
 		state = S.FREE
+		collision_mask = 3
 
 
 func _run_effect(fx: Dictionary) -> void:
@@ -1529,8 +1751,8 @@ func _run_effect(fx: Dictionary) -> void:
 	var col: Color = fx.get("color", Color.WHITE)
 	match fx["t"]:
 		"dash":
-			dash_dir = fwd
-			dash_t = 0.28
+			dash_dir = fwd if not fx.has("side") else fwd.cross(Vector3.UP) * dive
+			dash_t = fx.get("time", 0.28)
 			dash_speed = fx["dist"] / dash_t
 			dash_fx = fx
 			dash_hit = []
@@ -1558,6 +1780,9 @@ func _run_effect(fx: Dictionary) -> void:
 				get_tree().create_timer(fx["interval"] * k).timeout.connect(_barrage_shot.bind(fx, look))
 		"aoe":
 			var ticks: int = fx.get("ticks", 1)
+			if fx.has("fish"):  # everything he has eaten goes into it
+				ticks += int(ceil(Larder.tummy))
+				Larder.tummy = 0.0
 			for k in ticks:
 				get_tree().create_timer(fx.get("interval", 0.0) * k).timeout.connect(_aoe_tick.bind(fx, ability))
 		"buff":
@@ -1642,8 +1867,11 @@ func _aoe_tick(fx: Dictionary, ab: Dictionary = {}) -> void:
 	var col: Color = fx.get("color", Color.WHITE)
 	var el := _el(fx)
 	if not MFX.aoe_tick(self, ab, fx):
-		FX.ring(global_position + Vector3(0, 0.05, 0), radius, FX.el_color(el))
-		FX.burst(global_position + Vector3(0, 0.4, 0), el, radius > 3.0)
+		if kit.has("plain"):  # only the ground it was done on
+			MFX.haze(global_position + Vector3(0, 0.1, 0), Color(0.62, 0.57, 0.50, 0.45), 8, 0.9, 0.5, Vector2(1.5, 3.0), 0.7)
+		else:
+			FX.ring(global_position + Vector3(0, 0.05, 0), radius, FX.el_color(el))
+			FX.burst(global_position + Vector3(0, 0.4, 0), el, radius > 3.0)
 	if controlled:
 		FX.shake(0.25)
 	var hit := false
@@ -1660,7 +1888,7 @@ func _aoe_tick(fx: Dictionary, ab: Dictionary = {}) -> void:
 		if fx["dmg"] > 0.0 or fx["stagger"] > 0.0:
 			e.take_hit(fx["dmg"] * buff_dmg * might, fx["stagger"], to.normalized() * 3.0, true, {"source": self, "launch": fx.get("launch", 0.0), "freeze": fx.get("freeze", 0.0), "quiet": fx["dmg"] <= 0.0})
 	if hit:
-		if word_cd <= 0.0:
+		if word_cd <= 0.0 and not kit.has("plain"):
 			word_cd = 0.6  # one word per ability, not one per tick (kit dictionaries are read-only)
 			FX.word(global_position + Vector3(0, 1.8, 0), el, radius > 3.0)
 		if controlled:

@@ -7,7 +7,7 @@ const PINK := Color(1.0, 0.45, 0.7)
 const PURPLE := Color(0.7, 0.3, 1.0)
 const ICE := Color(0.6, 0.88, 1.0)
 const FIRE := Color(1.0, 0.55, 0.2)
-const STINK := Color(0.55, 0.9, 0.25)
+const STINK := Color(0.40, 0.42, 0.18)
 const GOLD := Color(1.0, 0.82, 0.3)
 const STEEL := Color(0.88, 0.92, 1.0)
 const CYAN := Color(0.36, 0.9, 1.0)
@@ -388,6 +388,70 @@ func clouds(pos: Vector3, col: Color, amount: int, size := 0.3, speed := Vector2
 	FX.particles(pos, "ball", umat(Color(col, 0.6), false), amount, size, speed, -up, life, 90.0, Vector3.UP, true, false, 0.2)
 
 
+var _haze: QuadMesh
+
+
+## Real haze: soft sheets that swell, roll over and thin out. Used for Waddle's gas. With `secs` it keeps coming that long.
+func haze(pos: Vector3, col: Color, amount: int, size: float, spread_r: float, speed := Vector2(0.3, 1.2), life := 1.6, secs := 0.0) -> CPUParticles3D:
+	if _haze == null:
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.24), Color(1, 1, 1, 0.0)])
+		g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.width = 64
+		tex.height = 64
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = tex
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_haze = QuadMesh.new()
+		_haze.material = m
+	var c := CPUParticles3D.new()
+	c.mesh = _haze
+	c.amount = amount
+	c.lifetime = life
+	c.one_shot = secs <= 0.0
+	c.explosiveness = 0.85 if secs <= 0.0 else 0.0
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	c.emission_sphere_radius = spread_r
+	c.direction = Vector3.UP
+	c.spread = 85.0
+	c.gravity = Vector3(0, 0.12, 0)
+	c.damping_min = 0.8
+	c.damping_max = 1.6
+	c.initial_velocity_min = speed.x
+	c.initial_velocity_max = speed.y
+	c.angle_max = 360.0
+	c.angular_velocity_min = -25.0
+	c.angular_velocity_max = 25.0
+	c.scale_amount_min = size * 0.7
+	c.scale_amount_max = size * 1.4
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.35))
+	grow.add_point(Vector2(1, 1))
+	c.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(col, 0.0), col, Color(col, 0.0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
+	c.color_ramp = fade
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_scene().add_child(c)
+	c.global_position = pos
+	c.emitting = true
+	if secs > 0.0:
+		get_tree().create_timer(secs).timeout.connect(func(): if is_instance_valid(c): c.emitting = false)
+	get_tree().create_timer(secs + life + 0.2).timeout.connect(func(): if is_instance_valid(c): c.queue_free())
+	return c
+
+
 func sparks(pos: Vector3, col: Color, amount := 12, speed := Vector2(3, 7)) -> void:
 	FX.particles(pos, "shard", umat(col * 2.0, true), amount, 0.05, speed, 6.0, 0.35, 180.0, Vector3.UP, false, true)
 
@@ -563,6 +627,26 @@ func gobble(t: Node3D, kind: String, delay: float, side := 0.0) -> void:
 		it.queue_free())
 
 
+## A real fish, up over his beak and straight down it.
+func swallow(t: Node3D, delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	if not is_instance_valid(t) or not t.is_inside_tree():
+		return
+	var it := MeshInstance3D.new()
+	it.mesh = Larder.fish_mesh()
+	it.material_override = Larder.scales()
+	_scene().add_child(it)
+	var beak: Vector3 = t.global_position + Vector3(0, 0.98, 0) + t._forward() * 0.10
+	it.global_position = beak + t._forward() * 0.45 + Vector3(0, 0.05, 0)
+	it.rotation = Vector3(0, t.face_yaw, PI / 2)  # tail up
+	var tw := it.create_tween()
+	tw.tween_property(it, "global_position", beak + Vector3(0, 0.32, 0), 0.14).set_ease(Tween.EASE_OUT)
+	tw.tween_property(it, "global_position", beak - Vector3(0, 0.10, 0), 0.16).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(it, "scale", Vector3(0.5, 0.5, 0.5), 0.16)
+	tw.tween_callback(it.queue_free)
+	SFX.at("fish", beak, -6.0)
+
+
 func _enemies_near(pos: Vector3, r: float) -> Array:
 	var out := []
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -605,8 +689,8 @@ func start(t, ab: Dictionary) -> void:
 			get_tree().create_timer(0.6).timeout.connect(func(): if is_instance_valid(c): c.emitting = false)
 			get_tree().create_timer(1.2).timeout.connect(func(): if is_instance_valid(c): c.queue_free())
 		"waddle:FISH+ONION":
-			gobble(t, "fish", 0.0, -0.3)
-			gobble(t, "onion", 0.22, 0.3)
+			swallow(t, 0.0)
+			swallow(t, 0.22)
 		"snowy:BLIZZARD":
 			var c := CPUParticles3D.new()
 			var bm := BoxMesh.new()
@@ -633,18 +717,6 @@ func start(t, ab: Dictionary) -> void:
 		"snorlax:SLEEP QUAKE":
 			for i in 5:
 				get_tree().create_timer(i * 0.25).timeout.connect(func(): if is_instance_valid(t): label(t.global_position + Vector3(0.3, 1.9, 0), "Z", Color(0.75, 0.9, 1.0), 60 + i * 10, 1.2, 1.3))
-		"paddington:HARD STARE":
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.05
-			cm.bottom_radius = 1.8
-			cm.height = 6.0
-			cm.radial_segments = 16
-			var mat := umat(Color(1.0, 0.95, 0.75, 0.22), true, true)
-			var fwd: Vector3 = t._forward()
-			var mi := _spawn(cm, mat, p + Vector3(0, 1.0, 0) + fwd * 3.2)
-			mi.look_at(mi.global_position + fwd, Vector3.UP)
-			mi.rotate_object_local(Vector3.RIGHT, -PI / 2)
-			_fade_out(mi, mat, 0.5, 0.7)
 		"rocket:HACKED TURRETS":
 			for s in [-1.0, 1.0]:
 				_turret(t, s)
@@ -750,10 +822,11 @@ func effect(t, ab: Dictionary, fx: Dictionary) -> void:
 		# speed streaks behind the dash
 		var c := CPUParticles3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.02, 0.6, 0.02)
-		bm.material = umat(col * 1.5, true)
+		var plain: bool = t.kit.has("plain")  # Paddington and Waddle: hardly there, only air being moved
+		bm.size = Vector3(0.006, 0.42, 0.006) if plain else Vector3(0.02, 0.6, 0.02)
+		bm.material = umat(Color(0.92, 0.90, 0.86, 0.30), false) if plain else umat(col * 1.5, true)
 		c.mesh = bm
-		c.amount = 18
+		c.amount = 9 if plain else 18
 		c.lifetime = 0.25
 		c.local_coords = false
 		c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -774,13 +847,7 @@ func effect(t, ab: Dictionary, fx: Dictionary) -> void:
 				clouds(p + Vector3(0, 0.1, 0), Color(0.55, 0.47, 0.4), 6, 0.25, Vector2(0.5, 1.5), 0.8, 0.2)
 				aura(t, FIRE, 0.35, 14)
 			"waddle:SLIDE":
-				FX.particles(p + Vector3(0, 0.15, 0), "ball", umat(Color(0.6, 0.85, 1.0), true), 14, 0.05, Vector2(2, 4), 9.0, 0.5, 40.0, -fwd + Vector3.UP)
-				var bmm := BoxMesh.new()
-				bmm.size = Vector3(0.4, 0.01, fx["dist"])
-				var mat := umat(Color(0.8, 0.95, 1.0, 0.45), true, true)
-				var mi := _spawn(bmm, mat, p + fwd * fx["dist"] * 0.5 + Vector3(0, 0.03, 0))
-				mi.look_at(mi.global_position + fwd, Vector3.UP)
-				_fade_out(mi, mat, 0.8, 0.3)
+				haze(p + Vector3(0, 0.12, 0) - fwd * 0.2, Color(0.60, 0.55, 0.48, 0.6), 10, 0.7, 0.2, Vector2(0.6, 2.0), 0.9)
 			"hedwig:DIVE":
 				flat_bits(p + Vector3(0, 0.8, 0), Color(1, 1, 1), 8, 0.14, Vector2(1, 2.5), 1.0, 1.0)
 			"haneda:SLICE":
@@ -808,9 +875,7 @@ func effect(t, ab: Dictionary, fx: Dictionary) -> void:
 					bubble(a, Color(0.5, 0.8, 1.0), fx.get("dur", 6.0))
 					stars(_chest(a), Color(0.75, 0.9, 1.0), 6, Vector2(1, 3))
 			"waddle:FISH+ONION":
-				aura(t, STINK, 1.0, 18)
 				heal(_chest(t))
-				stars(p + Vector3(0, 1.6, 0), GOLD, 6, Vector2(1, 2))
 			"bruno:OLD DOG'S FURY":
 				ring(p, 3.2, Color(1.0, 0.6, 0.25), 0.6)
 				ring(p, 2.0, Color(1.0, 0.95, 0.75), 0.4)
@@ -845,20 +910,9 @@ func effect(t, ab: Dictionary, fx: Dictionary) -> void:
 						aura(t, PINK, fx.get("dur", 7.0), 20)
 						heal(_chest(t), Color(1.0, 0.75, 0.85)))
 			"paddington:SANDWICH BREAK":
-				var it := _mesh_item("sandwich")
-				_scene().add_child(it)
-				it.global_position = p + Vector3(0, 1.9, 0)
-				it.scale = Vector3.ONE * 0.1
-				var tw := it.create_tween()
-				tw.tween_property(it, "scale", Vector3.ONE * 1.4, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				for b in 2:
-					tw.tween_interval(0.25)
-					tw.tween_callback(func(): FX.particles(it.global_position, "chunk", FX._mat(Color(0.95, 0.85, 0.6)), 6, 0.05, Vector2(1, 2.5), 8.0, 0.5))
-					tw.tween_property(it, "scale", Vector3.ONE * (1.0 - b * 0.45), 0.08)
-				tw.tween_callback(it.queue_free)
 				for a in _allies(t, fx.get("allies", 0.0)):
-					ring(a.global_position, 1.6, GOLD, 0.6, 0.55)
-					get_tree().create_timer(0.55).timeout.connect(func(): if is_instance_valid(a): heal(_chest(a), Color(1.0, 0.88, 0.5)))
+					ring(a.global_position, 1.2, GOLD, 0.6)
+					heal(_chest(a), Color(1.0, 0.88, 0.5))
 					bubble(a, GOLD, fx.get("dur", 6.0), 0.8)
 
 
@@ -919,8 +973,6 @@ func dash_hit(t, ab: Dictionary, e) -> void:
 			ring(e.global_position, 2.0, FIRE)
 			clouds(e.global_position + Vector3(0, 0.2, 0), Color(0.55, 0.47, 0.4), 6, 0.25)
 			light(c, Color(1.0, 0.35, 0.2))
-		"waddle:SLIDE":
-			stars(c, GOLD, 8)
 		"hedwig:DIVE":
 			flat_bits(c, Color(1, 1, 1), 14, 0.16, Vector2(2, 5), 1.0, 1.2)
 		"haneda:SLICE":
@@ -992,11 +1044,11 @@ func aoe_tick(t, ab: Dictionary, fx: Dictionary) -> bool:
 			FX.shake(0.6)
 			return true
 		"waddle:SECRET WEAPON":
-			var back: Vector3 = p - t._forward() * 0.4
-			clouds(back + Vector3(0, 0.4, 0), STINK, 6, 0.45, Vector2(1, 3), 1.6, 0.3)
-			FX.particles(back + Vector3(0, 0.8, 0), "ball", FX._mat(Color(0.05, 0.05, 0.05)), 5, 0.025, Vector2(1, 3), 0.0, 1.2, 180.0, Vector3.UP, false, false, 1.2)
-			for e in near:
-				label(_chest(e) + Vector3(0, 0.9, 0), "!", GOLD, 90, 0.4, 0.6)
+			haze(p + Vector3(0, 0.45, 0), Color(0.33, 0.34, 0.15, 0.75), 14, 1.7, 0.5, Vector2(2.0, 6.0), 1.8)
+			for k in 7:
+				var way := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+				Rounds.pellet(t, p + Vector3(0, 0.35, 0), p + way * randf_range(1.5, r) + Vector3(0, randf_range(0.05, 0.7), 0), 1.6)
+			SFX.at("blast_wet", p, -4.0 if t.controlled else -12.0, 0.1, false, 0.1)
 			FX.shake(0.15)
 			return true
 		"bruno:POUNCE", "snorlax:BODY SLAM":
@@ -1075,9 +1127,6 @@ func aoe_tick(t, ab: Dictionary, fx: Dictionary) -> bool:
 			FX.shake(0.35)
 			return true
 		"paddington:HARD STARE":
-			for e in near:
-				label(_chest(e) + Vector3(0, 0.9, 0), "!", GOLD, 90, 0.4, 0.8)
-				FX.particles(_chest(e) + Vector3(0, 0.5, 0), "ball", umat(Color(0.55, 0.82, 1.0), false), 4, 0.04, Vector2(1, 2), 8.0, 0.6, 50.0)
 			return true
 	return false
 

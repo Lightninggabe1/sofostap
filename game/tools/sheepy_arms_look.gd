@@ -1,6 +1,6 @@
 extends Node3D
-## Sheepy's four weapons on their own, side on and close up. Needs a window:
-## Godot --path game --resolution 1400x700 res://tools/sheepy_arms_look.tscn -- <folder>
+## The toys' own weapons by themselves, side on and close up. Needs a window:
+## Godot --path game --resolution 1400x700 res://tools/sheepy_arms_look.tscn -- <folder> [weapon ...]
 
 
 func _ready() -> void:
@@ -21,17 +21,19 @@ func _ready() -> void:
 	cam.fov = 25.0
 	add_child(cam)
 	cam.make_current()
-	for look in Arsenal.LOOKS:
+	for look in Arsenal.LOOKS + ["scanner", "longline_pack"]:
+		if OS.get_cmdline_user_args().size() > 1 and not look in OS.get_cmdline_user_args().slice(1):
+			continue
 		var w := Arsenal.build(look)
 		add_child(w)
-		var span: float = {"eventide": 1.8, "silverwake": 1.25, "duskhammer": 0.62, "nightpiercer": 1.15}[look]
-		var mid: float = {"eventide": 0.38, "silverwake": 0.35, "duskhammer": 0.15, "nightpiercer": 0.17}[look]
+		var span: float = {"eventide": 1.8, "silverwake": 1.25, "duskhammer": 0.62, "nightpiercer": 1.15, "witness": 0.62, "verdict": 1.45, "slipstream": 1.0, "longline": 1.1, "scanner": 0.5, "longline_pack": 0.6}[look]
+		var mid: float = {"eventide": 0.38, "silverwake": 0.35, "duskhammer": 0.15, "nightpiercer": 0.17, "witness": 0.14, "verdict": 0.33, "slipstream": 0.22, "longline": 0.2, "scanner": 0.02, "longline_pack": 0.0}[look]
 		for shot in ["side", "close", "charged"]:
 			var c := Vector3(0, 0.03, -mid)
 			var d := span * 1.25
 			var way := Vector3(1, 0, 0)
 			if shot == "close":
-				c = Vector3(0, 0.03, -{"eventide": 0.22, "silverwake": 0.06, "duskhammer": 0.14, "nightpiercer": 0.16}[look])
+				c = Vector3(0, 0.03, -{"eventide": 0.22, "silverwake": 0.06, "duskhammer": 0.14, "nightpiercer": 0.16, "witness": 0.10, "verdict": 0.15, "slipstream": 0.1, "longline": 0.0, "scanner": 0.0, "longline_pack": 0.0}[look])
 				d = 1.25 if look == "eventide" else 0.9
 				way = Vector3(0.85, 0.35, -0.4).normalized()
 			if shot == "charged":

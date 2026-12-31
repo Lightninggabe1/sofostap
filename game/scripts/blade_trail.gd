@@ -40,6 +40,17 @@ func _init() -> void:
 	material_override = _mat
 
 
+## Its colour. Sheepy's blue is shared; anyone else's trails get a material of their own.
+func tint(c: Color) -> void:
+	if not _tints.has(c):
+		_tints[c] = _mat.duplicate()
+		_tints[c].set_shader_parameter("glow", c)
+	material_override = _tints[c]
+
+
+static var _tints := {}
+
+
 func feed(a: Vector3, b: Vector3, strength: float, delta: float) -> void:
 	for p in pts:
 		p[2] += delta / LIFE

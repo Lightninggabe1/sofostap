@@ -4,7 +4,7 @@ Press **R** (or tap the gear button on a phone) and let go. The wheel opens and 
 
 | Key | Colour | Job | What belongs there |
 |---|---|---|---|
-| **J** | blue | **WEAPON** | What's in their hands. Changes the J attack string and the K heavy. Only toys that hold a weapon have this: Sheepy, Haneda, Thor and Vanilia. |
+| **J** | blue | **WEAPON** | What's in their hands. Changes the J attack string and the K heavy. Only toys that hold a weapon have this: Sheepy, Paddington, Waddle, Haneda, Thor and Vanilia. |
 | **U** | orange | **MOVE** | Something they do with their own body: a dash, a leap, a kick, a spin, a slam. Up close. |
 | **I** | purple | **POWER** | Something they throw, shoot, set down, cast, drink or shout: gadgets, potions, spells, bombs, guns, buffs. |
 | **O** | gold | **ULTIMATE** | The big one, when the meter is full. Two to choose from. |
@@ -28,14 +28,14 @@ Source of truth: `game/scripts/gadgets.gd` (`LOADOUTS`, `MOVES`, `WEAPONS`).
 | **Snowy** | Ice Slide, Snow Punch, Avalanche Roll, Shapeshift Pounce | Snowball, Frost, Icicle, Snow Sentry | Blizzard, Ice Age |
 | **Rudolph** | Charge, Antler Hook, Belly Flop, Sleigh Run | Bomb, Cluster Bomb, Sticky Mine, Firebomb, Nose Flare | Carpet Bomb, Big Red One |
 | **Smanbow** | Blink, Horn Charge, Buck, Star Dash | Blast, Chain Bolt, Frost Lance, Gravity Well, Shield | Dark Nova, Meteor Shower |
-| **Waddle** | Slide, Waddle Spin, Peck Peck, Flipper Slap | Fish + Onion, Fish Toss, Stink Cloud, Onion Bomb | Secret Weapon, Big Stink |
+| **Waddle** | *his weapon's special*, Slide, Waddle Spin, Peck Peck, Flipper Slap | Fish + Onion, Fish Toss, Stink Cloud, Onion Bomb | Secret Weapon, Big Stink |
 | **Bruno** | Pounce, Body Drop, Shoulder Barge, Tail Sweep | Growl, Bone Toss, Sneak, Watchman's Whistle | Old Dog's Fury, Last Stand |
 | **Vanilia** | *her weapon's special*, Ear Whip, Rabbit Kick, Belly Bounce | Carrots, Carrot Bomb, Carrot Volley, Giant Carrot | Carrot Rain, Harvest |
 | **Snorlax** | Body Slam, Roll, Swipe, Belly Bump | Belly, Snore, Snack Time, Yawn | Sleep Quake, Big Sit |
 | **Edith** | Pounce, Scratch, Claw Flurry, Shadow Pounce | Throwing Stars, Smoke Pellet, Vanish, Yarn Trap | Nine Lives, Silent Night |
 | **Hedwig** | Dive, Snatch, Talon Rake, Wing Gust | Screech, Feather Darts, Scout's Eye, Owl Pellet | Talon Storm, Night Hunt |
 | **Rocket** | Chainsaw, Robo Arms, Shock Punch, Jet Hop | Laser Arms, Bear Trap, Sentry Bot, Zap Trap | Hacked Turrets, Mech Suit |
-| **Paddington** | Bear Hug, Suitcase Swing, Welly Stomp, Stumble Charge | Marmalade, Hard Stare, Sticky Jar, Hat Toss, Radio Call | Sandwich Break, Air Strike |
+| **Paddington** | *his weapon's special*, Quickdraw, Bear Hug, Suitcase Swing, Stumble Charge | Study, Marmalade, Hard Stare, Sticky Jar, Hat Toss, Radio Call | Case Closed, Sandwich Break, Air Strike |
 | **Haneda** | *her weapon's special*, Slice, Spin Cut, Fillet Dash, Rolling Cut | Knife Fan, Cleaver, Wasabi Bomb, Chef's Special | Omakase, Knife Rain |
 | **Thor** | *his weapon's special*, Hammer Smash, Thunder Charge, Hammer Spin, Uppercut | Hammer Throw, Thunderclap, Lightning, Storm Cloud | Storm Call, Hurricane |
 | **Little Bright** | Horn Jab, Gallop, Bright Kick, Sunbeam Step | Mend, Sparkle, Healing Draught, Sleep Mist, Swift Tonic, Fizz Bomb | Bright Dawn, Miracle |
@@ -61,6 +61,11 @@ Each weapon changes the J attack string, the K heavy, the special move at the to
 | Sheepy | Eventide | a curved heavy blade longer than he is: rising cut, 45° corkscrew into the ground, full-circle sweep; charged slam | Tidebreak |
 | Sheepy | Duskhammer | hand cannon: one big shot a press, a charged one on the heavy | Sundering Shot |
 | Sheepy | Nightpiercer | three-railed rifle: a burst of 3 a press, 6 on the heavy | Starfall |
+| Sheepy | Waddle | one paw round his beak, one on his tummy. J held: rapid fire; K held: a constant stream. Runs on fish (60 shots or 10 s of stream each, he holds 6) | Full Release (two fish) |
+| Paddington | Witness & Verdict | twin late-90s revolvers, 12 rounds: left, right, left, right, both; K fans six | Crossfire (a sideways dive, firing) |
+| Paddington | Long Verdict | both revolvers locked into a rifle, 6 rounds, straight through a line of them | Last Word |
+| Waddle | Slipstream | a blade along each flipper: two cuts, a 45° barrel roll, a low belly spin; K shuts them like shears | Torpedo |
+| Waddle | Longline | harpoon launcher on his shoulder; K hooks a soldier in, or hauls Waddle to a big one | Deep Haul |
 | Sheepy | Twin Blades | his old quick cuts, pistol heavy | Flurry |
 | Sheepy | Dual Katanas | 5 fast cuts, lunge heavy | Iai Slash |
 | Sheepy | Scythe | every swing sweeps all round him | Reap |

@@ -12,9 +12,13 @@ const LEG := Vector3(0.112, 0.188, 0.0)
 const TAIL := Vector3(0, 0.30, 0.13)
 
 const Gadgets := preload("res://scripts/gadgets.gd")
-static var _mesh := {}
-static var _skin: StandardMaterial3D
-static var _tuft: ShaderMaterial
+static var _stock := {}  # each toy's meshes and cloth, loaded once: {"mesh", "skin", "tuft"}
+
+## What changes from toy to toy (bruin.gd and pip.gd are built on this script).
+var kind := "sheepy"
+var arm_at := ARM
+var hand := HAND
+var hip := 0.32  # the height he leans and spins about
 
 var body: Node3D
 var head: Node3D
@@ -27,8 +31,13 @@ var walk := 0.0  # 0 standing .. 1 running
 var _was := Vector3.ZERO
 
 # his own four weapons (arsenal.gd), swung through the poses in forms.gd
-const GRIP := {"silverwake": Vector3(0, 0, 0.095), "eventide": Vector3(0, 0, 0.10), "duskhammer": Vector3(0, -0.045, 0.035), "nightpiercer": Vector3(0, -0.035, 0.015)}
-const GRIP2 := {"eventide": Vector3(0, 0, 0.24), "duskhammer": Vector3(0, -0.055, 0.03), "nightpiercer": Vector3(0, -0.03, -0.14)}  # where the left paw goes
+const GRIP := {"silverwake": Vector3(0, 0, 0.095), "eventide": Vector3(0, 0, 0.10), "duskhammer": Vector3(0, -0.045, 0.035), "nightpiercer": Vector3(0, -0.035, 0.015),
+	"witness": Vector3(0, -0.045, 0.040), "verdict": Vector3(0, -0.045, 0.040), "scanner": Vector3(0, -0.075, 0.0), "slipstream": Vector3(0, 0, 0.02), "longline": Vector3.ZERO,
+	"waddle": Vector3(0, -0.125, 0.14)}
+const GRIP2 := {"eventide": Vector3(0, 0, 0.24), "duskhammer": Vector3(0, -0.055, 0.03), "nightpiercer": Vector3(0, -0.03, -0.14),
+	"verdict": Vector3(0, -0.045, -0.305), "waddle": Vector3(-0.07, -0.11, -0.13)}  # where the left paw goes
+const WORN := ["slipstream"]  # strapped along the arm: it points wherever the arm does
+const MOUNT := {"longline": Vector3(0.240, 0.745, 0.06)}  # sits on the body, not in a paw
 const HAND := 0.20
 static var _forms := {}
 var arms: Array[Node3D] = []
@@ -37,7 +46,9 @@ var now: Array = []  # the pose he's in: [_, [lean, spin, tilt, rise], hand, bla
 var track: Array = []  # the move he's in, from the pose he started it in
 var last_t := 0.0
 var last_state := -1
-var jolt := 0.0  # a gun going off in his paws
+var jolts := [0.0, 0.0]  # a gun going off in either paw
+var aims := [null, null]  # [where in the world that barrel is pointed, for how much longer]
+var prop: Arsenal  # something else in his left paw for a moment (Paddington's scanner)
 var shots := 0
 var ups := [Vector3.UP, Vector3.UP]
 var was_b := [Vector3.FORWARD, Vector3.FORWARD]
@@ -56,27 +67,32 @@ static func build() -> Node3D:
 	return root
 
 
-static func _load() -> void:
-	if _skin != null:
-		return
-	var sc: Node = (load("res://models/parts/sheepy_toy.glb") as PackedScene).instantiate()
+static func _load(k: String) -> Dictionary:
+	if _stock.has(k):
+		return _stock[k]
+	var got := {"mesh": {}}
+	var sc: Node = (load("res://models/parts/%s_toy.glb" % k) as PackedScene).instantiate()
 	for mi in sc.find_children("*", "MeshInstance3D", true, false):
-		_mesh[str(mi.name)] = mi.mesh
+		got["mesh"][str(mi.name)] = mi.mesh
 	sc.free()
-	_skin = StandardMaterial3D.new()
-	_skin.albedo_texture = load("res://models/parts/sheepy_skin.webp")
-	_skin.normal_enabled = true
-	_skin.normal_texture = load("res://models/parts/sheepy_bump.webp")
-	_skin.roughness = 1.0
-	_skin.metallic_specular = 0.1
-	_skin.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_skin.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP  # light soaks into wool
+	var skin := StandardMaterial3D.new()
+	skin.albedo_texture = load("res://models/parts/%s_skin.webp" % k)
+	skin.normal_enabled = true
+	skin.normal_texture = load("res://models/parts/%s_bump.webp" % k)
+	skin.roughness = 1.0
+	skin.metallic_specular = 0.1
+	skin.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	skin.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP  # light soaks into wool
 	var sh := Shader.new()
 	sh.code = TUFTS
-	_tuft = ShaderMaterial.new()
-	_tuft.shader = sh
-	_tuft.set_shader_parameter("skin", _skin.albedo_texture)
-	_tuft.set_shader_parameter("bump", _skin.normal_texture)
+	var tuft := ShaderMaterial.new()
+	tuft.shader = sh
+	tuft.set_shader_parameter("skin", skin.albedo_texture)
+	tuft.set_shader_parameter("bump", skin.normal_texture)
+	got["skin"] = skin
+	got["tuft"] = tuft
+	_stock[k] = got
+	return got
 
 
 ## The bunches of wool standing on him: flat cut-outs seen from both sides, lit the same from either.
@@ -103,17 +119,21 @@ void fragment() {
 """
 
 
-static func _put(parent: Node3D, id: String) -> void:
-	_load()
+func _put(parent: Node3D, id: String) -> void:
+	var got := _cloth()
 	for k in [id, id + "_tufts"]:
-		if _mesh.has(k):
+		if got["mesh"].has(k):
 			var mi := MeshInstance3D.new()
 			mi.name = k.capitalize().replace(" ", "")
-			mi.mesh = _mesh[k]
-			mi.material_override = _skin if k == id else _tuft
+			mi.mesh = got["mesh"][k]
+			mi.material_override = got["skin"] if k == id else got["tuft"]
 			if k != id:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(mi)
+
+
+func _cloth() -> Dictionary:
+	return _load(kind)
 
 
 func _joint(parent: Node3D, pos: Vector3) -> Node3D:
@@ -178,7 +198,8 @@ func _physics_process(delta: float) -> void:
 	if stance > 0.0 and absf(now[1][1]) < 1.4:  # he keeps his eyes on them while his shoulders turn
 		look = clampf(-now[1][1] * 0.8, -0.75, 0.75)
 	head.rotation = Vector3(sin(clock * 1.3) * 0.025 + 0.10 * walk, sin(clock * 0.6) * 0.05 * (1.0 - walk) + look, sin(stride) * 0.05 * walk)
-	tail.rotation = Vector3(0.15 * sin(clock * 2.1), sin(clock * (3.0 + 9.0 * walk)) * (0.12 + 0.3 * walk), 0)
+	if tail:
+		tail.rotation = Vector3(0.15 * sin(clock * 2.1), sin(clock * (3.0 + 9.0 * walk)) * (0.12 + 0.3 * walk), 0)
 
 
 # ---------- fighting ----------
@@ -188,6 +209,8 @@ func pose(_t, p: Dictionary, _delta: float) -> Dictionary:  # drake.gd's way in;
 
 
 func held(i: int) -> Arsenal:
+	if i == 0 and prop != null:
+		return prop
 	var w := arms[i].get_node_or_null("Weapon")
 	return w.get_child(0) as Arsenal if w and w.get_child_count() > 0 else null
 
@@ -196,15 +219,16 @@ func held(i: int) -> Arsenal:
 func fight(t, delta: float, move: float) -> bool:
 	var w := held(1)
 	var S: Dictionary = t.S
-	if w == null or t.wallrun_t > 0.0 or not (t.state in [S.FREE, S.ATTACK, S.ABILITY]):
+	if _forms.is_empty():
+		_forms = Forms.all()
+	if w == null or _untold(t) or t.wallrun_t > 0.0 or not (t.state in [S.FREE, S.ATTACK, S.ABILITY]):
 		stance = move_toward(stance, 0.0, delta * 8.0)
 		last_state = -1
 		_trail(delta, false)
+		take_prop("")
 		if w:
 			w.want = 0.0
 		return false
-	if _forms.is_empty():
-		_forms = Forms.all()
 	var form: Dictionary = _forms[w.look]
 	var fresh: bool = t.state != last_state or t.state_t < last_t * 0.5
 	last_state = t.state
@@ -215,21 +239,24 @@ func fight(t, delta: float, move: float) -> bool:
 	if t.state == S.ATTACK:
 		var a: Dictionary = t.attack
 		var heavy: bool = t._is_heavy(a)
-		keys = form["heavy"] if heavy else form["light"][t.combo_step % form["light"].size()]
+		keys = form[a["pose"]] if a.has("pose") else form["heavy"] if heavy else form["light"][t.combo_step % form["light"].size()]
 		beat = beat_of(t.state_t, a["start"], a["active"], a["recover"])
 		glow = 0.55
 		if heavy:
 			glow = 1.0 if t.charged else clampf(beat, 0.0, 1.0) * 0.7 if beat < 1.0 else 0.8 * clampf(3.0 - beat, 0.0, 1.0)
-			_gather(w, beat < 0.95)
+			_gather(w, beat < 0.95 and w.pal == null)
 	elif t.state == S.ABILITY:
-		keys = form.get("ability", form["heavy"])
+		var own: Array = _own_move(t)
+		keys = own if not own.is_empty() else form.get("ability", form["heavy"])
+		if t.dive > 0.0 and t.ability["fx"][0].has("side"):
+			keys = Forms.flip(keys)
 		var at: float = t.ability.get("beat", t.ability["dur"] / 3.0)
 		beat = beat_of(t.state_t, at, (t.ability["dur"] - at) * 0.4, (t.ability["dur"] - at) * 0.6)
 		glow = 1.0 if beat < 2.0 else 0.4
 		_gather(w, w.look == "duskhammer" and beat < 0.9)
 		if fresh:
 			shots = 0
-		if t.ability_done.size() > shots:
+		if kind == "sheepy" and w.pal == null and t.ability_done.size() > shots:
 			shots = t.ability_done.size()
 			if Gadgets.LOOKS[w.look].size() > 3:
 				recoil(1.4 if w.look == "duskhammer" else 0.8)
@@ -237,6 +264,7 @@ func fight(t, delta: float, move: float) -> bool:
 					SFX.at("pulse", w.muzzle(), -3.0 if t.controlled else -12.0, 0.06, false, 0.0)
 	else:
 		_gather(w, false)
+	take_prop(t.ability.get("prop", "") if t.state == S.ABILITY and beat < 2.6 else "")
 	for i in 2:
 		if held(i):
 			held(i).want = glow
@@ -258,9 +286,40 @@ func fight(t, delta: float, move: float) -> bool:
 		stance = move_toward(stance, 1.0, delta * 12.0)
 	show_pose(delta, w, not keys.is_empty())
 	var ear: float = 0.15 + 0.35 * move if keys.is_empty() else 0.75
-	for i in 2:
+	for i in ears.size():
 		ears[i].rotation.x = lerpf(ears[i].rotation.x, ear + sin(clock * 1.3 + i) * 0.04, 1.0 - exp(-11.0 * delta))
 	return true
+
+
+## The poses for a move that doesn't belong to the weapon in his paws (forms.gd MOVES), or [].
+func _own_move(t) -> Array:
+	var book: Dictionary = _forms.get("moves_" + kind, {})
+	return book.get(t.ability["name"], [])
+
+
+## A move nobody has written poses for: toy.gd swings his arms the plain way. (Sheepy uses his weapon's.)
+func _untold(t) -> bool:
+	if kind == "sheepy" or t.state != t.S.ABILITY or not _own_move(t).is_empty():
+		return false
+	return t.ability["name"] != Gadgets.weapons(t.kit_id)[t.weapon_i]["ability"]["name"]
+
+
+## Puts something else in his left paw for a moment; "" gives him his own weapon back.
+func take_prop(look: String) -> void:
+	if (prop.look if prop else "") == look:
+		return
+	if prop:
+		prop.get_parent().queue_free()
+		prop = null
+	var own := held(0)
+	if own:
+		own.visible = look == ""
+	if look != "":
+		var hinge := Node3D.new()
+		hinge.name = "Prop"
+		arms[0].add_child(hinge)
+		prop = Arsenal.build(look)
+		hinge.add_child(prop)
 
 
 ## 0..1 winding up, 1..2 cutting, 2..3 following through.
@@ -307,7 +366,7 @@ func begin(keys: Array) -> void:
 func _left_paw(p: Array) -> Vector3:
 	var id := held(1).look
 	var b := Basis.looking_at(p[3], ups[1] if absf(ups[1].dot(p[3])) < 0.95 else Vector3.BACK)
-	return (ARM * Vector3(2, 0, 0) + p[2] * HAND + b * (GRIP2.get(id, GRIP[id]) - GRIP[id])).normalized()
+	return (arm_at * Vector3(2, 0, 0) + p[2] * hand + b * (GRIP2.get(id, GRIP[id]) - GRIP[id])).normalized()
 
 
 ## A curve through b and c that never swings past a key: where the numbers turn round, it stops there.
@@ -384,12 +443,19 @@ static func _turn(a: Vector3, b: Vector3, k: float) -> Vector3:
 
 ## Puts him into `now`: body, both arms, and each weapon turned so that its edge leads the cut.
 func show_pose(delta: float, w: Arsenal, moving := true) -> void:
-	jolt = move_toward(jolt, 0.0, delta * 6.0)
+	var jolt := 0.0
+	for i in 2:
+		jolts[i] = move_toward(jolts[i], 0.0, delta * 6.0)
+		jolt = maxf(jolt, jolts[i])
+		if aims[i] != null:
+			aims[i][1] -= delta
+			if aims[i][1] <= 0.0:
+				aims[i] = null
 	var b: Array = now[1]
 	var gun: bool = Gadgets.LOOKS[w.look].size() > 3
 	pivot.basis = Basis.from_euler(Vector3(b[0] + jolt * 0.10, 0, b[2])) * Basis(Vector3.UP, b[1])
-	pivot.position.y = 0.32 + b[3]
-	body.position.y = -0.32
+	pivot.position.y = hip + b[3]
+	body.position.y = -hip
 	var frame := pivot.basis.inverse() if gun else Basis.IDENTITY  # guns stay on target whatever he does under them
 	var dirs := [now[4], now[2]]
 	var blades := [now[5], now[3]]
@@ -399,14 +465,21 @@ func show_pose(delta: float, w: Arsenal, moving := true) -> void:
 			continue
 		h = frame * h
 		var a := held(i)
+		if aims[i] != null and (a != null or MOUNT.has(w.look)):  # this barrel is on somebody
+			var to: Vector3 = body.global_transform.affine_inverse() * (aims[i][0] as Vector3) - arms[i].position
+			blades[i] = frame.inverse() * to.normalized()
+			if not MOUNT.has(w.look):
+				h = (to.normalized() + Vector3(0, -0.05, 0)).normalized()
 		if a == null:
 			arms[i].quaternion = _to(h)
 			continue
 		var dir: Vector3 = frame * blades[i]
 		var up: Vector3 = frame * Vector3.UP
-		if gun and jolt > 0.0:
+		if a.look in WORN:
+			dir = h
+		if gun and jolts[i] > 0.0:
 			var side := dir.cross(up).normalized()
-			var kick := jolt * (0.55 if w.look == "duskhammer" else 0.07)
+			var kick: float = jolts[i] * KICK.get(a.look, 0.07)
 			dir = dir.rotated(side, kick)
 			h = (h as Vector3).rotated(side, kick * 0.6)
 		if not gun:
@@ -421,17 +494,27 @@ func show_pose(delta: float, w: Arsenal, moving := true) -> void:
 		if up.length() < 0.05:
 			up = Vector3.BACK - dir * Vector3.BACK.dot(dir)
 		arms[i].quaternion = _to(h)
+		if a.look in WORN:  # his flipper rolls so that its narrow side lies along the blade's edge
+			var z := up.normalized()
+			arms[i].basis = Basis((-dir).cross(z), -dir, z)
 		var hold := Basis.looking_at(dir, up.normalized())
 		if now[7] != 0.0:
 			hold = hold * Basis(Vector3.RIGHT, now[7])  # round his finger
 		var node := a.get_parent() as Node3D
 		var s: float = a.scale.x
 		node.basis = arms[i].basis.inverse() * hold
-		node.position = Vector3(0, -HAND, 0) - node.basis * (GRIP[w.look] * s)
+		if MOUNT.has(a.look):
+			node.position = arms[i].basis.inverse() * (MOUNT[a.look] - hold * Vector3(0, 0, -0.06 * jolts[i]) - arms[i].position)
+		else:
+			node.position = Vector3(0, -hand * (0.55 if a.look in WORN else 1.0), 0) - node.basis * (GRIP[a.look] * s)
 		if i == 1 and dirs[0] == null:  # the left paw goes to the same weapon
 			var at: Vector3 = arms[1].position + arms[1].basis * node.position + hold * (GRIP2[w.look] * s)
 			arms[0].quaternion = _to((at - arms[0].position).normalized())
 	_trail(delta, moving and not gun)
+
+
+## How far each gun's muzzle jumps when it goes off.
+const KICK := {"duskhammer": 0.55, "witness": 0.62, "verdict": 0.20, "longline": 0.10, "waddle": 0.03}
 
 
 static func _to(h: Vector3) -> Quaternion:
@@ -449,6 +532,8 @@ func _trail(delta: float, on: bool) -> void:
 		if trails[i] == null:
 			trails[i] = BladeTrail.new()
 			add_child(trails[i])
+			if Arsenal.GLOW.has(a.look):
+				trails[i].tint(Arsenal.GLOW[a.look])
 		var e := a.edge()
 		var fast: float = (body.global_basis.inverse() * (e[1] - body.global_position) - was_tip[i]).length() / maxf(delta, 0.001) if on else 0.0
 		var swing: float = (e[1] - body.global_position - was_tip[i]).length() / maxf(delta, 0.001) if on else 0.0
@@ -478,16 +563,21 @@ func _gather(w: Arsenal, on: bool) -> void:
 		var bit := BoxMesh.new()
 		bit.size = Vector3(0.010, 0.085, 0.010)
 		motes.mesh = bit
-		motes.material_override = MFX.umat(Color(0.45, 0.70, 1.0), false)
+		motes.material_override = MFX.umat(Arsenal.GLOW.get(w.look, Color(0.45, 0.70, 1.0)), false)
 		w.add_child(motes)
 	if motes:
 		motes.emitting = on
 
 
-func recoil(hard: float) -> void:
-	jolt = maxf(jolt, hard)
-	if held(1):
-		held(1).kick(minf(hard, 1.2))
+func recoil(hard: float, which := 1) -> void:
+	jolts[which] = maxf(jolts[which], hard)
+	if held(which):
+		held(which).kick(minf(hard, 1.2))
+
+
+## Points one barrel (0 left, 1 right) at a place in the world for a moment.
+func aim_at(which: int, at: Vector3, secs := 0.28) -> void:
+	aims[which] = [at, secs]
 
 
 ## toy.gd: a cut has just landed (or missed).
@@ -516,6 +606,8 @@ func shot(t, a: Dictionary, end: Vector3) -> bool:
 	var w := held(1)
 	if w == null or Gadgets.LOOKS[w.look].size() < 4:
 		return false
+	if kind != "sheepy" or w.pal != null:
+		return Rounds.fire(self, t, a, end)
 	var big: bool = w.look == "duskhammer"
 	var hard: float = a.get("power", 1.0) * (1.25 if big and t._is_heavy(t.attack) else 1.0)
 	recoil((1.0 if big else 0.7) * minf(hard, 1.5))

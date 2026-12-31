@@ -53,12 +53,14 @@ var blast_cd := 4.0
 var retarget_t := 0.0
 var hit_flash := 0.0
 var ice_block: MeshInstance3D
+var goo := false  # stuck in Paddington's marmalade instead
 var max_hp := 40.0
 var hp := 40.0
 var fierce := false  # Orlov: light hits don't stop it, swings come early or late, and often in twos and threes
 var drill: Array = []  # a lesson: only these attacks (["none"]: he just stands there)
 var tough := 0.0  # > 0: a finisher or a takedown only takes this share of its health
 var finish_bite := 0.12  # how much of a boss a finisher takes while a phase floor holds him
+var weak  # research.gd: the weak point Paddington has found on this one, while it shows
 var hp_floor := 0.0  # bosses: can't drop below this until the chapter lowers it (phases)
 var stagger := 0.0
 var stagger_max := 45.0
@@ -281,7 +283,8 @@ func _physics_process(delta: float) -> void:
 		frozen_t -= delta
 		if frozen_t <= 0.0:
 			skin.emission_energy_multiplier = 0.0
-			FX.burst(global_position + Vector3(0, 0.7, 0), "ice")
+			if not goo:
+				FX.burst(global_position + Vector3(0, 0.7, 0), "ice")
 			if ice_block:
 				ice_block.queue_free()
 				ice_block = null
@@ -422,7 +425,7 @@ func _start_windup(m := "swing") -> void:
 	state = S.WINDUP
 	state_t = 0.0
 	warn.scale = Vector3.ONE
-	windup_time = RANKS[rank]["windup"] * float(mv.get("windup", 1.0))
+	windup_time = RANKS[rank]["windup"] * float(mv.get("windup", 1.0)) * Research.slow(self)
 	swings_left = int(mv.get("swings", 1))
 	unblockable = mv.get("red", 0) == 1 or (m == "swing" and randf() < red_chance)
 	if fierce and m != "volley":
@@ -567,6 +570,11 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 			_release_token()
 			FX.number(global_position + Vector3(0, 1.5 * size, 0), "GUARD", Color(0.75, 0.8, 1.0))
 			return
+	if dmg > 0.0:
+		var found := Research.mult(self, extra)
+		dmg *= found
+		if found > Research.ALWAYS:
+			stg *= 1.25
 	if state == S.STAGGERED:
 		dmg *= 1.5
 	if panic_t > 0.0:
@@ -592,9 +600,25 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 	if fz > 0.0 and hp > 0.0:
 		frozen_t = maxf(frozen_t, fz * (0.5 if rank >= 2 else 1.0))
 		if ice_block == null:
+			ice_block = MeshInstance3D.new()
+			goo = by != null and is_instance_valid(by) and by.get("kit_id") == "paddington"
+		if ice_block.mesh == null and goo:  # marmalade: a thick amber pool up to the knees, and he can't lift his feet
+			var pool := SphereMesh.new()
+			pool.radius = 0.62 * size
+			pool.height = 0.62 * size
+			pool.is_hemisphere = true
+			ice_block.mesh = pool
+			var amber := StandardMaterial3D.new()
+			amber.albedo_color = Color(0.78, 0.30, 0.03, 0.82)
+			amber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			amber.roughness = 0.12
+			amber.metallic_specular = 0.8
+			ice_block.material_override = amber
+			add_child(ice_block)
+			SFX.at("squeeze", global_position + Vector3(0, 0.3, 0), -5.0)
+		elif ice_block.mesh == null:
 			SFX.at("freeze", global_position + Vector3(0, 0.8, 0), -2.0)
 			# encase them in a block of ice so the freeze is obvious
-			ice_block = MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(0.95, 1.35, 0.95) * size
 			ice_block.mesh = bm
@@ -604,8 +628,8 @@ func take_hit(dmg: float, stg: float, knock_v: Vector3, heavy: bool, extra := {}
 			add_child(ice_block)
 			FX.word(global_position + Vector3(0, 1.6 * size, 0), "ice")
 		_release_token()
-		skin.emission = Color(0.55, 0.85, 1.0)
-		skin.emission_energy_multiplier = 1.2
+		skin.emission = Color(0.75, 0.32, 0.05) if goo else Color(0.55, 0.85, 1.0)
+		skin.emission_energy_multiplier = 0.25 if goo else 1.2
 		warn.visible = state == S.STAGGERED
 		if state == S.WINDUP or state == S.ATTACK:
 			state = S.CHASE
@@ -721,11 +745,13 @@ func _die(push: Vector3) -> void:
 	_release_token()
 	state = S.DEAD
 	remove_from_group("enemies")
+	Larder.maybe_drop(self)
 	warn.visible = false
 	if cone:
 		cone.visible = false
 	if ice_block:
-		FX.burst(global_position + Vector3(0, 0.7, 0), "ice", true)
+		if not goo:
+			FX.burst(global_position + Vector3(0, 0.7, 0), "ice", true)
 		ice_block.queue_free()
 		ice_block = null
 	bar.visible = false

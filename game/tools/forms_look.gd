@@ -1,5 +1,5 @@
 extends Node3D
-## Sheepy's moves frame by frame, from the side and behind. Needs a window:
+## A toy's moves frame by frame, from the side and behind. Needs a window:
 ## Godot --path game --resolution 480x480 res://tools/forms_look.tscn -- <folder> [weapon] [move ...]
 
 const Gadgets := preload("res://scripts/gadgets.gd")
@@ -33,7 +33,8 @@ func _ready() -> void:
 	cam.fov = 36.0
 	add_child(cam)
 	cam.make_current()
-	var toy: Node3D = load("res://scripts/lambkin.gd").build()
+	var who: String = {"witness": "bruin", "verdict": "bruin", "slipstream": "pip", "longline": "pip"}.get(args[1] if args.size() > 1 else "", "lambkin")
+	var toy: Node3D = load("res://scripts/%s.gd" % who).build()
 	add_child(toy)
 	var a = toy.get_meta("rig_anim")
 	a.set_physics_process(false)
@@ -49,13 +50,17 @@ func _ready() -> void:
 			moves["ability"] = form["ability"]
 		for i in form["light"].size():
 			moves["light%d" % i] = form["light"][i]
+		if form.has("reload"):
+			moves["reload"] = form["reload"]
+		if args.size() > 2:  # the moves that belong to him rather than to the weapon, when asked for by name
+			moves.merge(a._forms.get("moves_" + a.kind, {}))
 		for m in moves:
-			if args.size() > 2 and not m in args.slice(2):
+			if args.size() > 2 and not str(m).replace(" ", "_") in args.slice(2):
 				continue
 			a.now = []
 			a._ease_to(a._full(form["guard"]).duplicate(true), 1.0)
 			a.begin(moves[m])
-			var tm: Array = TIMES[str(m).trim_suffix("0").trim_suffix("1").trim_suffix("2").trim_suffix("3")]
+			var tm: Array = TIMES.get(str(m).rstrip("01234"), TIMES["ability"])
 			var dt := 1.0 / 60.0
 			var snaps := [0.02, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0, 1.12, 1.25, 1.4, 1.7, 2.0, 2.5, 3.0] if m != "guard" else [0.02]
 			var s := 0.0
@@ -75,6 +80,6 @@ func _ready() -> void:
 				for v in 2:
 					cam.look_at_from_position(Vector3(4.2, 1.3, -1.0) if v == 0 else Vector3(1.2, 1.9, 4.0), Vector3(0, 0.62, -0.35))
 					await RenderingServer.frame_post_draw
-					get_viewport().get_texture().get_image().save_png("%s/%s_%s_%d_%03d.png" % [args[0], look, m, v, int(q * 100)])
+					get_viewport().get_texture().get_image().save_png("%s/%s_%s_%d_%03d.png" % [args[0], look, str(m).replace(" ", "-"), v, int(q * 100)])
 				s += dt
 	get_tree().quit()

@@ -14,6 +14,7 @@ import it (`Godot --headless --path game --import`).
 | `folk` | the villagers, servants, soldiers and animals drawn by the hundred | `palace_life.gd` |
 | `dragon` | Dragon, shaped from his four photos: head, jaw, body, wings, tail, arms, feet and one claw | `drake.gd` |
 | `sheepy_arms.py` (its own builder) | Sheepy's Silverwake, Eventide, Duskhammer and Nightpiercer | `arsenal.gd` (metal, light, moving parts), `forms.gd` (how he fights with them) |
+| `retro_arms.py` (same tools), wear from `wear_map.py` | Paddington's revolvers, rifle and scanner; Waddle's flipper blades, harpoon and pack | `arsenal.gd` (WORN shader), `forms.gd`, shots in `rounds.gd` |
 
 `Plush.part(parent, "name", material, position, scale)` puts a part on something. Materials named `fur`, `seam`
 or `ink` are shades of the toy's own colour; `pale`, `wood`, `dark` and so on keep their colour; `steel` and `gold`
