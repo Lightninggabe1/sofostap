@@ -117,7 +117,11 @@ var last_src = null
 var model: Node3D
 var pivot: Node3D
 var arms: Array
-var skin: StandardMaterial3D
+var legs: Array
+var head: Node3D
+var army := "tonkinese"  # whose soldier: tonkinese | tinselnee | wilden | beast (trooper.gd)
+var look := float(get_instance_id() % 1000) * 0.037  # so no two breathe or look round in step
+var skin: Trooper.Dye
 var warn: Label3D
 var bar: MeshInstance3D
 var bar_mat: ShaderMaterial
@@ -182,17 +186,8 @@ func _ready() -> void:
 	add_child(col)
 	collision_layer = 2
 	collision_mask = 7  # the world, each other, and the toys (layer 3)
-	model = Plush.make_guard(rank)
-	model.scale = Vector3.ONE * MODEL_SCALE * size
-	add_child(model)
-	pivot = model.get_meta("pivot")
-	arms = model.get_meta("arms")
-	_add_gear(model.get_meta("body"))
+	wear(army)
 	Plush.add_ground_shadow(self, 0.5 * size)
-	skin = model.get_meta("skin")
-	skin.emission_enabled = true
-	skin.emission = YELLOW
-	skin.emission_energy_multiplier = 0.0
 
 	warn = Label3D.new()
 	warn.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -803,64 +798,24 @@ func _throw_shot() -> void:
 	p.global_position = from + _forward() * 0.4
 
 
-func _add_gear(body: Node3D) -> void:
-	if kind == "scientist":
-		# lab coat and goggles
-		var coat := MeshInstance3D.new()
-		var cm := CapsuleMesh.new()
-		cm.radius = 0.3
-		cm.height = 0.78
-		coat.mesh = cm
-		coat.material_override = Plush.fabric(Color(0.95, 0.96, 0.98))
-		coat.position = Vector3(0, 0.3, 0)
-		body.add_child(coat)
-		var gog := MeshInstance3D.new()
-		var gm := BoxMesh.new()
-		gm.size = Vector3(0.3, 0.07, 0.06)
-		gog.mesh = gm
-		var glass := StandardMaterial3D.new()
-		glass.albedo_color = Color(0.4, 1.0, 0.6)
-		glass.emission_enabled = true
-		glass.emission = Color(0.3, 1.0, 0.55)
-		glass.emission_energy_multiplier = 1.5
-		gog.material_override = glass
-		gog.position = Vector3(0, 0.78, -0.2)
-		body.add_child(gog)
-		return
-	if kind == "shield":
-		var shield := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.46, 0.56, 0.05)
-		shield.mesh = bm
-		var steel := StandardMaterial3D.new()
-		steel.albedo_color = Color(0.32, 0.36, 0.34)
-		steel.metallic = 0.7
-		steel.roughness = 0.35
-		shield.material_override = steel
-		shield.position = Vector3(-0.08, 0.4, -0.33)
-		body.add_child(shield)
-		var emblem := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.07
-		em.height = 0.04
-		emblem.mesh = em
-		emblem.material_override = Plush.fabric(Color(0.3, 1.0, 0.55))
-		emblem.position = Vector3(-0.08, 0.42, -0.37)
-		body.add_child(emblem)
-	elif kind == "ranged":
-		var pouch := MeshInstance3D.new()
-		var pm := SphereMesh.new()
-		pm.radius = 0.09
-		pm.height = 0.18
-		pouch.mesh = pm
-		var glow := StandardMaterial3D.new()
-		glow.albedo_color = Color(0.3, 1.0, 0.55)
-		glow.emission_enabled = true
-		glow.emission = Color(0.3, 1.0, 0.55)
-		glow.emission_energy_multiplier = 2.0
-		pouch.material_override = glow
-		pouch.position = Vector3(0.22, 0.25, -0.12)
-		body.add_child(pouch)
+## Puts on another army's uniform (trooper.gd), or one certain soldier's: row is a line like those in its ROSTER.
+func wear(which: String, n := -1, coat := -1, row := []) -> void:
+	army = which
+	var was := model
+	model = Trooper.make(army, rank, kind, n, coat, row)
+	model.scale = was.scale if was else Vector3.ONE * MODEL_SCALE * size
+	add_child(model)
+	if was:
+		model.rotation = was.rotation
+		remove_child(was)
+		was.queue_free()
+	pivot = model.get_meta("pivot")
+	arms = model.get_meta("arms")
+	legs = model.get_meta("legs")
+	head = model.get_meta("head")
+	skin = model.get_meta("skin")
+	skin.emission = YELLOW
+	skin.emission_energy_multiplier = 0.0
 
 
 func panic(secs: float) -> void:
@@ -940,49 +895,116 @@ func _animate(delta: float) -> void:
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / speed, 0.0, 1.0)
 	anim_t += delta * (2.0 + 8.0 * moving)
 	model.rotation.y = face_yaw
-	var piv := Vector3(-0.12 * moving, 0, 0)
-	var arm_l := Vector3(sin(anim_t) * 0.6 * moving, 0, -0.4)
-	var arm_r := Vector3(-sin(anim_t) * 0.6 * moving, 0, 0.4)
+	# Weapon in the right paw. An arm turned +x swings forward and up; the weapon points ahead when the arm hangs.
+	var stride := sin(anim_t) * moving
+	var breath := sin(anim_t * 0.8 + look) * 0.03
+	var piv := Vector3(-0.10 * moving, 0, 0)
+	var arm_l := Vector3(0.10 + breath + stride * 0.45, 0, -0.18)
+	var arm_r := Vector3(0.10 + breath - stride * 0.30, 0, 0.18)
+	var leg := Vector2(-stride, stride) * 0.55  # left, right
+	var face := Vector3(0, 0, 0)
+	if unaware:
+		face.y = sin(anim_t * 0.33 + look) * 0.45 * (1.0 - moving)  # keeping an eye on things
+	else:
+		piv.x -= 0.05
+		piv.y = -0.16  # left shoulder forward, weapon ready
+		arm_r += Vector3(0.42, 0, 0.04)
+		arm_l += Vector3(0.45, 0, 0.10)
+		leg += Vector2(0.16, -0.14) * (1.0 - moving)
+		face.y = 0.16
+	if kind == "shield":
+		arm_l = Vector3(0.95 + breath, 0, 0.30)
 	match state:
 		S.WINDUP:
-			var p := state_t / windup_time
-			piv = Vector3(0.25 * p, 0, 0)
-			arm_l = Vector3(-2.4 * p, 0, -0.3)
-			arm_r = Vector3(-2.4 * p, 0, 0.3)
+			var p := smoothstep(0.0, 0.7, state_t / windup_time)
+			leg += Vector2(0.18, -0.22) * p
+			match move:
+				"slam":
+					piv = Vector3(0.28 * p, 0, 0)
+					arm_l = Vector3(2.75 * p, 0, 0.12)
+					arm_r = Vector3(2.75 * p, 0, -0.12)
+				"lunge", "charge":  # coiled low, weapon drawn back at the side
+					piv = Vector3(-0.20 * p, -0.75 * p, 0)
+					arm_r = Vector3(-0.75 * p, 0, 0.45)
+					arm_l = Vector3(0.95 * p, 0, 0.10)
+				"bash":
+					piv = Vector3(-0.12 * p, 0.55 * p, 0)
+				_:  # up over the shoulder; every other blow comes across instead
+					if swings_left % 2 == 0:
+						piv = Vector3(0.05 * p, -0.70 * p, 0)
+						arm_r = Vector3(1.75 * p, 0, 1.15 * p)
+					else:
+						piv = Vector3(0.20 * p, -0.35 * p, 0)
+						arm_r = Vector3(2.65 * p, 0, 0.12)
+					arm_l = Vector3(0.75 * p, 0, -0.10) if kind != "shield" else arm_l
 		S.ATTACK:
-			piv = Vector3(-0.4, 0, 0)
-			arm_l = Vector3(1.6, 0, 0.3)
-			arm_r = Vector3(1.6, 0, -0.3)
+			leg = Vector2(0.50, -0.45)
+			match move:
+				"slam":
+					piv = Vector3(-0.50, 0, 0)
+					arm_l = Vector3(0.55, 0, 0.15)
+					arm_r = Vector3(0.55, 0, -0.15)
+				"lunge", "charge":
+					piv = Vector3(-0.38, 0.55, 0)
+					arm_r = Vector3(0.95, 0, -0.10)
+					arm_l = Vector3(-0.45, 0, -0.35)
+				"bash":
+					piv = Vector3(-0.28, -0.60, 0)
+				"volley":  # one arm, three throws
+					var q := fposmod(state_t - 0.08, 0.16) / 0.16
+					piv = Vector3(-0.22, 0.25, 0)
+					arm_r = Vector3(lerpf(0.7, 2.5, q), 0, 0.10)
+					k = 1.0 - exp(-38.0 * delta)
+				_:
+					if swings_left % 2 == 0:
+						piv = Vector3(-0.22, 0.70, 0)
+						arm_r = Vector3(0.80, 0, -0.65)
+					else:
+						piv = Vector3(-0.42, 0.28, 0)
+						arm_r = Vector3(0.40, 0, -0.10)
+					arm_l = Vector3(-0.35, 0, -0.40) if kind != "shield" else arm_l
 		S.HIT:
-			piv = Vector3(0.4, 0, 0)
+			piv = Vector3(0.40, 0.25, 0)
+			face = Vector3(0.35, 0.2, 0)
+			arm_l = Vector3(0.6, 0, -0.6)
+			arm_r = Vector3(0.5, 0, 0.6)
 		S.STAGGERED:
-			piv = Vector3(0.25 + sin(state_t * 9.0) * 0.12, 0, sin(state_t * 5.0) * 0.2)
-			arm_l = Vector3(0.2, 0, -1.0)
-			arm_r = Vector3(0.2, 0, 1.0)
+			piv = Vector3(-0.22 + sin(state_t * 5.0) * 0.07, 0, sin(state_t * 3.1) * 0.13)
+			face = Vector3(-0.45, sin(state_t * 2.3) * 0.2, 0)
+			arm_l = Vector3(0.15, 0, -0.25)
+			arm_r = Vector3(0.10, 0, 0.25)
+			leg = Vector2(0.25, -0.22)
 		S.FINISHED:
 			piv = Vector3(0.3, 0, 0)
+			face = Vector3(0.3, 0, 0)
 		S.CHASE:
-			if guard_t > 0.0:
-				piv = Vector3(-0.1, 0, 0)
-				arm_l = Vector3(-1.5, 0, -0.9)
-				arm_r = Vector3(-1.5, 0, 0.9)
+			if guard_t > 0.0:  # weapon up across the body, forearm behind it
+				piv = Vector3(-0.08, -0.25, 0)
+				arm_r = Vector3(1.45, 0, -0.35)
+				arm_l = Vector3(1.30, 0, 0.45)
 		S.BLAST:
 			var p2 := minf(state_t / 1.1, 1.0)
 			piv = Vector3(0.3 * p2, 0, 0) if state_t < 1.1 else Vector3(-0.5, 0, 0)
-			arm_l = Vector3(-2.8 * p2, 0, -0.8)
-			arm_r = Vector3(-2.8 * p2, 0, 0.8)
+			arm_l = Vector3(2.7 * p2, 0, -0.45) if state_t < 1.1 else Vector3(0.5, 0, -0.8)
+			arm_r = Vector3(2.7 * p2, 0, 0.45) if state_t < 1.1 else Vector3(0.5, 0, 0.8)
 	if airborne:
 		piv = Vector3(sin(air_t * 9.0) * 0.7 + 0.4, 0, 0.3)
-		arm_l = Vector3(-2.0, 0, -1.0)
-		arm_r = Vector3(-2.0, 0, 1.0)
+		arm_l = Vector3(1.6, 0, -0.9)
+		arm_r = Vector3(1.4, 0, 0.9)
+		leg = Vector2(0.7, 0.2)
 	elif frozen_t > 0.0:
 		return  # frozen solid: hold the pose
 	if panic_t > 0.0 and state == S.CHASE:
 		piv.z = sin(anim_t * 3.0) * 0.15
 	pivot.rotation = pivot.rotation.lerp(piv, k)
-	pivot.position.y = 0.35 + absf(sin(anim_t)) * 0.04 * moving
+	pivot.position.y = 0.35 - absf(stride) * 0.028
 	(arms[0] as Node3D).rotation = (arms[0] as Node3D).rotation.lerp(arm_l, k)
 	(arms[1] as Node3D).rotation = (arms[1] as Node3D).rotation.lerp(arm_r, k)
+	head.rotation = head.rotation.lerp(face - Vector3(piv.x * 0.6, piv.y * 0.6, 0), k * 0.6)
+	# the feet stay under him while the body leans and turns
+	var lean := 0.0 if airborne else pivot.rotation.x
+	for i in 2:
+		(legs[i] as Node3D).rotation = (legs[i] as Node3D).rotation.lerp(Vector3(leg[i] - lean, 0, 0), k)
 
 
 # ---------- stealth ----------

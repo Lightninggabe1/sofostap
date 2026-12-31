@@ -1758,23 +1758,10 @@ func _do_dragon() -> void:
 	var crown := Node3D.new()
 	crown.set_meta("keep", true)
 	floors["roofs"].add_child(crown)
-	var band := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.35
-	cm.bottom_radius = 0.3
-	cm.height = 0.3
-	band.mesh = cm
-	band.material_override = _mat(GOLD, 0.25, 0.9)
+	var band := Trooper.lone("crown")
 	crown.add_child(band)
-	for i in 5:
-		var pt := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(0.14, 0.22, 0.05)
-		pt.mesh = pm
-		pt.material_override = band.material_override
-		crown.add_child(pt)
-		pt.position = Vector3(cos(i * TAU / 5) * 0.32, 0.25, sin(i * TAU / 5) * 0.32)
-		pt.rotation.y = -i * TAU / 5 + PI * 0.5
+	band.scale = Vector3.ONE * 2.5
+	band.position.y = -0.27 * 2.5
 	crown.global_position = Vector3(6, 41.0, -92)
 	crown.rotation.z = PI * 0.5
 	var tw := create_tween()
@@ -2773,20 +2760,11 @@ func _build_hall() -> void:
 		chain.position.y = 5.5
 		chandeliers[d[0]] = c
 	# the king on his throne
-	king = Plush.make_trooper(3)
+	king = Trooper.named("KING GRUMBOLD IV", 3)
 	king.set_meta("keep", true)
 	floors[f].add_child(king)
 	king.global_position = Vector3(0, 1.0, -13)
 	king.scale = Vector3.ONE * 2.2
-	var crown := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.2
-	cm.bottom_radius = 0.17
-	cm.height = 0.16
-	crown.mesh = cm
-	crown.material_override = _glow(GOLD, 1.5)
-	king.add_child(crown)
-	crown.position.y = 1.32
 	_named(king, "KING GRUMBOLD IV", GOLD)
 	var hl := _light(f, Vector3(-30, 10, 40) - ORIGIN[f], Color(1.0, 0.8, 0.55), 2.5, 45.0)
 	hl.shadow_enabled = false

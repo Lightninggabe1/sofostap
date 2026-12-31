@@ -282,7 +282,7 @@ func _fixed_spots() -> void:
 			_rearm_soon("king"), Color(1.0, 0.85, 0.35))
 
 
-## Tinselnee's soldiers: silver felt and a steel helmet, as in Chapter 2.
+## Tinselnee's soldiers, as in Chapter 2.
 func _dress(e) -> void:
 	valley._dress(e)
 

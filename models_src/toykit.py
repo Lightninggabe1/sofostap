@@ -226,6 +226,8 @@ class Toy:
         o = closed_in(w + m * .003, m, np.concatenate([A(x, np.int64) for x in near] + [np.zeros(0, np.int64)]), ptr, sp, sn, sa, R)
         floor = .30 * np.clip(-m[:, 1] * .8 + .2, 0, 1) * np.clip(1 - w[:, 1] / .22, 0, 1)
         return np.clip(1 - 1.25 * o - floor, 0, 1)
+    def room(self): return FULL
+    def swatched(self): pass  # foekit.py: bits of plain stuff that share a square of the picture
     def press(self):
         AX = A([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], float)
         UVW = {0: (2, 1, -1), 1: (2, 1, 1), 2: (0, 2, 1), 3: (0, 2, -1), 4: (0, 1, 1), 5: (0, 1, -1)}
@@ -259,13 +261,14 @@ class Toy:
                 big = p["big"](a) if callable(p["big"]) else p["big"]
                 big = big * dim
                 self.charts.append({"p": pi, "vs": vs, "f": inv.reshape(-1, 3), "uv": (uv - uv.min(0)) * big, "wh": np.ptp(uv, axis=0) * big})
+        self.swatched()
         PAD = 5
         def pack(scale):
             x = y = row = 0
-            for c in sorted(self.charts, key=lambda c: -c["wh"][1]):
+            for c in sorted((c for c in self.charts if "sw" not in c), key=lambda c: -c["wh"][1]):
                 w, h = np.ceil(c["wh"] * scale).astype(int) + PAD
                 if x + w > SIZE: x, y, row = 0, y + row, 0
-                if w > SIZE or y + h > FULL: return False
+                if w > SIZE or y + h > self.room(): return False
                 c["at"] = (x + PAD / 2, y + PAD / 2); x += w; row = max(row, h)
             return True
         lo, hi = 100.0, 6000.0

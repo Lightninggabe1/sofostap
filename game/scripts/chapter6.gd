@@ -372,32 +372,7 @@ func _open_spot(prefix: String) -> Variant:
 # ---------- the Wilden look: all plants, nothing made ----------
 
 func _dress(e) -> void:
-	if e.skin:
-		e.skin.albedo_color = WILDEN.darkened(0.06 * e.rank)
-	var leaf: Material = land.m("leaf")
-	var bark: Material = land.m("bark")
-	var head: Node3D = e.model.get_meta("head")
-	var body: Node3D = e.model.get_meta("body")
-	for side in [-1.0, 1.0]:
-		var ear := Plush.blob(head, leaf, Vector3(side * 0.17, 0.12, 0.02), Vector3(0.05, 0.13, 0.03), 8)
-		ear.rotation.z = side * -0.6
-	Plush.blob(body, bark, Vector3(0, 0.55, 0.02), Vector3(0.27, 0.1, 0.22), 10)  # a bark shoulder plate
-	Plush.blob(body, land.m("moss"), Vector3(0, 0.3, 0.26), Vector3(0.09, 0.12, 0.09), 8)  # the seed-pod tail
-	# rank wear grown, not made: bark top hats, dark leaf sunglasses
-	for c in head.find_children("*", "MeshInstance3D", true, false):
-		var mi := c as MeshInstance3D
-		if mi.mesh is CylinderMesh:
-			mi.material_override = bark
-	if e.rank == 1 or e.rank == 3:
-		for c in head.get_children():
-			if c is MeshInstance3D and (c as MeshInstance3D).position.z < -0.17 and (c as MeshInstance3D).position.y > 0.02:
-				(c as MeshInstance3D).material_override = Plush.gloss(Color(0.05, 0.14, 0.06))
-	if e.kind == "ranged":
-		# spore-pot throwers carry a gourd on their back
-		Plush.blob(body, Perf.mat(Color(0.75, 0.62, 0.3), 0.8), Vector3(0, 0.55, 0.3), Vector3(0.13, 0.16, 0.13), 10)
-	elif e.kind == "shield":
-		var sh := Plush.blob(body, land.m("reed"), Vector3(0.0, 0.45, -0.3), Vector3(0.26, 0.3, 0.04), 10)
-		sh.name = "ReedShield"
+	e.wear("wilden")
 
 
 func _reinforcement(_f: String, i: int) -> void:
@@ -411,23 +386,37 @@ func _wilden(at: Vector3, rank: int, kind := "melee"):
 ## Hask's herald for the opening: a Wilden in a leaf cape with his long scroll and Hask's banner.
 ## Scenery only, gone after his proclamation.
 func _herald(at: Vector3) -> Node3D:
-	var mdl: Node3D = Plush.make_guard(0)
-	var skin := (mdl.get_meta("skin") as StandardMaterial3D).duplicate() as StandardMaterial3D
-	skin.albedo_color = Color(0.42, 0.62, 0.3)
-	var old = mdl.get_meta("skin")
-	for mi in mdl.find_children("*", "MeshInstance3D", true, false):
-		if (mi as MeshInstance3D).material_override == old:
-			(mi as MeshInstance3D).material_override = skin
-	var head: Node3D = mdl.get_meta("head") if mdl.has_meta("head") else null
-	if head:
-		for side in [-1.0, 1.0]:
-			var ear := Plush.blob(head, land.m("leaf"), Vector3(side * 0.17, 0.12, 0.02), Vector3(0.05, 0.13, 0.03), 8)
-			ear.rotation.z = side * -0.6
-	Plush.blob(mdl, land.m("leaf_dark"), Vector3(0, 0.62, 0.16), Vector3(0.36, 0.42, 0.08), 10)  # the cape
-	var scroll := Plush.blob(mdl, _mat(Color(0.95, 0.92, 0.8)), Vector3(0, 0.85, -0.32), Vector3(0.3, 0.38, 0.02), 8)  # unrolled, read aloud
-	scroll.rotation.x = -0.4
-	var flag := Plush.blob(mdl, _mat(Color(0.86, 0.7, 0.2)), Vector3(0.75, 2.25, 0), Vector3(0.3, 0.26, 0.02), 6)  # Hask's gold
-	flag.rotation.y = PI * 0.5
+	var mdl := Trooper.scenery("wilden", ["stag", "bark", "arm_bark", "leg_fur", [], ["cape"], "", Trooper.LEAN, Trooper.RUST])
+	var arms: Array = mdl.get_meta("arms")
+	arms[0].rotation = Vector3(1.25, 0, 0.12)  # the scroll, held up to read aloud
+	arms[1].rotation = Vector3(1.25, 0, -0.12)
+	var scroll := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.36, 0.46, 0.008)
+	scroll.mesh = bm
+	scroll.material_override = _mat(Color(0.80, 0.74, 0.60))
+	mdl.add_child(scroll)
+	scroll.position = Vector3(0, 0.52, -0.40)
+	scroll.rotation.x = -0.25
+	for y in [0.23, -0.23]:
+		var rod := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 0.018
+		rm.bottom_radius = 0.018
+		rm.height = 0.46
+		rm.radial_segments = 8
+		rod.mesh = rm
+		rod.material_override = land.m("bark")
+		scroll.add_child(rod)
+		rod.position.y = y
+		rod.rotation.z = PI * 0.5
+	var flag := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.62, 0.50, 0.015)
+	flag.mesh = fm
+	flag.material_override = _mat(Color(0.62, 0.48, 0.14))  # Hask's gold
+	mdl.add_child(flag)
+	flag.position = Vector3(0.78, 2.25, 0)
 	floors[F].add_child(mdl)
 	mdl.global_position = at
 	mdl.rotation.y = 0.0  # facing the fields and the palace

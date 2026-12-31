@@ -1227,29 +1227,10 @@ func _field_soldier(rank: int, k: int, kind := "melee", at = null):
 	return e
 
 
-## Tinselnee's soldiers wear silver felt and a little steel helmet.
+## Tinselnee's soldiers: steel plate over quilted cloth (trooper.gd).
 func _dress(e) -> void:
-	if e.skin:
-		e.skin.albedo_color = TIN.darkened(0.08 * e.rank)
-	var body: Node3D = e.model.get_meta("body")
-	var badge := MeshInstance3D.new()
-	var bm := SphereMesh.new()
-	bm.radius = 0.05
-	bm.height = 0.05
-	badge.mesh = bm
-	badge.material_override = _glow(Color(0.9, 0.93, 1.0), 2.0)
-	badge.position = Vector3(0, 0.5, -0.255)
-	body.add_child(badge)
-	if e.rank == 0 or e.rank == 1:
-		var helm := MeshInstance3D.new()
-		var hm := SphereMesh.new()
-		hm.radius = 0.2
-		hm.height = 0.2
-		hm.is_hemisphere = true
-		helm.mesh = hm
-		helm.material_override = _mat(Color(0.7, 0.72, 0.78), 0.35, 0.8)
-		helm.position = Vector3(0, 0.86, 0)
-		body.add_child(helm)
+	e.wear("tinselnee")
+
 
 ## Top hats calling for help. Once Haneda has cut the signal bell, nobody hears them.
 func reinforce(pos: Vector3, count: int) -> void:

@@ -1933,6 +1933,8 @@ func _dragon_test(folder: String) -> void:
 
 	# the flame: burns enemies in front, stops when told, then has to cool down
 	foes = line.call(-0.5)
+	for e in foes:
+		e.speed = 0.0  # they'd sidestep out of the fire, and this is about the fire
 	await get_tree().create_timer(0.3).timeout
 	var hp0: float = life.call(foes)
 	player.press("ability_2")
@@ -2639,6 +2641,35 @@ func _look_shots(folder: String) -> void:
 		camera_rig.yaw = player.face_yaw + i * PI * 0.5
 		await get_tree().create_timer(1.2).timeout
 		_save_shot("%s/%s_look_%d.png" % [folder, tag, i])
+	if env("SOFO_ARMY") != "":  # a squad of that army (tonkinese, tinselnee, wilden, beast) in front of you
+		camera_rig.yaw = player.face_yaw
+		var ahead := Vector3(-sin(player.face_yaw), 0, -cos(player.face_yaw))
+		var squad := []
+		for t in toys:
+			t.process_mode = Node.PROCESS_MODE_DISABLED
+			t.visible = t == player
+		for e in get_tree().get_nodes_in_group("enemies"):
+			e.process_mode = Node.PROCESS_MODE_DISABLED
+			e.visible = false
+		for i in 9:
+			var e = EnemyScript.new()
+			e.army = env("SOFO_ARMY")
+			e.setup([0, 1, 0, 2, 0, 3, 0, 1, 0][i], self, ["melee", "melee", "shield", "melee", "melee", "melee", "ranged", "melee", "melee"][i])
+			add_child(e)
+			e.set_physics_process(false)
+			e.global_position = player.global_position + ahead * (3.4 + (i % 2) * 1.5) + ahead.cross(Vector3.UP) * (i - 4) * 0.95
+			e.face_yaw = player.face_yaw + PI
+			squad.append(e)
+		for k in 40:
+			for e in squad:
+				e.velocity = Vector3.ZERO
+				e._animate(0.03)
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		_save_shot("%s/%s_squad_%s.png" % [folder, tag, env("SOFO_ARMY")])
+		print("LOOKSHOTS squad: ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " triangles, ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " draw calls, ", Engine.get_frames_per_second(), " fps")
+		get_tree().quit()
+		return
 	camera_rig.process_mode = Node.PROCESS_MODE_DISABLED
 	var cam := Camera3D.new()
 	cam.fov = 40.0

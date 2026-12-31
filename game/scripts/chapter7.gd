@@ -976,21 +976,10 @@ func _defence_tick(delta: float) -> void:
 		wave_lull = 0.0
 
 
-## A Wilden soldier (the Chapter 6 plant look): moss skin, leaf ears, bark plate.
+## A Wilden soldier: fur and scales, bark plate, leaves (trooper.gd).
 func _wilden(at: Vector3, rank: int, kind := "melee"):
 	var e = _soldier(F, rank, at, kind, Color(0.55, 0.7, 0.4))
-	if e.skin:
-		e.skin.albedo_color = WILDEN.darkened(0.06 * rank)
-	var head: Node3D = e.model.get_meta("head")
-	var body: Node3D = e.model.get_meta("body")
-	for side in [-1.0, 1.0]:
-		var ear := Plush.blob(head, land.m("leaf"), Vector3(side * 0.17, 0.12, 0.02), Vector3(0.05, 0.13, 0.03), 8)
-		ear.rotation.z = side * -0.6
-	Plush.blob(body, land.m("bark"), Vector3(0, 0.55, 0.02), Vector3(0.27, 0.1, 0.22), 10)
-	if rank == 1:  # leaf sunglasses
-		for c in head.get_children():
-			if c is MeshInstance3D and (c as MeshInstance3D).position.z < -0.17 and (c as MeshInstance3D).position.y > 0.02:
-				(c as MeshInstance3D).material_override = Plush.gloss(Color(0.05, 0.14, 0.06))
+	e.wear("wilden")
 	return e
 
 

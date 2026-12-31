@@ -1230,6 +1230,7 @@ func reinforce(pos: Vector3, count: int) -> void:
 
 
 func _named(e, title: String):
+	Trooper.dress_named(e, title)
 	var tag := Label3D.new()
 	tag.text = title
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

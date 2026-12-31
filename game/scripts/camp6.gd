@@ -327,24 +327,16 @@ func _cookery() -> void:
 	_wilden(Vector3(50.6, 0, 148.6), atan2(48.0 - 50.6, 146.0 - 148.6) + PI)
 
 
-## A Wilden soldier as scenery (cooks): the trooper body, moss-green, leaf ears. One shared skin
-## so the merge can batch them.
-var _skin: StandardMaterial3D
+var _cooks := 0
 
+
+## A Wilden soldier as scenery (cooks), stirring with both paws.
 func _wilden(p: Vector3, yaw: float) -> void:
-	var mdl: Node3D = Plush.make_guard(0)
-	if _skin == null:
-		_skin = (mdl.get_meta("skin") as StandardMaterial3D).duplicate()
-		_skin.albedo_color = SKIN
-	var old = mdl.get_meta("skin")
-	for mi in mdl.find_children("*", "MeshInstance3D", true, false):
-		if (mi as MeshInstance3D).material_override == old:
-			(mi as MeshInstance3D).material_override = _skin
-	var head: Node3D = mdl.get_meta("head") if mdl.has_meta("head") else null
-	if head:
-		for side in [-1.0, 1.0]:
-			var ear := Plush.blob(head, land.m("leaf"), Vector3(side * 0.17, 0.12, 0.02), Vector3(0.05, 0.13, 0.03), 8)
-			ear.rotation.z = side * -0.6
+	_cooks += 1
+	var mdl := Trooper.scenery("wilden", [["bear", "boar"][_cooks % 2], "bark", "arm_bark", "leg_fur", [], [], "", Trooper.STOUT, Trooper.MOSS])
+	var arms: Array = mdl.get_meta("arms")
+	arms[0].rotation = Vector3(0.95, 0, 0.25)
+	arms[1].rotation = Vector3(1.10, 0, -0.25)
 	ch.floors[F].add_child(mdl)
 	mdl.global_position = p
 	mdl.rotation.y = yaw

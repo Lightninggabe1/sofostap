@@ -268,6 +268,7 @@ func _check_assault() -> void:
 
 ## A name tag over a soldier's head (officers, bosses, named allies). Returns the soldier.
 func _named(e, title: String, col := Color(0.85, 0.9, 1.0)):
+	Trooper.dress_named(e, title)
 	var tag := Label3D.new()
 	tag.text = title
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

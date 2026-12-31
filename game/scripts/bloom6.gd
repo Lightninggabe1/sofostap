@@ -417,7 +417,7 @@ func _make_tree() -> void:
 	deck.material_override = ch.land.m("planks")
 	deck.position = Vector3(0, 12.2, -1.5)
 	tree.add_child(deck)
-	hask_model = Plush.make_guard(3)
+	hask_model = Trooper.named("GOVERNOR HASK", 3)
 	hask_model.scale = Vector3.ONE * 1.6
 	hask_model.position = Vector3(0, 12.4, -2.5)
 	tree.add_child(hask_model)
@@ -521,7 +521,7 @@ func _start_hask() -> void:
 	hask = ch._named(ch._wilden(BLOOM_AT + Vector3(0, 0, -6), 3, "melee"), "GOVERNOR HASK", Color(1.0, 0.8, 0.5))
 	hask.model.scale *= 1.25
 	for side in [-1.0, 1.0]:  # a crown of bramble roses
-		Plush.blob(hask.model.get_meta("head"), Perf.mat(Color(0.85, 0.3, 0.4), 0.8), Vector3(side * 0.09, 0.2, 0), Vector3(0.06, 0.05, 0.06), 6)
+		Plush.blob(hask.model.get_meta("head"), Perf.mat(Color(0.85, 0.3, 0.4), 0.8), Vector3(side * 0.085, 0.25, -0.115), Vector3(0.030, 0.026, 0.024), 8)
 	hask.max_hp = 900.0
 	hask.hp = 900.0
 	hask.hp_floor = 900.0
