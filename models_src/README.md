@@ -13,6 +13,7 @@ import it (`Godot --headless --path game --import`).
 | `armies` | background crowds, battlefield regiments, horse, cannon | `chapter_base.gd`, `regiment.gd` |
 | `folk` | the villagers, servants, soldiers and animals drawn by the hundred | `palace_life.gd` |
 | `dragon` | Dragon, shaped from his four photos: head, jaw, body, wings, tail, arms, feet and one claw | `drake.gd` |
+| `sheepy_arms` | Sheepy's Moon Threads, Seam Ripper, Thimble and Triple Stitch | `gadgets.gd` `LOOKS` |
 
 `Plush.part(parent, "name", material, position, scale)` puts a part on something. Materials named `fur`, `seam`
 or `ink` are shades of the toy's own colour; `pale`, `wood`, `dark` and so on keep their colour; `steel` and `gold`
@@ -24,8 +25,14 @@ triangles for phones. Where his parts join is set once, in `drake.gd` (`HEAD`, `
 `Godot --path game --resolution 900x1200 res://tools/dragon_look.tscn -- /tmp/look`. Afterwards retake his menu face:
 `ONLY=dragon Godot --path game -s tools/photo_booth.gd`. The fuzz standing off his skin is for computers only.
 
+**Sheepy** is built whole by `python3 models_src/sheepy_finish.py` (no recipe file); `lambkin.gd` moves him. Beside his photos:
+`res://tools/sheepy_look.tscn`; holding each weapon: `res://tools/sheepy_arms_look.tscn`.
+
+**A new toy's skin** needs these import settings, or the web build grows by 11 MB a picture: `compress/mode=4` (Basis Universal),
+`rdo_quality_loss=2`, `detect_3d/compress_to=0`, and `size_limit=1024` for the bump picture.
+
 Rules: Z is up and +Y is the front (Godot's -Z). `sin`/`cos` take radians, `rot` takes degrees. Keep `folk` pieces under
-about 100 triangles and toy pieces under about 1,000. Sheepy and Waddle stay as photo scans. Toys based on
+about 100 triangles and toy pieces under about 1,000. Waddle stays as a photo scan. Toys based on
 other people's characters only get the plain shared parts.
 
 Look at the result: `Godot --path game res://tools/toy_lineup.tscn -- /tmp/toys.png` (put `props` or `folk` in the

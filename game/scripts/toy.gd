@@ -70,7 +70,7 @@ const KITS := {
 		"ult": {"name": "ERUPTION", "dur": 1.2, "anim": "slam", "fx": [{"t": "aoe", "at": 0.6, "radius": 4.5, "dmg": 55.0, "stagger": 90.0, "launch": 9.0, "color": PURPLE}]},
 	},
 	"sheepy": {
-		"name": "SHEEPY", "el": "gun", "hp": 110.0, "speed": 5.5, "scale": 1.0, "model": "scan", "scan": "res://models/sheepy.glb", "height": 1.0, "fabric": "fur", "scan_yaw": PI, "props": ["blades"],
+		"name": "SHEEPY", "el": "gun", "hp": 110.0, "speed": 5.5, "scale": 1.0, "model": "lambkin", "height": 1.0,
 		"light": [
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 1},
 			{"dmg": 7.0, "stagger": 9.0, "start": 0.06, "active": 0.09, "recover": 0.17, "lunge": 2.6, "range": 1.75, "arm": 0},
@@ -536,6 +536,8 @@ func _ready() -> void:
 			model = Plush.make_sheep()
 		"simple":
 			model = Plush.make_simple(kit["spec"])
+		"lambkin":
+			model = preload("res://scripts/lambkin.gd").build()
 		"scan":
 			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:
@@ -994,7 +996,7 @@ func _ai_fight(target, leader) -> void:
 	to2.y = 0.0
 	var d := to2.length()
 	var reach: float = kit["light"][0]["range"]
-	var shooter: bool = kit["heavy"].get("type", "") == "shot"
+	var shooter: bool = kit["heavy"].get("type", "") == "shot" or kit["heavy"].has("wave")
 	# facing a shield head on? (light hits bounce off it)
 	var shielded: bool = target.kind == "shield" and d > 0.01 and target._forward().dot(-to2 / d) > 0.3
 	# is another squadmate already closer in on this one?
@@ -1189,7 +1191,9 @@ func _start_attack(a: Dictionary, running := false) -> void:
 	velocity.x = fwd.x * lunge
 	velocity.z = fwd.z * lunge
 	var quiet := 0.0 if controlled else -6.0
-	if a.get("type", "") == "shot":
+	if a.has("burst"):
+		pass  # each round of the burst makes its own noise
+	elif a.get("type", "") == "shot":
 		SFX.at("shoot", global_position + Vector3(0, 0.7, 0), quiet)
 	else:
 		SFX.at("swing_heavy" if _is_heavy(a) else "swing", global_position + Vector3(0, 0.7, 0), quiet - 2.0, 0.12, false, 0.0)
@@ -1250,11 +1254,24 @@ func _state_attack(delta: float, dir: Vector3) -> void:
 
 
 func _do_hit(a: Dictionary) -> void:
+	if a.has("burst"):  # Triple Stitch: so many rounds a squeeze, each finding its own target
+		var one := a.duplicate()
+		one.erase("burst")
+		one["power"] = 1.8 if _is_heavy(a) and charged else 1.0
+		if _is_heavy(a) and charged:
+			aura.light_energy = 0.0
+		for k in int(a["burst"]):
+			get_tree().create_timer(0.065 * k).timeout.connect(_burst_round.bind(a, one))
+		return
+	if a.has("wave"):  # Moon Threads: the cut flies on as a crescent of light
+		var w: Dictionary = {"t": "wave"}.merged(a["wave"])
+		w["dmg"] *= 1.8 if _is_heavy(a) and charged else 1.0
+		Gadgets.run(self, w)
 	var fwd := _forward()
 	var heavy := _is_heavy(a)
 	var kind: String = a.get("type", "melee")
 	var hits := 0
-	var power := buff_dmg * might * (1.8 if heavy and charged else 1.0)
+	var power: float = buff_dmg * might * a.get("power", 1.8 if heavy and charged else 1.0)
 	var extra := {"source": self, "launch": 7.5 if heavy and charged else 0.0}
 	if heavy and charged:
 		aura.light_energy = 0.0
@@ -1315,6 +1332,12 @@ func _do_hit(a: Dictionary) -> void:
 		if controlled:
 			FX.hitstop(0.09 if heavy else 0.05)
 			FX.shake(0.4 if heavy else 0.18)
+
+
+func _burst_round(a: Dictionary, one: Dictionary) -> void:
+	if state == S.ATTACK and attack == a:  # knocked over or rolled away: the rest stays in the reel
+		SFX.at("shoot", global_position + Vector3(0, 0.7, 0), -3.0 if controlled else -9.0)
+		_do_hit(one)
 
 
 # ---------- abilities ----------
@@ -2355,6 +2378,13 @@ func _animate(delta: float) -> void:
 	var ear_x := 0.15 + 0.35 * move + sin(anim_t * 2.0) * 0.1 * move
 	piv.x = -0.18 * move
 
+	# a gun is carried low and ready; a long one in both paws
+	var gun: int = Gadgets.weapons(kit_id)[weapon_i].get("gun", 0) if weapon_i < Gadgets.weapons(kit_id).size() else 0
+	if gun > 0:
+		arm_r = Vector3(0.95 + arm_r.x * 0.15, 0, 0.05)
+	if gun > 1:
+		arm_l = Vector3(1.1 + arm_l.x * 0.1, 0, 0.45)
+
 	match state:
 		S.ATTACK:
 			var a := attack
@@ -2367,6 +2397,11 @@ func _animate(delta: float) -> void:
 			elif kind == "shot":
 				arm_r = Vector3(1.57, 0, 0.0)  # arm out, aiming
 				piv.y = 0.25
+				if gun > 0:
+					piv.y = 0.0
+					arm_r.x += 0.5 * maxf(0.0, 1.0 - absf(state_t - a["start"] - 0.05) / 0.08) * (1.0 if gun == 1 else 0.2)  # it kicks
+				if gun > 1:
+					arm_l = Vector3(1.5, 0, 0.55)
 			else:
 				var reach := Vector3(1.7 * swing, 0, 0)
 				match int(a["arm"]):
@@ -2413,6 +2448,10 @@ func _animate(delta: float) -> void:
 					piv.y = -TAU * 2.0 * p
 					arm_l = Vector3(0.3, 0, -1.4)
 					arm_r = Vector3(0.3, 0, 1.4)
+				"aim":
+					arm_r = Vector3(1.57, 0, 0.0)
+					if gun > 1:
+						arm_l = Vector3(1.5, 0, 0.55)
 				"throw":
 					arm_r = Vector3(-2.4 + 4.0 * clampf(p * 2.5, 0.0, 1.0), 0, 0.2)
 					piv.x = -0.2 * p

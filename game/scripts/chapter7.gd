@@ -1009,7 +1009,7 @@ func _sleepers(ids: Array) -> void:
 	for i in mini(ids.size(), Land.BUNKS.size()):
 		var kit: Dictionary = main.ToyScript.KITS[ids[i]]
 		var spec: Dictionary = kit.get("spec", {"col": kit.get("fur", Color(0.9, 0.9, 0.9)), "body": Vector3(0.21, 0.24, 0.2), "head_r": 0.16, "ears": "long"})
-		var n := Plush.make_simple(spec)
+		var n: Node3D = preload("res://scripts/lambkin.gd").build() if kit["model"] == "lambkin" else Plush.make_simple(spec)
 		n.set_meta("name", String(kit["name"]).capitalize())
 		floors[F].add_child(n)
 		var home: Vector3 = Land.BUNKS[i] + Vector3(0, 0.55, 0)

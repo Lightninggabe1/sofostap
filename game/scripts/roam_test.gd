@@ -487,6 +487,9 @@ func _extras(folder: String) -> void:
 		if what == "trouble":
 			_ok(x.awake and x.foes.size() == 3, "three soldiers wake up when you come")
 			await ch._t_wait(1.0)
+			for e in x.foes:  # in Orlov one may be a ghost, which a hit passes through until it swings
+				if is_instance_valid(e) and e.has_meta("ghost"):
+					e.remove_meta("ghost")
 			ch._t_kill_all(ch.F)
 		else:
 			ch.main.player.global_position = x.at + Vector3(0.5, 0.1, 0)

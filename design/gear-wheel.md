@@ -24,7 +24,7 @@ Source of truth: `game/scripts/gadgets.gd` (`LOADOUTS`, `MOVES`, `WEAPONS`).
 |---|---|---|---|
 | **Ellen** | Kick, Flying Knee, Palm Strike, Crescent Kick, Whirl | Focus, Ki Wave, Battle Cry, Calm Breath | 100 Kicks, Moonlight Kick |
 | **William** | Haymaker, Ground Pound, Double Fist, Shadow Step | Dark Fist, Shadow Grab, Dark Wave, Curse, Rage | Eruption, Dark Moon |
-| **Sheepy** | *his sword's special*, Sheep Charge, Leaping Cut, Wool Roll | Double Tap, Shotgun, Rifle, Grenade | Stampede, Blade Storm |
+| **Sheepy** | *his weapon's special*, Sheep Charge, Leaping Cut, Wool Roll | Double Tap, Shotgun, Rifle, Grenade | Stampede, Blade Storm |
 | **Snowy** | Ice Slide, Snow Punch, Avalanche Roll, Shapeshift Pounce | Snowball, Frost, Icicle, Snow Sentry | Blizzard, Ice Age |
 | **Rudolph** | Charge, Antler Hook, Belly Flop, Sleigh Run | Bomb, Cluster Bomb, Sticky Mine, Firebomb, Nose Flare | Carpet Bomb, Big Red One |
 | **Smanbow** | Blink, Horn Charge, Buck, Star Dash | Blast, Chain Bolt, Frost Lance, Gravity Well, Shield | Dark Nova, Meteor Shower |
@@ -57,9 +57,12 @@ Each weapon changes the J attack string, the K heavy, the special move at the to
 
 | Toy | Weapon | How it fights | Special on U |
 |---|---|---|---|
-| Sheepy | Twin Blades | his own quick cuts, pistol heavy | Flurry |
+| Sheepy | Moon Threads | a blade of moonlight in each hand: quick cuts, every other one lets a crescent fly; so does the heavy | Crescent Volley |
+| Sheepy | Seam Ripper | a huge forked greatsword: 3 slow heavy hits, slam heavy | Rip the Seam |
+| Sheepy | The Thimble | hand cannon: one big shot a press, a bigger one on the heavy | Knock Knock |
+| Sheepy | Triple Stitch | sewing-machine rifle: a burst of 3 a press, 6 on the heavy | Running Stitch |
+| Sheepy | Twin Blades | his old quick cuts, pistol heavy | Flurry |
 | Sheepy | Dual Katanas | 5 fast cuts, lunge heavy | Iai Slash |
-| Sheepy | Greatsword | 3 slow heavy hits, slam heavy | Cleave |
 | Sheepy | Scythe | every swing sweeps all round him | Reap |
 | Sheepy | Rapier | 4 long-reach pokes, lunge heavy | Riposte |
 | Haneda | Chef's Knives | her own quick cuts, thrown-knife heavy | Dice |

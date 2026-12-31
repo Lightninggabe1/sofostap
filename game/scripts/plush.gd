@@ -238,10 +238,11 @@ static func capsule(parent: Node3D, mat: Material, pos: Vector3, radius: float, 
 ## kind of material, so most pieces are a single draw call. Colours are vertex colours. Kinds: "fur" takes
 ## the material you give (with the piece's seams and stitches as darker shades), "own" keeps the model's
 ## colours (times `second`, if given), "metal" shines, "bolt" and "lamp" are lit from inside.
-const PART_FILES := ["plush_parts", "plush_extras", "weapons", "world_props", "armies", "folk"]
+const PART_FILES := ["plush_parts", "plush_extras", "weapons", "world_props", "armies", "folk", "sheepy_arms"]
 const OWN := ["pale", "band", "grip", "dark", "wood", "red", "orange", "leaf"]
 const METAL := ["steel", "steel_edge", "gold"]
-const GLOW := {"bolt": Color(0.5, 0.75, 1.0), "lamp": Color(1.0, 0.76, 0.4)}
+const ENAMEL := ["ivory", "slate"]
+const GLOW := {"bolt": Color(0.5, 0.75, 1.0), "lamp": Color(1.0, 0.76, 0.4), "moon": Color(0.72, 0.83, 1.0), "halo": Color(0.35, 0.5, 1.0)}
 static var _parts := {}
 static var _part_mats := {}
 
@@ -268,7 +269,7 @@ static func part_mesh(id: String) -> ArrayMesh:
 		var m := src.surface_get_material(i) as BaseMaterial3D
 		var col := m.albedo_color if m else Color.WHITE
 		var named := m.resource_name.trim_suffix("_Mat") if m else ""
-		var kind := "own" if named in OWN else ("metal" if named in METAL else (named if GLOW.has(named) else "fur"))
+		var kind := "own" if named in OWN else ("metal" if named in METAL else ("enamel" if named in ENAMEL else (named if GLOW.has(named) else "fur")))
 		if not tools.has(kind):
 			tools[kind] = SurfaceTool.new()
 			tools[kind].begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -283,7 +284,7 @@ static func part_mesh(id: String) -> ArrayMesh:
 			st.add_vertex(xf * vs[v])
 	var out := ArrayMesh.new()
 	var kinds := []
-	for kind in ["fur", "own", "metal", "bolt", "lamp"]:
+	for kind in ["fur", "own", "metal", "enamel", "bolt", "lamp", "moon", "halo"]:
 		if tools.has(kind):
 			tools[kind].index()
 			tools[kind].commit(out)
@@ -305,7 +306,12 @@ static func _part_mat(kind: String) -> Material:
 		if GLOW.has(kind):
 			m.emission_enabled = true
 			m.emission = GLOW[kind]
-			m.emission_energy_multiplier = 1.6 if kind == "lamp" else 0.7
+			m.emission_energy_multiplier = {"lamp": 1.6, "moon": 1.5}.get(kind, 0.7)
+		if kind == "halo":  # the glow round a blade of light
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.albedo_color.a = 0.32
 		_part_mats[kind] = m
 	return _part_mats[kind]
 

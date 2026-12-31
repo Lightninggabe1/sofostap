@@ -17,6 +17,8 @@ static func make(kit: Dictionary) -> Node3D:
 			mdl = Plush.make_sheep()
 		"simple":
 			mdl = Plush.make_simple(kit["spec"])
+		"lambkin":
+			mdl = preload("res://scripts/lambkin.gd").build()
 		"scan":
 			mdl = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:
