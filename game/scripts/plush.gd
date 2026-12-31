@@ -652,6 +652,8 @@ static func _make_guard_old(rank: int) -> Node3D:
 ## Keys: col, head, belly, body (Vector3 half-size), head_r, hip,
 ## ears: long | round | pointy | floppy | none, extras: Array of feature names.
 static func make_simple(spec: Dictionary) -> Node3D:
+	if spec.get("extras", []).has("dragon"):
+		return load("res://scripts/drake.gd").build(spec)  # Dragon has a body of his own
 	var root := Node3D.new()
 	var hip: float = spec.get("hip", 0.3)
 	var body := _frame(root, hip)
@@ -808,14 +810,6 @@ static func make_simple(spec: Dictionary) -> Node3D:
 					var r := bs.x * (1.5 - tier2 * 0.32)
 					var orn := blob(body, bauble, Vector3(sin(a) * r, bs.y * (0.5 + tier2 * 0.62), cos(a) * r), Vector3.ONE * 0.035, 8)
 					orn.name = "Ornament%d" % i
-			"dragon":  # Dragon's wings, back spikes and tail
-				var wing_col := fabric(spec.get("belly", col).lerp(Color(1.0, 0.6, 0.25), 0.4))
-				for side in [-1.0, 1.0]:
-					var dw := part(body, "dragon_wing", fur, Vector3(side * bs.x * 0.45, bs.y * 1.35, bs.z * 0.72), Vector3.ONE * bs.y * 1.35, wing_col)
-					dw.rotation = Vector3(0, -0.45 if side > 0.0 else PI + 0.45, 0.1)
-				part(body, "dragon_tail", fur, Vector3(0, bs.y * 0.42, bs.z * 0.7), Vector3.ONE * bs.y * 0.95)
-				for i in 4:
-					part(body if i > 0 else head, "spike", wing_col, Vector3(0, bs.y * (1.75 - i * 0.36), bs.z * (0.6 + 0.12 * i)) if i > 0 else Vector3(0, hr * 0.8, hr * 0.35), Vector3(0.05, 0.1, 0.32)).rotation.x = 0.9
 			"mane":
 				var colours := [Color(1, 0.4, 0.5), Color(1, 0.75, 0.3), Color(0.5, 0.9, 0.5), Color(0.45, 0.7, 1), Color(0.75, 0.5, 1)]
 				for i in colours.size():

@@ -904,6 +904,10 @@ func _ability_label(role: String) -> String:
 func _ability_wait(role: String) -> float:
 	if player == null:
 		return 1.0
+	if _burning(role):
+		return 0.0
+	if _burns(role) and _ability_seconds(role) <= 0.0 and _burn_left(role) * 100.0 < player.CHANNEL_MIN:
+		return 1.0 - player.energy / player.CHANNEL_MIN
 	match role:
 		"ability_1":
 			return player.cooldowns[0] / player.kit["abilities"][0]["cd"]
@@ -912,6 +916,19 @@ func _ability_wait(role: String) -> float:
 		"ultimate":
 			return 1.0 - player.ult / 100.0
 	return 0.0
+
+
+## A move that stays on (Dragon's claws and flame), whether it's on now, and how much is left in it.
+func _burns(role: String) -> bool:
+	return role in ["ability_1", "ability_2"] and player.channel_id(0 if role == "ability_1" else 1) != ""
+
+
+func _burning(role: String) -> bool:
+	return _burns(role) and player.channels.has(player.channel_id(0 if role == "ability_1" else 1))
+
+
+func _burn_left(role: String) -> float:
+	return player.channel_left(0 if role == "ability_1" else 1)
 
 
 func _ability_seconds(role: String) -> float:
@@ -1034,12 +1051,16 @@ func _draw_button(role: String, b: Dictionary) -> void:
 	if role in ["ability_1", "ability_2"] and player:
 		var wait := _ability_wait(role)
 		var ready := wait <= 0.0
-		_patch_button(c, r, PATCH_COL[role], PATCH_GLYPH[role], held, not ready)
+		var on := _burning(role)
+		_patch_button(c, r * (1.0 + 0.05 * sin(Time.get_ticks_msec() / 90.0)) if on else r, PATCH_COL[role], PATCH_GLYPH[role], held or on, not ready)
+		if _burns(role) and (on or _burn_left(role) < 1.0):  # what's left runs round the patch's border
+			UIPatch.edge_meter(self, c, r, _burn_left(role), Color(1.0, 0.8, 0.4), pk)
 		if not ready:
 			# the cooldown left is shaded, following the patch's own shape
 			UIPatch.shade_from(self, c, r, 1.0 - wait)
 			var fsz := int(r * 0.62)
-			_text(c + Vector2(-r, fsz * 0.36), "%.0f" % ceilf(_ability_seconds(role)), fsz, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+			if _ability_seconds(role) > 0.0:
+				_text(c + Vector2(-r, fsz * 0.36), "%.0f" % ceilf(_ability_seconds(role)), fsz, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
 		return
 	if role == "ultimate" and player:
 		var charge := clampf(player.ult / 100.0, 0.0, 1.0)
@@ -1142,13 +1163,13 @@ func _draw_ability_strip(sz: Vector2, m: float) -> void:
 		var rect := Rect2(Vector2(x0 + i * (w + 12 * u), sz.y - m - 30 * u - h - 12 * u), Vector2(w, h))
 		var wait := _ability_wait(roles[i])
 		var col := GOLD if i == 2 else _ability_color(roles[i])
-		_panel(rect, PANEL, Color(col, 0.9) if wait <= 0.0 else EDGE, 12 * u, 2.0)
+		_panel(rect, PANEL, Color(col, 0.9) if wait <= 0.0 else EDGE, 12 * u, 4.0 if _burning(roles[i]) else 2.0)
 		var key_r := Rect2(rect.position + Vector2(8 * u, 9 * u), Vector2(28 * u, 28 * u))
 		_panel(key_r, Color(col, 0.85 if wait <= 0.0 else 0.25), Color(0, 0, 0, 0), 7 * u, 0.0)
 		_label(key_r, keys[i], int(15 * u), Color(0.05, 0.05, 0.1) if wait <= 0.0 else TEXT)
 		var name := _ability_label(roles[i]) if i < 2 else "ULTIMATE"
 		_text(rect.position + Vector2(46 * u, 22 * u), name, int(15 * u), TEXT if wait <= 0.0 else SUB)
-		_bar(Rect2(rect.position + Vector2(46 * u, 29 * u), Vector2(w - 58 * u, 6 * u)), 1.0 - wait, col)
+		_bar(Rect2(rect.position + Vector2(46 * u, 29 * u), Vector2(w - 58 * u, 6 * u)), _burn_left(roles[i]) if _burns(roles[i]) and wait <= 0.0 else 1.0 - wait, col)
 
 
 const MENU_COL := {

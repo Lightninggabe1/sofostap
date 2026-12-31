@@ -262,6 +262,8 @@ func _ready() -> void:
 		_showcase(env("SOFO_SHOWCASE"))
 	if env("SOFO_GADGETTEST") != "":
 		_gadget_test(env("SOFO_GADGETTEST"))
+	if env("SOFO_DRAGONTEST") != "":
+		_dragon_test(env("SOFO_DRAGONTEST"))
 
 
 ## The title screen (title.gd) needs none of the fighting: no toys, no HUD, no camera rig.
@@ -1864,6 +1866,142 @@ func _showcase(folder: String) -> void:
 		await get_tree().create_timer(wait).timeout
 		_save_shot("%s/%s.png" % [folder, shot[0]])
 	get_tree().quit()
+
+
+# ---------- Dragon's claws and flame (SOFO_DRAGONTEST=<folder>): checks each rule, and takes
+# pictures when there's a window ----------
+
+## A picture from the side while he's at it, then back to the player's own view.
+func _dragon_side(path: String, from: Vector3, at: Vector3) -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 50.0
+	cam.look_at_from_position(player.global_position + from, player.global_position + at)
+	cam.make_current()
+	await get_tree().create_timer(0.12).timeout
+	_save_shot(path)
+	cam.queue_free()
+	camera_rig.find_children("*", "Camera3D", true, false)[0].make_current()
+
+
+func _dragon_test(folder: String) -> void:
+	passive_enemies = true
+	await get_tree().create_timer(0.8).timeout
+	var bad := 0
+	var check := func(what: String, ok: bool) -> int:
+		print("DRAGON %s %s" % ["ok  " if ok else "FAIL", what])
+		return 0 if ok else 1
+	var line := func(z: float) -> Array:
+		clear_enemies()
+		player.global_position = Vector3(0, 0.1, 3)
+		player.face_yaw = 0.0
+		camera_rig.yaw = 0.0
+		for t in toys:
+			if t != player:
+				t.global_position = Vector3(9, 0.1, 9)
+		var before := get_tree().get_nodes_in_group("enemies")
+		for j in 3:
+			_spawn_enemy(Vector3(-0.7 + j * 0.7, 0, z), 0)
+		return get_tree().get_nodes_in_group("enemies").filter(func(e): return not before.has(e))
+	var life := func(foes: Array) -> float:
+		var sum := 0.0
+		for e in foes:
+			if is_instance_valid(e):
+				sum += maxf(e.hp, 0.0)
+		return sum
+	replace_toy("dragon")
+	var foes: Array = line.call(-0.5)
+	await get_tree().create_timer(0.4).timeout
+	if folder.begins_with("/"):  # a look at him from the front
+		var cam := Camera3D.new()
+		add_child(cam)
+		cam.fov = 38.0
+		for v in [["front", Vector3(1.0, 1.0, -2.9)], ["side", Vector3(3.1, 1.0, 0.2)], ["back", Vector3(-1.5, 1.5, 2.8)]]:
+			cam.global_position = player.global_position + v[1]
+			cam.look_at(player.global_position + Vector3(0, 0.62, 0))
+			cam.make_current()
+			await get_tree().create_timer(0.25).timeout
+			_save_shot("%s/look_%s.png" % [folder, v[0]])
+		cam.queue_free()
+		camera_rig.find_children("*", "Camera3D", true, false)[0].make_current()
+
+	# the flame: burns enemies in front, stops when told, then has to cool down
+	foes = line.call(-0.5)
+	await get_tree().create_timer(0.3).timeout
+	var hp0: float = life.call(foes)
+	player.press("ability_2")
+	await get_tree().create_timer(0.25).timeout
+	_save_shot(folder + "/flame_gulp.png")
+	await get_tree().create_timer(1.25).timeout
+	_save_shot(folder + "/flame.png")
+	if folder.begins_with("/"):
+		await _dragon_side(folder + "/flame_side.png", Vector3(4.2, 1.5, 1.2), Vector3(0, 0.8, -1.8))
+	bad += check.call("flame is on, and costs no energy", player.channels.has("flame") and player.energy >= 100.0)
+	bad += check.call("flame hurts who's in front (%.0f)" % (hp0 - life.call(foes)), hp0 - life.call(foes) > 40.0)
+	player.press("ability_2")
+	await get_tree().create_timer(0.1).timeout
+	var short: float = player.cooldowns[1]
+	bad += check.call("pressing again stops it, and he cools down (%.1f s)" % short, player.channels.is_empty() and not player.flame_lit and short > 3.0 and short < 10.0)
+	player.press("ability_2")
+	await get_tree().create_timer(0.7).timeout
+	bad += check.call("no fire while he cools down", player.channels.is_empty())
+	bad += check.call("his nostrils smoke", player.rig_anim.smoke != null and player.rig_anim.smoke.emitting)
+	_save_shot(folder + "/smoke.png")
+	await get_tree().create_timer(short).timeout
+	bad += check.call("then the smoke stops and it's ready", not player.rig_anim.smoke.emitting and player.ability_ready(1))
+
+	# behind him: nobody is burnt; and a full burn ends by itself with the whole cooldown
+	foes = line.call(6.5)
+	await get_tree().create_timer(0.3).timeout
+	hp0 = life.call(foes)
+	player.press("ability_2")
+	await get_tree().create_timer(1.2).timeout
+	bad += check.call("flame spares who's behind", is_equal_approx(hp0, life.call(foes)))
+	await get_tree().create_timer(3.5).timeout
+	bad += check.call("a full burn ends by itself, then a long cooldown (%.1f s)" % player.cooldowns[1], player.channels.is_empty() and player.cooldowns[1] > 12.0)
+
+	# the claws: faster string, healing, can't be knocked out while there's energy
+	player.energy = 100.0
+	foes = line.call(1.9)
+	await get_tree().create_timer(0.3).timeout
+	player.hp = 60.0
+	hp0 = life.call(foes)
+	player.press("ability_1")
+	await get_tree().create_timer(0.42).timeout
+	_save_shot(folder + "/claws_out.png")
+	await get_tree().create_timer(0.4).timeout
+	if folder.begins_with("/"):
+		await _dragon_side(folder + "/claws_front.png", Vector3(1.0, 1.1, -2.3), Vector3(0, 0.75, 0))
+	bad += check.call("claws are out, with a five-hit string", player.channels.has("claws") and player.kit["light"].size() == 5)
+	for n in 8:
+		player.press("light")
+		await get_tree().create_timer(0.16).timeout
+		if n in [1, 2, 5]:
+			_save_shot("%s/claws_hit%d.png" % [folder, n])
+	bad += check.call("claws hurt (%.0f) and heal him (60 to %.0f)" % [hp0 - life.call(foes), player.hp], hp0 - life.call(foes) > 40.0 and player.hp > 62.0)
+	await get_tree().create_timer(0.5).timeout
+	player.invuln = 0.0
+	player.receive_hit(999.0, null, true)
+	bad += check.call("too angry to be knocked out", not player.is_down() and player.hp >= 1.0)
+	player.invuln = 0.0
+	player.energy = 100.0
+	player.cooldowns[1] = 0.0
+	await get_tree().create_timer(0.5).timeout
+	player.press("ability_2")  # both at once
+	await get_tree().create_timer(0.9).timeout
+	_save_shot(folder + "/both.png")
+	bad += check.call("claws and flame together", player.channels.size() == 2)
+	player.press("ability_1")
+	player.press("ability_2")
+	await get_tree().create_timer(0.2).timeout
+	bad += check.call("claws burnt energy (%.0f left)" % player.energy, player.energy < 97.0)
+	bad += check.call("his own string is back", player.channels.is_empty() and player.kit["light"] == ToyScript.KITS["dragon"]["light"])
+	player.invuln = 0.0
+	var him = player  # (once he's down, the player is somebody else)
+	him.receive_hit(9999.0, null, true)
+	bad += check.call("without the claws he can be knocked out", him.is_down())
+	print("DRAGON done, %d failed" % bad)
+	get_tree().quit(1 if bad else 0)
 
 
 # ---------- gadget test (SOFO_GADGETTEST=<folder>): every move in Rocket's, Little Bright's and

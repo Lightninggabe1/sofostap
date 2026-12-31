@@ -219,6 +219,15 @@ const MOVES := {
 	"TAIL WHIP": {"name": "TAIL WHIP", "desc": "Swings his tail round and knocks everyone over.", "cd": 4.5, "dur": 0.5, "anim": "spin", "fx": [{"t": "aoe", "at": 0.15, "radius": 3.0, "dmg": 18.0, "stagger": 50.0, "color": Color(0.3, 0.6, 0.35), "launch": 6.0}]},
 	"CLAW DIVE": {"name": "CLAW DIVE", "desc": "A wing-flap jump, claws first, onto the nearest soldier.", "cd": 5.0, "dur": 0.8, "anim": "leap", "fx": [{"t": "leap", "at": 0.0, "range": 10.0}, {"t": "aoe", "at": 0.45, "radius": 2.6, "dmg": 32.0, "stagger": 55.0, "color": Color(1.0, 0.5, 0.15), "launch": 6.0}]},
 	"FLAME DASH": {"name": "FLAME DASH", "desc": "Charges through wrapped in fire.", "cd": 5.0, "dur": 0.6, "anim": "lunge", "fx": [{"t": "dash", "at": 0.05, "dist": 8.0, "dmg": 20.0, "stagger": 35.0}, {"t": "aoe", "at": 0.3, "radius": 2.0, "dmg": 10.0, "stagger": 14.0, "color": Color(1.0, 0.5, 0.15), "ticks": 2.0, "interval": 0.1}]},
+	"EMBER CLAWS": {"name": "EMBER CLAWS", "desc": "Glowing claws slide out and he loses his temper: fast five-hit slashes that heal him, and nothing can knock him out. Burns energy until you press it again.", "cd": 1.0, "dur": 0.55, "anim": "raise", "channel": "claws", "fx": [{"t": "channel", "id": "claws", "at": 0.27, "drain": 7.0, "speed": 1.25, "dr": 0.35, "leech": 3.0, "color": Color(1.0, 0.5, 0.15),
+			"light": [
+				{"dmg": 10.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.13, "lunge": 3.4, "range": 1.9, "arm": 1},
+				{"dmg": 10.0, "stagger": 11.0, "start": 0.06, "active": 0.09, "recover": 0.13, "lunge": 3.4, "range": 1.9, "arm": 0},
+				{"dmg": 12.0, "stagger": 13.0, "start": 0.06, "active": 0.09, "recover": 0.13, "lunge": 3.4, "range": 1.9, "arm": 1},
+				{"dmg": 12.0, "stagger": 13.0, "start": 0.06, "active": 0.09, "recover": 0.13, "lunge": 3.4, "range": 1.9, "arm": 0},
+				{"dmg": 24.0, "stagger": 34.0, "start": 0.13, "active": 0.12, "recover": 0.28, "lunge": 5.5, "range": 2.2, "arm": 2, "knock": 5.0}],
+			"heavy": {"dmg": 34.0, "stagger": 50.0, "start": 0.22, "active": 0.12, "recover": 0.32, "lunge": 9.0, "range": 2.3, "arm": 2, "knock": 6.0}}]},
+	"DRAGONFLAME": {"name": "DRAGONFLAME", "desc": "A deep breath, then a roaring cone of fire for up to four seconds, hotter the longer it burns. Then his fire is spent and has to cool down for a good while. Press it again to stop early and wait less.", "cd": 14.0, "dur": 0.42, "anim": "raise", "channel": "flame", "fx": [{"t": "channel", "id": "flame", "at": 0.36, "burn": 4.0, "rest": 14.0, "speed": 0.6, "dmg": 5.0, "stagger": 6.0, "length": 6.5, "angle": 0.42, "interval": 0.15, "color": Color(1.0, 0.5, 0.15)}]},
 	"FIREBALL": {"name": "FIREBALL", "desc": "One big fireball lobbed into the crowd.", "cd": 4.5, "dur": 0.5, "anim": "raise", "fx": [{"t": "proj", "at": 0.15, "dmg": 34.0, "stagger": 45.0, "speed": 11.0, "color": Color(1.0, 0.5, 0.15), "size": 0.24, "lob": true, "radius": 2.8, "launch": 6.0}]},
 	"FLAME LINE": {"name": "FLAME LINE", "desc": "A long breath of fire straight down the line.", "cd": 5.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "beam", "at": 0.18, "length": 13.0, "width": 1.4, "dmg": 12.0, "stagger": 15.0, "color": Color(1.0, 0.5, 0.15), "ticks": 3.0, "interval": 0.1}]},
 	"ROAR": {"name": "ROAR", "desc": "The leader roars. Soldiers flee; friends fight harder.", "cd": 12.0, "dur": 0.6, "anim": "raise", "fx": [{"t": "aoe", "at": 0.15, "radius": 6.0, "dmg": 0.0, "stagger": 30.0, "color": Color(1.0, 0.5, 0.15), "panic": 3.0}, {"t": "buff", "at": 0.25, "color": Color(1.0, 0.5, 0.15), "dmg_mult": 1.25, "dur": 6.0, "allies": 9.0}]},
@@ -374,8 +383,8 @@ const LOADOUTS := {
 		"o": ["ult", "BLACK BAUBLES"],
 	},
 	"dragon": {
-		"u": ["own1", "TAIL WHIP", "CLAW DIVE", "FLAME DASH"],
-		"i": ["own0", "FIREBALL", "FLAME LINE", "ROAR"],
+		"u": ["EMBER CLAWS", "own1", "TAIL WHIP", "CLAW DIVE", "FLAME DASH"],
+		"i": ["DRAGONFLAME", "own0", "FIREBALL", "FLAME LINE", "ROAR"],
 		"o": ["ult", "FIRESTORM"],
 	},
 	"pretzy": {

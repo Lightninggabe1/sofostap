@@ -47,6 +47,9 @@ const L_HEAVY := [
 const H_MELEE := {"dmg": 22.0, "stagger": 40.0, "start": 0.3, "active": 0.14, "recover": 0.42, "lunge": 4.8, "range": 1.9, "arm": 2, "knock": 7.0}
 const H_SLAM := {"type": "slam", "dmg": 28.0, "stagger": 55.0, "start": 0.45, "active": 0.15, "recover": 0.55, "lunge": 1.0, "range": 2.9, "arm": 2, "knock": 8.0}
 
+## Dragon, from photos of the real toy. His plush is sage green; the other colours are in models_src/dragon.sculta.
+const DRAGON_LOOK := {"col": Color(0.42, 0.465, 0.36), "belly": Color(0.7, 0.66, 0.61), "body": Vector3(0.19, 0.38, 0.15), "head_r": 0.2, "extras": ["dragon"]}
+
 const KITS := {
 	"ellen": {
 		"name": "ELLEN", "el": "karate", "hp": 100.0, "speed": 5.2, "scale": 1.35, "model": "rabbit",
@@ -310,7 +313,7 @@ const KITS := {
 	# Dragon on foot: under Orlov's leaves there's no room to fly
 	"dragon": {
 		"name": "DRAGON", "el": "fire", "hp": 150.0, "speed": 4.8, "scale": 1.5, "model": "simple",
-		"spec": {"col": Color(0.3, 0.6, 0.35), "belly": Color(0.9, 0.82, 0.5), "body": Vector3(0.3, 0.32, 0.28), "head_r": 0.2, "ears": "pointy", "extras": ["dragon"]},
+		"spec": DRAGON_LOOK,
 		"light": L_FAST, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "FIRE BREATH", "cd": 3.5, "dur": 0.6, "anim": "raise", "fx": [{"t": "proj", "at": 0.1, "dmg": 18.0, "stagger": 24.0, "speed": 14.0, "radius": 2.2, "color": Color(1.0, 0.5, 0.15), "size": 0.2}, {"t": "proj", "at": 0.3, "dmg": 18.0, "stagger": 24.0, "speed": 14.0, "radius": 2.2, "color": Color(1.0, 0.5, 0.15), "size": 0.2}]},
@@ -394,6 +397,12 @@ var block_time := 99.0
 var invuln := 0.0
 var combo := 0
 var combo_timer := 0.0
+var energy := 100.0  # burnt by moves that stay on (Dragon's claws); comes back when they're off
+var energy_rest := 0.0
+var channels := {}  # the ones that are on: id -> {fx, slot, t, tick, quiet}
+var flame_lit := false  # fire is coming out this very frame (not while he rolls)
+var smoking := 0.0  # seconds until Dragon's fire is back: his nostrils smoke till then
+var rig_anim = null  # a toy with a body of its own (drake.gd) poses itself
 var dodge_dir := Vector3.ZERO
 var tally := {}  # what became of the hits that came at us: dodged, perfect, block, parry, hit (lessons read it)
 var face_yaw := 0.0
@@ -538,6 +547,7 @@ func _ready() -> void:
 	hip = model.get_meta("hip")
 	arms = model.get_meta("arms")
 	ears = model.get_meta("ears", [])
+	rig_anim = model.get_meta("rig_anim") if model.has_meta("rig_anim") else null
 	if not Gadgets.weapons(kit_id).is_empty():
 		equip_weapon(0)
 
@@ -568,6 +578,12 @@ func display_name() -> String:
 # ---------- input ----------
 
 func press(action: String) -> void:
+	# a move that's on goes off at once, whatever he's in the middle of
+	if controlled and action in ["ability_1", "ability_2"]:
+		var id := channel_id(0 if action == "ability_1" else 1)
+		if channels.has(id):
+			stop_channel(id)
+			return
 	queued = action
 	queued_t = 0.35
 
@@ -677,6 +693,12 @@ func _physics_process(delta: float) -> void:
 		S.ABILITY:
 			_state_ability(delta)
 
+	if smoking > 0.0:
+		smoking -= delta
+		if smoking <= 0.0 and rig_anim:
+			rig_anim.set_smoke(false)
+	if energy < 100.0 or not channels.is_empty():
+		_channels_tick(delta)
 	var own_y := parkour and _parkour(delta, dir)
 	if not own_y:
 		if is_on_floor():
@@ -697,7 +719,7 @@ func _damp(delta: float, rate: float) -> void:
 
 
 func _state_free(delta: float, dir: Vector3) -> void:
-	var spd: float = speed * pace * buff_speed * (0.4 if is_blocking() else 1.0) * (1.0 + FLOW_BOOST * flow)
+	var spd: float = speed * pace * buff_speed * _channel_pace() * (0.4 if is_blocking() else 1.0) * (1.0 + FLOW_BOOST * flow)
 	var k := 1.0 - exp(-12.0 * delta)
 	velocity.x = lerpf(velocity.x, dir.x * spd, k)
 	velocity.z = lerpf(velocity.z, dir.z * spd, k)
@@ -1284,6 +1306,8 @@ func _do_hit(a: Dictionary) -> void:
 			FX.ring(global_position + Vector3(0, 0.05, 0), a["range"], FX.el_color(_el()))
 			FX.burst(global_position + Vector3(0, 0.3, 0), _el(), true)
 			FX.shake(0.5 if controlled else 0.2)
+	if channels.has("claws"):
+		_claw_marks(a, hits)
 	if hits > 0:
 		combo += hits
 		combo_timer = 2.5
@@ -1335,6 +1359,14 @@ func _try_ability(i: int) -> void:
 	if not ability_ready(i):
 		return
 	var ab: Dictionary = kit["abilities"][i]
+	if ab.has("channel"):
+		if channels.has(ab["channel"]):
+			return
+		if energy < CHANNEL_MIN and float(ab["fx"][0].get("drain", 0.0)) > 0.0:
+			if controlled:
+				FX.number(global_position + Vector3(0, 1.7, 0), "OUT OF PUFF", Color(1.0, 0.7, 0.4))
+			return
+		channel_slot = i
 	cooldowns[i] = ab["cd"]
 	_start_ability(ab)
 	_next_from_bag(i)
@@ -1421,6 +1453,7 @@ func equip_from_bag(i: int, k: int) -> void:
 	var b := bag_moves(i)
 	if k < 0 or k >= b.size():
 		return
+	stop_channel(channel_id(i))  # before the button changes, or nothing could turn it off
 	bag_i[i] = k
 	kit["abilities"][i] = b[k]
 
@@ -1509,6 +1542,8 @@ func _run_effect(fx: Dictionary) -> void:
 				if t == self or (near and not t.is_down()):
 					t.apply_buff(fx)
 			add_ult(fx.get("ult", 0.0))
+		"channel":
+			start_channel(fx)
 		_:
 			Gadgets.run(self, fx)  # beams, sentry bots, traps, potions, chain lightning, blinks
 	if fx["t"] != "buff" and fx["t"] != "leap":
@@ -1605,6 +1640,163 @@ func _aoe_tick(fx: Dictionary, ab: Dictionary = {}) -> void:
 			FX.hitstop(0.04)
 
 
+# ---------- moves that stay on: the claws burn energy, the flame has to cool down after (Dragon) ----------
+
+const CHANNEL_MIN := 15.0  # energy needed to switch one on
+const ENERGY_BACK := 12.0  # a second, once everything's been off for a moment
+var channel_slot := 0
+
+
+## How much is left in a move that stays on, 0..1: the seconds of a burn, or his energy.
+func channel_left(i: int) -> float:
+	var fx: Dictionary = kit["abilities"][i]["fx"][0]
+	if fx.has("burn"):
+		var c: Dictionary = channels.get(channel_id(i), {})
+		return clampf(1.0 - float(c.get("t", 0.0)) / float(fx["burn"]), 0.0, 1.0)
+	return energy / 100.0
+
+
+func channel_id(i: int) -> String:
+	return str(kit["abilities"][i].get("channel", ""))
+
+
+func start_channel(fx: Dictionary) -> void:
+	var id: String = fx["id"]
+	if channels.has(id):
+		return
+	channels[id] = {"fx": fx, "slot": channel_slot, "t": 0.0, "tick": 0.0, "quiet": 0.0}
+	var p := global_position + Vector3(0, 0.8, 0)
+	if id == "claws":
+		kit["light"] = fx["light"]
+		kit["heavy"] = fx["heavy"]
+		combo_step = 0
+		SFX.at("claws_out", p)
+		FX.ring(global_position + Vector3(0, 0.05, 0), 2.2, FIRE)
+		FX.burst(p, "fire")
+		if controlled:
+			FX.shake(0.3)
+
+
+func stop_channel(id: String) -> void:
+	if not channels.has(id):
+		return
+	var c: Dictionary = channels[id]
+	channels.erase(id)
+	# a move with a "rest" has to cool down for a while: a full burn costs all of it, a short puff at least a third
+	var fx: Dictionary = c["fx"]
+	cooldowns[c["slot"]] = maxf(float(fx["rest"]) * clampf(c["t"] / float(fx["burn"]), 0.35, 1.0), 1.0) if fx.has("rest") else 1.0
+	if id == "claws":
+		kit["light"] = KITS[kit_id]["light"]
+		kit["heavy"] = KITS[kit_id]["heavy"]
+		combo_step = 0
+	elif id == "flame":
+		_flame_off()
+		smoking = cooldowns[c["slot"]]
+		if rig_anim:
+			rig_anim.set_smoke(true)
+
+
+func _flame_off() -> void:
+	flame_lit = false
+	if rig_anim:
+		rig_anim.set_flame(self, false)
+
+
+func _channel_pace() -> float:
+	var k := 1.0
+	for c in channels.values():
+		k *= float(c["fx"].get("speed", 1.0))
+	return k
+
+
+func _channels_tick(delta: float) -> void:
+	if main.infinite_ult:
+		energy = 100.0
+	if channels.is_empty():
+		energy_rest += delta
+		if energy_rest > 1.0:
+			energy = minf(energy + ENERGY_BACK * delta, 100.0)
+		return
+	var spent := 0.0
+	for id in channels.keys():
+		var c: Dictionary = channels[id]
+		if state == S.KO:
+			stop_channel(id)
+			continue
+		if id == "flame" and state in [S.DODGE, S.FINISHER, S.ABILITY]:
+			_flame_off()  # it stops for a roll, and costs nothing meanwhile
+			continue
+		spent += float(c["fx"].get("drain", 0.0)) * delta
+		c["t"] += delta
+		if id == "flame":
+			_flame_tick(c, delta)
+		if not controlled:  # a squadmate puts it away when there's nobody left to use it on
+			c["quiet"] = 0.0 if _nearest_enemy(7.0) else c["quiet"] + delta
+			if c["quiet"] > 1.5:
+				stop_channel(id)
+		if c["fx"].has("burn") and c["t"] >= float(c["fx"]["burn"]) and channels.has(id):
+			stop_channel(id)
+			if controlled:
+				FX.number(global_position + Vector3(0, 1.7, 0), "OUT OF PUFF", Color(1.0, 0.7, 0.4), true)
+	if spent <= 0.0:
+		energy_rest += delta
+		if energy_rest > 1.0:
+			energy = minf(energy + ENERGY_BACK * delta, 100.0)
+		return
+	energy_rest = 0.0
+	energy -= spent
+	if energy <= 0.0:
+		energy = 0.0
+		stop_channel("claws")
+		if controlled:
+			FX.number(global_position + Vector3(0, 1.7, 0), "OUT OF PUFF", Color(1.0, 0.7, 0.4), true)
+
+
+## A cone of fire from his mouth: everyone in it, several times a second, hotter the longer it burns.
+func _flame_tick(c: Dictionary, delta: float) -> void:
+	var fx: Dictionary = c["fx"]
+	flame_lit = true
+	if not controlled:
+		var near := _nearest_enemy(fx["length"])
+		if near:
+			face_yaw = _yaw_to(near.global_position)
+	var fwd := _forward()
+	if rig_anim:
+		rig_anim.set_flame(self, true, fwd)
+	c["tick"] -= delta
+	if c["tick"] > 0.0:
+		return
+	c["tick"] = fx["interval"]
+	var heat := 1.0 + minf(c["t"] / 2.0, 1.0)
+	var from := global_position + Vector3(0, 0.8, 0)
+	for e in _enemies():
+		if not e.is_alive():
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		var d := to.length()
+		if d > fx["length"] or (d > 0.8 and fwd.dot(to / d) < cos(fx["angle"])):
+			continue
+		if not _ray(from, e.global_position + Vector3(0, 0.7, 0)).is_empty():
+			continue  # behind a wall
+		e.take_hit(fx["dmg"] * heat * buff_dmg * might, fx["stagger"], fwd * 1.2, true, {"source": self})
+		if randf() < 0.3:
+			FX.burst(e.global_position + Vector3(0, 0.7, 0), "fire")
+
+
+## The claws' three glowing scratches through the air, and the life he takes back with each hit.
+func _claw_marks(a: Dictionary, hits: int) -> void:
+	var at := global_position + Vector3(0, 0.75, 0) + _forward() * 0.9
+	var tilt: float = {0: 0.7, 1: -0.7}.get(int(a["arm"]), 0.0)
+	for k in 3:
+		MFX.slash(at + Vector3(0, (k - 1) * 0.17, 0), FIRE if k != 1 else Color(1.0, 0.8, 0.4), 0.95, tilt + k * 0.06, false, 0.22)
+		if int(a["arm"]) == 2:
+			MFX.slash(at + Vector3(0, (k - 1) * 0.17, 0), FIRE, 0.95, PI + k * 0.06, false, 0.22)
+	if hits > 0 and hp < max_hp:
+		hp = minf(hp + float(channels["claws"]["fx"]["leech"]) * hits, max_hp)
+		health_changed.emit(hp, max_hp)
+
+
 # ---------- dodge ----------
 
 func _start_dodge(dir: Vector3) -> void:
@@ -1675,6 +1867,12 @@ func _receive_hit(dmg: float, attacker, unblockable: bool) -> String:
 	if not controlled:
 		dmg *= 0.6
 	dmg *= 1.0 - buff_dr
+	if channels.has("claws"):
+		dmg *= 1.0 - float(channels["claws"]["fx"].get("dr", 0.0))
+		if dmg >= hp:  # too angry to fall over: it costs energy instead, until there's none left
+			dmg = maxf(hp - 1.0, 0.0)
+			energy = maxf(energy - 20.0, 0.0)
+			FX.number(head, "TOO ANGRY!", Color(1.0, 0.5, 0.2), true)
 	hp = maxf(hp - dmg, 0.0)
 	health_changed.emit(hp, max_hp)
 	FX.puff(global_position + Vector3(0, 0.6, 0), Color(1, 1, 1), 10)
@@ -2245,6 +2443,14 @@ func _animate(delta: float) -> void:
 		arm_r = Vector3(1.4, 0, -0.9)
 		piv.x = -0.1
 		ear_x = -0.2
+	elif rig_anim:
+		var o: Dictionary = rig_anim.pose(self, {"piv": piv, "y": piv_y, "l": arm_l, "r": arm_r}, delta)
+		piv = o["piv"]
+		piv_y = o["y"]
+		arm_l = o["l"]
+		arm_r = o["r"]
+		if state == S.ATTACK and channels.has("claws"):
+			k = 1.0 - exp(-40.0 * delta)  # claw swipes snap
 
 	if state == S.DODGE or state == S.FINISHER or (state == S.ABILITY and ability.get("anim", "") == "spin"):
 		pivot.rotation = piv  # spins need to be exact, not smoothed

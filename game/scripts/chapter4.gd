@@ -1334,7 +1334,7 @@ func _build_courtyard() -> void:
 	_spot("dragon", f, Vector3(0, 0, -3.2), "DRAGON", "Hold to talk to Dragon", "", 0.8,
 		func(): return stage == "arrive",
 		func(): _attack_begins(), Color(1.0, 0.6, 0.3))
-	var dragon := Plush.make_simple({"col": Color(0.3, 0.6, 0.35), "belly": Color(0.9, 0.82, 0.5), "body": Vector3(0.3, 0.32, 0.28), "head_r": 0.2, "ears": "pointy"})
+	var dragon := Plush.make_simple(main.ToyScript.KITS["dragon"]["spec"])
 	dragon.set_meta("keep", true)
 	floors[f].add_child(dragon)
 	dragon.global_position = ORIGIN[f] + Vector3(0, 0.4, -4.4)

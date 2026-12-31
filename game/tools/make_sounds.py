@@ -549,6 +549,19 @@ def make_roam():
     save("place", mix(thump(0.16, 170, 80), at(box(392, 0.25), 0.03, 0.3) * 0.25), 0.55)
 
 
+def make_dragon():
+    """Dragon: the roar of his flame (loops) and his claws sliding out."""
+    secs = 2.4
+    n = int(SR * secs)
+    flutter = 0.75 + 0.25 * lp(noise(secs), 14) / 0.12
+    body = lp(noise(secs), 520) * 2.2 + bp(noise(secs), 700, 2600) * 0.5
+    save("flame", crossfade_loop((body * np.clip(flutter, 0.3, 1.4))[:n], 0.5), 0.6, loop=True)
+    d = 0.5
+    ring = mix(sine(glide(1500, 2700, d), d) * env(d, 0.01, curve=6) * 0.25, hp(noise(d), 3500) * env(d, 0.03, curve=7) * 0.6,
+               lp(noise(d), 300) * env(d, 0.005, curve=5) * 0.8)
+    save("claws_out", ring, 0.6)
+
+
 def make_rain():
     """Free roam: a soft steady shower with single drops pattering in it (loops)."""
     secs = 7.0
@@ -571,6 +584,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "rain":
         make_rain()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "dragon":
+        make_dragon()
+        raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "roam":
         make_roam()  # only free roam's sounds
         raise SystemExit
@@ -580,4 +596,5 @@ if __name__ == "__main__":
     make_battle()
     make_loops()
     make_rain()
+    make_dragon()
     print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "sounds to", os.path.abspath(OUT))

@@ -3,7 +3,7 @@
     python3 models_src/build.py plush_parts            -> game/models/parts/plush_parts.glb
     python3 models_src/build.py plush_parts out.png iso -> a picture as well
 Each <name>.sculta file here is one .glb. Every part in it is joined from a list, so `x = [a, b]` is fine."""
-import json, pathlib, re, subprocess, sys
+import json, os, pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 name = sys.argv[1]
 code = (root / "models_src" / (name + ".sculta")).read_text()
@@ -23,8 +23,8 @@ def call(method, params):
         if m.get("id") == n: return m
 call("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "build", "version": "1"}})
 p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"); p.stdin.flush()
-out = [str(root / "game/models/parts" / (name + ".glb"))] + sys.argv[2:3]
-args = {"code": code, "scene": True, "inline": False, "strict": True, "out": out, "size": 1000}
+out = [os.environ.get("SCULTA_OUT", str(root / "game/models/parts" / (name + ".glb")))] + sys.argv[2:3]  # SCULTA_OUT: dragon_finish.py wants the raw parts somewhere of its own
+args = {"code": code, "scene": True, "inline": False, "strict": "SCULTA_OUT" not in os.environ, "out": out, "size": 1000}
 if len(sys.argv) > 3: args["view"] = sys.argv[3]
 r = call("tools/call", {"name": "eval", "arguments": args})
 for c in r.get("result", {}).get("content", [r]):
