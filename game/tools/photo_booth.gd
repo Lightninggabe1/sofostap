@@ -55,7 +55,7 @@ func _run() -> void:
 		# head and shoulders: the top of the toy, as wide as it is
 		var side: float = clampf(maxf(b.size.x, b.size.z) * 0.95, b.size.y * 0.5, b.size.y * 0.72)
 		var spec: Dictionary = toys[id].get("spec", {})
-		if b.size.y > 0.0 and (spec.get("ears", "") == "long" or not toys[id]["model"] in ["teddy", "sheep", "simple", "scan", "lambkin", "bruin", "pip"]):
+		if b.size.y > 0.0 and (spec.get("ears", "") == "long" or not toys[id]["model"] in ["teddy", "sheep", "simple", "scan", "lambkin", "bruin", "pip", "reindeer"]):
 			side = b.size.y * 0.86  # long ears: step back, or it's all ears
 		var c := b.get_center()
 		await _snap(vp, cam, Vector3(c.x, b.end.y - side * 0.47, c.z), side, Vector3(0, 0.12, 1), "res://ui/faces/%s.webp" % id)

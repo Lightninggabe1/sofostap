@@ -95,8 +95,7 @@ const KITS := {
 		"ult": {"name": "BLIZZARD", "dur": 1.4, "anim": "raise", "fx": [{"t": "aoe", "at": 0.2, "radius": 5.5, "dmg": 8.0, "stagger": 10.0, "freeze": 3.5, "ticks": 4, "interval": 0.3, "color": ICE}]},
 	},
 	"rudolph": {
-		"name": "RUDOLPH", "el": "fire", "hp": 130.0, "speed": 4.6, "scale": 1.45, "model": "simple",
-		"spec": {"col": Color(0.55, 0.36, 0.22), "belly": Color(0.86, 0.72, 0.55), "body": Vector3(0.26, 0.27, 0.24), "head_r": 0.16, "ears": "pointy", "tail": "puff", "extras": ["antlers", "red_nose"]},
+		"name": "RUDOLPH", "el": "fire", "hp": 130.0, "speed": 4.6, "scale": 1.12, "model": "reindeer", "height": 1.0,
 		"light": L_HEAVY, "heavy": H_MELEE,
 		"abilities": [
 			{"name": "BOMB", "cd": 4.0, "dur": 0.5, "anim": "throw", "fx": [{"t": "proj", "at": 0.2, "dmg": 30.0, "stagger": 40.0, "speed": 9.0, "lob": true, "radius": 2.4, "launch": 6.0, "color": FIRE, "size": 0.15}]},
@@ -549,6 +548,8 @@ func _ready() -> void:
 			model = preload("res://scripts/bruin.gd").build()
 		"pip":
 			model = preload("res://scripts/pip.gd").build()
+		"reindeer":
+			model = preload("res://scripts/reindeer.gd").build()
 		"scan":
 			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:
