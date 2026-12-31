@@ -262,6 +262,8 @@ func _ready() -> void:
 		_showcase(env("SOFO_SHOWCASE"))
 	if env("SOFO_GADGETTEST") != "":
 		_gadget_test(env("SOFO_GADGETTEST"))
+	if env("SOFO_SHEEPYTEST") != "":
+		_sheepy_test(env("SOFO_SHEEPYTEST"))
 
 
 ## The title screen (title.gd) needs none of the fighting: no toys, no HUD, no camera rig.
@@ -304,7 +306,7 @@ func _on_chapter_done(key: String, first: bool) -> void:
 
 ## A test or a link that asks for something never lands on the title screen.
 func _testing() -> bool:
-	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "LOOKSHOTS", "HITCH", "SCREENTEST", "PHOTOTEST"]:
+	for k in ["AUTOTEST", "BATTLETEST", "TOUCHTEST", "FXTEST", "CHTEST", "CH2TEST", "CH1TEST", "MISSIONTEST", "MAPTEST", "PROBE", "SHOWCASE", "GADGETTEST", "SHEEPYTEST", "LOOKSHOTS", "HITCH", "SCREENTEST", "PHOTOTEST"]:
 		if env("SOFO_" + k) != "":
 			return true
 	return false
@@ -1970,6 +1972,200 @@ func _weapon_test(folder: String) -> void:
 					hp1 += maxf(e.hp, 0.0)
 			print("WEAPON %s %-13s hits=%d dmg=%.0f u=%s look_ok=%s" % [id, ws[k]["name"], player.kit["light"].size(), hp0 - hp1,
 				player.kit["abilities"][0]["name"], player.arms[1].get_children().any(func(c): return c.name.begins_with("Weapon"))])
+
+
+## Sheepy's own four weapons, one by one (SOFO_LEVEL=shore SOFO_SHEEPYTEST=<folder>): what each does, near and far.
+func _sheepy_test(folder: String) -> void:
+	passive_enemies = true
+	await get_tree().create_timer(0.8).timeout
+	var bad := 0
+	var check := func(what: String, ok: bool) -> int:
+		print("SHEEPY %s %s" % ["ok  " if ok else "FAIL", what])
+		return 0 if ok else 1
+	var line := func(z: float, n: int) -> Array:  # n soldiers in a row at z, him at z = 3 facing them
+		clear_enemies()
+		player.global_position = Vector3(0, 0.1, 3)
+		player.velocity = Vector3.ZERO
+		player.face_yaw = 0.0
+		player.cooldowns = [0.0, 0.0]
+		camera_rig.yaw = 0.0
+		for t in toys:
+			if t != player:
+				t.global_position = Vector3(9, 0.1, 9)
+		var before := get_tree().get_nodes_in_group("enemies")
+		for j in n:
+			_spawn_enemy(Vector3((j - (n - 1) / 2.0) * 0.8, 0, z), 0)
+		var fresh := get_tree().get_nodes_in_group("enemies").filter(func(e): return not before.has(e))
+		for e in fresh:  # enough stuffing to count every hit
+			e.hp = 900.0
+		return fresh
+	var hurt := func(foes: Array) -> Array:  # how much each has lost
+		return foes.map(func(e): return (900.0 - e.hp) if is_instance_valid(e) else 900.0)
+	var sum := func(a: Array) -> float:
+		return a.reduce(func(x, y): return x + y, 0.0)
+	var side := func(name: String) -> void:  # from beside him, for the pictures
+		if not folder.begins_with("/"):
+			return
+		var cam := Camera3D.new()
+		add_child(cam)
+		cam.fov = 45.0
+		cam.global_position = player.global_position + Vector3(3.6, 1.5, 0.6)
+		cam.look_at(player.global_position + Vector3(0, 0.7, -1.3))
+		cam.make_current()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_save_shot("%s/%s.png" % [folder, name])
+		cam.queue_free()
+		camera_rig.find_children("*", "Camera3D", true, false)[0].make_current()
+
+	replace_toy("sheepy")
+	var G := preload("res://scripts/gadgets.gd")
+	var ws: Array = G.weapons("sheepy")
+	bad += check.call("he has a body of his own, with arms and ears that move", player.model.has_node("Lambkin") and player.arms.size() == 2 and player.ears.size() == 2)
+	bad += check.call("he starts with Moon Threads, his own four come first", player.weapon_i == 0 and ws.slice(0, 4).map(func(w): return w["name"]) == ["MOON THREADS", "SEAM RIPPER", "THE THIMBLE", "TRIPLE STITCH"])
+	for k in ws.size():
+		player.equip_weapon(k)
+		var held := [0, 0]
+		for i in 2:
+			for c in player.arms[i].get_children():
+				if c.name.begins_with("Weapon"):
+					held[i] += 1
+		var want := [1 if G.LOOKS[ws[k]["look"]][1] else 0, 1]
+		bad += check.call("%s is in his paws %s" % [ws[k]["name"], held], held == want and player.kit["abilities"][0]["name"] == ws[k]["ability"]["name"])
+
+	# Moon Threads: cuts up close, and its crescents reach somebody no blade could
+	player.equip_weapon(0)
+	var foes: Array = line.call(1.4, 3)
+	await get_tree().create_timer(0.3).timeout
+	for i in 4:
+		player.press("light")
+		await get_tree().create_timer(0.24).timeout
+		if i == 1:
+			await side.call("moonthreads_cut")
+	await get_tree().create_timer(0.5).timeout
+	var got: float = sum.call(hurt.call(foes))
+	bad += check.call("Moon Threads cuts up close (%.0f)" % got, got > 80.0)
+	foes = line.call(-5.0, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.press("heavy")
+	await get_tree().create_timer(0.42).timeout
+	await side.call("moonthreads_wave")
+	await get_tree().create_timer(0.8).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("a crescent flies to a soldier 8 m off (%.0f)" % got, got > 10.0)
+	foes = line.call(-3.0, 5)
+	await get_tree().create_timer(0.3).timeout
+	player.press("ability_1")
+	await get_tree().create_timer(0.45).timeout
+	await side.call("moonthreads_volley")
+	await get_tree().create_timer(0.8).timeout
+	var each: Array = hurt.call(foes)
+	bad += check.call("Crescent Volley cuts a whole row %s" % [each], each.filter(func(h): return h > 0.0).size() >= 4)
+
+	# Seam Ripper: slow and enormous
+	player.equip_weapon(1)
+	foes = line.call(0.9, 3)
+	await get_tree().create_timer(0.3).timeout
+	player.press("light")
+	await get_tree().create_timer(0.3).timeout
+	await side.call("seamripper_swing")
+	await get_tree().create_timer(0.7).timeout
+	each = hurt.call(foes)
+	bad += check.call("one Seam Ripper swing sweeps all three %s" % [each], each.all(func(h): return h >= 25.0))
+	foes = line.call(0.9, 3)
+	await get_tree().create_timer(0.3).timeout
+	player.press("heavy")
+	await get_tree().create_timer(1.6).timeout
+	each = hurt.call(foes)
+	bad += check.call("its slam hits hardest %s" % [each], each.all(func(h): return h >= 50.0))
+	foes = line.call(-3.5, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.press("ability_1")
+	await get_tree().create_timer(0.45).timeout
+	await side.call("seamripper_tear")
+	await get_tree().create_timer(0.6).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("Rip the Seam runs along the ground (%.0f)" % got, got >= 40.0)
+
+	# The Thimble: one press, one shot, one soldier
+	player.equip_weapon(2)
+	foes = line.call(-8.0, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.press("light")
+	await get_tree().create_timer(0.13).timeout
+	await side.call("thimble_shot")
+	await get_tree().create_timer(0.6).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("one press of the Thimble is one shot, 11 m away (%.0f)" % got, is_equal_approx(got, 34.0 * player.might))
+	foes = line.call(-8.0, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.press("heavy")
+	await get_tree().create_timer(1.1).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("its heavy hits like a door (%.0f)" % got, got >= 57.0)
+	foes = line.call(-1.0, 1) + []
+	for z in [-3.0, -5.0]:
+		var before := get_tree().get_nodes_in_group("enemies")
+		_spawn_enemy(Vector3(0, 0, z), 0)
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if not before.has(e):
+				e.hp = 900.0
+				foes.append(e)
+	await get_tree().create_timer(0.3).timeout
+	player.press("ability_1")
+	for n in 12:  # they shuffle about: keep them in line until it goes off
+		for i in 3:
+			foes[i].global_position = Vector3(0, 0.1, 0.8 - i * 2.5)
+		await get_tree().physics_frame
+	await get_tree().create_timer(0.08).timeout
+	await side.call("thimble_knock")
+	await get_tree().create_timer(0.6).timeout
+	each = hurt.call(foes)
+	bad += check.call("Knock Knock goes through three in a line %s" % [each], each.all(func(h): return h > 40.0))
+
+	# Triple Stitch: one press, three rounds
+	player.equip_weapon(3)
+	foes = line.call(-8.0, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.press("light")
+	await get_tree().create_timer(0.16).timeout
+	await side.call("triplestitch_burst")
+	await get_tree().create_timer(0.6).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("one squeeze of Triple Stitch is three rounds (%.0f)" % got, is_equal_approx(got, 30.0 * player.might))
+	foes = line.call(-8.0, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.press("heavy")
+	await get_tree().create_timer(1.3).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("its heavy is six (%.0f)" % got, got >= 59.0)
+	foes = line.call(-4.0, 5)
+	await get_tree().create_timer(0.3).timeout
+	player.press("ability_1")
+	await get_tree().create_timer(0.4).timeout
+	await side.call("triplestitch_running")
+	await get_tree().create_timer(0.8).timeout
+	each = hurt.call(foes)
+	bad += check.call("Running Stitch sews across the crowd %s" % [each], each.filter(func(h): return h > 0.0).size() >= 3)
+
+	# behind him, nobody is touched
+	foes = line.call(6.0, 1)
+	await get_tree().create_timer(0.3).timeout
+	player.face_yaw = 0.0
+	player.press("light")
+	await get_tree().create_timer(0.3).timeout
+	got = sum.call(hurt.call(foes))
+	bad += check.call("a soldier behind him is only hit if he turns round (%.0f)" % got, got == 0.0 or absf(wrapf(player.face_yaw, -PI, PI)) > 1.5)
+
+	# and he walks on his own legs
+	clear_enemies()
+	player.move_input = Vector2(0, -1)
+	await get_tree().create_timer(0.5).timeout
+	bad += check.call("his legs swing when he walks", player.model.get_node("Lambkin").walk > 0.5)
+	await side.call("walking")
+	player.move_input = Vector2.ZERO
+	print("SHEEPY ", "FAIL" if bad else "all ok")
+	get_tree().quit(1 if bad else 0)
 
 
 ## The gear wheel: opens and freezes time, swiping lights a slice, clicking equips it.
