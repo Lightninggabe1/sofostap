@@ -74,4 +74,4 @@ jobs:
         with:
           name: SOFOSTAP-ipa
           path: SOFOSTAP.ipa
-          retention-days: 30
+          retention-days: 3  # each copy is about 70 MB, and storage is small: 30 days of them filled it
