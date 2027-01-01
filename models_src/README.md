@@ -14,7 +14,7 @@ import it (`Godot --headless --path game --import`).
 | `folk` | the villagers, servants, soldiers and animals drawn by the hundred | `palace_life.gd` |
 | `dragon` | Dragon, shaped from his four photos: head, jaw, body, wings, tail, arms, feet and one claw | `drake.gd` |
 | `sheepy_arms.py` (its own builder) | Sheepy's Silverwake, Eventide, Duskhammer and Nightpiercer | `arsenal.gd` (metal, light, moving parts), `forms.gd` (how he fights with them) |
-| `build_foes.py` (with `foes.py`, `creatures.py`, `foekit.py`) | every enemy soldier in pieces: heads, bodies, arms, legs, tails, headgear, kit, weapons, shields. `foes_tonkinese` is the Royalists; `foes` is what the other armies still share | `trooper.gd` |
+| `build_foes.py` (with `foes.py`, `creatures.py`, `kingdoms.py`, `foekit.py`) | every enemy soldier in pieces: heads, bodies, arms, legs, tails, headgear, kit, weapons, shields. `foes_tonkinese` is the Royalists, `foes_tinselnee` Tinselnee, `foes_sary` the Sary State; `foes` is what Wilden and the beasts still share | `trooper.gd` |
 | `retro_arms.py` (same tools), wear from `wear_map.py` | Paddington's revolvers, rifle and scanner; Waddle's flipper blades, harpoon and pack | `arsenal.gd` (WORN shader), `forms.gd`, shots in `rounds.gd` |
 
 `Plush.part(parent, "name", material, position, scale)` puts a part on something. Materials named `fur`, `seam`
@@ -30,8 +30,8 @@ triangles for phones. Where his parts join is set once, in `drake.gd` (`HEAD`, `
 **Sheepy** is built whole by `python3 models_src/sheepy_finish.py` (no recipe file); `lambkin.gd` moves him. Beside his photos:
 `res://tools/sheepy_look.tscn`; his weapons close up: `res://tools/sheepy_arms_look.tscn`; every move frame by frame: `res://tools/forms_look.tscn`.
 
-**Enemies** are put together in `trooper.gd` from pieces sculpted in `foes.py` and `creatures.py`.
-`python3 models_src/build_foes.py tonkinese` builds the Royalists, `build_foes.py ""` the file the other armies still share (25 seconds each; `ONLY=tiger,royal` for a few).
+**Enemies** are put together in `trooper.gd` from pieces sculpted in `foes.py`, `creatures.py` and `kingdoms.py`. Keep `generate_lods` on in every `foes*.glb.import`: soldiers far away use the simpler shapes. Elbows and knees are bent by the shader (`bend`); `enemy.gd` `_animate` decides how far, and how each side moves.
+`python3 models_src/build_foes.py tonkinese` builds the Royalists, `build_foes.py ""` the file the other armies still share (up to 90 seconds each; `tinselnee` and `sary` work the same way; `ONLY=tiger,royal` for a few).
 An army gets its own file when its new creatures are ready: list its pieces in `ARMIES`, then add it to `FILES` in `trooper.gd`. Plan: `design/enemy-plan/`.
 `ROSTER` there holds every soldier by army and rank, composed by hand and dealt like cards, and `NAMED` the ones with a name. All of them share
 one picture (per army) and one material, about 12,000 triangles and 6 draw calls each. Look at them: `res://tools/foe_look.tscn -- out.png tonkinese0`

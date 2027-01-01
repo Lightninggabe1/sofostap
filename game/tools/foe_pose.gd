@@ -24,6 +24,12 @@ func _ready() -> void:
 		["swing: up", S.WINDUP, "swing", 0.9, 0.0], ["swing: hit", S.ATTACK, "swing", 0.1, 0.0], ["across: up", S.WINDUP, "combo", 0.9, 0.0], ["across: hit", S.ATTACK, "combo", 0.1, 0.0],
 		["lunge: back", S.WINDUP, "lunge", 0.9, 0.0], ["lunge: hit", S.ATTACK, "lunge", 0.1, 0.0], ["slam: up", S.WINDUP, "slam", 0.9, 0.0], ["slam: hit", S.ATTACK, "slam", 0.1, 0.0],
 		["bash", S.ATTACK, "bash", 0.1, 0.0], ["hit", S.HIT, "", 0.1, 0.0], ["staggered", S.STAGGERED, "", 0.4, 0.0], ["thrown", S.CHASE, "air", 0.0, 0.0]]
+	if args.size() > 3 and args[3] == "stride":  # one walk, eight moments of it, then one blow from warning to recovery
+		shots = []
+		for i in 8:
+			shots.append(["step %d" % (i + 1), S.CHASE, "", 0.0, 1.0])
+		for q in [[S.WINDUP, 0.15], [S.WINDUP, 0.35], [S.WINDUP, 0.9], [S.ATTACK, 0.05], [S.ATTACK, 0.15], [S.RECOVER, 0.05], [S.RECOVER, 0.15], [S.RECOVER, 0.4]]:
+			shots.append(["blow %.2f" % q[1], q[0], "swing", q[1], 0.0])
 	var cam := Camera3D.new()
 	add_child(cam)
 	for i in shots.size():
@@ -33,7 +39,7 @@ func _ready() -> void:
 		e.army = args[1]
 		e.size = 1.0
 		e.speed = 3.0
-		e.kind = args[3] if args.size() > 3 else "melee"
+		e.kind = args[3] if args.size() > 3 and args[3] != "stride" else "melee"
 		add_child(e)
 		e.set_physics_process(false)
 		e.set_process(false)
@@ -48,6 +54,23 @@ func _ready() -> void:
 		e.windup_time = 1.0
 		e.state_t = s[3]
 		e.velocity = Vector3(0, 0, -3.0 * s[4])
+		if args.size() > 3 and args[3] == "stride":
+			e.face_yaw = 1.2
+			e.anim_t = 0.0
+			if i < 8:
+				for k in 60 + i * 4:
+					e._animate(PI / 160.0)
+			else:  # play the blow up to this moment, a sixtieth of a second at a time
+				for q in [[S.CHASE, 0.6], [S.WINDUP, 1.0], [S.ATTACK, 0.2], [S.RECOVER, 0.5]]:
+					e.state = q[0]
+					e.state_t = 0.0
+					var until: float = s[3] if q[0] == s[1] else q[1]
+					while e.state_t < until:
+						e.state_t += 1.0 / 60.0
+						e._animate(1.0 / 60.0)
+					if q[0] == s[1]:
+						break
+			continue
 		e.anim_t = PI * 0.5
 		e.face_yaw = 0.55
 		for k in 30:

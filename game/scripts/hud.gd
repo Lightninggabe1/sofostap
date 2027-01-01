@@ -227,6 +227,8 @@ func _menu_action(a: String) -> void:
 			main.heal_squad()
 		"ult":
 			main.infinite_ult = not main.infinite_ult
+		"army":
+			main.sandbox_army = parts[1]
 		"dummy":
 			main.passive_enemies = not main.passive_enemies
 		"sound":
@@ -1341,7 +1343,10 @@ func _menu_pages() -> Array:
 		if not kits[id].get("ally", false):
 			(toys[1] as Array).append([kits[id]["name"], "toy:" + id])
 	var spawn := ["SPAWN SOLDIERS", [["3 Grunts", "spawn:grunt"], ["Sunglasses", "spawn:sunglasses"], ["Top hat", "spawn:tophat"], ["2nd-in-command", "spawn:boss"], ["2 Throwers", "spawn:ranged"], ["2 Shields", "spawn:shield"], ["Mixed squad", "spawn:mixed"]]]
-	return [["Menu", [options, archives]], ["Travel", [travel]], ["Toys", [toys]], ["Soldiers", [spawn, cheats]]]
+	var sides := ["THEIR SIDE", []]
+	for q in [["tonkinese", "Royalists"], ["tinselnee", "Tinselnee"], ["sary", "Sary State"], ["sary_hidden", "Sary in disguise"], ["wilden", "Wilden"], ["beast", "Orlov beasts"]]:
+		(sides[1] as Array).append([("> " if main.sandbox_army == q[0] else "") + q[1], "army:" + q[0]])
+	return [["Menu", [options, archives]], ["Travel", [travel]], ["Toys", [toys]], ["Soldiers", [sides, spawn, cheats]]]
 
 
 func _draw_menu(sz: Vector2) -> void:

@@ -35,13 +35,16 @@ func _ready() -> void:
 	var army := what.rstrip("0123456789")
 	var row := []
 	if army == "kinds":  # the four ways of fighting, for each army
-		for a in ["tonkinese", "tinselnee", "wilden"]:
+		for a in ["tonkinese", "tinselnee", "sary", "wilden"]:
 			for k in ["ranged", "shield"]:
 				row.append(Trooper.make(a, 0, k, 1, 0))
 		row.append(Trooper.make("tonkinese", 0, "scientist", 6, 0))
 		row.append(Trooper.make("beast", 0, "melee", 0, 0))
 	elif army == "named":  # the Tonkinese everybody knows
 		for t in ["KING GRUMBOLD IV", "CHAMPION GOLDHORN", "GUARD CAPTAIN", "THE COMMANDER", "COMMODORE CRABBE", "FIRST MATE SHELLY"]:
+			row.append(Trooper.named(t, 3))
+	elif army == "tin_named":
+		for t in ["GENERAL RIVETT", "DEMOLITION-MAJOR BRASK", "CAPTAIN BOLT", "SERGEANT COGG", "SERGEANT OVERTIME"]:
 			row.append(Trooper.named(t, 3))
 	else:
 		var rank := int(what.substr(army.length()))

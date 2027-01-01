@@ -517,6 +517,9 @@ func _hugs(folder: String) -> void:
 	await ch._t_wait(0.4)
 	await _shot(folder, "game_hug")
 	await ch._t_wait(1.5)
+	for t in ch.main.toys:  # stepping up to one friend can bring another nearer: check whoever got the hug
+		if t != ch.main.player and Stash.get_n("hugs", t.kit_id) == 1:
+			them = t
 	_ok(them != null and Stash.get_n("hugs", them.kit_id) == 1 and ch.main.player.ult >= 8.0 and ch.main.player.is_physics_processing() and them.is_physics_processing(), "a hug helps, and they carry on after it")
 
 

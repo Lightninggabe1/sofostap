@@ -76,6 +76,7 @@ var knock := Vector3.ZERO
 var strafe_dir := 1.0
 var think_t := 0.5
 var windup_time := 0.75
+var magic_out := false  # a Sary's arm has already burst this blow
 var damage := 12.0
 var speed := 2.7
 var face_yaw := 0.0
@@ -924,65 +925,88 @@ func _animate(delta: float) -> void:
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / speed, 0.0, 1.0)
 	anim_t += delta * (2.0 + 8.0 * moving)
 	model.rotation.y = face_yaw
+	var way := army.trim_suffix("_hidden")
+	if way == "tonkinese" and moving > 0.4 and is_physics_processing():  # the whole squad steps off on the same foot
+		anim_t += wrapf(Engine.get_physics_frames() * 10.0 / Engine.physics_ticks_per_second - anim_t, -PI, PI) * (1.0 - exp(-5.0 * delta))
 	# Weapon in the right paw. An arm turned +x swings forward and up; the weapon points ahead when the arm hangs.
+	# An elbow bends the forearm up, a knee bends the shin back. Everything here is only how he looks: the timing of a
+	# blow, its warning and its reach are decided elsewhere.
 	var stride := sin(anim_t) * moving
 	var breath := sin(anim_t * 0.8 + look) * 0.03
 	var piv := Vector3(-0.10 * moving, 0, 0)
-	var arm_l := Vector3(0.10 + breath + stride * 0.45, 0, -0.18)
-	var arm_r := Vector3(0.10 + breath - stride * 0.30, 0, 0.18)
+	var arm_l := Vector3(0.02 + breath + stride * 0.45, 0, -0.18)
+	var arm_r := Vector3(0.02 + breath - stride * 0.30, 0, 0.18)
+	var elbow := Vector2(0.22 + 0.30 * maxf(stride, 0.0), 0.26 + 0.25 * maxf(-stride, 0.0))
 	var leg := Vector2(-stride, stride) * 0.55  # left, right
+	var knee := Vector2(maxf(-cos(anim_t), 0.0), maxf(cos(anim_t), 0.0)) * 0.95 * moving + Vector2(0.05, 0.05)
+	leg += knee * 0.25 * moving
 	var face := Vector3(0, 0, 0)
+	var kb := 1.0  # how fast the body follows the arms
 	if unaware:
 		face.y = sin(anim_t * 0.33 + look) * 0.45 * (1.0 - moving)  # keeping an eye on things
 	else:
 		piv.x -= 0.05
 		piv.y = -0.16  # left shoulder forward, weapon ready
-		arm_r += Vector3(0.42, 0, 0.04)
-		arm_l += Vector3(0.45, 0, 0.10)
-		leg += Vector2(0.16, -0.14) * (1.0 - moving)
+		arm_r += Vector3(0.12, 0, 0.04)
+		arm_l += Vector3(0.10, 0, 0.10)
+		elbow += Vector2(0.65, 0.45)
+		leg += Vector2(0.26, -0.10) * (1.0 - moving)
+		knee += Vector2(0.24, 0.16) * (1.0 - moving)
 		face.y = 0.16
 	if kind == "shield":
-		arm_l = Vector3(0.95 + breath, 0, 0.30)
+		arm_l = Vector3(0.50 + breath, 0, 0.30)
+		elbow.x = 0.80
+	var held := arm_l
 	match state:
 		S.WINDUP:
 			var p := smoothstep(0.0, 0.7, state_t / windup_time)
-			leg += Vector2(0.18, -0.22) * p
+			leg += Vector2(0.30, -0.16) * p
+			knee += Vector2(0.34, 0.30) * p
 			match move:
 				"slam":
 					piv = Vector3(0.28 * p, 0, 0)
-					arm_l = Vector3(2.75 * p, 0, 0.12)
-					arm_r = Vector3(2.75 * p, 0, -0.12)
+					arm_l = Vector3(2.35 * p, 0, 0.12)
+					arm_r = Vector3(2.35 * p, 0, -0.12)
+					elbow = Vector2(0.85, 0.85) * p
 				"lunge", "charge":  # coiled low, weapon drawn back at the side
 					piv = Vector3(-0.20 * p, -0.75 * p, 0)
-					arm_r = Vector3(-0.75 * p, 0, 0.45)
-					arm_l = Vector3(0.95 * p, 0, 0.10)
+					arm_r = Vector3(-0.95 * p, 0, 0.45)
+					arm_l = Vector3(0.75 * p, 0, 0.10)
+					elbow = Vector2(0.45, 1.25) * p
 				"bash":
 					piv = Vector3(-0.12 * p, 0.55 * p, 0)
 				_:  # up over the shoulder; every other blow comes across instead
 					if swings_left % 2 == 0:
 						piv = Vector3(0.05 * p, -0.70 * p, 0)
-						arm_r = Vector3(1.75 * p, 0, 1.15 * p)
+						arm_r = Vector3(1.35 * p, 0, 1.15 * p)
+						elbow.y = 0.95 * p
 					else:
 						piv = Vector3(0.20 * p, -0.35 * p, 0)
-						arm_r = Vector3(2.65 * p, 0, 0.12)
-					arm_l = Vector3(0.75 * p, 0, -0.10) if kind != "shield" else arm_l
+						arm_r = Vector3(2.20 * p, 0, 0.12)
+						elbow.y = 1.05 * p
+					arm_l = Vector3(0.45 * p, 0, -0.10)
+					elbow.x = 0.75
 		S.ATTACK:
-			leg = Vector2(0.50, -0.45)
+			leg = Vector2(0.72, -0.45)
+			knee = Vector2(0.72, 0.12)
+			elbow = Vector2(0.75, 0.06)
 			match move:
 				"slam":
 					piv = Vector3(-0.50, 0, 0)
 					arm_l = Vector3(0.55, 0, 0.15)
 					arm_r = Vector3(0.55, 0, -0.15)
+					elbow = Vector2(0.10, 0.10)
 				"lunge", "charge":
 					piv = Vector3(-0.38, 0.55, 0)
 					arm_r = Vector3(0.95, 0, -0.10)
-					arm_l = Vector3(-0.45, 0, -0.35)
+					arm_l = Vector3(-0.60, 0, -0.35)
 				"bash":
 					piv = Vector3(-0.28, -0.60, 0)
 				"volley":  # one arm, three throws
 					var q := fposmod(state_t - 0.08, 0.16) / 0.16
 					piv = Vector3(-0.22, 0.25, 0)
-					arm_r = Vector3(lerpf(0.7, 2.5, q), 0, 0.10)
+					arm_r = Vector3(lerpf(0.7, 2.1, q), 0, 0.10)
+					elbow.y = lerpf(0.05, 1.1, q)
 					k = 1.0 - exp(-38.0 * delta)
 				_:
 					if swings_left % 2 == 0:
@@ -991,49 +1015,169 @@ func _animate(delta: float) -> void:
 					else:
 						piv = Vector3(-0.42, 0.28, 0)
 						arm_r = Vector3(0.40, 0, -0.10)
-					arm_l = Vector3(-0.35, 0, -0.40) if kind != "shield" else arm_l
+					arm_l = Vector3(-0.50, 0, -0.40)
 		S.HIT:
 			piv = Vector3(0.40, 0.25, 0)
 			face = Vector3(0.35, 0.2, 0)
-			arm_l = Vector3(0.6, 0, -0.6)
-			arm_r = Vector3(0.5, 0, 0.6)
+			arm_l = Vector3(0.35, 0, -0.6)
+			arm_r = Vector3(0.25, 0, 0.6)
+			elbow = Vector2(0.80, 0.70)
+			leg = Vector2(0.35, -0.10)
+			knee = Vector2(0.50, 0.45)
 		S.STAGGERED:
 			piv = Vector3(-0.22 + sin(state_t * 5.0) * 0.07, 0, sin(state_t * 3.1) * 0.13)
 			face = Vector3(-0.45, sin(state_t * 2.3) * 0.2, 0)
-			arm_l = Vector3(0.15, 0, -0.25)
-			arm_r = Vector3(0.10, 0, 0.25)
-			leg = Vector2(0.25, -0.22)
+			arm_l = Vector3(0.10, 0, -0.25)
+			arm_r = Vector3(0.05, 0, 0.25)
+			elbow = Vector2(0.20, 0.20)
+			leg = Vector2(0.55, 0.10)
+			knee = Vector2(0.75 + sin(state_t * 5.0) * 0.08, 0.60)
 		S.FINISHED:
 			piv = Vector3(0.3, 0, 0)
 			face = Vector3(0.3, 0, 0)
+			knee = Vector2(0.4, 0.4)
 		S.CHASE:
 			if guard_t > 0.0:  # weapon up across the body, forearm behind it
 				piv = Vector3(-0.08, -0.25, 0)
-				arm_r = Vector3(1.45, 0, -0.35)
-				arm_l = Vector3(1.30, 0, 0.45)
+				arm_r = Vector3(0.80, 0, -0.35)
+				arm_l = Vector3(0.70, 0, 0.45)
+				elbow = Vector2(1.10, 1.05)
+				knee += Vector2(0.15, 0.15)
 		S.BLAST:
 			var p2 := minf(state_t / 1.1, 1.0)
 			piv = Vector3(0.3 * p2, 0, 0) if state_t < 1.1 else Vector3(-0.5, 0, 0)
-			arm_l = Vector3(2.7 * p2, 0, -0.45) if state_t < 1.1 else Vector3(0.5, 0, -0.8)
-			arm_r = Vector3(2.7 * p2, 0, 0.45) if state_t < 1.1 else Vector3(0.5, 0, 0.8)
+			arm_l = Vector3(2.4 * p2, 0, -0.45) if state_t < 1.1 else Vector3(0.5, 0, -0.8)
+			arm_r = Vector3(2.4 * p2, 0, 0.45) if state_t < 1.1 else Vector3(0.5, 0, 0.8)
+			elbow = Vector2(0.6, 0.6) * p2 if state_t < 1.1 else Vector2(0.05, 0.05)
+			knee = Vector2(0.35, 0.35)
+			leg = Vector2(0.18, 0.18)
+	if kind == "shield" and state in [S.WINDUP, S.ATTACK] and move != "slam":
+		arm_l = held
+		elbow.x = 0.80
+	match way:
+		"tonkinese":  # drilled: upright, one exact shape after another, straight back to guard
+			k = maxf(k, 1.0 - exp(-26.0 * delta))
+			var free := kind != "shield"
+			match state:
+				S.CHASE, S.RECOVER:
+					if guard_t <= 0.0:
+						piv = Vector3(-0.02, 0.0 if unaware else -0.10, 0)
+						leg = Vector2(-stride, stride) * 0.50 + Vector2(maxf(-cos(anim_t), 0.0), maxf(cos(anim_t), 0.0)) * 0.30 * moving  # knees up, like a parade
+						knee = Vector2(maxf(-cos(anim_t), 0.0), maxf(cos(anim_t), 0.0)) * 0.95 * moving + Vector2(0.02, 0.02)
+						arm_r = Vector3(0.10, 0, 0.10) if unaware else Vector3(0.28 + breath * 0.4, 0, 0.06)
+						elbow.y = 1.25 if moving > 0.1 or not unaware else 0.10  # blade upright against the shoulder
+						if free:
+							arm_l = Vector3(stride * 0.62, 0, -0.10)
+							elbow.x = 0.06
+							if not unaware and moving < 0.3:  # the free hand behind his back
+								arm_l = Vector3(-0.55, 0, 0.16)
+								elbow.x = 0.95
+								leg = Vector2(0.20, -0.16)
+								knee = Vector2(0.20, 0.04)
+				S.WINDUP:
+					var p3 := smoothstep(0.0, 0.40, state_t / windup_time)  # there early, then perfectly still
+					if move not in ["slam", "bash", "volley"]:
+						if free:
+							arm_l = Vector3(-0.55, 0, 0.16)
+							elbow.x = 0.95
+						leg = Vector2(0.22, -0.22) * p3
+						knee = Vector2(0.30, 0.22) * p3
+						if move in ["lunge", "charge"]:  # point level at you, hand back by the ear
+							piv = Vector3(0.04, -0.60, 0) * p3
+							arm_r = Vector3(-0.70, 0, 0.30) * p3
+							elbow.y = 1.55 * p3
+						elif swings_left % 2 == 0:
+							piv = Vector3(0.0, -0.45, 0) * p3
+							arm_r = Vector3(1.10, 0, 0.75) * p3
+							elbow.y = 1.30 * p3
+						else:
+							piv = Vector3(0.06, -0.20, 0) * p3
+							arm_r = Vector3(2.45, 0, 0.05) * p3
+							elbow.y = 0.50 * p3
+				S.ATTACK:
+					if move not in ["slam", "bash", "volley"]:
+						if free:
+							arm_l = Vector3(-0.55, 0, 0.16)
+							elbow.x = 0.95
+						piv = Vector3(-0.14, 0.40, 0)
+						leg = Vector2(0.95, -0.62)
+						knee = Vector2(1.00, 0.02)
+						elbow.y = 0.02
+						arm_r = Vector3(1.28, 0, -0.10) if move in ["lunge", "charge"] else Vector3(1.05, 0, -0.45) if swings_left % 2 == 0 else Vector3(0.75, 0, -0.05)
+		"sary":  # the magic has the arm, and the arm has him
+			kb = 0.45
+			face = Vector3(-piv.x * 0.4, 0, 0)  # his eyes never leave you
+			var fit := sin(anim_t * 3.7 + look) * sin(anim_t * 9.1) * 0.10
+			var glow := 0.55 + 0.25 * sin(anim_t * 1.3 + look)
+			match state:
+				S.CHASE:
+					if guard_t <= 0.0:  # hauled along by it, the rest of him hanging
+						arm_r = Vector3(0.10 if unaware else 0.75, 0, 0.05) + Vector3(fit, 0, fit)
+						elbow.y = 0.20 if unaware else 0.42 + fit
+						piv += Vector3(-0.14, 0.20, 0.06)
+						arm_l = Vector3(-0.15 + stride * 0.25, 0, -0.12) if kind != "shield" else arm_l
+						elbow.x = 0.08 if kind != "shield" else 0.80
+						knee += Vector2(0.18, 0.18)
+				S.WINDUP:
+					var p4 := clampf(state_t / windup_time, 0.0, 1.0)
+					glow = 0.6 + 0.9 * p4 * p4
+					arm_r += Vector3(fit, 0, fit) * (1.0 + p4)
+					if kind != "shield" and move != "slam":
+						arm_l = Vector3(-0.25, 0, -0.20)
+						elbow.x = 0.10
+				S.ATTACK:
+					glow = 1.6
+					kb = 0.28
+					k = maxf(k, 1.0 - exp(-34.0 * delta))
+					leg = Vector2(0.50, -0.70)
+					knee = Vector2(0.55, 0.50)
+				S.RECOVER:  # it lets go of him
+					glow = 0.25
+					piv = Vector3(-0.30, 0.10, 0.08)
+					face = Vector3(-0.35, 0, 0)
+					arm_r = Vector3(0.20, 0, 0.08)
+					arm_l = Vector3(0.20, 0, -0.08) if kind != "shield" else arm_l
+					elbow = Vector2(0.06 if kind != "shield" else 0.80, 0.06)
+					knee = Vector2(0.45, 0.40)
+					leg = Vector2(0.30, 0.05)
+			skin.lamp_power = lerpf(skin.lamp_power, glow, 1.0 - exp(-12.0 * delta))
+			if state == S.ATTACK and not magic_out and is_physics_processing():
+				FX.puff((arms[1] as Node3D).global_transform * Vector3(0, -0.30, -0.10), Color(0.60, 1.0, 0.16), 9, 0.04)
+			magic_out = state == S.ATTACK
+		"tinselnee":  # low and flowing, hands always circling
+			if not unaware and state in [S.CHASE, S.RECOVER, S.WINDUP]:
+				var low := 1.0 - moving * 0.6
+				leg += Vector2(0.30, 0.06) * low
+				knee += Vector2(0.45, 0.40) * low
+				if state != S.WINDUP:
+					piv.z += sin(anim_t * 0.7 + look) * 0.07
+					if guard_t <= 0.0 and kind != "shield":
+						arm_l += Vector3(0.25 + sin(anim_t * 0.9 + look) * 0.28, 0, cos(anim_t * 0.9 + look) * 0.22)
+						arm_r += Vector3(sin(anim_t * 0.9 + look + 2.4) * 0.20, 0, cos(anim_t * 0.9 + look + 2.4) * 0.16)
 	if airborne:
 		piv = Vector3(sin(air_t * 9.0) * 0.7 + 0.4, 0, 0.3)
-		arm_l = Vector3(1.6, 0, -0.9)
-		arm_r = Vector3(1.4, 0, 0.9)
-		leg = Vector2(0.7, 0.2)
+		arm_l = Vector3(1.3, 0, -0.9)
+		arm_r = Vector3(1.1, 0, 0.9)
+		elbow = Vector2(0.5, 0.6)
+		leg = Vector2(0.9, 0.35)
+		knee = Vector2(0.9, 0.6)
 	elif frozen_t > 0.0:
 		return  # frozen solid: hold the pose
 	if panic_t > 0.0 and state == S.CHASE:
 		piv.z = sin(anim_t * 3.0) * 0.15
-	pivot.rotation = pivot.rotation.lerp(piv, k)
-	pivot.position.y = 0.35 - absf(stride) * 0.028
+	pivot.rotation = pivot.rotation.lerp(piv, k * kb)
 	(arms[0] as Node3D).rotation = (arms[0] as Node3D).rotation.lerp(arm_l, k)
 	(arms[1] as Node3D).rotation = (arms[1] as Node3D).rotation.lerp(arm_r, k)
 	head.rotation = head.rotation.lerp(face - Vector3(piv.x * 0.6, piv.y * 0.6, 0), k * 0.6)
-	# the feet stay under him while the body leans and turns
+	skin.bend = skin.bend.lerp(Vector4(elbow.x, elbow.y, knee.x, knee.y), k)
+	# the feet stay under him while the body leans and turns, and he sinks as his knees bend so they stay on the ground
 	var lean := 0.0 if airborne else pivot.rotation.x
+	var reach := 0.0
 	for i in 2:
 		(legs[i] as Node3D).rotation = (legs[i] as Node3D).rotation.lerp(Vector3(leg[i] - lean, 0, 0), k)
+		var hip := (legs[i] as Node3D).rotation.x + lean
+		reach = maxf(reach, 0.175 * cos(hip) + 0.190 * cos(hip - skin.bend[i + 2]))
+	pivot.position.y = 0.35 - (0.0 if airborne else (0.365 - reach) * float(model.get_meta("tall", 1.0)))
 
 
 # ---------- stealth ----------
