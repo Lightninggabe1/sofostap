@@ -234,6 +234,7 @@ func apply() -> void:
 		sky_mat.set_shader_parameter("grey", maxf(cloud, 0.5 * gloom))
 		sky_mat.set_shader_parameter("night", n * (1.0 - gloom))  # no stars and no moon through it
 	sun.visible = not indoors
+	CastleKit.hour(smoothstep(0.35, 0.9, maxf(n, cloud * 0.55)), low.lerp(top, 0.4))
 	if indoors:
 		env.ambient_light_color = Color(1.0, 0.86, 0.7)
 		env.ambient_light_energy = 0.75

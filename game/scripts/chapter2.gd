@@ -1285,51 +1285,20 @@ func _build_env() -> void:
 	add_child(sun)
 	sun.look_at_from_position(Vector3(-14, 9, -30), Vector3.ZERO)
 
-func _crenellated_wall(f: String, a: Vector2, b: Vector2, stone: Material, h := 6.0) -> void:
-	var c := (a + b) * 0.5
-	var len := (b - a).length()
-	var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
-	_box(f, Vector3(len + 1.2, h, 1.2) if horizontal else Vector3(1.2, h, len + 1.2), Vector3(c.x, h * 0.5, c.y), stone)
-	var n := int(len / 1.6)
-	for i in n + 1:
-		var t := float(i) / maxf(n, 1)
-		var p := a.lerp(b, t)
-		_box(f, Vector3(0.8, 0.7, 1.3), Vector3(p.x, h + 0.35, p.y), stone, false)
-
-func _tower(f: String, at: Vector2, r: float, h: float, stone: Material, roof: Material) -> void:
-	_cyl(f, r, r * 1.08, h, Vector3(at.x, h * 0.5, at.y), stone, 14)
-	_cyl(f, 0.0, r * 1.3, r * 2.0, Vector3(at.x, h + r, at.y), roof, 14, false)
-
 func _build_castle() -> void:
 	var f := "castle"
-	var stone := Perf.surface("ashlar", Color(0.66, 0.6, 0.52), 0.9)
-	var roof := Plush.fabric(Color(0.55, 0.22, 0.18))
-	_box(f, Vector3(40, 0.04, 40), Vector3(0, 0.02, 0), Perf.surface("cobble", Color(0.68, 0.63, 0.56), 0.9), false)
-	# curtain walls, a gap for the gate in the north wall
-	_crenellated_wall(f, Vector2(-20, -20), Vector2(-3.4, -20), stone)
-	_crenellated_wall(f, Vector2(3.4, -20), Vector2(20, -20), stone)
-	_crenellated_wall(f, Vector2(-20, 20), Vector2(20, 20), stone)
-	_crenellated_wall(f, Vector2(-20, -20), Vector2(-20, 20), stone)
-	_crenellated_wall(f, Vector2(20, -20), Vector2(20, 20), stone)
-	for c in [Vector2(-20, -20), Vector2(20, -20), Vector2(-20, 20), Vector2(20, 20)]:
-		_tower(f, c, 2.4, 8.5, stone, roof)
-	# the gatehouse, portcullis raised
-	for side in [-1.0, 1.0]:
-		_box(f, Vector3(3.0, 9.0, 4.0), Vector3(side * 4.9, 4.5, -20), stone)
-	_box(f, Vector3(12.8, 2.2, 4.0), Vector3(0, 8.0, -20), stone)
+	_box(f, Vector3(40, 0.04, 40), Vector3(0, 0.02, 0), Perf.surface("cobble", Color(0.6, 0.53, 0.44), 0.95), false)
+	preload("res://scripts/castle_quincer.gd").new(self, f).build()
+	# the portcullis, raised
 	var iron := _mat(Color(0.2, 0.2, 0.22), 0.5, 0.7)
 	for x in range(-3, 4):
-		_box(f, Vector3(0.12, 2.0, 0.12), Vector3(x * 0.95, 6.0, -21.6), iron, false)
-	_box(f, Vector3(6.6, 0.14, 0.14), Vector3(0, 5.2, -21.6), iron, false)
-	_sign(f, "QUINCER", Vector3(0, 7.9, -22.05), PI, Color(1.0, 0.85, 0.5), 80)
+		_box(f, Vector3(0.12, 2.0, 0.12), Vector3(x * 0.9, 5.6, -21.2), iron, false)
+	_box(f, Vector3(6.0, 0.14, 0.14), Vector3(0, 4.9, -21.2), iron, false)
+	_sign(f, "QUINCER", Vector3(0, 7.5, -22.45), PI, Color(1.0, 0.85, 0.5), 110)
+	for x in [-13.6, 13.6]:
+		_banner(f, Vector3(x, 4.2, -20.95), QUINCER)
 	for x in [-10.0, 10.0]:
-		_banner(f, Vector3(x, 4.2, -20.65), QUINCER)
-		_banner(f, Vector3(x, 4.2, 20.65), QUINCER)
-	# the great hall at the back, and the king's feast out in the courtyard
-	_box(f, Vector3(18, 7, 6), Vector3(0, 3.5, 16.5), stone)
-	var hall_roof := _cyl(f, 0.0, 9.5, 4.0, Vector3(0, 9.0, 16.5), roof, 4, false)
-	hall_roof.rotation.y = PI * 0.25
-	_box(f, Vector3(3.0, 3.6, 0.2), Vector3(0, 1.8, 13.4), _mat(Color(0.35, 0.22, 0.12)), false)
+		_banner(f, Vector3(x, 7.5, 19.5), QUINCER)
 	var wood := Perf.surface("planks", Color(0.55, 0.38, 0.24), 0.7)
 	for side in [-1.0, 1.0]:
 		_box(f, Vector3(1.2, 0.8, 7.0), Vector3(side * 4.0, 0.4, 7.0), wood)
@@ -1578,6 +1547,8 @@ func _build_valley() -> void:
 		var h := rng.randf_range(25.0, 55.0) * (1.4 if at.z < -150 else 1.0)
 		var rad := rng.randf_range(28.0, 42.0)
 		# the near hills are grassy; the big range to the north is bare rock with snow on top
+		if at.z > 20.0 and absf(at.x) < 125.0:
+			continue  # the castle and its city stand here
 		var far := at.z < -150
 		var look := Perf.surface("rock", Color(0.52, 0.5, 0.48), 0.95) if far else Perf.surface("grass", hill_cols[i % 3] * 1.25, 0.95)
 		_peak(f, at + Vector3(0, -1.0, 0), rad, h, look, i)
@@ -1708,7 +1679,7 @@ func _clutter() -> void:
 		["castle", Rect2(-19, -19, 38, 38), 0.0, "yard", false, 4.0, 0.6],
 		["castle", Rect2(-68, -30, 42, 52), 0.0, "market", false, 0.0, 0.7],
 		["castle", Rect2(26, -24, 40, 76), 0.0, "veg", false],
-		["castle", Rect2(-20, 24, 40, 30), 0.0, "stable", false],
+		["castle", Rect2(-64, 28, 42, 26), 0.0, "stable", false],
 		["castle", Rect2(-62, -100, 50, 72), 0.0, "road", false, 0.0, 0.4],
 		["castle", Rect2(8, -100, 52, 72), 0.0, "road", false, 0.0, 0.4],
 		["camp", Rect2(-62, -140, 56, 46), 0.0, "training", false, 0.0, 0.9],
