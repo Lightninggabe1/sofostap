@@ -133,7 +133,7 @@ func _dress_courtyard() -> void:
 	var L := PalaceLife.new(self)
 	var c := Vector3(0, 0, -5.0)
 	L.bit(F, "cyl", c + Vector3(0, 0.3, 0), STONE, Vector3(4.2, 0.6, 4.2))
-	L.bit(F, "cyl", c + Vector3(0, 0.57, 0), Color(0.32, 0.55, 0.68), Vector3(3.7, 0.06, 3.7), 0.0, 0.3)
+	L.bit(F, "cyl", c + Vector3(0, 0.6, 0), Color(0.32, 0.55, 0.68), Vector3(3.7, 0.06, 3.7), 0.0, 0.3)
 	L.bit(F, "cyl", c + Vector3(0, 1.0, 0), STONE_DK, Vector3(0.5, 1.4, 0.5))
 	L.bit(F, "cyl", c + Vector3(0, 1.7, 0), STONE, Vector3(1.7, 0.16, 1.7))
 	L.bit(F, "ball", c + Vector3(0, 1.98, 0), CHEESE, Vector3(0.9, 0.5, 0.9), 0.0, 0.3)  # King Aldwyn chose the design himself: a cheese

@@ -4,7 +4,7 @@ extends Node
 
 
 func run(main: Node, folder: String) -> void:
-	for i in 150:
+	for i in int(OS.get_environment("SOFO_WAIT")) if OS.get_environment("SOFO_WAIT") != "" else 150:
 		await get_tree().process_frame
 	if OS.get_environment("SOFO_AT") == "tunnel":  # Chapter 1, just inside the bank's tunnel
 		await main.mission._enter_tunnel()
@@ -31,6 +31,8 @@ func run(main: Node, folder: String) -> void:
 	print("PERF %s %.2fms draws=%d (most %d) tris=%dk foes=%d toys=%d" % [main.level, ms, draws, worst, tris, get_tree().get_nodes_in_group("enemies").size(), main.toys.size()])
 	if OS.get_environment("SOFO_OWNERS") != "":
 		owners(main)
+	if OS.get_environment("SOFO_PARTS") != "":
+		await parts(main)
 	get_tree().quit()
 
 
@@ -58,6 +60,15 @@ func owners(main: Node) -> void:
 		while a != null and a != main:
 			if a.get_script() != null:
 				who = a.get_script().resource_path.get_file() + " > " + who
+				var mt: Material = g.material_override
+				if mt == null and g is MeshInstance3D and g.mesh:
+					mt = g.mesh.surface_get_material(0)
+				if mt:
+					who += " [%s%s]" % [mt.get_class().left(8), " " + str(mt.get_meta("kind", mt.get_meta("paint", "")))]
+					if mt is BaseMaterial3D and mt.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+						who += " see-through"
+				if g.has_meta("keep") or g.get_parent().has_meta("keep"):
+					who += " keep"
 				break
 			if a.scene_file_path != "":
 				who = a.scene_file_path.get_file()
@@ -66,5 +77,58 @@ func owners(main: Node) -> void:
 		by[who] = by.get(who, 0) + k
 	var names := by.keys()
 	names.sort_custom(func(x, y): return by[x] > by[y])
-	for w in names.slice(0, 16):
+	for w in names.slice(0, 24):
 		print("OWNER %4d  %s" % [by[w], w])
+
+
+## What each effect costs: turns one off at a time and times the frames without it.
+func parts(main: Node) -> void:
+	var env: Environment = null
+	for w in main.find_children("*", "WorldEnvironment", true, false):
+		env = w.environment
+	var suns := main.find_children("*", "DirectionalLight3D", true, false)
+	var lamps := main.find_children("*", "OmniLight3D", true, false) + main.find_children("*", "SpotLight3D", true, false)
+	var crowds := main.find_children("*", "MultiMeshInstance3D", true, false)
+	var puffs := main.find_children("*", "GPUParticles3D", true, false) + main.find_children("*", "CPUParticles3D", true, false)
+	var canvas := main.find_children("*", "CanvasLayer", true, false)
+	var vp := get_viewport()
+	print("PARTS lamps=%d crowds=%d puffs=%d scale=%.2f msaa=%d" % [lamps.size(), crowds.size(), puffs.size(), vp.scaling_3d_scale, vp.msaa_3d])
+	print("PART everything %.2f" % await _ms())
+	var was_sun := suns.map(func(l): return l.shadow_enabled)
+	for l in suns: l.shadow_enabled = false
+	print("PART no sun shadow %.2f" % await _ms())
+	for i in suns.size(): suns[i].shadow_enabled = was_sun[i]
+	await _without(lamps, "no lamps")
+	await _without(crowds, "no grass and crowds")
+	await _without(puffs, "no particles")
+	await _without(canvas, "no buttons or text")
+	if env:
+		for what in ["glow_enabled", "fog_enabled", "adjustment_enabled"]:
+			var was = env.get(what)
+			env.set(what, false)
+			print("PART no %s (was %s) %.2f" % [what, was, await _ms()])
+			env.set(what, was)
+	var aa := vp.msaa_3d
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	print("PART no msaa %.2f" % await _ms())
+	vp.msaa_3d = aa
+	vp.disable_3d = true
+	print("PART no 3D at all %.2f" % await _ms())
+	vp.disable_3d = false
+
+
+func _without(things: Array, what: String) -> void:
+	var was := things.map(func(t): return t.visible)
+	for t in things: t.visible = false
+	print("PART %s %.2f" % [what, await _ms()])
+	for i in things.size():
+		if is_instance_valid(things[i]): things[i].visible = was[i]
+
+
+func _ms() -> float:
+	for i in 8:
+		await get_tree().process_frame
+	var t := Time.get_ticks_usec()
+	for i in 60:
+		await get_tree().process_frame
+	return (Time.get_ticks_usec() - t) / 60000.0

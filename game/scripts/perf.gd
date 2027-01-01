@@ -130,12 +130,16 @@ static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
 			_flat_add(flat, at, m.mesh, xf, m.material_override)
 			gone.append(m)
 			continue
-		var key := [m.material_override, at]
+		var paint: bool = m.material_override.has_meta("paint")
+		var key := [_painted(m.material_override) if paint else m.material_override, at]
 		var st: SurfaceTool = groups.get(key)
 		if st == null:
 			st = SurfaceTool.new()
 			groups[key] = st
-		st.append_from(m.mesh, 0, xf)
+		if paint:
+			_paint_add(st, m.mesh, xf, m.material_override)
+		else:
+			st.append_from(m.mesh, 0, xf)
 		gone.append(m)
 	for at in flat:
 		var out := MeshInstance3D.new()
@@ -177,6 +181,9 @@ static func surface(kind: String, col: Color, rough := 0.9) -> Material:
 	var metres: float = {"tiles": 3.2, "carpet": 1.5, "planks": 4.0, "panels": 2.4, "concrete": 4.0, "asphalt": 5.0, "rock": 3.0, "grass": 6.0, "sand": 5.0, "dirt": 5.0, "cobble": 3.0, "rooftiles": 2.2, "bricks": 1.6, "plaster": 3.0}.get(kind, 3.0)
 	m.uv1_scale = Vector3.ONE / metres
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.set_meta("dye", col)
+	m.set_meta("paint", [kind, "plain", snappedf(rough, 0.01)])
+	m.set_meta("shine", rough)
 	_mats[key] = m
 	return m
 
@@ -379,6 +386,7 @@ uniform float inv_metres = 0.33;
 uniform float detail = 0.7;
 uniform float wet = 0.0;
 uniform bool use_normal = true;
+uniform bool painted = false;  // joined pieces of many colours: the tint and the shine come with the mesh
 uniform bool wide = false;  // open ground: break up the repeats
 uniform sampler2D tex_a : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_n : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -390,10 +398,18 @@ global uniform vec4 sun_rect;
 global uniform vec4 sun_shade;
 varying vec3 wpos;
 varying vec3 wnrm;
+varying vec4 look;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	look = vec4(tint.rgb, rough);
+	if (painted) {
+		look = COLOR;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		look.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+#endif
+	}
 }
 
 void fragment() {
@@ -426,16 +442,16 @@ void fragment() {
 		grain *= mix(1.0, 0.25, smoothstep(12.0, 60.0, d));
 		a = mix(a, a * (0.55 + big.g * 0.9), 0.6);
 	}
-	vec3 col = tint.rgb * mix(vec3(1.0), a, grain);
+	vec3 col = look.rgb * mix(vec3(1.0), a, grain);
 	if (wide) {
 		float roll = sin(wpos.x * 0.047 + sin(wpos.z * 0.031) * 2.1) * sin(wpos.z * 0.053 + 1.7);
 		col *= vec3(1.0 + 0.09 * roll, 1.0 + 0.05 * roll, 1.0 - 0.05 * roll);
 	}
-	float r = rough;
+	float r = look.a;
 	vec3 n = wnrm;
 	if (use_normal) {
 		vec3 nt = texture(tex_n, uv).rgb;
-		r = clamp(rough * mix(1.0, nt.b * 2.0, 0.45), 0.04, 1.0);  // the shine varies, but gently
+		r = clamp(look.a * mix(1.0, nt.b * 2.0, 0.45), 0.04, 1.0);  // the shine varies, but gently
 		vec2 d = nt.rg * 2.0 - 1.0;
 		n = normalize(wnrm + (t * d.x + b * d.y) * 0.55);
 	}
@@ -493,7 +509,43 @@ static func real(kind: String, col: Color, rough := 0.8, wet := -1.0) -> ShaderM
 	if w > 0.0:
 		m.set_shader_parameter("puddles", _puddle_tex())
 	m.set_meta("tint", col)
+	m.set_meta("dye", col)
+	m.set_meta("paint", [kind, w, lite])
+	m.set_meta("shine", rough)
 	return m
+
+
+## One material for a whole kind of surface, whatever its colours: joined pieces carry those in the mesh. Each tint of
+## plaster or stone used to be a draw call of its own in every part of a level.
+static func _painted(m: Material) -> Material:
+	var key := ["painted", m.get_meta("paint")]
+	if not _mats.has(key):
+		var p: Material = m.duplicate()
+		if p is ShaderMaterial:
+			p.set_shader_parameter("painted", true)
+		else:
+			p.albedo_color = Color.WHITE
+			p.vertex_color_use_as_albedo = true
+			p.vertex_color_is_srgb = true
+		_mats[key] = p
+	return _mats[key]
+
+
+static func _paint_add(st: SurfaceTool, mesh: Mesh, xf: Transform3D, m: Material) -> void:
+	var src := mesh.surface_get_arrays(0)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_INDEX]:
+		arr[k] = src[k]
+	var col: Color = m.get_meta("dye")
+	col.a = m.get_meta("shine")
+	var cs := PackedColorArray()
+	cs.resize((src[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	cs.fill(col)
+	arr[Mesh.ARRAY_COLOR] = cs
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	st.append_from(am, 0, xf)
 
 
 ## Kenney's castle kit paints every piece from one small palette. This keeps those colours
