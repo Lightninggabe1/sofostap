@@ -1318,50 +1318,7 @@ func _hourglass(pos: Vector3, s: float) -> void:
 	root.scale = Vector3.ONE * s
 	root.rotation.y = randf() * TAU
 	add_child(root)
-	var brass := _mat(Color(0.75, 0.55, 0.2), 0.35, 0.85)
-	var glass := _mat(Color(0.85, 1.0, 0.95, 0.18), 0.05)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.rim_enabled = true
-	glass.rim = 1.0
-	var powder := _glow(Color(0.2, 1.0, 0.5), 2.6)
-	for spec in [[0.0, 0.03], [0.56, 0.03]]:
-		var d := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.2
-		cyl.bottom_radius = 0.2
-		cyl.height = spec[1]
-		d.mesh = cyl
-		d.material_override = brass
-		d.position.y = spec[0] + 0.015
-		root.add_child(d)
-	for half in [[0.17, 0.0, 0.03], [0.0, 0.17, 0.3]]:  # top radius, bottom radius, y
-		var g := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = maxf(half[0], 0.025)
-		cone.bottom_radius = maxf(half[1], 0.025)
-		cone.height = 0.27
-		g.mesh = cone
-		g.material_override = glass
-		g.position.y = half[2] + 0.135
-		root.add_child(g)
-	var top := MeshInstance3D.new()
-	var tc := CylinderMesh.new()
-	tc.top_radius = 0.12
-	tc.bottom_radius = 0.02
-	tc.height = 0.12
-	top.mesh = tc
-	top.material_override = powder
-	top.position.y = 0.4
-	root.add_child(top)
-	var pile := MeshInstance3D.new()
-	var pc := CylinderMesh.new()
-	pc.top_radius = 0.02
-	pc.bottom_radius = 0.14
-	pc.height = 0.1
-	pile.mesh = pc
-	pile.material_override = powder
-	pile.position.y = 0.08
-	root.add_child(pile)
+	Bank.stand(root, "hourglass", true)
 
 
 func _build_props() -> void:

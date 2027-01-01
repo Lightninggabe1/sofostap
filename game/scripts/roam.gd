@@ -192,6 +192,7 @@ func build() -> void:
 	lap("_brew_corner")
 	_lanterns()
 	lap("_lanterns")
+	Solids.add(self, floors)
 	Perf.merge_static(floors[F], 128.0, true)
 	lap("Perf.merge_static")
 	_grow_nature()

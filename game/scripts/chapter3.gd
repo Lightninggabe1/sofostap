@@ -90,6 +90,7 @@ func build() -> void:
 	_build_ship()
 	_build_rocks()
 	_build_fort()
+	Solids.add(self, floors)
 	for f in floors:
 		Perf.merge_static(floors[f])
 	_make_fade()

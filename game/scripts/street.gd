@@ -8,6 +8,7 @@ static var _shader: Shader
 
 const CODE := """
 shader_type spatial;
+//SCREEN
 uniform vec3 paint : source_color = vec3(0.3);
 uniform vec3 sky : source_color = vec3(0.30, 0.34, 0.52);
 uniform sampler2D grain : source_color, filter_linear_mipmap, repeat_enable;
@@ -24,20 +25,20 @@ void fragment() {
 	float rough = UV.x;
 	float glow = max(UV.y - 2.0, 0.0);
 	if (COLOR.a > 0.75) {
-		c *= paint;
+		c *= LIN(paint);
 	} else if (COLOR.a > 0.25) {
 		vec2 p = facing.y > 0.6 ? at.xz : (facing.x > facing.z ? at.zy : at.xy);
-		float g = texture(grain, p * 0.45).g;
+		float g = LIN(texture(grain, p * 0.45).rgb).g;
 		c *= 0.55 + 0.9 * g;
 		c *= mix(0.62, 1.0, smoothstep(0.0, 1.1, at.y));  // splashed from the road
 	}
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	ALBEDO = c;
+	ALBEDO = OUT(c);
 	ROUGHNESS = rough;
 	METALLIC = UV.y < 1.5 ? UV.y : 0.0;
 	SPECULAR = 0.5;
 	// what polished metal and glass pick up from the sky, which phones don't work out for themselves
-	EMISSION = c * glow + sky * (1.0 - smoothstep(0.1, 0.5, rough)) * (0.05 + 0.5 * edge) * (glow > 0.0 ? 0.0 : 1.0);
+	EMISSION = GLOW(c, c * glow + LIN(sky) * (1.0 - smoothstep(0.1, 0.5, rough)) * (0.05 + 0.5 * edge) * (glow > 0.0 ? 0.0 : 1.0));
 }
 """
 
@@ -55,7 +56,7 @@ static func material(paint := Color(0.3, 0.3, 0.3)) -> ShaderMaterial:
 	if not _mats.has(paint):
 		if _shader == null:
 			_shader = Shader.new()
-			_shader.code = CODE
+			_shader.code = CODE.replace("//SCREEN", Bank.SCREEN)
 		var m := ShaderMaterial.new()
 		m.shader = _shader
 		m.set_shader_parameter("paint", paint)

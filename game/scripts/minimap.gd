@@ -377,7 +377,7 @@ func _draw_walls(ink: UIPatch.Shape, at: Vector3, yaw: float, c: Vector2, r: flo
 	var circle := PackedVector2Array()
 	for i in 32:
 		circle.append(c + Vector2.from_angle(TAU * i / 32.0) * (r - 1.0))
-	for b in rf.near(Rect2(at.x - reach, at.z - reach, reach * 2.0, reach * 2.0)):
+	for b in rf.near(Rect2(at.x - reach, at.z - reach, reach * 2.0, reach * 2.0), true):
 		if not rf.blocks(b, at.y):
 			continue
 		var q := PackedVector2Array([

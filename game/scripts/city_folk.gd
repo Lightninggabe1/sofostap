@@ -12,7 +12,6 @@ const IRON := Color(0.12, 0.12, 0.15)
 var m  # mission.gd
 var L: PalaceLife
 var people: Array = []  # what disappears when they run indoors
-var solids: Array = []
 
 
 func _init(mission) -> void:
@@ -39,15 +38,11 @@ func build() -> void:
 func run_indoors() -> void:
 	for n in people:
 		n.visible = false
-	for b in solids:
-		b.queue_free()
-	solids.clear()
 
 
-## Somebody standing (or sitting) still, whom you walk round rather than through.
+## Somebody standing (or sitting) still.
 func _one(look: String, p: Vector3, yaw: float, mode: int, size := 0.0, spd := 1.0, bits := -1) -> void:
 	L.folk(F, look, p, yaw, mode, size, spd, -1.0, -1, -1.0, bits)
-	solids.append(_block(p + Vector3(0, 0.7, 0), 0.28, 1.4))
 
 
 func _block(c: Vector3, r: float, h: float) -> StaticBody3D:
@@ -160,7 +155,7 @@ func _cafe() -> void:
 func _fountain() -> void:
 	_one("kid", Vector3(-3.4, 0, -92.4), _facing(Vector3(-3.4, 0, -92.4), Vector3(0, 0, -96)), L.WORK, L.ADMIRE, 1.0)
 	_one(WOMEN, Vector3(-4.3, 0, -92.0), _facing(Vector3(-4.3, 0, -92.0), Vector3(-3.4, 0, -92.4)), L.CHAT, 0.0, 0.7)
-	_one(MEN, Vector3(7.6, 0.14, -88.0), PI, L.SIT, 1.0, 0.7)
+	_one(MEN, Vector3(7.6, 0.14, -88.0), 0.0, L.SIT, 1.0, 0.7)
 	_chat([MEN, MEN, WOMEN, MEN], Vector3(7.0, 0, -108.6), [Vector3(-0.8, 0, 0.1), Vector3(0.1, 0, 0.8), Vector3(0.8, 0, -0.1), Vector3(-0.1, 0, -0.8)])
 
 
@@ -168,9 +163,9 @@ func _fountain() -> void:
 func _stalls() -> void:
 	for s in [[Vector3(-21, 0, -108), 1.0], [Vector3(21, 0, -90), -1.0]]:
 		var c: Vector3 = s[0]
-		_one(MEN if s[1] > 0.0 else WOMEN, c + Vector3(-s[1] * 2.1, 0, 0), _facing(Vector3.ZERO, Vector3(s[1], 0, 0)), L.CHAT, 0.0, 0.9)
+		_one(MEN if s[1] > 0.0 else WOMEN, c + Vector3(-s[1] * 1.35, 0, 0), _facing(Vector3.ZERO, Vector3(s[1], 0, 0)), L.CHAT, 0.0, 0.9)
 		for k in 6:
-			L.bit(F, "ball", c + Vector3(-1.1 + k * 0.44, 1.0, 0.3 if k % 2 == 0 else -0.25), [Color(0.75, 0.22, 0.18), Color(0.85, 0.6, 0.2), Color(0.45, 0.55, 0.2)][k % 3], Vector3(0.24, 0.22, 0.24))
+			L.bit(F, "ball", c + Vector3(0.3 if k % 2 == 0 else -0.25, 1.0, -1.1 + k * 0.44), [Color(0.75, 0.22, 0.18), Color(0.85, 0.6, 0.2), Color(0.45, 0.55, 0.2)][k % 3], Vector3(0.24, 0.22, 0.24))
 
 
 ## And Minnashore's other side: two people outside the pawn shop who stop talking when you come near, a cat in the alley.

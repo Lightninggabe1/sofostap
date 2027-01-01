@@ -35,6 +35,7 @@ class Valley extends "res://scripts/chapter2.gd":
 		gate_label.queue_free()
 		courier.queue_free()
 		clock_label.text = "6:15"
+		Solids.add(self, floors)
 		for f in floors:
 			Perf.merge_static(floors[f], 128.0, true)
 

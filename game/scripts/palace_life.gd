@@ -58,6 +58,7 @@ shader_type spatial;
 render_mode cull_back, specular_disabled;
 uniform float glow = 0.2;
 uniform sampler2D paths : filter_nearest;
+uniform highp float now = 0.0;  // the crowd's own clock (crowd_bodies.gd), so what you bump into is where you see it
 varying vec3 tint;
 const vec3 FURS[5] = { vec3(0.62, 0.47, 0.33), vec3(0.8, 0.68, 0.5), vec3(0.82, 0.8, 0.76), vec3(0.52, 0.53, 0.57), vec3(0.45, 0.34, 0.25) };
 const vec3 ACCENTS[8] = { vec3(0.82, 0.18, 0.22), vec3(0.2, 0.35, 0.8), vec3(0.95, 0.75, 0.25), vec3(0.2, 0.6, 0.35), vec3(0.6, 0.35, 0.8), vec3(0.96, 0.95, 0.92), vec3(0.95, 0.5, 0.7), vec3(0.15, 0.6, 0.65) };
@@ -151,7 +152,7 @@ void vertex() {
 	float spd = mod(c.w, 10.0);
 	int form = int(c.w / 10.0);
 	float scl = length(MODEL_MATRIX[0].xyz);
-	float t = TIME * spd + c.x * 6.2831853;
+	float t = now * spd + c.x * 6.2831853;
 	vec3 off = vec3(0.0);
 	float yaw = 0.0;
 	vec4 arms = vec4(0.12, 0.12, 0.04, 0.04);
@@ -177,7 +178,7 @@ void vertex() {
 		stride = 0.25;
 	} else if (m == 2 || m == 6) {  // stroll, march
 		float L = max(c.z, 0.5);
-		float s = TIME * spd + c.x * 2.0 * L;
+		float s = now * spd + c.x * 2.0 * L;
 		float u = fract(s / (2.0 * L));
 		off.x = L * (0.5 - abs(2.0 * u - 1.0));
 		yaw = u < 0.5 ? -1.5707963 : 1.5707963;
@@ -195,7 +196,7 @@ void vertex() {
 		yaw = 3.1415926 - t;
 		float ax = abs(v.x);
 		if (ax > 0.08) {
-			v.y += sin(TIME * 18.0 + c.x * 30.0) * (ax - 0.08) * 0.9;
+			v.y += sin(now * 18.0 + c.x * 30.0) * (ax - 0.08) * 0.9;
 		}
 	} else if (m == 5) {  // still: statues don't move; sentries glance about
 		arms = vec4(0.0);
@@ -222,7 +223,7 @@ void vertex() {
 	} else if (m == 9) {  // wander round the spot, stopping now and then
 		float R = max(mod(c.z, 100.0), 1.0);
 		int st = int(c.z / 100.0);
-		float q = TIME * spd / (0.6 * R) + c.x * 40.0;
+		float q = now * spd / (0.6 * R) + c.x * 40.0;
 		float w = q - 0.92 * sin(q);
 		float moving = 1.0 - 0.92 * cos(q);
 		vec2 p = R * vec2(sin(0.71 * w + c.x * 7.0), sin(0.53 * w + c.x * 13.0));
@@ -245,7 +246,7 @@ void vertex() {
 		vec4 h = texelFetch(paths, ivec2(0, row), 0);
 		int n = int(h.x + 0.5);
 		float T = max(h.y, 0.1);
-		float s = mod(TIME + c.x * T, T);
+		float s = mod(now + c.x * T, T);
 		int lo = 0;
 		int hi = n - 2;
 		for (int k = 0; k < 5; k++) {
@@ -747,6 +748,11 @@ func _flush() -> void:
 	sh.code = FOLK_SHADER
 	_folk_mat.shader = sh
 	_folk_mat.set_shader_parameter("paths", _path_texture())
+	var crowd := CrowdBodies.new()
+	crowd.name = "CrowdBodies"
+	crowd.ch = ch
+	crowd.mats = [_folk_mat]
+	ch.add_child(crowd)
 	for key in groups:
 		var g: Dictionary = groups[key]
 		var mm := MultiMesh.new()
@@ -770,6 +776,8 @@ func _flush() -> void:
 		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY
 		all_mmis.append(mi)
+		for i in mm.instance_count:
+			crowd.add(g["look"], g["xf"][i], g["cd"][i], mi, paths)
 		if Nature.now and g["look"] != "bird":
 			var sm := MultiMeshInstance3D.new()
 			sm.multimesh = mm
@@ -784,6 +792,8 @@ func _flush() -> void:
 			all_mmis.append(sm)
 		if g["tag"] == "ball":
 			hall_folk.append(mi)
+	if _folk_mat.has_meta("shade"):
+		crowd.mats.append(_folk_mat.get_meta("shade"))
 	for key in bit_groups:
 		var b: Dictionary = bit_groups[key]
 		var mm := MultiMesh.new()
@@ -797,6 +807,9 @@ func _flush() -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = _bits_mat(b["glow"])
+		mi.set_meta("spots", b["xf"])
+		if b["glow"]:
+			mi.set_meta("ghostly", true)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 130.0 if b["f"] in ["hall", "cellars"] else (140.0 if b["cell"] != "" else 220.0)
 		if b["cell"].begins_with("facade"):
@@ -824,6 +837,7 @@ func _flush() -> void:
 			far = 320.0  # windows and door frames: the palace's face, seen from across the grounds
 		mi.visibility_range_end = 400.0 if g["name"] == "Roof_Tower_RoundTiles" else minf(far, MODEL_NEAR.get(g["name"], far))
 		mi.set_meta("model", g["name"])
+		mi.set_meta("spots", g["xf"])
 		mi.set_meta("keep", true)
 		ch.floors[g["f"]].add_child(mi)
 		mi.global_transform = Transform3D.IDENTITY

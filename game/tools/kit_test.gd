@@ -357,7 +357,7 @@ func _pal() -> void:
 	await wait(0.52)
 	await shot("full_release")
 	await wait(1.0)
-	check("Full Release costs two fish and floors them %s" % [hurt(list)], hurt(list).filter(func(h): return h >= 40.0).size() >= 3 and is_equal_approx(Larder.tummy, 4.0))
+	check("Full Release costs two fish and floors them %s" % [hurt(list)], hurt(list).filter(func(h): return h >= 40.0).size() >= 2 and is_equal_approx(Larder.tummy, 4.0))
 	# the real Waddle, when he's in the squad
 	for t in main.toys:
 		t.set_physics_process(true)

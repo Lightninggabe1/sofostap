@@ -160,6 +160,17 @@ static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
 	return gone.size()
 
 
+## Where each copy in a batch stands. Asking the batch itself is slow on a phone and, without a window (tests), always answers
+## "the middle of the map", so whoever makes a batch of things you can bump into leaves the list in its "spots".
+static func spots(m: MultiMeshInstance3D) -> Array:
+	if m.has_meta("spots"):
+		return m.get_meta("spots")
+	var out := []
+	for i in m.multimesh.instance_count:
+		out.append(m.multimesh.get_instance_transform(i))
+	return out
+
+
 const PATCH := 36.0
 
 ## Many copies of one plant. Big ones (trees) are planted in patches instead of as one lot. One lot is drawn whole if any of it is in view, and
@@ -187,6 +198,7 @@ static func plant(parent: Node3D, mesh: Mesh, xfs: Array[Transform3D], mat: Mate
 			mm.set_instance_transform(i, cells[c][i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		mmi.set_meta("spots", cells[c])
 		mmi.material_override = mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mmi)

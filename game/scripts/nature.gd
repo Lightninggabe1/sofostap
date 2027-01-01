@@ -244,8 +244,8 @@ func survey(root: Node3D) -> void:
 		elif n is MultiMeshInstance3D and n.multimesh and n.multimesh.mesh and not n.has_meta("walks"):
 			var mm: MultiMesh = n.multimesh
 			var bb: AABB = mm.mesh.get_aabb()
-			for i in mm.instance_count:
-				_note(n.global_transform * mm.get_instance_transform(i), bb, n.material_override, true)
+			for at in Perf.spots(n):
+				_note(n.global_transform * (at as Transform3D), bb, n.material_override, true)
 
 
 func _note(xf: Transform3D, bb: AABB, mat: Material, loose: bool) -> void:

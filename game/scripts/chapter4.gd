@@ -111,6 +111,7 @@ func build() -> void:
 	_clutter()
 	# only three lamps on the whole map, so big merge cells are fine: far fewer draw calls
 	nature_start(sun)
+	Solids.add(self, floors)
 	for f in floors:
 		Perf.merge_static(floors[f], 64.0)
 	nature_grow(Rect2(-120, -90, 250, 200), floors.values())

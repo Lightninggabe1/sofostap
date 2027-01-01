@@ -26,6 +26,7 @@ static var _shader: Shader
 
 const CODE := """
 shader_type spatial;
+//SCREEN
 uniform vec3 paint : source_color = vec3(0.3);
 uniform vec3 sky : source_color = vec3(0.44, 0.47, 0.54);
 uniform sampler2D grain : source_color, filter_linear_mipmap, repeat_enable;
@@ -47,12 +48,12 @@ void fragment() {
 	float look = clamp(dot(n, VIEW), 0.0, 1.0);
 	float edge = pow(1.0 - look, 4.0);
 	vec2 p = facing.y > 0.6 ? at.xz : (facing.x > facing.z ? at.zy : at.xy);
-	float wear = texture(grain, p * 1.3).g;
+	float wear = LIN(texture(grain, p * 1.3).rgb).g;
 	if (kind > 0.92) {
-		c *= paint * (0.94 + 0.12 * wear);
+		c *= LIN(paint) * (0.94 + 0.12 * wear);
 		rough += 0.10 * (wear - 0.5);
 	} else if (kind > 0.78) {  // timber: the grain runs along it
-		float g = texture(grain, vec2(at.z * 0.35, (p.y + p.x) * 5.0)).g;
+		float g = LIN(texture(grain, vec2(at.z * 0.35, (p.y + p.x) * 5.0)).rgb).g;
 		c *= 0.45 + 1.1 * g;
 		rough += 0.25 * (g - 0.5);
 	} else if (kind > 0.62) {  // cloth and leather
@@ -64,13 +65,13 @@ void fragment() {
 		c *= mix(0.9, mix(0.55, 1.5, t), clamp(1.0 - fwidth(p.x) * 70.0, 0.0, 1.0));
 	}
 	rough = clamp(rough, 0.04, 1.0);
-	ALBEDO = c;
+	ALBEDO = OUT(c);
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	float shine = (1.0 - smoothstep(0.1, 0.55, rough)) * (glow > 0.0 ? 0.0 : 1.0);
 	vec3 off = mix(vec3(1.0), c * 1.6, metal);
 	float up = 0.5 + 0.5 * (INV_VIEW_MATRIX * vec4(n, 0.0)).y;
-	EMISSION = c * glow + sky * off * shine * (0.10 * up * up * (1.0 + 2.0 * metal) + 0.45 * edge * up);
+	EMISSION = GLOW(c, c * glow + LIN(sky) * off * shine * (0.10 * up * up * (1.0 + 2.0 * metal) + 0.45 * edge * up));
 }
 """
 
@@ -88,7 +89,7 @@ static func material(paint: Color) -> ShaderMaterial:
 	if not _mats.has(paint):
 		if _shader == null:
 			_shader = Shader.new()
-			_shader.code = CODE
+			_shader.code = CODE.replace("//SCREEN", Bank.SCREEN)
 		var m := ShaderMaterial.new()
 		m.shader = _shader
 		m.set_shader_parameter("paint", paint)

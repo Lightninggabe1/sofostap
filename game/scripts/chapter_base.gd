@@ -1069,6 +1069,7 @@ func _crowd(f: String, center: Vector3, size: Vector2, count: int, col: Color, y
 	mat.vertex_color_is_srgb = true
 	mi.material_override = mat
 	mi.set_meta("keep", true)
+	mi.set_meta("ghostly", true)  # a far-off army, and it marches
 	floors[f].add_child(mi)
 	mi.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + center)
 	return mi

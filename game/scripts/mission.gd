@@ -119,6 +119,7 @@ func build() -> void:
 	_build_training()
 	_build_lab()
 	_build_shaft()
+	Solids.add(self, floors)
 	for f in floors:
 		Perf.merge_static(floors[f])
 	var layer := CanvasLayer.new()
@@ -312,8 +313,8 @@ func _show_floor(f: String) -> void:
 	env.fog_enabled = true
 	env.fog_density = 0.022 if outdoors else 0.009
 	env.fog_light_color = Color(0.1, 0.11, 0.22) if outdoors else Color(0.07, 0.06, 0.05)
-	env.ambient_light_color = Color(0.42, 0.46, 0.75) if outdoors else Color(0.66, 0.6, 0.54)
-	env.ambient_light_energy = 0.6 if outdoors else 0.62
+	env.ambient_light_color = Color(0.42, 0.46, 0.75) if outdoors else Color(0.74, 0.69, 0.62)
+	env.ambient_light_energy = 0.6 if outdoors else 0.95
 	SFX.ambience("amb_field")
 
 
@@ -550,11 +551,11 @@ func _enter_tunnel() -> void:
 	loud["city"] = false
 	warnings.clear()
 	var i := 0
-	for t in everyone:
+	for t in [main.player] + everyone.filter(func(q): return q != main.player):  # you in front, the way ahead clear
 		t.reparent(floors["tunnel"])
 		if t.is_down():
 			t.revive(0.6)
-		t.global_position = ORIGIN["tunnel"] + Vector3((i % 4) * 1.2 - 1.8, 0.1, -32.5 + (i / 4) * 1.3)
+		t.global_position = ORIGIN["tunnel"] + (Vector3(0, 0.1, -27.4) if i == 0 else Vector3([-1.35, -0.45, 0.45, 1.35][(i - 1) % 4], 0.1, -29.9 - ((i - 1) / 4) * 1.25))
 		t.velocity = Vector3.ZERO
 		t.face_yaw = PI
 		i += 1
@@ -1418,7 +1419,12 @@ func _light(f: String, local: Vector3, col: Color, energy := 2.0, rng := 9.0) ->
 	return l
 
 
-func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size := 64) -> void:
+func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size := 64, plate := false) -> void:
+	if plate:
+		var w := text.length() * size * 0.0036 + 0.24
+		var back := Vector3(0, 0, -0.035).rotated(Vector3.UP, yaw)
+		_box(f, Vector3(w + 0.05, size * 0.0075 + 0.15, 0.03), local + back, _mat(Color(0.75, 0.55, 0.22), 0.35, 0.8), false).rotation.y = yaw
+		_box(f, Vector3(w, size * 0.0075 + 0.10, 0.045), local + back, _mat(Color(0.035, 0.05, 0.045), 0.4), false).rotation.y = yaw
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = size
@@ -1516,14 +1522,14 @@ func _glass() -> StandardMaterial3D:
 ## The shared shell of a bank floor: 40 x 26 m, stairs in the south-west corner, ceiling
 ## lights. Its south side is a glass wall onto the atrium, with the doors in the middle.
 func _bank_shell(f: String, wall_col: Color, floor_col: Color, light_col: Color) -> Material:
-	var looks := {"admin": ["carpet", "panels"], "meeting": ["planks", "panels"], "training": ["planks", "concrete"], "lab": ["tiles", "tiles"]}
-	var fm := Perf.surface(looks[f][0], floor_col, 0.85)
+	var looks := {"admin": 0, "meeting": 1, "training": 3, "lab": 2}
+	var wm := Bank.room(looks[f], wall_col, floor_col)
+	var fm: Material = Perf.surface("parquet", floor_col, 0.55) if f == "training" else wm
 	_box(f, Vector3(41, 1, 27), Vector3(0, -0.5, 0), fm)
-	var wm := Perf.surface(looks[f][1], wall_col, 0.8)
 	_wall(f, Vector2(-20, -13), Vector2(20, -13), wm)
 	_wall(f, Vector2(-20, -13), Vector2(-20, 13), wm)
 	_wall(f, Vector2(20, -13), Vector2(20, 13), wm)
-	_box(f, Vector3(41, 0.3, 27), Vector3(0, 3.75, 0), _mat(wall_col.darkened(0.4)))
+	_box(f, Vector3(41, 0.3, 27), Vector3(0, 3.75, 0), wm)
 	# the glass wall onto the atrium, with steel frames, and the doors in the middle
 	var steel := _mat(Color(0.2, 0.2, 0.23), 0.35, 0.7)
 	for side in [-1.0, 1.0]:
@@ -1533,16 +1539,16 @@ func _bank_shell(f: String, wall_col: Color, floor_col: Color, light_col: Color)
 		_box(f, Vector3(17, 0.14, 0.22), Vector3(side * 11.5, 0.07, 13), steel, false)
 	_box(f, Vector3(40.6, 0.3, 0.3), Vector3(0, 3.6, 13), steel, false)
 	# stairs door, where trainees come from
-	_box(f, Vector3(2.0, 2.6, 0.1), Vector3(-17, 1.3, 12.82), _mat(Color(0.2, 0.32, 0.22)), false)
-	_sign(f, "STAIRS", Vector3(-17, 2.85, 12.8), PI, Color(0.4, 1.0, 0.6), 36)
+	_put(f, "firedoor", Vector3(-17, 0, 12.93), 0.0)
+	_sign(f, "STAIRS", Vector3(-17, 3.05, 12.8), PI, Color(0.4, 1.0, 0.6), 36, true)
 	stairs[f] = ORIGIN[f] + Vector3(-17, 0, 11.2)
 	# ceiling panels and lights
 	for x in [-12.0, 0.0, 12.0]:
 		for z in [-7.0, 5.0]:
-			_box(f, Vector3(2.4, 0.06, 0.8), Vector3(x, 3.58, z), _glow(light_col, 2.0), false)
-			floor_lights[f].append(_light(f, Vector3(x, 3.2, z), light_col, 1.6, 11.0))
-	_atrium_ring(f, fm, wm, light_col, f == "lab")
-	_sign(f, FLOOR_NAMES[f], Vector3(0, 5.0, 13.2), 0.0, light_col.lightened(0.2), 90)
+			_put(f, "troffer", Vector3(x, 3.57, z), 0.0, 1.0, 0.0)
+			floor_lights[f].append(_light(f, Vector3(x, 3.2, z), light_col, 2.5, 12.0))
+	_atrium_ring(f, wm, wm, light_col, f == "lab")
+	_sign(f, FLOOR_NAMES[f], Vector3(0, 5.0, 13.22), 0.0, Color(1.0, 0.84, 0.5), 90, true)
 	# the lift: only matters on the way out (and, for the training floor, once its power is back)
 	var fl := f
 	_spot("elev_" + f, f, SHAFT + Vector3(0, 0, -2.8), "LIFT", "Hold to ride the glass lift up", "", 1.0,
@@ -1576,7 +1582,7 @@ func _atrium_ring(f: String, floor_mat: Material, wall_mat: Material, light_col:
 	var brass := _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85)
 	if bottom:
 		# the floor of the atrium: green-lit tiles round the foot of the lift
-		_box(f, Vector3(24, 1, 14), Vector3(0, -0.5, 24), Perf.surface("tiles", Color(0.3, 0.42, 0.38), 0.6))
+		_box(f, Vector3(24, 1, 14), Vector3(0, -0.5, 24), Bank.room(0, Color(0.6, 0.56, 0.48), Color(0.34, 0.42, 0.36)))
 		for r in [3.0, 5.0]:
 			var ring := MeshInstance3D.new()
 			var tm := TorusMesh.new()
@@ -1614,60 +1620,39 @@ func _atrium_ring(f: String, floor_mat: Material, wall_mat: Material, light_col:
 		_dress_atrium(f, h, light_col, bottom)
 
 
-## Makes the atrium feel like a grand old bank: stone columns at the corners of the hole,
-## planters, benches and paintings along the balconies, wall lamps and tall banners.
+## Makes the atrium feel like a grand old bank: fluted columns at the corners of the hole, leather sofas under
+## paintings along the balconies, wall lamps, plants, and a banner with the hourglass seal on it either side.
 func _dress_atrium(f: String, h: float, light_col: Color, bottom: bool) -> void:
-	var marble := Perf.surface("concrete", Color(0.86, 0.84, 0.8), 0.6)
-	var brass := _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85)
 	for cx in [-12.4, 12.4]:
 		for cz in [16.6, 31.4]:
-			_cyl(f, 0.4, 0.44, h, Vector3(cx, h * 0.5, cz), marble, 16)
-			# fluting: shallow ribs up the shaft
-			for k in 12:
-				var a := TAU * k / 12.0
-				_cyl(f, 0.045, 0.045, h - 1.3, Vector3(cx + cos(a) * 0.42, h * 0.5 + 0.05, cz + sin(a) * 0.42), marble, 5, false)
-			# a stepped base and capital with brass bands
-			_box(f, Vector3(1.2, 0.25, 1.2), Vector3(cx, 0.12, cz), marble, false)
-			_cyl(f, 0.55, 0.58, 0.3, Vector3(cx, 0.4, cz), marble, 16, false)
-			_cyl(f, 0.47, 0.47, 0.08, Vector3(cx, 0.6, cz), brass, 16, false)
-			_cyl(f, 0.47, 0.47, 0.08, Vector3(cx, h - 0.75, cz), brass, 16, false)
-			_cyl(f, 0.6, 0.44, 0.4, Vector3(cx, h - 0.5, cz), marble, 16, false)
-			_box(f, Vector3(1.2, 0.3, 1.2), Vector3(cx, h - 0.15, cz), marble, false)
-	# planters with real plants against the back wall and the side walls
-	var planter := _mat(Color(0.3, 0.24, 0.2), 0.7)
+			_put(f, "column", Vector3(cx, 0, cz), 0.0, 1.0, 0.8)
 	for x in [-17.5, -7.0, 7.0, 17.5]:
-		_box(f, Vector3(1.6, 0.6, 0.9), Vector3(x, 0.3, 34.3), planter)
-		_prop(f, "office/pottedPlant.glb", Vector3(x - 0.35, 0.55, 34.3), randf() * TAU, 2.2)
-		_prop(f, "office/plantSmall1.glb", Vector3(x + 0.45, 0.55, 34.3), randf() * TAU, 2.6)
-	# benches facing the hole and paintings above them on the side walls
+		_put(f, "plant", Vector3(x, 0, 34.1), x * 1.7, 1.25, 0.42)
 	for side in [-1.0, 1.0]:
-		for z in [20.5, 27.5]:
-			_prop(f, "furniture/couch.gltf", Vector3(side * 18.9, 0, z), -side * PI / 2, 0.62, true)
-			_prop(f, "furniture/pictureframe_large_A.gltf", Vector3(side * 19.95, 1.5, z), -side * PI / 2, 0.9)
-		_prop(f, "furniture/lamp_standing.gltf", Vector3(side * 19.3, 0, 24.0), 0.0, 0.8)
-		_prop(f, "office/pottedPlant.glb", Vector3(side * 19.0, 0, 17.6), 0.0, 2.4)
-		_prop(f, "office/pottedPlant.glb", Vector3(side * 19.0, 0, 30.6), 0.0, 2.4)
-	# wall lamps up the tall atrium walls
-	var lamp := _glow(Color(1.0, 0.85, 0.6), 2.4)
-	for z in [19.0, 24.0, 29.0]:
-		for side in [-1.0, 1.0]:
-			_box(f, Vector3(0.12, 0.5, 0.3), Vector3(side * 19.95, 5.2, z), brass, false)
-			_box(f, Vector3(0.16, 0.34, 0.22), Vector3(side * 19.85, 5.5, z), lamp, false)
-	# tall banners on the back wall in the floor's colour, with a gold stripe
-	var cloth := Plush.fabric(light_col.darkened(0.45))
+		var in_: float = side * PI / 2.0  # with its back to the side wall
+		for z in [22.3, 25.7]:
+			_put(f, "sofa", Vector3(side * 19.45, 0, z), in_)
+			_put(f, "painting_a" if z < 24.0 else "painting_b", Vector3(side * 19.98, 2.05, z), in_, 1.25, 0.0)
+		_put(f, "floorlamp", Vector3(side * 19.4, 0, 24.0), 0.0, 1.0, 1.0)
+		_put(f, "plant", Vector3(side * 19.2, 0, 17.6), side, 1.1, 0.42)
+		_put(f, "plant", Vector3(side * 19.2, 0, 30.6), side * 2.0, 1.1, 0.42)
+		for z in [17.6, 24.0, 30.4]:
+			_put(f, "sconce", Vector3(side * 19.98, 5.2, z), in_, 1.7, 0.0)
+	var cloth := Plush.fabric({"admin": Color(0.055, 0.17, 0.11), "meeting": Color(0.24, 0.05, 0.06), "training": Color(0.06, 0.09, 0.20)}.get(f, Color(0.055, 0.17, 0.11)))
+	var brass := _mat(Color(0.75, 0.55, 0.22), 0.35, 0.8)
 	for x in [-10.0, 10.0]:
 		_box(f, Vector3(2.2, h - 4.6, 0.06), Vector3(x, 4.3 + (h - 4.6) * 0.5, 34.95), cloth, false)
-		_box(f, Vector3(2.2, 0.18, 0.08), Vector3(x, 4.6, 34.93), brass, false)
-		_box(f, Vector3(2.4, 0.12, 0.12), Vector3(x, h - 0.25, 34.93), brass, false)
-		_box(f, Vector3(0.9, 0.9, 0.08), Vector3(x, 4.3 + (h - 4.6) * 0.6, 34.92), _glow(light_col, 1.3), false)
+		_box(f, Vector3(2.2, 0.10, 0.08), Vector3(x, 4.42, 34.93), brass, false)
+		_box(f, Vector3(2.4, 0.08, 0.10), Vector3(x, h - 0.28, 34.93), brass, false)
+		_put(f, "crest", Vector3(x, 5.5, 34.9), 0.0, 1.5, 0.0)
 	if bottom:
 		# planted beds round the foot of the lift, like a winter garden
 		for cx in [-8.5, 8.5]:
 			for cz in [19.5, 28.5]:
-				_box(f, Vector3(3.6, 0.5, 2.4), Vector3(cx, 0.25, cz), marble)
-				_box(f, Vector3(3.3, 0.05, 2.1), Vector3(cx, 0.52, cz), Perf.surface("grass", Color(0.35, 0.5, 0.28)), false)
+				_box(f, Vector3(3.6, 0.5, 2.4), Vector3(cx, 0.25, cz), Perf.surface("marble", Color(0.30, 0.38, 0.33), 0.4))
+				_box(f, Vector3(3.3, 0.05, 2.1), Vector3(cx, 0.50, cz), Perf.surface("grass", Color(0.35, 0.5, 0.28)), false)
 				_prop(f, "nature/Bush_Common_Flowers.gltf", Vector3(cx - 0.8, 0.5, cz), randf() * TAU, 0.35)
-				_prop(f, "office/pottedPlant.glb", Vector3(cx + 0.9, 0.5, cz), randf() * TAU, 2.0)
+				_put(f, "plant", Vector3(cx + 0.9, 0.2, cz), cx + cz, 1.25, 0.42)
 
 
 func teams_on(f: String) -> bool:
@@ -1685,59 +1670,30 @@ func _build_shaft() -> void:
 	var hgt: float = top - bot
 	var mid: float = (top + bot) * 0.5
 	_cyl(f, 1.75, 1.75, hgt, Vector3(SHAFT.x, mid, SHAFT.z), _glass(), 24, false)
-	var steel := _mat(Color(0.22, 0.22, 0.26), 0.3, 0.8)
-	for c in [Vector2(-1.75, -1.75), Vector2(1.75, -1.75), Vector2(-1.75, 1.75), Vector2(1.75, 1.75)]:
-		_box(f, Vector3(0.18, hgt, 0.18), Vector3(SHAFT.x + c.x, mid, SHAFT.z + c.y), steel, false)
-	for c in [Vector2(-1.75, 1.75), Vector2(1.75, 1.75)]:
-		_box(f, Vector3(0.06, hgt, 0.06), Vector3(SHAFT.x + c.x, mid, SHAFT.z + c.y - 0.12), _glow(Color(0.3, 1.0, 0.55), 1.8), false)
+	for i in 5:
+		_put(f, "shaft", Vector3(SHAFT.x, bot + i * LEVEL_H, SHAFT.z), 0.0, 1.0, 0.0)
 	# long Tonkinese banners hanging down the atrium walls, green with a gold hourglass
-	var cloth := Plush.fabric(Color(0.16, 0.42, 0.28))
+	var cloth := Plush.fabric(Color(0.055, 0.17, 0.11))
 	var gold := _mat(Color(0.85, 0.65, 0.25), 0.3, 0.85)
 	for x in [-19.75, 19.75]:
 		for z in [19.5, 28.5]:
 			_box(f, Vector3(0.06, 26.0, 2.4), Vector3(x, top - 13.5, z), cloth, false)
 			for y in [top - 4.0, top - 14.0, top - 24.0]:
-				_box(f, Vector3(0.08, 1.4, 0.8), Vector3(x * 0.995, y, z), gold, false)
-	# a giant hourglass hanging over the atrium: the bank's emblem
-	main._hourglass(ORIGIN[f] + Vector3(-7, 2.5, 24), 2.2)
-	main._hourglass(ORIGIN[f] + Vector3(7, 2.5, 24), 2.2)
+				_put(f, "crest", Vector3(x * 0.997, y - 0.8, z), signf(x) * PI / 2.0, 1.6, 0.0)
+			_box(f, Vector3(0.09, 0.1, 2.5), Vector3(x, top - 0.55, z), gold, false)
+	# two giant hourglasses hanging over the atrium: the bank's emblem, and the first thing you see of it
+	for x in [-7.0, 7.0]:
+		_put(f, "hourglass", Vector3(x, 2.6, 24), 0.4, 6.0, 0.0)
+		for k in 4:
+			var a := PI * 0.25 + k * PI * 0.5 + 0.4
+			_cyl(f, 0.035, 0.035, top - 6.15, Vector3(x + cos(a) * 1.03, (top + 6.15) * 0.5, 24 - sin(a) * 1.03), gold, 6, false)
 	# the car: a glass drum with a brass rim and its own lamp
 	car = Node3D.new()
 	car.name = "LiftCar"
 	car.set_meta("keep", true)
 	floors[f].add_child(car)
 	car.global_position = ORIGIN["admin"] + SHAFT + Vector3(0, 0.05, 0)  # parked one floor down, so a call is quick
-	var add := func(mesh: Mesh, mat: Material, y: float) -> void:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = mat
-		mi.position.y = y
-		car.add_child(mi)
-	var floor_disc := CylinderMesh.new()
-	floor_disc.top_radius = 1.55
-	floor_disc.bottom_radius = 1.55
-	floor_disc.height = 0.16
-	floor_disc.radial_segments = 20
-	add.call(floor_disc, _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85), 0.0)
-	var wall := CylinderMesh.new()
-	wall.top_radius = 1.5
-	wall.bottom_radius = 1.5
-	wall.height = 2.4
-	wall.radial_segments = 20
-	wall.cap_top = false
-	wall.cap_bottom = false
-	add.call(wall, _glass(), 1.28)
-	var rim := CylinderMesh.new()
-	rim.top_radius = 1.6
-	rim.bottom_radius = 1.6
-	rim.height = 0.18
-	rim.radial_segments = 20
-	add.call(rim, _mat(Color(0.75, 0.58, 0.25), 0.3, 0.85), 2.55)
-	var lamp := CylinderMesh.new()
-	lamp.top_radius = 0.5
-	lamp.bottom_radius = 0.5
-	lamp.height = 0.06
-	add.call(lamp, _glow(Color(1.0, 0.85, 0.55), 3.0), 2.48)
+	Bank.stand(car, "liftcar")
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.85, 0.6)
 	l.light_energy = 1.4
@@ -1746,20 +1702,19 @@ func _build_shaft() -> void:
 	car.add_child(l)
 
 
+## On whichever wall it's nearest to.
 func _alarm_button(f: String, local: Vector3) -> void:
-	_box(f, Vector3(0.4, 0.4, 0.12), local, _glow(Color(1.0, 0.15, 0.1), 3.0), false)
-	_sign(f, "ALARM", local + Vector3(0, 0.4, 0), 0.0, Color(1.0, 0.4, 0.35), 30)
+	var yaw := signf(local.x) * PI / 2.0 if absf(local.x) > 19.0 else (PI if local.z < 0.0 else 0.0)
+	var at := Vector3(signf(local.x) * 19.84, local.y, local.z) if absf(local.x) > 19.0 else Vector3(local.x, local.y, signf(local.z) * 12.84)
+	_put(f, "alarm", at, yaw, 1.15, 0.0)
+	_sign(f, "ALARM", at + Vector3(0, 0.52, -0.05).rotated(Vector3.UP, yaw), yaw + PI, Color(1.0, 0.4, 0.35), 30)
 	alarms[f].append(ORIGIN[f] + Vector3(local.x, 0, local.z))
 
 
-func _desk(f: String, local: Vector3, with_screen := true) -> void:
-	_box(f, Vector3(2.1, 0.78, 0.9), local + Vector3(0, 0.39, 0), _mat(Color(0.3, 0.2, 0.14), 0.8))
-	_box(f, Vector3(2.3, 0.08, 1.05), local + Vector3(0, 0.82, 0), Perf.surface("planks", Color(0.62, 0.44, 0.3), 0.6), false)
-	if with_screen:
-		_prop(f, "office/computerScreen.glb", local + Vector3(0.3, 0.86, -0.25), PI, 2.0)
-		_box(f, Vector3(0.66, 0.4, 0.02), local + Vector3(0.3, 1.2, -0.33), _glow(Color(0.35, 0.85, 0.75), 0.9), false)
-		_prop(f, "office/computerKeyboard.glb", local + Vector3(0.3, 0.86, -0.02), PI, 2.0)
-	_prop(f, "office/chairDesk.glb", local + Vector3(0.3, 0, -0.9), PI, 2.0)
+## Whoever works here sits on the -Z side.
+func _desk(f: String, local: Vector3) -> void:
+	_put(f, "desk", local)
+	_put(f, "chair", local + Vector3(0.1, 0, -0.9), PI + 0.35 * sin(local.x * 3.0 + local.z), 1.0, 0.85)
 
 
 # ---------- the city ----------
@@ -1864,8 +1819,27 @@ func _build_city() -> void:
 		art.rotation.y = c[2]
 
 
+## Moving water: a pool (h 0) or a curtain of it falling h metres.
+func _water(f: String, top: float, bottom: float, h: float, local: Vector3) -> void:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = maxf(h, 0.01)
+	c.radial_segments = 32
+	c.rings = 1
+	c.cap_bottom = false
+	c.cap_top = h == 0.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	mi.material_override = Bank.water()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	floors[f].add_child(mi)
+	mi.global_position = ORIGIN[f] + local
+
+
 ## Something to bump into that isn't drawn.
-func _solid(f: String, size: Vector3, local: Vector3, yaw := 0.0) -> void:
+func _solid(f: String, size: Vector3, local: Vector3, yaw := 0.0) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	var c := CollisionShape3D.new()
 	var b := BoxShape3D.new()
@@ -1875,6 +1849,28 @@ func _solid(f: String, size: Vector3, local: Vector3, yaw := 0.0) -> void:
 	floors[f].add_child(sb)
 	sb.global_position = ORIGIN[f] + local
 	sb.rotation.y = yaw
+	return sb
+
+
+## A piece from the bank's own furniture (bank.gd), with its front towards -Z at yaw 0. You bump into all of it;
+## solid is how much of its width and depth (a plant's leaves give way), 0 for things on walls and ceilings.
+func _put(f: String, id: String, local: Vector3, yaw := 0.0, scl := 1.0, solid := 1.0) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scl), ORIGIN[f] + local)
+	for part in [id, id + "_g"]:
+		var mesh := Bank.mesh(part)
+		if mesh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = Bank.glass() if part != id else Bank.material(f == "city")
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part == id else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_meta("ghostly", true)  # its own box (below) says what you bump into
+		floors[f].add_child(mi)
+		mi.global_transform = xf
+	if solid > 0.0:
+		var b := Bank.mesh(id).get_aabb()
+		var c := b.get_center() * scl
+		_solid(f, Vector3(b.size.x * solid, b.size.y, b.size.z * solid) * scl, local + c.rotated(Vector3.UP, yaw), yaw)
 
 
 func _turned(at: Vector3, yaw: float) -> Transform3D:
@@ -1932,12 +1928,13 @@ func _build_square() -> void:
 	# the square: paving, a fountain with the hourglass statue, lamps, shops all round
 	_box(f, Vector3(56, 1, 46), Vector3(0, -0.5, -103), Perf.surface("tiles", Color(0.42, 0.38, 0.36), 0.85))
 	_box(f, Vector3(12, 0.03, 4), Vector3(0, 0.015, -77), Perf.surface("asphalt", Color(0.2, 0.2, 0.24), 0.75), false)
-	var stone := Perf.surface("rock", Color(0.6, 0.58, 0.55), 0.9)
-	_cyl(f, 4.2, 4.4, 0.8, Vector3(0, 0.4, -96), stone, 20)
-	var water := _glow(Color(0.25, 0.6, 0.9), 0.9)
-	_cyl(f, 3.8, 3.8, 0.05, Vector3(0, 0.82, -96), water, 20, false)
-	_cyl(f, 0.6, 0.8, 2.0, Vector3(0, 1.0, -96), stone, 10)
-	main._hourglass(Vector3(0, 2.0, -96), 2.6)
+	_put(f, "fountain", Vector3(0, 0, -96), 0.0, 1.0, 0.0)
+	_cyl(f, 4.55, 4.7, 0.74, Vector3(0, 0.37, -96), null, 20).get_child(1).queue_free()
+	_cyl(f, 1.6, 1.6, 2.5, Vector3(0, 1.25, -96), null, 20).get_child(1).queue_free()
+	_put(f, "hourglass", Vector3(0, 2.58, -96), 0.5, 3.2, 0.0)
+	for w in [[3.95, 0.66], [1.46, 1.88]]:
+		_water(f, w[0], w[0], 0.0, Vector3(0, w[1], -96))
+	_water(f, 1.72, 1.86, 1.24, Vector3(0, 1.30, -96))
 	_light(f, Vector3(0, 4.0, -96), Color(0.3, 0.95, 0.6), 1.6, 12.0)
 	var shop_cols := [Color(0.2, 0.17, 0.28), Color(0.25, 0.18, 0.2), Color(0.17, 0.2, 0.26)]
 	var win: StandardMaterial3D = _mat(Color(0.15, 0.13, 0.22)).duplicate()
@@ -1957,11 +1954,15 @@ func _build_square() -> void:
 			z -= depth + 0.5
 	# the Tonkinese trading house on the north side, with its hourglass sign
 	_box(f, Vector3(30, 18, 10), Vector3(0, 9, -132), _mat(shop_cols[0], 0.8))
-	_box(f, Vector3(8, 4, 0.3), Vector3(0, 2.0, -126.9), _mat(Color(0.06, 0.05, 0.07)), false)
-	_sign(f, "TONKINESE TRADING HOUSE", Vector3(0, 7.5, -126.8), 0.0, Color(0.4, 2.0, 0.9), 110)
-	_box(f, Vector3(14, 0.2, 0.2), Vector3(0, 6.2, -126.8), _glow(Color(0.3, 1.0, 0.55), 3.0), false)
+	_put(f, "house", Vector3(0, 0, -127), PI, 1.0, 0.0)
+	_solid(f, Vector3(30.8, 18, 1.6), Vector3(0, 9, -126.3))
+	for k in 4:  # its steps
+		_solid(f, Vector3(7.4 - k * 0.2, 0.225 * (k + 1), 2.2), Vector3(0, 0.1125 * (k + 1), -124.75 - k * 0.22))
+	_sign(f, "TONKINESE TRADING HOUSE", Vector3(0, 6.35, -126.2), 0.0, Color(1.5, 1.1, 0.5), 110)
+	_put(f, "crest", Vector3(0, 7.9, -126.45), PI, 2.2, 0.0)
+	_light(f, Vector3(0, 4.2, -122.5), Color(1.0, 0.74, 0.44), 2.2, 11.0)
 	for x in [-20.0, 20.0]:
-		_box(f, Vector3(12, 14, 10), Vector3(x, 7, -130), _mat(shop_cols[1 if x < 0 else 2], 0.8))
+		_box(f, Vector3(12, 14, 10), Vector3(x, 7, -130), win)
 	_sign(f, "CAFÉ", Vector3(-27.72, 3.56, -86), PI / 2, Color(2.4, 1.4, 0.5), 80)
 	_sign(f, "PAWN", Vector3(27.72, 3.56, -110), -PI / 2, Color(0.5, 1.6, 2.6), 80)
 	# lamps and benches
@@ -1970,22 +1971,20 @@ func _build_square() -> void:
 		post.global_position = ORIGIN[f] + p
 		post.rotation.y = signf(p.x) * PI / 2.0
 		_light(f, p + Vector3(0, 4.8, 0), Color(1.0, 0.66, 0.38), 2.4, 14.0)
-	var wood := Perf.surface("planks", Color(0.45, 0.32, 0.22), 0.8)
 	for p in [Vector3(-8, 0, -88), Vector3(8, 0, -88), Vector3(-8, 0, -106), Vector3(8, 0, -106)]:
-		_box(f, Vector3(2.4, 0.5, 0.7), p + Vector3(0, 0.25, 0), wood)
+		_put(f, "parkbench", p, 0.0 if p.z > -96.0 else PI)
 	var trees := ["nature/CommonTree_1.gltf", "nature/CommonTree_2.gltf", "nature/CommonTree_3.gltf"]
 	for i in 6:
 		var p := Vector3(-22.0 + (i % 3) * 22.0, 0, -82.0 - (i / 3) * 34.0)
-		_box(f, Vector3(1.4, 0.3, 1.4), p + Vector3(0, 0.15, 0), _mat(Color(0.32, 0.3, 0.34), 0.9), false)
+		_put(f, "treepit", p)
+		_solid(f, Vector3(0.5, 3.0, 0.5), p + Vector3(0, 1.5, 0))
 		_prop(f, trees[i % 3], p + Vector3(0, 0.3, 0), rng.randf() * TAU, 0.45)
 	# barricades and a market stall or two for cover in the big fight
 	for p in [Vector3(-18, 0, -96), Vector3(18, 0, -100), Vector3(-6, 0, -116), Vector3(9, 0, -82)]:
-		_box(f, Vector3(3.0, 1.0, 0.5), p + Vector3(0, 0.5, 0), _mat(Color(0.75, 0.25, 0.2), 0.7))
-		_box(f, Vector3(3.0, 0.2, 0.52), p + Vector3(0, 0.75, 0), _mat(Color(0.95, 0.92, 0.85), 0.7), false)
+		_put(f, "barrier", p)
 	for p in [Vector3(-21, 0, -108), Vector3(21, 0, -90)]:
-		_box(f, Vector3(3.2, 0.9, 1.6), p + Vector3(0, 0.45, 0), wood)
-		var roof := _box(f, Vector3(3.8, 0.12, 2.4), p + Vector3(0, 2.4, 0), Plush.fabric(Color(0.3, 0.55, 0.45)), false)
-		roof.rotation.x = 0.2
+		_put(f, "stall", p, signf(p.x) * PI / 2.0, 1.0, 0.0)
+		_solid(f, Vector3(1.75, 0.9, 3.3), p + Vector3(0, 0.45, 0))
 	stairs[f] = Vector3(0, 0, -118)
 	# two Tonkinese vans, parked out of sight up the side streets until they're called in
 	for side in [-1.0, 1.0]:
@@ -2003,62 +2002,33 @@ func _build_square() -> void:
 
 func _build_tunnel() -> void:
 	var f := "tunnel"
-	var rock := Perf.surface("rock", Color(0.36, 0.31, 0.27), 1.0)
-	var conc := Perf.surface("concrete", Color(0.48, 0.48, 0.5), 0.85)
-	_box(f, Vector3(14.4, 1, 47.4), Vector3(0, -0.5, -10.5), Perf.surface("concrete", Color(0.26, 0.24, 0.22), 1.0))
-	# the old tunnel (south end), a wide chamber, then the new tunnel to the hall
-	_wall(f, Vector2(-2.5, -34), Vector2(2.5, -34), rock, 3.4)
-	_wall(f, Vector2(-2.5, -34), Vector2(-2.5, -26), rock, 3.4)
-	_wall(f, Vector2(2.5, -34), Vector2(2.5, -26), rock, 3.4)
-	_box(f, Vector3(5.4, 0.4, 8.4), Vector3(0, 3.6, -30), rock)
-	_wall(f, Vector2(-7, -26), Vector2(-2.5, -26), rock, 4.5)
-	_wall(f, Vector2(2.5, -26), Vector2(7, -26), rock, 4.5)
-	_wall(f, Vector2(-7, -6), Vector2(-2.5, -6), rock, 4.5)
-	_wall(f, Vector2(2.5, -6), Vector2(7, -6), rock, 4.5)
-	_wall(f, Vector2(-7, -26), Vector2(-7, -6), rock, 4.5)
-	_wall(f, Vector2(7, -26), Vector2(7, -6), rock, 4.5)
-	_box(f, Vector3(14.4, 0.4, 20.4), Vector3(0, 4.7, -16), rock)
-	_wall(f, Vector2(-2.5, -6), Vector2(-2.5, 13), conc, 3.4)
-	_wall(f, Vector2(2.5, -6), Vector2(2.5, 13), conc, 3.4)
-	_box(f, Vector3(5.4, 0.4, 19.4), Vector3(0, 3.6, 3.5), conc)
-	# old rails all the way along
-	for x in [-0.6, 0.6]:
-		_box(f, Vector3(0.08, 0.08, 46), Vector3(x, 0.04, -11), _mat(Color(0.35, 0.3, 0.28), 0.4, 0.8), false)
-	for z in [-31.0, -4.0, 2.0, 8.0]:
-		floor_lights[f].append(_light(f, Vector3(0, 3.0, z), Color(1.0, 0.75, 0.45), 1.2, 7.0))
-		_box(f, Vector3(0.3, 0.15, 0.3), Vector3(0, 3.35, z), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
-	for p in [Vector3(-4, 4.2, -22), Vector3(4, 4.2, -22), Vector3(-4, 4.2, -11), Vector3(4, 4.2, -11)]:
-		floor_lights[f].append(_light(f, p, Color(1.0, 0.72, 0.42), 2.2, 11.0))
-		_box(f, Vector3(0.3, 0.15, 0.3), p + Vector3(0, 0.3, 0), _glow(Color(1.0, 0.75, 0.45), 3.0), false)
-	_prop(f, "dungeon/torch_mounted.gltf", Vector3(-6.85, 1.8, -18), PI / 2, 0.6)
-	_prop(f, "dungeon/torch_mounted.gltf", Vector3(6.85, 1.8, -20), -PI / 2, 0.6)
-	_prop(f, "dungeon/torch_mounted.gltf", Vector3(-2.35, 1.6, -30), PI / 2, 0.6)
-	# cover in the chamber: crates, barrels, an old mine cart on the rails
-	_prop(f, "dungeon/crates_stacked.gltf", Vector3(-4.6, 0, -21.5), 0.3, 0.6, true)
-	_prop(f, "dungeon/crates_stacked.gltf", Vector3(4.4, 0, -15.0), -0.2, 0.6, true)
-	_prop(f, "dungeon/barrel_large.gltf", Vector3(-5.6, 0, -11.5), 0.0, 0.45, true)
-	_prop(f, "dungeon/barrel_small_stack.gltf", Vector3(5.6, 0, -23.5), -PI / 2, 0.5, true)
-	_prop(f, "dungeon/keg.gltf", Vector3(-2.8, 0, -14.0), -0.4, 0.45, true)
-	_prop(f, "dungeon/shelves.gltf", Vector3(-6.6, 0, -16.5), PI / 2, 0.8, true)
-	_prop(f, "dungeon/box_large.gltf", Vector3(2.8, 0, -9.0), 0.2, 0.6, true)
-	var cart := Perf.surface("planks", Color(0.4, 0.3, 0.2), 0.8)
-	_box(f, Vector3(1.5, 1.0, 2.2), Vector3(0, 0.75, -19.5), cart)
-	_box(f, Vector3(1.6, 0.15, 2.3), Vector3(0, 1.3, -19.5), _mat(Color(0.3, 0.3, 0.32), 0.4, 0.7), false)
+	preload("res://scripts/old_tunnel.gd").new(self).build()
 	# the way back out to the street, for the end
 	_spot("street", f, Vector3(0, 0, -32.0), "STREET", "Hold to climb back out to the street", "", 1.0,
 		func(): return tunnel_wave >= 3, func(): _start_square(), Color(0.4, 1.0, 0.6))
 	# the lift hall: the top of the atrium. A wall with the tunnel's doorway in it, a roof over it
+	var conc := Bank.room(0, Color(0.62, 0.57, 0.48), Color(0.34, 0.42, 0.36))
 	_box(f, Vector3(17.6, LEVEL_H - 0.5, 0.3), Vector3(-11.25, (LEVEL_H - 0.5) * 0.5, 13), conc)
 	_box(f, Vector3(17.6, LEVEL_H - 0.5, 0.3), Vector3(11.25, (LEVEL_H - 0.5) * 0.5, 13), conc)
 	_box(f, Vector3(5.0, LEVEL_H - 3.9, 0.3), Vector3(0, 3.4 + (LEVEL_H - 3.9) * 0.5, 13), conc)
-	_atrium_ring(f, Perf.surface("concrete", Color(0.42, 0.42, 0.45), 0.85), conc, Color(0.85, 1.0, 0.92))
+	_atrium_ring(f, conc, conc, Color(0.85, 1.0, 0.92))
 	_box(f, Vector3(40.8, 0.6, 22.4), Vector3(0, LEVEL_H - 0.2, 24), conc)
-	_sign(f, "TONKINESE POWDER BANK", Vector3(0, 6.2, 34.9), PI, Color(0.4, 2.0, 0.9), 120)
-	_box(f, Vector3(2.0, 2.6, 0.1), Vector3(17, 1.3, 34.9), _mat(Color(0.2, 0.32, 0.22)), false)
-	_sign(f, "STAIRS", Vector3(17, 2.85, 34.85), PI, Color(0.4, 1.0, 0.6), 36)
+	_sign(f, "TONKINESE POWDER BANK", Vector3(0, 5.6, 34.85), PI, Color(1.6, 1.15, 0.5), 130, true)
+	_put(f, "crest", Vector3(0, 6.3, 34.98), 0.0, 1.9, 0.0)
+	for x in [-12.4, 12.4]:
+		for z in [16.6, 31.4]:
+			_put(f, "column", Vector3(x, 0, z), 0.0, 1.0, 0.8)
+	_put(f, "firedoor", Vector3(17, 0, 34.99), 0.0)
+	_sign(f, "STAIRS", Vector3(17, 3.05, 34.85), PI, Color(0.4, 1.0, 0.6), 36, true)
 	stairs[f] = ORIGIN[f] + Vector3(17, 0, 32.5)
-	for p in [Vector3(-17, 0, 33), Vector3(-15.5, 0, 33.2), Vector3(16, 0, 15.5)]:
-		_prop(f, "dungeon/crates_stacked.gltf", p, randf() * TAU, 0.55, true)
+	for side in [-1.0, 1.0]:
+		_put(f, "sofa", Vector3(side * 19.45, 0, 24), side * PI / 2.0)
+		_put(f, "painting_b", Vector3(side * 19.98, 2.05, 24), side * PI / 2.0, 1.25, 0.0)
+		for z in [17.6, 30.4]:
+			_put(f, "plant", Vector3(side * 19.2, 0, z), z, 1.2, 0.42)
+		for z in [20.0, 28.0]:
+			_put(f, "sconce", Vector3(side * 19.98, 3.0, z), side * PI / 2.0, 1.7, 0.0)
+		_put(f, "console", Vector3(side * 9.0, 0, 34.5), 0.0)
 	_spot("call", f, SHAFT + Vector3(0, 0, -2.8), "LIFT", "Hold to call the glass lift", "", 1.0,
 		func(): return stage == "tunnel", func(): _reach_elevator(), Color(1.0, 0.75, 0.3))
 
@@ -2067,7 +2037,7 @@ func _build_tunnel() -> void:
 
 func _build_admin() -> void:
 	var f := "admin"
-	var wm := _bank_shell(f, Color(0.62, 0.55, 0.45), Color(0.3, 0.33, 0.42), Color(1.0, 0.94, 0.82))
+	var wm := _bank_shell(f, Color(0.66, 0.60, 0.48), Color(0.62, 0.56, 0.47), Color(1.0, 0.94, 0.82))
 	# comms room (west), coordinator's office (north-east), records (south-east)
 	_wall(f, Vector2(-11, -13), Vector2(-11, -7.2), wm)
 	_wall(f, Vector2(-11, -5.3), Vector2(-11, -3), wm)
@@ -2078,20 +2048,17 @@ func _build_admin() -> void:
 	_wall(f, Vector2(9, 3), Vector2(9, 4.8), wm)
 	_wall(f, Vector2(9, 6.7), Vector2(9, 13), wm)
 	_wall(f, Vector2(9, 3), Vector2(20, 3), wm)
-	_sign(f, "COMMS", Vector3(-10.8, 2.9, -6.2), -PI / 2, Color(0.5, 1.0, 0.7), 40)
-	_sign(f, "COORDINATOR", Vector3(8.8, 2.9, -8.2), PI / 2, Color(1.0, 0.85, 0.4), 40)
-	_sign(f, "RECORDS", Vector3(8.8, 2.9, 5.8), PI / 2, Color(0.8, 0.85, 1.0), 40)
+	_sign(f, "COMMS", Vector3(-10.78, 2.95, -6.2), PI / 2, Color(0.5, 1.0, 0.7), 40, true)
+	_sign(f, "COORDINATOR", Vector3(8.78, 2.95, -8.2), -PI / 2, Color(1.0, 0.85, 0.4), 40, true)
+	_sign(f, "RECORDS", Vector3(8.78, 2.95, 5.8), -PI / 2, Color(0.8, 0.85, 1.0), 40, true)
 	# delivery desks: low cover
 	for row in [-7.0, -2.0, 3.0]:
 		for x in [-6.0, -1.0, 4.0]:
 			_desk(f, Vector3(x, 0, row))
 	# a big map of powder routes on the north wall
-	_box(f, Vector3(8, 2.4, 0.08), Vector3(-1, 2.0, -12.8), _mat(Color(0.75, 0.7, 0.55)), false)
-	_box(f, Vector3(6, 0.06, 0.1), Vector3(-1, 2.2, -12.74), _glow(Color(0.3, 1.0, 0.55), 2.0), false)
-	_box(f, Vector3(0.06, 1.6, 0.1), Vector3(-2.5, 2.0, -12.74), _glow(Color(0.3, 1.0, 0.55), 2.0), false)
+	_put(f, "mapboard", Vector3(-1, 2.05, -12.84), PI, 1.0, 0.0)
 	# comms computer
-	_box(f, Vector3(3.2, 1.1, 0.8), Vector3(-17.5, 0.55, -11.8), _mat(Color(0.15, 0.15, 0.18), 0.4, 0.5))
-	_box(f, Vector3(2.8, 1.2, 0.08), Vector3(-17.5, 1.8, -12.6), _glow(Color(0.3, 0.8, 1.0), 1.6), false)
+	_put(f, "console", Vector3(-17.5, 0, -12.4), PI)
 	_spot("hack", f, Vector3(-17.5, 0, -10.6), "HACK", "Hold to hack the comms computer", "rocket", 3.0,
 		func(): return true, func(): _do_hack(), TEAMS[0]["col"])
 	# vent hatch in records
@@ -2100,8 +2067,7 @@ func _build_admin() -> void:
 	_spot("scout", f, Vector3(17.5, 0, 11.2), "VENTS", "Hold to fly up into the vents and scout", "hedwig", 2.5,
 		func(): return true, func(): _do_scout(), TEAMS[0]["col"])
 	# the coordinator's safe
-	_box(f, Vector3(1.1, 1.3, 0.9), Vector3(18.6, 0.65, -11.6), _mat(Color(0.22, 0.24, 0.24), 0.3, 0.8))
-	_box(f, Vector3(0.18, 0.18, 0.05), Vector3(18.6, 0.8, -11.14), _mat(Color(0.75, 0.65, 0.3), 0.3, 0.9), false)
+	_put(f, "safe", Vector3(18.6, 0, -12.2), PI)
 	_desk(f, Vector3(14, 0, -9))
 	_spot("safe", f, Vector3(18.4, 0, -10.4), "SAFE", "Hold to crack the safe", "edith", 3.5,
 		func(): return jobs.get("codes", false), func(): _do_safe(), TEAMS[0]["col"])
@@ -2115,24 +2081,30 @@ func _build_admin() -> void:
 	_camera(f, Vector3(-19.5, 3.3, 12.4), deg_to_rad(-45.0))
 	_camera(f, Vector3(19.5, 3.3, 0), deg_to_rad(90.0))
 	# dressing: plants, bookcases, bins, a waiting area
-	for p in [Vector3(-10.4, 0, -12.3), Vector3(8.4, 0, -12.3), Vector3(-19.3, 0, 12.3), Vector3(8.3, 0, 12.3), Vector3(-10.4, 0, -3.6)]:
-		_prop(f, "office/pottedPlant.glb", p, randf() * TAU, 2.6)
-	for x in [11.0, 13.0, 15.0, 17.0]:
-		_prop(f, "office/bookcaseClosedWide.glb", Vector3(x, 0, 12.7), PI, 2.4, true)
+	for p in [Vector3(-10.3, 0, -12.2), Vector3(8.2, 0, -12.2), Vector3(-19.1, 0, 12.1), Vector3(8.1, 0, 12.1), Vector3(-10.2, 0, -2.2), Vector3(10.1, 0, -12.0)]:
+		_put(f, "plant", p, p.x + p.z, 1.15, 0.42)
+	for x in [10.5, 12.6, 14.7]:
+		_put(f, "bookcase", Vector3(x, 0, 12.58), 0.0)
+	for x in [11.5, 12.52, 13.54, 14.56, 15.58]:
+		_put(f, "filing", Vector3(x, 0, 3.5), PI)
 	for x in [-6.0, -1.0, 4.0]:
-		_prop(f, "office/trashcan.glb", Vector3(x + 1.3, 0, -6.4), 0.0, 1.0)
-	_prop(f, "furniture/couch.gltf", Vector3(-15.5, 0, 11.6), PI, 0.75, true)
-	_prop(f, "furniture/armchair.gltf", Vector3(-18.6, 0, 9.0), PI / 2, 0.75, true)
-	_prop(f, "furniture/rug_rectangle_A.gltf", Vector3(-15.5, 0.01, 9.0), 0.0, 0.9)
-	_prop(f, "furniture/lamp_standing.gltf", Vector3(-12.6, 0, 12.2), 0.0, 0.8)
-	_prop(f, "office/coatRackStanding.glb", Vector3(-19.4, 0, -2.4), 0.0, 2.4)
+		_put(f, "bin", Vector3(x + 1.5, 0, -7.6), 0.0)
+	_put(f, "sofa", Vector3(-15.5, 0, 12.3), 0.0)
+	_put(f, "armchair", Vector3(-18.4, 0, 9.0), -PI / 2)
+	_prop(f, "furniture/rug_rectangle_A.gltf", Vector3(-15.5, 0.01, 9.8), 0.0, 0.9)
+	_put(f, "floorlamp", Vector3(-13.8, 0, 12.3), 0.0)
+	_put(f, "coatstand", Vector3(-19.4, 0, -2.3), 0.0)
+	_put(f, "bookcase", Vector3(12.0, 0, -12.58), PI)
+	_put(f, "painting_b", Vector3(14.9, 2.05, -12.84), PI, 1.1, 0.0)
+	_put(f, "painting_a", Vector3(-15.5, 2.05, -2.84), PI, 1.1, 0.0)
+	_put(f, "filing", Vector3(-19.5, 0, -6.0), -PI / 2)
 
 
 # ---------- level 2: meeting rooms ----------
 
 func _build_meeting() -> void:
 	var f := "meeting"
-	var wm := _bank_shell(f, Color(0.5, 0.34, 0.36), Color(0.55, 0.36, 0.24), Color(1.0, 0.9, 0.76))
+	var wm := _bank_shell(f, Color(0.56, 0.50, 0.42), Color(0.30, 0.40, 0.33), Color(1.0, 0.9, 0.76))
 	# commanders' hall (north-east), small meeting room (north-west), briefing room (south-west)
 	_wall(f, Vector2(2, -13), Vector2(2, -3), wm)
 	_wall(f, Vector2(2, -3), Vector2(4.8, -3), wm)
@@ -2143,11 +2115,15 @@ func _build_meeting() -> void:
 	_wall(f, Vector2(-20, 3), Vector2(-12.2, 3), wm)
 	_wall(f, Vector2(-10.3, 3), Vector2(-8, 3), wm)
 	_wall(f, Vector2(-8, 3), Vector2(-8, 13), wm)
-	_sign(f, "COMMANDERS' HALL", Vector3(5.8, 2.9, -2.8), 0.0, Color(1.0, 0.85, 0.4), 40)
-	_sign(f, "BRIEFING", Vector3(-11.2, 2.9, 3.2), 0.0, Color(0.8, 0.85, 1.0), 40)
+	_sign(f, "COMMANDERS' HALL", Vector3(5.8, 2.95, -2.78), 0.0, Color(1.0, 0.85, 0.4), 40, true)
+	_sign(f, "BRIEFING", Vector3(-11.2, 2.95, 2.78), PI, Color(0.8, 0.85, 1.0), 40, true)
 	# the meeting table and the commanders around it
-	_box(f, Vector3(7, 0.8, 2.6), Vector3(12, 0.4, -8.5), _mat(Color(0.28, 0.16, 0.1), 0.5))
-	_box(f, Vector3(0.5, 0.6, 0.5), Vector3(12, 1.1, -8.5), _glow(Color(0.3, 1.0, 0.55), 2.0), false)
+	_put(f, "table", Vector3(12, 0, -8.5))
+	_put(f, "hourglass", Vector3(12, 0.82, -8.5), 0.3, 1.1, 0.0)
+	for x in [9.4, 10.9, 13.1, 14.6]:
+		_put(f, "boardchair", Vector3(x, 0, -10.2), PI + 0.2 * sin(x * 5.0), 1.0, 0.85)
+		_put(f, "boardchair", Vector3(x, 0, -6.8), 0.2 * sin(x * 3.0), 1.0, 0.85)
+	_put(f, "mapboard", Vector3(12, 2.05, -12.84), PI, 0.85, 0.0)
 	_light(f, Vector3(12, 2.5, -8.5), Color(0.4, 1.0, 0.6), 1.2, 6.0)
 	_guard(f, Vector3(12, 0, -11), 3, PI)
 	_guard(f, Vector3(8, 0, -8.5), 2, -PI / 2)
@@ -2158,17 +2134,19 @@ func _build_meeting() -> void:
 		func(): return true, func(): _do_bug(), TEAMS[1]["col"])
 	# a few chairs and plants in the corridor for cover
 	for p in [Vector3(-3, 0, -8), Vector3(-3, 0, 1), Vector3(6, 0, 4), Vector3(13, 0, 6)]:
-		_prop(f, "furniture/couch.gltf", p, 0.0, 0.62, true)
-	for p in [Vector3(-14, 0, 6.6), Vector3(-12, 0, 6.6), Vector3(-16, 0, 6.6), Vector3(-14, 0, 12.0), Vector3(-12, 0, 12.0), Vector3(-16, 0, 12.0)]:
-		_prop(f, "furniture/chair_A.gltf", p, 0.0 if p.z < 8 else PI, 0.75)
-	for x in [-16.0, -12.0, -4.0, 0.0]:
-		_prop(f, "furniture/pictureframe_large_A.gltf", Vector3(x, 1.4, -12.85), 0.0, 0.9)
-	for p in [Vector3(19.2, 0, -3.8), Vector3(2.8, 0, -12.2), Vector3(-19.2, 0, 2.2)]:
-		_prop(f, "furniture/cactus_medium_A.gltf", p, 0.0, 0.9)
-	_prop(f, "furniture/shelf_B_large_decorated.gltf", Vector3(-19.6, 0, -8), PI / 2, 0.8, true)
-	_prop(f, "furniture/lamp_standing.gltf", Vector3(19.2, 0, -12.2), 0.0, 0.8)
-	for p in [Vector3(-14, 0, 8), Vector3(-14, 0, 10.5)]:
-		_box(f, Vector3(4, 0.8, 1.2), p + Vector3(0, 0.4, 0), _mat(Color(0.3, 0.22, 0.16)))
+		_put(f, "sofa", p, PI)
+		_put(f, "floorlamp", p + Vector3(1.45, 0, -0.1), 0.0)
+	for p in [Vector3(-14, 0, 6.5), Vector3(-12.6, 0, 6.5), Vector3(-15.4, 0, 6.5), Vector3(-14, 0, 11.9), Vector3(-12.6, 0, 11.9), Vector3(-15.4, 0, 11.9)]:
+		_put(f, "sidechair", p, PI if p.z < 8 else 0.0)
+	for x in [-16.0, -12.5, -5.0, -1.0]:
+		_put(f, "painting_a" if x < -13.0 or x == -5.0 else "painting_b", Vector3(x, 2.1, -12.84), PI, 1.15, 0.0)
+	for p in [Vector3(19.1, 0, -4.0), Vector3(3.0, 0, -12.1), Vector3(-19.1, 0, 2.0), Vector3(-7.1, 0, 12.1), Vector3(19.1, 0, 12.1)]:
+		_put(f, "plant", p, p.x + p.z, 1.15, 0.42)
+	for z in [-9.6, -7.5]:
+		_put(f, "bookcase", Vector3(-19.58, 0, z), -PI / 2)
+	_put(f, "floorlamp", Vector3(19.3, 0, -12.3), 0.0)
+	for p in [Vector3(-14, 0, 7.8), Vector3(-14, 0, 10.6)]:
+		_put(f, "seminar", p)
 	# guards: one at the hall door, two walking the corridors
 	_guard(f, Vector3(5.8, 0, -1.6), 1, PI)
 	_guard(f, Vector3(-5, 0, -11), 0, 0.0, [Vector2(-5, -11), Vector2(-5, 7), Vector2(-1, 7)])
@@ -2181,7 +2159,7 @@ func _build_meeting() -> void:
 
 func _build_lab() -> void:
 	var f := "lab"
-	var wm := _bank_shell(f, Color(0.78, 0.84, 0.84), Color(0.62, 0.68, 0.7), Color(0.85, 0.97, 0.95))
+	var wm := _bank_shell(f, Color(0.74, 0.79, 0.78), Color(0.62, 0.66, 0.65), Color(0.85, 0.97, 0.95))
 	# powder vault (north-east, behind a heavy door), head scientist's office (south-east)
 	_wall(f, Vector2(8, -13), Vector2(8, -9.4), wm)
 	_wall(f, Vector2(8, -6.6), Vector2(8, -3), wm)
@@ -2189,29 +2167,29 @@ func _build_lab() -> void:
 	_wall(f, Vector2(8, 3), Vector2(8, 4.8), wm)
 	_wall(f, Vector2(8, 6.7), Vector2(8, 13), wm)
 	_wall(f, Vector2(8, 3), Vector2(20, 3), wm)
-	var door := _box(f, Vector3(0.4, 3.6, 2.9), Vector3(8, 1.8, -8), _mat(Color(0.5, 0.5, 0.55), 0.3, 0.9))
+	var door := _solid(f, Vector3(0.6, 3.6, 2.9), Vector3(8, 1.8, -8))
+	var leaf := Bank.stand(door, "vaultdoor")
+	leaf.position.y = -1.8
+	leaf.rotation.y = PI / 2.0
 	door.name = "VaultDoor"
 	door.set_meta("keep", true)  # it slides open
-	_sign(f, "POWDER VAULT", Vector3(7.75, 3.2, -8), PI / 2, Color(0.4, 1.0, 0.6), 40)
-	_sign(f, "HEAD SCIENTIST", Vector3(7.8, 2.9, 5.8), PI / 2, Color(0.8, 0.85, 1.0), 40)
+	_sign(f, "POWDER VAULT", Vector3(7.78, 3.05, -5.2), -PI / 2, Color(0.4, 1.0, 0.6), 40, true)
+	_sign(f, "HEAD SCIENTIST", Vector3(7.78, 2.95, 5.8), -PI / 2, Color(0.8, 0.85, 1.0), 40, true)
 	# lab benches with bubbling green flasks
 	for row in [-9.0, -4.0, 1.0, 6.0]:
 		for x in [-14.0, -5.0]:
-			_box(f, Vector3(6, 0.95, 1.1), Vector3(x, 0.475, row), _mat(Color(0.5, 0.55, 0.58), 0.5, 0.3))
-			_box(f, Vector3(6.2, 0.06, 1.25), Vector3(x, 0.98, row), _mat(Color(0.12, 0.13, 0.15), 0.3), false)
-			for k in 3:
-				_box(f, Vector3(0.18, 0.35, 0.18), Vector3(x - 2 + k * 2, 1.12, row), _glow(Color(0.25, 1.0, 0.5), 2.0), false)
+			_put(f, "bench_a" if (x < -10.0) == (row in [-9.0, 1.0]) else "bench_b", Vector3(x, 0, row), 0.0, 1.0, 0.0)
+			_solid(f, Vector3(6.2, 0.98, 1.25), Vector3(x, 0.49, row))
+			_solid(f, Vector3(6.1, 0.7, 0.3), Vector3(x, 1.3, row))
 	_light(f, Vector3(-9.5, 1.8, -2), Color(0.3, 1.0, 0.55), 1.0, 9.0)
-	# the hourglasses in the vault
-	for k in 6:
-		main._hourglass(ORIGIN[f] + Vector3(11 + (k % 3) * 2.8, 0, -11.5 + (k / 3) * 2.2), 1.5)
-	_light(f, Vector3(14, 2.8, -8), Color(0.3, 1.0, 0.55), 0.8, 8.0)
-	_prop(f, "dungeon/chest_gold.gltf", Vector3(18.8, 0, -4.2), -PI / 2, 0.5, true)
-	_prop(f, "dungeon/coin_stack_large.gltf", Vector3(16.5, 0, -4.0), 0.4, 0.5)
-	_prop(f, "dungeon/box_stacked.gltf", Vector3(9.6, 0, -4.2), 0.0, 0.45, true)
-	for p in [Vector3(-19.3, 0, -12.3), Vector3(7.3, 0, 12.3)]:
-		_prop(f, "office/pottedPlant.glb", p, 0.0, 2.6)
-	_prop(f, "office/bookcaseClosedWide.glb", Vector3(14.5, 0, 12.7), PI, 2.4, true)
+	_build_vault(f)
+	for p in [Vector3(-19.1, 0, -12.1), Vector3(7.0, 0, 12.1), Vector3(19.1, 0, 3.9)]:
+		_put(f, "plant", p, p.x, 1.15, 0.42)
+	for x in [10.5, 12.6, 14.7]:
+		_put(f, "bookcase", Vector3(x, 0, 12.58), 0.0)
+	for x in [-16.0, -14.98, -4.0, -2.98]:
+		_put(f, "filing", Vector3(x, 0, -12.5), PI)
+	_put(f, "armchair", Vector3(11.0, 0, 3.8), PI)
 	_spot("vault", f, Vector3(6.9, 0, -8), "VAULT", "Hold to punch in the vault code (4-1-7)", "snowy", 2.0,
 		func(): return jobs.get("codes", false), func(): _do_vault(), TEAMS[2]["col"])
 	_spot("sample", f, Vector3(13.5, 0, -8.5), "SAMPLE", "Hold to scoop up a powder sample", "snowy", 2.0,
@@ -2239,48 +2217,55 @@ func _build_lab() -> void:
 
 
 
+## The bank's whole stock, and it ought to look like it: glass towers of powder to the ceiling, a bunker heaped with it against the
+## wall, shelves of hourglasses, pallets of pressed ingots, open drums, and some of it all over the floor.
+func _build_vault(f: String) -> void:
+	for x in [9.75, 12.3, 14.85]:
+		_put(f, "rack", Vector3(x, 0, -12.5), PI)
+	for z in [-11.7, -9.4, -7.1]:
+		_put(f, "silo", Vector3(18.75, 0, z), PI / 2)
+	_put(f, "bunker", Vector3(13.2, 0, -4.2))
+	_put(f, "bunker_small", Vector3(18.0, 0, -3.95))
+	for p in [Vector3(9.6, 0, -10.9), Vector3(11.1, 0, -11.0), Vector3(16.9, 0, -11.9)]:
+		_put(f, "pallet", p, 0.06 * sin(p.x * 9.0))
+	_put(f, "pallet", Vector3(9.6, 1.06, -10.9), 0.05)
+	for p in [Vector3(9.0, 0, -4.0), Vector3(9.65, 0, -4.35), Vector3(9.05, 0, -4.75), Vector3(14.5, 0, -9.7), Vector3(15.15, 0, -9.95), Vector3(17.1, 0, -5.6)]:
+		_put(f, "powderdrum", p, p.x * 5.0)
+	_put(f, "hourglass", Vector3(16.3, 0, -8.0), 0.5, 3.8)
+	for p in [[Vector3(14.0, 0, -5.5), 1.3], [Vector3(11.3, 0, -5.6), 0.9], [Vector3(17.5, 0, -7.2), 1.0], [Vector3(14.3, 0, -9.1), 0.7], [Vector3(10.3, 0, -5.0), 0.8]]:
+		_put(f, "spill", p[0], p[0].x, p[1], 0.0)
+	_light(f, Vector3(13.2, 2.9, -6.2), Color(0.3, 1.0, 0.55), 1.0, 7.0)
+
+
 # ---------- level 3: training ----------
 
 ## Nobody goes in on the way down: you can watch the trainees drilling through the glass.
 ## On the way out, the commander stops the lab team's lift here.
 func _build_training() -> void:
 	var f := "training"
-	var wm := _bank_shell(f, Color(0.45, 0.5, 0.58), Color(0.62, 0.48, 0.32), Color(1.0, 0.96, 0.88))
+	var wm := _bank_shell(f, Color(0.50, 0.50, 0.47), Color(0.66, 0.50, 0.34), Color(1.0, 0.96, 0.88))
 	# a running track round the hall, blue mats in the middle, the drill stage at the north end
-	var track := _mat(Color(0.75, 0.35, 0.22), 0.9)
+	var track := _mat(Color(0.36, 0.13, 0.08), 0.9)
 	_box(f, Vector3(36, 0.03, 1.4), Vector3(0, 0.015, -11.2), track, false)
 	_box(f, Vector3(36, 0.03, 1.4), Vector3(0, 0.015, 10.2), track, false)
 	_box(f, Vector3(1.4, 0.03, 21.4), Vector3(-18.2, 0.015, -0.5), track, false)
 	_box(f, Vector3(1.4, 0.03, 21.4), Vector3(18.2, 0.015, -0.5), track, false)
-	var mat_col := Plush.fabric(Color(0.25, 0.42, 0.72))
+	var mat_col := _mat(Color(0.07, 0.13, 0.11), 0.55)
 	for x in [-6.0, 0.0, 6.0]:
 		for z in [-4.0, 1.0]:
 			_box(f, Vector3(5.6, 0.12, 4.6), Vector3(x, 0.06, z), mat_col, false)
 	_box(f, Vector3(8, 0.6, 3.2), Vector3(0, 0.3, -10.0), Perf.surface("planks", Color(0.5, 0.36, 0.24), 0.7))
 	_sign(f, "TRAIN HARD · DELIVER ON TIME", Vector3(0, 2.6, -12.8), 0.0, Color(1.0, 0.85, 0.4), 60)
 	# punching bags along the west wall, weights along the east
-	var rope := _mat(Color(0.3, 0.25, 0.2))
-	var bag := Plush.fabric(Color(0.6, 0.18, 0.15))
 	for z in [-6.0, -2.0, 2.0, 6.0]:
-		_cyl(f, 0.03, 0.03, 1.4, Vector3(-15.0, 2.95, z), rope, 6, false)
-		_cyl(f, 0.38, 0.38, 1.3, Vector3(-15.0, 1.6, z), bag, 12)
-	var iron := _mat(Color(0.2, 0.2, 0.22), 0.4, 0.7)
+		_put(f, "bag", Vector3(-15.0, 0, z), z, 1.0, 0.0)
+		_solid(f, Vector3(0.66, 1.3, 0.66), Vector3(-15.0, 1.45, z))
 	for z in [-7.0, -3.0, 1.0, 5.0]:
-		_box(f, Vector3(1.0, 0.8, 2.4), Vector3(15.5, 0.4, z), iron)
-		var bar := _cyl(f, 0.04, 0.04, 2.2, Vector3(15.5, 1.0, z), iron, 6, false)
-		bar.rotation.x = PI * 0.5
-		for s in [-1.0, 1.0]:
-			var plate := _cyl(f, 0.32, 0.32, 0.12, Vector3(15.5, 1.0, z + s * 1.0), iron, 12, false)
-			plate.rotation.x = PI * 0.5
-	# a climbing wall of coloured holds on the north wall, and hurdles on the track
-	var holds := [_glow(Color(1.0, 0.4, 0.3), 0.8), _glow(Color(0.3, 0.8, 1.0), 0.8), _glow(Color(1.0, 0.9, 0.3), 0.8)]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for i in 40:
-		_box(f, Vector3(0.2, 0.15, 0.1), Vector3(rng.randf_range(-18, -8), rng.randf_range(0.4, 3.3), -12.8), holds[i % 3], false)
+		_put(f, "press", Vector3(15.5, 0, z), 0.0)
+	# a climbing wall of coloured holds on the north wall, and hurdles beside the track
+	_put(f, "climb", Vector3(-13.0, 0, -12.83), PI, 1.0, 0.0)
 	for x in [-10.0, -4.0, 4.0, 10.0]:
-		_box(f, Vector3(0.08, 0.6, 1.2), Vector3(x, 0.3, 10.2), _mat(Color(0.95, 0.95, 0.95), 0.6), false)
-		_box(f, Vector3(0.12, 0.08, 1.3), Vector3(x, 0.62, 10.2), _mat(Color(0.9, 0.2, 0.15), 0.6), false)
+		_put(f, "hurdle", Vector3(x, 0, 8.7), 0.0)
 	# the trainees: two rows doing star jumps for the drill sergeant, three running laps
 	for z in [-5.0, -1.5]:
 		for x in [-6.0, -3.0, 0.0, 3.0, 6.0]:

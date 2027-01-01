@@ -115,6 +115,7 @@ func build() -> void:
 	_build_tent()
 	_clutter()
 	nature_start(sun)
+	Solids.add(self, floors)
 	for f in floors:
 		Perf.merge_static(floors[f])
 	nature_grow(Rect2(-118, -218, 236, 276), floors.values())
