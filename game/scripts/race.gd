@@ -214,6 +214,7 @@ func _arch(s: float, first: bool) -> void:
 	n.rotation.y = atan2(-w.x, -w.z)
 	if first:
 		var l := Label3D.new()
+		l.font = Letters.head()
 		l.text = "START"
 		l.font_size = 120
 		l.outline_size = 0

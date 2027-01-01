@@ -1178,6 +1178,7 @@ func _build_palace() -> void:
 	keep.add_child(roof_mesh)
 	roof_mesh.position = Vector3(0, 11.0, 0)
 	var name_tag := Label3D.new()
+	name_tag.font = Letters.head()
 	name_tag.text = "MOONLIT PALACE"
 	name_tag.font_size = 72
 	name_tag.outline_size = 12

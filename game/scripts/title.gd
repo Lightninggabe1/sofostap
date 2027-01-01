@@ -205,7 +205,6 @@ class TitleUI extends Control:
 	const GOLD := Color(1.0, 0.8, 0.38)
 	const TEXT := Color(1.0, 0.97, 0.92)
 	const SUB := Color(0.84, 0.79, 0.9)
-	const FELT := [Color(0.95, 0.42, 0.42), Color(1.0, 0.66, 0.3), Color(1.0, 0.85, 0.4), Color(0.5, 0.82, 0.52), Color(0.42, 0.72, 0.95), Color(0.66, 0.56, 0.95), Color(0.95, 0.56, 0.78), Color(0.95, 0.42, 0.42)]
 	var title
 	var page := "main"
 	var items: Array = []
@@ -301,8 +300,8 @@ class TitleUI extends Control:
 		draw_style_box(_boxes[key], r)
 
 	func _t(p: Vector2, s: String, fs: float, col := TEXT, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-		draw_string_outline(font, p, s, al, w, int(fs * u), int(5 * u), Color(0.05, 0.03, 0.1, 0.6 * col.a))
-		draw_string(font, p, s, al, w, int(fs * u), col)
+		draw_string_outline(Letters.fit(fs, s), p, s, al, w, int(fs * u), int(5 * u), Color(0.05, 0.03, 0.1, 0.6 * col.a))
+		draw_string(Letters.fit(fs, s), p, s, al, w, int(fs * u), col)
 
 	func _button(r: Rect2, label: String, sub: String, act: String, big := false) -> void:
 		var on := focus == items.size()
@@ -310,28 +309,36 @@ class TitleUI extends Control:
 		_box(rr, Color(0.98, 0.74, 0.3) if big else (Color(0.34, 0.26, 0.5, 0.96) if on else Color(0.17, 0.12, 0.26, 0.9)), Color(1, 0.95, 0.8, 0.9 if on else 0.32), 2.5 if on else 1.5)
 		var ink := Color(0.16, 0.08, 0.02) if big else TEXT
 		var mid := rr.position.y + rr.size.y * 0.5
-		draw_string(font, Vector2(rr.position.x + 22 * u, mid + (8 if sub == "" else -1) * u), label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(22 * u), ink)
+		var fs := 22.0
+		while sub == "" and fs > 12.0 and Letters.head().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * u)).x > rr.size.x - 36 * u:
+			fs -= 1.0
+		draw_string(Letters.head(), Vector2(rr.position.x + 18 * u, mid + (8 if sub == "" else -1) * u), label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * u), ink)
 		if sub != "":
-			draw_string(font, Vector2(rr.position.x + 22 * u, mid + 19 * u), sub, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 34 * u, int(14 * u), Color(ink, 0.75))
+			draw_string(font, Vector2(rr.position.x + 18 * u, mid + 19 * u), sub, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 34 * u, int(14 * u), Color(ink, 0.75))
 		items.append({"rect": r, "act": act})
 
-	## Eight felt letters, each its own colour, with a stitched edge, swinging a little.
-	func _logo(at: Vector2, fs: float) -> void:
+	## The name in carved capitals, pale stone lit from above, over a fine gold rule with a moon in the middle of it.
+	func _logo(at: Vector2, fs: float, fade := 1.0) -> void:
+		var f := Letters.head()
 		var x := at.x
-		var word := "SOFOSTAP"
-		for i in word.length():
-			var ch := word[i]
-			var w := font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
-			var ang := sin(t * 1.3 + i * 0.8) * 0.035 + (0.05 if i % 2 else -0.04)
-			var mid := Vector2(x + w * 0.5, at.y - fs * 0.36 + sin(t * 1.6 + i) * 2.5 * u)
-			draw_set_transform(mid, ang)
-			var o := Vector2(-w * 0.5, fs * 0.36)
-			draw_string_outline(font, o + Vector2(0, 6 * u), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), int(fs * 0.24), Color(0.04, 0.02, 0.1, 0.55))
-			draw_string_outline(font, o, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), int(fs * 0.22), Color(0.99, 0.95, 0.86))
-			draw_string_outline(font, o, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), int(fs * 0.09), (FELT[i] as Color).darkened(0.32))
-			draw_string(font, o, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), FELT[i])
-			draw_set_transform(Vector2.ZERO)
-			x += w + fs * 0.1
+		for ch in "SOFOSTAP":
+			draw_string_outline(f, Vector2(x, at.y + 3 * u), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), int(10 * u), Color(0.02, 0.02, 0.08, 0.5 * fade))
+			draw_string(f, Vector2(x, at.y + 2 * u), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), Color(0.50, 0.42, 0.34, fade))
+			draw_string(f, Vector2(x, at.y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), Color(0.97, 0.94, 0.87, fade))
+			x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x + fs * 0.05
+		var y := at.y + 17 * u
+		var mid := (at.x + x) * 0.5
+		var r := 7.0 * u
+		for side in [[at.x + 3 * u, mid - 16 * u], [mid + 16 * u, x - fs * 0.05 - 3 * u]]:
+			draw_line(Vector2(side[0], y), Vector2(side[1], y), Color(GOLD, 0.85 * fade), 1.6 * u, true)
+		var moon := PackedVector2Array()
+		for i in 15:
+			var a := -PI * 0.62 + PI * 1.24 * i / 14.0
+			moon.append(Vector2(mid + cos(PI - a) * r, y + sin(a) * r))
+		for i in 15:
+			var a := PI * 0.62 - PI * 1.24 * i / 14.0
+			moon.append(Vector2(mid + r * 0.42 + cos(PI - a * 0.97) * r * 0.82, y + sin(a) * r * 0.9))
+		draw_colored_polygon(moon, Color(GOLD, fade))
 
 	func _draw() -> void:
 		items.clear()
@@ -347,7 +354,7 @@ class TitleUI extends Control:
 		var shade := PackedColorArray([Color(0.03, 0.02, 0.09, 0.72), Color(0.03, 0.02, 0.09, 0.0), Color(0.03, 0.02, 0.09, 0.0), Color(0.03, 0.02, 0.09, 0.72)])
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.62, 0), Vector2(size.x * 0.62, size.y), Vector2(0, size.y)]), shade)
 		if page == "main":
-			_logo(Vector2(x, size.y * 0.5 - 168 * u - (1.0 - in_k) * 30 * u), 92 * u)
+			_logo(Vector2(x, size.y * 0.5 - 172 * u), 80 * u, in_k)
 			_t(Vector2(x + 4 * u, size.y * 0.5 - 122 * u), "A soft-toy war in the Kingdom of Moonlit", 21, Color(SUB, in_k))
 			var y := size.y * 0.5 - 84 * u
 			var w := 400 * u

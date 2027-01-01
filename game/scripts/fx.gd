@@ -8,6 +8,10 @@ var next_level := ""  # set by the menu's Travel buttons before reloading
 const SAVE_PATH := "user://progress.cfg"
 
 
+func _init() -> void:
+	Letters.use()
+
+
 func _ready() -> void:
 	# every round mesh that enters the game gets sensible detail (see Perf.trim)
 	get_tree().node_added.connect(_on_node_added)

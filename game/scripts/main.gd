@@ -1192,6 +1192,7 @@ func _build_bank() -> void:
 	door_light.position = Vector3(0, 3, -11.5)
 	add_child(door_light)
 	var sign := Label3D.new()
+	sign.font = Letters.head()
 	sign.text = "MINNASHORE TRUST"
 	sign.font_size = 200
 	sign.pixel_size = 0.009
@@ -1268,6 +1269,7 @@ func _build_city() -> void:
 
 	# CASINO sign and cyan trim: Minnashore's rich, shady side
 	var casino := Label3D.new()
+	casino.font = Letters.head()
 	casino.text = "C\nA\nS\nI\nN\nO"
 	casino.font_size = 160
 	casino.pixel_size = 0.01
@@ -1670,6 +1672,7 @@ func _build_holiday_home(p: Vector3) -> void:
 	porch.position = p + Vector3(0, 2.6, -3.3)
 	add_child(porch)
 	var sign := Label3D.new()
+	sign.font = Letters.head()
 	sign.text = "SEH'B SHORE"
 	sign.font_size = 90
 	sign.pixel_size = 0.008

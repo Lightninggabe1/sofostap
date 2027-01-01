@@ -324,11 +324,11 @@ func _box(r: Rect2, fill: Color, border := Color.TRANSPARENT, radius := 14.0, bw
 
 
 func _t(p: Vector2, s: String, fs: float, col := TEXT, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(font, p, s, al, w, int(fs * u), col)
+	draw_string(Letters.fit(fs, s), p, s, al, w, int(fs * u), col)
 
 
 func _w(s: String, fs: float) -> float:
-	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * u)).x
+	return Letters.fit(fs, s).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * u)).x
 
 
 func _wrap(s: String, fs: float, w: float) -> Array:

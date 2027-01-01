@@ -1254,6 +1254,7 @@ func reinforce(pos: Vector3, count: int) -> void:
 func _named(e, title: String):
 	Trooper.dress_named(e, title)
 	var tag := Label3D.new()
+	tag.font = Letters.head()
 	tag.text = title
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
@@ -1426,6 +1427,7 @@ func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size
 		_box(f, Vector3(w + 0.05, size * 0.0075 + 0.15, 0.03), local + back, _mat(Color(0.75, 0.55, 0.22), 0.35, 0.8), false).rotation.y = yaw
 		_box(f, Vector3(w, size * 0.0075 + 0.10, 0.045), local + back, _mat(Color(0.035, 0.05, 0.045), 0.4), false).rotation.y = yaw
 	var l := Label3D.new()
+	l.font = Letters.head()
 	l.text = text
 	l.font_size = size
 	l.pixel_size = 0.006

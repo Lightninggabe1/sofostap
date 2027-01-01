@@ -1084,6 +1084,7 @@ func _build_labels() -> void:
 		var lab: Vector2 = info["lab"]
 		var y := 1.6 + (STRATTLE_Y + 3.4 if id == "strattle" else 0.0)
 		var l := Label3D.new()
+		l.font = Letters.head()
 		l.text = info["name"].to_upper()
 		l.font_size = 56
 		l.outline_size = 16
@@ -1185,6 +1186,7 @@ func _build_sea_decor() -> void:
 	var ring2 := PackedVector2Array([cart + Vector2(-16.2, -3.0), cart + Vector2(16.2, -3.0), cart + Vector2(16.2, 3.0), cart + Vector2(-16.2, 3.0)])
 	kits.stitch(felt_a, ring2, 0.13, 0.0, Color(0.6, 0.18, 0.2), 0.6, 0.4, 0.06)
 	var title := Label3D.new()
+	title.font = Letters.head()
 	title.text = "THE MAGICAL WORLD"
 	title.font_size = 160
 	title.outline_size = 0
@@ -1354,6 +1356,7 @@ func _build_strattle_clouds() -> void:
 
 func _label(text: String, at: Vector2, y: float, scale: float, col: Color) -> Label3D:
 	var l := Label3D.new()
+	l.font = Letters.head()
 	l.text = text
 	l.font_size = 56
 	l.outline_size = 16
@@ -2078,8 +2081,8 @@ class MapUI extends Control:
 			bx += bw2 + 10 * k
 
 	func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-		draw_string_outline(font, pos, s, align, width, size, maxi(int(4 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.6))
-		draw_string(font, pos, s, align, width, size, col)
+		draw_string_outline(Letters.fit(size / u, s), pos, s, align, width, size, maxi(int(4 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.6))
+		draw_string(Letters.fit(size / u, s), pos, s, align, width, size, col)
 
 	func _label(rect: Rect2, s: String, size: int, col: Color) -> void:
 		_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + size * 0.36), s, size, col, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)

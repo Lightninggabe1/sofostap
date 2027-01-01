@@ -270,6 +270,7 @@ func _check_assault() -> void:
 func _named(e, title: String, col := Color(0.85, 0.9, 1.0)):
 	Trooper.dress_named(e, title)
 	var tag := Label3D.new()
+	tag.font = Letters.head()
 	tag.text = title
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = false  # a name over a head stays behind walls (it read as a glitch through them)
@@ -754,6 +755,7 @@ func _light(f: String, local: Vector3, col: Color, energy := 2.0, rng := 9.0) ->
 
 func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size := 64) -> void:
 	var l := Label3D.new()
+	l.font = Letters.head()
 	l.text = text
 	l.font_size = size
 	l.pixel_size = 0.006

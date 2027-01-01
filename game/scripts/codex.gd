@@ -325,8 +325,8 @@ func _clip_panel(r: Rect2, fill: Color, border: Color) -> void:
 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	draw_string_outline(font, pos, s, align, width, size, maxi(int(4 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.6))
-	draw_string(font, pos, s, align, width, size, col)
+	draw_string_outline(Letters.fit(size / u, s), pos, s, align, width, size, maxi(int(4 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.6))
+	draw_string(Letters.fit(size / u, s), pos, s, align, width, size, col)
 
 
 func _label(rect: Rect2, s: String, size: int, col: Color) -> void:
