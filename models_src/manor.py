@@ -7,7 +7,7 @@ import bank
 from bank import *
 import street
 street.OUT = street.OUT.parent / "manor.glb"
-WAL = mat("5b3c27", .85, .34); WAL2 = mat("43291a", .85, .42); OAKP = mat("b08c62", .85, .5); BR = mat("c39a4e", 0, .22, .92); BR2 = mat("8f6e35", 0, .34, .88); CARR = mat("d9d3c6", .35, .22); NERO = mat("23262a", .35, .2); TERR = mat("cdc3b2", .5, .5); INK = mat("141b2a", 0, .4)
+WAL = mat("5b3c27", .85, .34); WAL2 = mat("43291a", .85, .42); OAKP = mat("b08c62", .85, .5); BR = mat("c39a4e", 0, .22, .92); BR2 = mat("8f6e35", 0, .34, .88); CARR = mat("c9c0ae", 0, .42); MARB = mat("d9d3c6", .35, .22); NERO = mat("23262a", .35, .2); TERR = mat("cdc3b2", .5, .5); INK = mat("141b2a", 0, .4)
 def vel(h): return mat(h, .7, .88)
 MIDN = vel("22335a"); MOSS = vel("2c4a3a"); ROSE = vel("a8626a"); RUST_ = vel("9a4a2a"); CREAMV = vel("cfc4ad"); PLUM = vel("5a2f4c"); LINEN = mat("d8cfbd", 0, .9); WHITEL = mat("e9e4d8", 0, .55)
 OPAL = glow("ffe2b4", 1.25); OPAL2 = glow("ffd9a0", .95); EMBER = glow("ff7a2a", 2.2); MOONG = glow("f2ecd8", .95)
@@ -102,7 +102,7 @@ def stool(): M = Mesh("stool"); cyl(M, (0, 0, 0), .19, .03, BR, 18); rod(M, (0, 
 def banquette():
     M = Mesh("banquette"); M.box((0, .14, .05), (3.0, .28, .62), WAL2); soft(M, (0, .36, 0), (3.0, .16, .66), MOSS, .06); [soft(M, (-1.5 + .2 * (i + .5), .74, .30), (.205, .66, .14), MOSS, .05) for i in range(15)]; M.box((0, 1.10, .33), (3.0, .05, .18), WAL); M.box((0, .29, -.27), (3.0, .02, .01), BR); return [M]
 # ---------- tables ----------
-def coffee(): M = Mesh("coffee"); cyl(M, (0, .30, 0), .58, .05, CARR, 30); ringt(M, (0, .30, 0), .58, .012, BR, 30); [rod(M, (.42 * np.cos(a), .30, .42 * np.sin(a)), (.28 * np.cos(a + .7), 0, .28 * np.sin(a + .7)), .016, BR, 6) for a in np.arange(5) * 2 * pi / 5]; M.box((.1, .365, .08), (.30, .03, .22), vel("7a2a22"), 0, roty(.4)); M.box((.1, .392, .08), (.26, .025, .19), CREAMV, 0, roty(.2)); return [M]
+def coffee(): M = Mesh("coffee"); cyl(M, (0, .30, 0), .58, .05, MARB, 30); ringt(M, (0, .30, 0), .58, .012, BR, 30); [rod(M, (.42 * np.cos(a), .30, .42 * np.sin(a)), (.28 * np.cos(a + .7), 0, .28 * np.sin(a + .7)), .016, BR, 6) for a in np.arange(5) * 2 * pi / 5]; M.box((.1, .365, .08), (.30, .03, .22), vel("7a2a22"), 0, roty(.4)); M.box((.1, .392, .08), (.26, .025, .19), CREAMV, 0, roty(.2)); return [M]
 def sidet(): M = Mesh("sidet"); cyl(M, (0, 0, 0), .16, .02, BR, 18); rod(M, (0, .02, 0), (0, .50, 0), .016, BR, 7); cyl(M, (0, .50, 0), .23, .03, NERO, 22); return [M]
 def longtable():
     M = Mesh("longtable"); L = 4.6; soft(M, (0, .66, 0), (L, .07, 1.1), WAL, .02); M.box((0, .615, 0), (L - .1, .02, 1.0), BR)
@@ -248,7 +248,7 @@ def bed():
     soft(M, (0, .46, -1.10), (1.30, .40, .10), WAL, .04); M.tube([(-.62, .68, -1.10), (0, .72, -1.10), (.62, .68, -1.10)], .025, BR, 6); soft(M, (0, .66, .70), (.84, .18, .42), WHITEL, .08, rotx(-.18))
     for x, z, ax in ((.70, .55, "x"), (.70, -.55, "x"), (-.70, .55, "x"), (-.70, -.55, "x"), (0, -1.18, "z"), (0, 1.18, "z")): T(M, [(.001, -.05), (.07, -.05), (.09, -.02), (.09, .02), (.07, .05), (.001, .05)], BR, (x, .30, z), 12, ax)
     T(M, [(.20, .22), (.24, .17), (.16, .14), (.001, .13)][::-1], MOONG, (0, 0, .62), 16); T(M, [(.20, .22), (.24, .17), (.16, .14), (.001, .13)][::-1], MOONG, (0, 0, -.62), 16)
-    W_ = mat("ffffff", .7, .92); u = np.linspace(-1, 1, 13); v = np.linspace(-1.03, .42, 11); g = [[(x * .655, .60 + .035 * (1 - abs(x) ** 6) + .018 * np.sin(x * 9 + z * 4) * np.cos(z * 7) - (.22 * max(0, abs(x) - .88) / .12), z) for x in u] for z in v]; Q_.grid(g, W_, False, 60); Q_.grid([[(x * .66, .655, .30), (x * .66, .675, .42)] for x in u], mat("e9e4d8", .7, .9), True, 60); return [M, Q_]
+    W_ = mat("ffffff", .7, .92); u = np.linspace(-1, 1, 13); v = np.linspace(.42, -1.03, 11); g = [[(x * .655, .60 + .035 * (1 - abs(x) ** 6) + .018 * np.sin(x * 9 + z * 4) * np.cos(z * 7) - (.22 * max(0, abs(x) - .88) / .12), z) for x in u] for z in v]; Q_.grid(g, W_, False, 60); Q_.grid([[(x * .66, .655, .30), (x * .66, .675, .42)] for x in u], mat("e9e4d8", .7, .9), True, 60); return [M, Q_]
 def nook():
     """A window nook for one member of the club: curved bench, cushions, a shelf and a round window with a brass rim. 3.6 m wide."""
     M = Mesh("nook"); M.box((0, .2, -.35), (3.2, .4, .9), WAL2); flutes(M, -1.55, 1.55, .04, .38, -.80, WAL, .11, .03); soft(M, (0, .48, -.35), (3.1, .16, .9), CREAMV, .06); [soft(M, (x, .74, -.04), (.50, .42, .16), c, .07, rotx(.2)) for x, c in ((-1.15, ROSE), (-.6, PLUM), (.62, MOSS), (1.17, ROSE))]

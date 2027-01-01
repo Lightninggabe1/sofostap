@@ -813,7 +813,7 @@ func _draw() -> void:
 		_text(Vector2(cx - 300 * u, cy), "%d" % combo, s, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 300 * u - 70 * u)
 		_text(Vector2(cx - 66 * u, cy - 4 * u), "HITS", int(16 * u), SUB)
 	_draw_banner(sz, maxf(sz.y * 0.3, chat_bottom + 4 * u) if mission else sz.y * 0.2)
-	if mission and "games" in mission and mission.games and mission.games.kind == "race":
+	if mission and "games" in mission and mission.games and mission.games.kind in ["race", "beds"]:
 		if show_touch:
 			_draw_stick()
 	elif not show_touch:

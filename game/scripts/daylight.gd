@@ -25,6 +25,7 @@ var sky_mat: ShaderMaterial
 var clock := 0.62
 var running := true
 var cloud := 0.0      # weather.gd: 0 fine, 1 grey all over
+var main_floor_hidden := false  # inside the castle, where the lamps do the lighting
 var indoors := false  # in the palace room: warm lamplight, whatever the hour
 var fireflies: CPUParticles3D
 var lite := false
@@ -235,9 +236,14 @@ func apply() -> void:
 		sky_mat.set_shader_parameter("night", n * (1.0 - gloom))  # no stars and no moon through it
 	sun.visible = not indoors
 	CastleKit.hour(smoothstep(0.35, 0.9, maxf(n, cloud * 0.55)), low.lerp(top, 0.4))
+	ManorWalls.hour(smoothstep(0.35, 0.9, n), clock, top.lerp(slate, cloud * 0.6), low.lerp(slate.lightened(0.2), cloud * 0.6))
 	if indoors:
 		env.ambient_light_color = Color(1.0, 0.86, 0.7)
 		env.ambient_light_energy = 0.75
+		if main_floor_hidden:
+			env.ambient_light_color = Color(1.0, 0.93, 0.84)
+			env.ambient_light_energy = 0.62
+			env.fog_density = 0.0006
 
 
 func _process(delta: float) -> void:

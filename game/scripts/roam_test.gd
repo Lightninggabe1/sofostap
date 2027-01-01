@@ -56,6 +56,8 @@ func run(chapter, folder: String) -> void:
 				var under := sp.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 4, 0), 1))
 				line += "#" if not sp.intersect_shape(box, 1).is_empty() else (" " if under.is_empty() else ("." if absf(under["position"].y) < 0.12 else "o"))
 			print("GRID %5d %s" % [z, line])
+	if part in ["", "f"] and ch.has_method("enter_castle") and ch.F == "glenwood":
+		await preload("res://scripts/castle_test.gd").new(ch, _ok).run()
 	if part == "k":
 		await _pack_fights()
 	if part in ["", "d"]:

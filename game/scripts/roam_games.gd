@@ -46,6 +46,12 @@ func start_race() -> void:
 	ch._refresh_objective()
 
 
+func start_beds() -> void:
+	kind = "beds"
+	ch.castle.beds.start()
+	ch._refresh_objective()
+
+
 func start_lesson(id: String) -> void:
 	kind = "lesson"
 	lesson.start(id)
@@ -453,7 +459,7 @@ func do_favour(id: String) -> String:
 
 func tick(delta: float) -> void:
 	if host:
-		host.visible = kind != "hide" and not ch.in_room
+		host.visible = kind != "hide" and not ch.in_room and not ch.in_castle
 	match kind:
 		"run":
 			_run_tick(delta)
@@ -465,6 +471,8 @@ func tick(delta: float) -> void:
 			lesson.tick(delta)
 		"race":
 			race.tick(delta)
+		"beds":
+			pass  # manor.gd keeps the beds flying, ridden or not
 
 
 func stop(why := "") -> void:
@@ -474,6 +482,8 @@ func stop(why := "") -> void:
 		lesson.stop()
 	elif was == "race":
 		race.stop()
+	elif was == "beds":
+		ch.castle.beds.stop()
 	for n in rings:
 		(n as Node).queue_free()
 	rings.clear()
@@ -487,7 +497,7 @@ func stop(why := "") -> void:
 	line_mi = null
 	if why != "":
 		ch.main.hud.show_banner("ANOTHER TIME", why, 2.0)
-	ch._rearm_soon({"run": "run_" + (str(run[0]) if not run.is_empty() else ""), "hide": "hide", "lesson": "lesson", "race": "race", "fish": "fish_" + (str(spot[0]) if not spot.is_empty() else "")}.get(was, ""), 0.6)
+	ch._rearm_soon({"run": "run_" + (str(run[0]) if not run.is_empty() else ""), "hide": "hide", "lesson": "lesson", "race": "race", "beds": "m_ride", "fish": "fish_" + (str(spot[0]) if not spot.is_empty() else "")}.get(was, ""), 0.6)
 	Stash.save()
 	ch._refresh_objective()
 
@@ -504,6 +514,8 @@ func objective() -> String:
 			return lesson.objective()
 		"race":
 			return race.objective()
+		"beds":
+			return ch.castle.beds.objective()
 	return ""
 
 
@@ -518,6 +530,8 @@ func touched(p: Vector2) -> bool:
 	var sz := get_viewport().get_visible_rect().size
 	if kind == "race":
 		return race.touched(p, sz)
+	if kind == "beds":
+		return ch.castle.beds.touched(p, sz)
 	if kind != "fish" or p.x < sz.x * 0.4 or p.y < sz.y * 0.2:
 		return false
 	tap()
@@ -527,6 +541,10 @@ func touched(p: Vector2) -> bool:
 func _input(e: InputEvent) -> void:
 	if kind == "race" and not ch.main.hud.menu_open and not get_tree().paused and e is InputEventKey and e.pressed and not e.echo:
 		if race.key(e.physical_keycode):
+			get_viewport().set_input_as_handled()
+		return
+	if kind == "beds" and not ch.main.hud.menu_open and not get_tree().paused and e is InputEventKey and e.pressed and not e.echo:
+		if ch.castle.beds.key(e.physical_keycode):
 			get_viewport().set_input_as_handled()
 		return
 	if kind != "fish" or ch.main.hud.menu_open or get_tree().paused:
@@ -546,6 +564,8 @@ func draw(hud, sz: Vector2) -> void:
 	match kind:
 		"race":
 			race.draw(hud, sz)
+		"beds":
+			ch.castle.beds.draw(hud, sz)
 		"run":
 			if count > 0.0:
 				hud._text(Vector2(0, sz.y * 0.42), str(ceili(count)), int(90 * u), hud.GOLD, HORIZONTAL_ALIGNMENT_CENTER, sz.x)

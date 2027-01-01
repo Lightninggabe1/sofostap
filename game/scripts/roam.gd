@@ -42,6 +42,9 @@ var save_t := 20.0
 var calm := 1.0  # eased: 1 with nobody fighting
 var pick_pop: Array = []  # little "+1 Moonpetal" notes on the HUD: {text, col, t}
 var in_room := false
+var castle: Manor  # the inside of the palace, built the first time you go in
+var in_castle := false
+var fed := {}  # meal or bandage -> when
 var quiet := false  # bot tests: no greeting
 
 
@@ -707,8 +710,8 @@ func _fixed_spots() -> void:
 	_spot("brew", F, TABLE, "BREW", "Brew with Snowy", "", 0.2,
 		func() -> bool: return not director.busy() and _near(TABLE, 22.0), func() -> void: open_panel("brew", "brew"))
 	if has_room():
-		_spot("door", F, DOOR, "YOUR ROOM", "Go up to your room", "", 0.4,
-			func() -> bool: return not director.busy() and _near(DOOR, 22.0), func() -> void: enter_room())
+		_spot("door", F, DOOR, "GLENWOOD CASTLE", "Go inside", "", 0.4,
+			func() -> bool: return not director.busy() and _near(DOOR, 26.0), func() -> void: enter_castle())
 	for id in R.LANTERNS:
 		var p: Vector3 = R.LANTERNS[id]
 		_spot("lantern_" + id, F, p, "TRAVEL", "Travel by lantern", "", 0.3,
@@ -746,6 +749,11 @@ func travel_to(at: Vector3, yaw := NAN) -> void:
 	await _fade(true)
 	if in_room and at != room.ENTRY:  # by lantern, for a job, or back to the gate
 		_out_of_room()
+	if in_castle != (at.y < Manor.O.y + 100.0):
+		if in_castle:
+			_out_of_castle()
+		else:
+			_into_castle()
 	for i in main.toys.size():
 		var t = main.toys[i]
 		if t.is_down():
@@ -765,10 +773,97 @@ func lantern_point(id: String) -> Vector3:
 	return R.LANTERNS[id] + Vector3(1.3, 0, 1.6)
 
 
+## The inside stands apart from the world, and only one of the two is ever drawn.
+func _into_castle() -> void:
+	if castle == null:
+		castle = Manor.new(self)
+		add_child(castle)
+		castle.build()
+	in_castle = true
+	_house_toys()
+	castle.visible = true
+	castle.refresh()
+	for n in [floors[F], nature, sky]:
+		(n as Node3D).visible = false
+	cur_floor = Manor.F
+	day.main_floor_hidden = true
+	day.indoors = true
+	day.apply()
+
+
+## The squad belongs to whichever of the two is being drawn.
+func _house_toys() -> void:
+	var home: Node3D = castle if in_castle else floors[F]
+	for t in main.toys:
+		if is_instance_valid(t) and t.get_parent() != home and (t.get_parent() == castle or t.get_parent() == floors[F]):
+			t.reparent(home)
+
+
+func _out_of_castle() -> void:
+	in_castle = false
+	_house_toys()
+	castle.visible = false
+	for n in [floors[F], nature, sky]:
+		(n as Node3D).visible = true
+	cur_floor = F
+	day.main_floor_hidden = false
+	day.indoors = in_room
+	day.apply()
+
+
+func enter_castle() -> void:
+	_rearm_soon("door", 0.6)
+	await travel_to(Manor.O + Manor.ENTRY, 0.0)
+	main.hud.show_banner("GLENWOOD CASTLE", "Home of the soft toys of Moonlit", 2.8)
+
+
+func leave_castle(garden := false) -> void:
+	await travel_to(R.GARDEN_DOOR if garden else DOOR + Vector3(0, 0.1, 1.2), PI if not garden else 0.0)
+
+
+## Spar with Flopsy's straw soldier in the Training Hall.
+func train() -> void:
+	games.start_lesson("hall")
+
+
+## A meal, or a visit to the infirmary: everyone's whole again. A meal sends you off with a third of your big move ready, once in a while.
+func feed(where: String) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var fresh: bool = now - float(fed.get(where, -999.0)) > 240.0
+	fed[where] = now
+	for t in main.toys:
+		if t.is_down():
+			t.revive(1.0)
+		t.hp = t.max_hp()if t.has_method("max_hp") else t.kit["hp"]
+		if where == "canteen" and fresh:
+			t.ult = minf(t.ult + 34.0, 100.0)
+	SFX.play("drink", -2.0)
+	FX.puff(main.player.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.55), 14, 0.05)
+	pop("Everyone's fed and ready" if where == "canteen" else "Good as new", Color(0.7, 1.0, 0.7))
+
+
+## Paddington's radio: what's going on, in a sentence.
+func news() -> void:
+	radio("PADDINGTON", str(suggestion()[0]) + ".", 4.4, true)
+
+
+func sleep() -> void:
+	await _fade(true)
+	day.clock = 0.29 if day.is_night() else 0.90
+	day.apply()
+	for t in main.toys:
+		if t.is_down():
+			t.revive(1.0)
+		t.hp = t.kit["hp"]
+	await get_tree().create_timer(0.5).timeout
+	await _fade(false)
+	main.hud.show_banner("GOOD NIGHT" if day.is_night() else "GOOD MORNING", "Everyone's in bed" if day.is_night() else "All rested", 2.6)
+
+
 func enter_room() -> void:
 	if in_room:
 		return
-	_rearm_soon("door", 0.6)
+	_rearm_soon("m_room", 0.6)
 	in_room = true
 	room.show_room(true)
 	await travel_to(room.ENTRY, 0.0)
@@ -782,11 +877,12 @@ func enter_room() -> void:
 func leave_room() -> void:
 	if not in_room:
 		return
-	await travel_to(DOOR + Vector3(0, 0, 1.6), PI)
+	await travel_to(Manor.at(42.5, 138.5, Manor.UP + 0.1), PI)
 
 
 func _out_of_room() -> void:
 	in_room = false
+	day.indoors = in_castle
 	if room.editing:
 		panel.close()
 	if room.editing:
@@ -887,6 +983,9 @@ func _process(delta: float) -> void:
 			pick_pop.erase(q)
 	director.tick(delta)
 	games.tick(delta)
+	if in_castle:
+		_house_toys()  # somebody new may have joined
+		castle.tick(delta)
 	extra.tick(delta)
 	_freeze_far(delta)
 	brawl = director.brawling()
@@ -894,7 +993,7 @@ func _process(delta: float) -> void:
 		_warnings_tick(delta)
 		_loud_tick()
 	if room.editing or games.on():
-		if games.on() and not games.kind in ["fish", "lesson"]:
+		if games.on() and not games.kind in ["fish", "lesson", "beds"]:
 			_follow_tick(delta)
 		for s in spots:
 			(s["label"] as Node3D).visible = false
@@ -919,7 +1018,7 @@ func _process(delta: float) -> void:
 	var want := 0.0 if _foes_near(24.0) else 1.0
 	calm = move_toward(calm, want, delta * 2.0)
 	for t in main.toys:
-		t.pace = 1.0 + 0.35 * calm * (0.0 if in_room else 1.0)
+		t.pace = 1.0 + 0.35 * calm * (0.0 if in_room else (0.6 if in_castle else 1.0))
 	save_t -= delta
 	if save_t <= 0.0:
 		save_t = 20.0
@@ -1005,7 +1104,7 @@ func _badge_tick(delta: float) -> void:
 	if badge_t > 0.0 or not toast.is_empty():
 		return
 	badge_t = 1.5
-	if sky.bow > 0.7 and not in_room:
+	if sky.bow > 0.7 and not in_room and not in_castle:
 		Badges.did("rainbow")
 	if director.busy() or not director.result.is_empty() or main.hud.banner_t > 0.0 or panel.is_open or games.on() or room.editing:
 		return
@@ -1028,7 +1127,7 @@ func _foes_near(d: float) -> bool:
 
 ## Walk over a plant to pick it (any of your three toys can); buttons spin until you find them.
 func _gather(delta: float, p) -> void:
-	if in_room:
+	if in_room or in_castle:
 		return
 	for pl in plants:
 		if pl["t"] > 0.0:
@@ -1095,7 +1194,7 @@ func pop(text: String, col: Color) -> void:
 func _life_tick(delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	var pp: Vector3 = main.player.global_position
-	brollies(1.0 if sky.raining() else 0.0, false, delta)
+	brollies(1.0 if sky.raining() and not in_castle else 0.0, false, delta)
 	for id in friends:
 		var fr: Dictionary = friends[id]
 		var n: Node3D = fr["node"]
@@ -1111,7 +1210,7 @@ func _life_tick(delta: float) -> void:
 		return
 	lamp_t = 0.5
 	SFX.ambience("amb_night" if day.is_night() else "amb_day")
-	var glow: float = maxf(day.night() * 1.7, day.gloom * 1.3) if not in_room else 0.0
+	var glow: float = maxf(day.night() * 1.7, day.gloom * 1.3) if not in_room and not in_castle else 0.0
 	var near := lamps.duplicate()
 	near.sort_custom(func(a, b): return (a - pp).length_squared() < (b - pp).length_squared())
 	for k in lamp_lights.size():
@@ -1167,7 +1266,7 @@ func suggestion() -> Array:
 				return ["Brew a potion at Snowy's table", TABLE]
 		return ["Pick glowing plants for Snowy's potions", _nearest_plant()]
 	if has_room() and (Stash.d["room"] as Array).is_empty():
-		return ["Go up to your room in the palace and make it yours", DOOR]
+		return ["Find your room upstairs in the castle and make it yours", DOOR]
 	var left: int = R.BUTTONS.size() - found_here()
 	if director.next_new() != "":
 		return ["New job on the notice board", BOARD]
@@ -1188,7 +1287,7 @@ func _nearest_plant() -> Variant:
 
 
 func minimap_goal() -> Variant:
-	if in_room:
+	if in_room or in_castle:
 		return null
 	if games.on():
 		return games.goal()
