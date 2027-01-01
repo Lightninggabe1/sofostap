@@ -209,20 +209,12 @@ func trees(path: String, center: Vector2, size: Vector2, count: int, smin: float
 		col.position = Vector3(p.x, 3.0, p.y)
 	for src in parts:
 		var mi := src as MeshInstance3D
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mi.mesh
-		mm.instance_count = xfs.size()
-		for i in xfs.size():
-			mm.set_instance_transform(i, xfs[i] * mi.transform)
-		mm.mesh = _green_leaves(mi.mesh)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.set_meta("keep", true)
-		if mi.mesh.get_surface_count() == 1:
-			mmi.material_override = mm.mesh.surface_get_material(0)
-		ch.floors[F].add_child(mmi)
+		var mesh := _green_leaves(mi.mesh)
+		var placed: Array[Transform3D] = []
+		for xf in xfs:
+			placed.append(xf * mi.transform)
+		for mmi in Perf.plant(ch.floors[F], mesh, placed, mesh.surface_get_material(0) if mesh.get_surface_count() == 1 else null):
+			mmi.set_meta("keep", true)
 	inst.free()
 
 

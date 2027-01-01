@@ -94,6 +94,14 @@ func parts(main: Node) -> void:
 	var vp := get_viewport()
 	print("PARTS lamps=%d crowds=%d puffs=%d scale=%.2f msaa=%d" % [lamps.size(), crowds.size(), puffs.size(), vp.scaling_3d_scale, vp.msaa_3d])
 	print("PART everything %.2f" % await _ms())
+	var lawn := crowds.filter(func(c): return c.multimesh and c.multimesh.instance_count > 3000)
+	var few := crowds.filter(func(c): return not c in lawn)
+	var joined := main.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.is_visible_in_tree() and m.get_viewport() == vp and not main.toys.any(func(t): return t.is_ancestor_of(m)))
+	if OS.get_environment("SOFO_PARTS") == "crowds":
+		_crowds(few)
+		return
+	for kind in [["lamps", lamps], ["grass", lawn], ["crowds and plants", few], ["buildings", joined], ["toys", main.toys], ["buttons", canvas]]:
+		await _swap(kind[0], kind[1])
 	var was_sun := suns.map(func(l): return l.shadow_enabled)
 	for l in suns: l.shadow_enabled = false
 	print("PART no sun shadow %.2f" % await _ms())
@@ -117,6 +125,20 @@ func parts(main: Node) -> void:
 	vp.disable_3d = false
 
 
+## The same thing off and on again three times, so a busy moment on the computer can't decide it.
+func _swap(what: String, things: Array) -> void:
+	var on := 0.0
+	var off := 0.0
+	for k in 3:
+		on += await _ms() / 3.0
+		var was := things.map(func(t): return t.visible)
+		for t in things: t.visible = false
+		off += await _ms() / 3.0
+		for i in things.size():
+			if is_instance_valid(things[i]): things[i].visible = was[i]
+	print("SWAP %-18s on %.2f off %.2f costs %.2f" % [what, on, off, on - off])
+
+
 func _without(things: Array, what: String) -> void:
 	var was := things.map(func(t): return t.visible)
 	for t in things: t.visible = false
@@ -132,3 +154,26 @@ func _ms() -> float:
 	for i in 60:
 		await get_tree().process_frame
 	return (Time.get_ticks_usec() - t) / 60000.0
+
+
+## The plants and people drawn many at a time, heaviest first.
+func _crowds(list: Array) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var rows := []
+	for c in list:
+		if not c.is_visible_in_tree() or c.multimesh == null or c.multimesh.mesh == null or c.get_viewport() != get_viewport():
+			continue
+		var tris := 0
+		for i in c.multimesh.mesh.get_surface_count():
+			var a: Array = c.multimesh.mesh.surface_get_arrays(i)
+			tris += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+		var n: int = c.multimesh.visible_instance_count if c.multimesh.visible_instance_count >= 0 else c.multimesh.instance_count
+		var box: AABB = c.global_transform * c.get_aabb()
+		var mt: Material = c.material_override if c.material_override else c.multimesh.mesh.surface_get_material(0)
+		var see := "" if not (mt is BaseMaterial3D) else " alpha=%d cull=%d rim=%s" % [mt.transparency, mt.cull_mode, mt.rim_enabled]
+		rows.append([tris * n, "%d x %d tris, %d surfaces, spread %s, range %.0f, away %.0f, %s%s, %s" % [n, tris, c.multimesh.mesh.get_surface_count(), box.size.snapped(Vector3.ONE), c.visibility_range_end, cam.global_position.distance_to(box.get_center()), mt.get_class() if mt else "-", see, c.multimesh.mesh.resource_path.get_file()]])
+	rows.sort_custom(func(x, y): return x[0] > y[0])
+	var all := 0
+	for r in rows: all += r[0]
+	print("CROWD total %dk in %d" % [all / 1000, rows.size()])
+	for r in rows.slice(0, 12): print("CROWD %dk = %s" % [r[0] / 1000, r[1]])

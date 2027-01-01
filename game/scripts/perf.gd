@@ -160,6 +160,42 @@ static func merge_static(root: Node3D, cell := CELL, bake := false) -> int:
 	return gone.size()
 
 
+const PATCH := 36.0
+
+## Many copies of one plant. Big ones (trees) are planted in patches instead of as one lot. One lot is drawn whole if any of it is in view, and
+## as finely as its nearest plant: Orlov drew all 120 of its great trees, a million triangles, whichever way you looked.
+## Patches out of view are skipped, far ones are drawn simpler.
+static func plant(parent: Node3D, mesh: Mesh, xfs: Array[Transform3D], mat: Material = null, at := Vector3.INF) -> Array:
+	var tris := 0
+	for i in mesh.get_surface_count():
+		var n: int = (mesh as ArrayMesh).surface_get_array_index_len(i) if mesh is ArrayMesh else 0
+		tris += n / 3
+	var big := tris > 1500  # little flowers and grass cost less as one lot than as a draw call for each patch
+	var cells := {}
+	for xf in xfs:
+		var c := Vector2i(floori(xf.origin.x / PATCH), floori(xf.origin.z / PATCH)) if big else Vector2i.ZERO
+		if not cells.has(c):
+			cells[c] = []
+		cells[c].append(xf)
+	var out := []
+	for c in cells:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = cells[c].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, cells[c][i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mmi)
+		if at != Vector3.INF:
+			mmi.global_position = at
+		out.append(mmi)
+	return out
+
+
 ## A shared textured material for big surfaces: "tiles", "carpet", "planks", "panels",
 ## "concrete", "asphalt", "rock", and outdoors "grass", "sand", "dirt", "cobble". The texture is mapped in world space, so merged and
 ## stretched boxes all get the same, correctly sized pattern. Don't change what this returns.

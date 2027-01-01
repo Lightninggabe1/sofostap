@@ -910,19 +910,9 @@ func _scatter(f: String, path: String, center: Vector2, size: Vector2, count: in
 			continue
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(smin, smax))
 		xfs.append(Transform3D(b, Vector3(p.x, 0, p.y)))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = src.mesh
-	mm.instance_count = xfs.size()
 	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i] * src.transform)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if src.mesh.get_surface_count() == 1:
-		mmi.material_override = src.get_active_material(0)
-	floors[f].add_child(mmi)
-	mmi.global_position = origin[f]
+		xfs[i] = xfs[i] * src.transform
+	Perf.plant(floors[f], src.mesh, xfs, src.get_active_material(0) if src.mesh.get_surface_count() == 1 else null, origin[f])
 	inst.free()
 
 
