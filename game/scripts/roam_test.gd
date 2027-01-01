@@ -637,7 +637,7 @@ func _room(folder: String) -> void:
 	var cosy: int = ch.room.cosy()
 	_ok((Stash.d["room"] as Array).size() == n and cosy > 10, "the room is saved (cosy %d)" % cosy)
 	await ch.leave_room()
-	_ok(not ch.in_room and ch.main.player.global_position.y > -1.0, "back outside")
+	_ok(not ch.in_room and ch.in_castle and absf(ch.main.player.global_position.y - Manor.O.y - Manor.UP) < 1.0, "back in the castle, upstairs")
 	# away by lantern, and a change of mind on the stairs
 	await ch.enter_room()
 	await ch.travel_to(ch.lantern_point("gate"), 0.0)

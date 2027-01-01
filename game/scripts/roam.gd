@@ -251,6 +251,8 @@ func _build_land() -> void:
 	lap("mill6")
 	preload("res://scripts/palace6.gd").new(self).build()
 	lap("palace6")
+	preload("res://scripts/grounds.gd").new(self).build()
+	lap("grounds")
 	stairs[F] = Vector3(0, 0, 106)
 	_horizon()
 
@@ -506,16 +508,21 @@ static func plant_mesh(kind: String) -> ArrayMesh:
 func _grow_plants() -> void:
 	for kind in R.PLANT_ORDER:
 		for p in R.PATCHES[kind]:
-			var mi := MeshInstance3D.new()
-			mi.mesh = plant_mesh(kind)
-			mi.set_meta("keep", true)
-			mi.visibility_range_end = 60.0
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			floors[F].add_child(mi)
-			mi.global_position = p
-			mi.rotation.y = p.x * 1.7
-			mi.scale = Vector3.ONE * 1.25
-			plants.append({"kind": kind, "pos": p, "node": mi, "t": 0.0})
+			grow_plant(kind, p)
+
+
+## One plant to pick. `slow`: how many times longer than usual before it's back.
+func grow_plant(kind: String, p: Vector3, slow := 1.0) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = plant_mesh(kind)
+	mi.set_meta("keep", true)
+	mi.visibility_range_end = 60.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floors[F].add_child(mi)
+	mi.global_position = p
+	mi.rotation.y = p.x * 1.7
+	mi.scale = Vector3.ONE * 1.25
+	plants.append({"kind": kind, "pos": p, "node": mi, "t": 0.0, "grow": R.REGROW * slow})
 
 
 func _hide_buttons() -> void:
@@ -712,6 +719,10 @@ func _fixed_spots() -> void:
 	if has_room():
 		_spot("door", F, DOOR, "GLENWOOD CASTLE", "Go inside", "", 0.4,
 			func() -> bool: return not director.busy() and _near(DOOR, 26.0), func() -> void: enter_castle())
+		_spot("garden", F, R.GARDEN_DOOR + Vector3(0, 0, 1.2), "CONSERVATORY", "Go inside", "", 0.3,
+			func() -> bool: return not director.busy() and _near(R.GARDEN_DOOR, 14.0), func() -> void:
+				_rearm_soon("garden", 0.6)
+				travel_to(Manor.at(42.5, 142.0, 0.1), PI))
 	for id in R.LANTERNS:
 		var p: Vector3 = R.LANTERNS[id]
 		_spot("lantern_" + id, F, p, "TRAVEL", "Travel by lantern", "", 0.3,
@@ -1155,7 +1166,7 @@ func _gather(delta: float, p) -> void:
 func _pick(pl: Dictionary) -> void:
 	var kind: String = pl["kind"]
 	var n := 2 if kind == "moonpetal" and day.is_night() else 1
-	pl["t"] = R.REGROW
+	pl["t"] = pl.get("grow", R.REGROW)
 	save_t = minf(save_t, 1.5)
 	(pl["node"] as Node3D).visible = false
 	Stash.add("plants", kind, n)

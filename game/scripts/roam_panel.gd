@@ -525,10 +525,10 @@ func _draw_map(b: Rect2) -> void:
 	var mr := Rect2(b.position, Vector2(560 * u, b.size.y))
 	_box(mr, Color(0.52, 0.66, 0.4), Color(0.4, 0.28, 0.18), 14.0, 4.0)
 	var where: String = ch.kingdom()
-	var k: float = {"glenwood": minf(mr.size.x / 300.0, mr.size.y / 385.0), "quincer": mr.size.y / 290.0, "balaria": mr.size.y / 190.0, "orlov": mr.size.y / 345.0}[where]
-	var wide := 1.35 if where != "balaria" else 1.0
+	var k: float = {"glenwood": mr.size.y / 590.0, "quincer": mr.size.y / 290.0, "balaria": mr.size.y / 190.0, "orlov": mr.size.y / 345.0}[where]
+	var wide: float = {"glenwood": 1.9, "balaria": 1.0}.get(where, 1.35)
 	var mid := mr.get_center()
-	var zc: float = {"glenwood": 6.0, "quincer": 80.0, "balaria": 54.0, "orlov": 18.0}[where]
+	var zc: float = {"glenwood": 98.0, "quincer": 80.0, "balaria": 54.0, "orlov": 18.0}[where]
 	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x * k * wide, (p.z + zc) * k)
 	var rc := func(x0: float, z0: float, x1: float, z1: float, col: Color) -> void:
 		var a: Vector2 = at.call(Vector3(x0, 0, z0))
@@ -592,8 +592,16 @@ func _land_glenwood(at: Callable, rc: Callable) -> void:
 	rc.call(-50.0, -92.5, 50.0, -87.5, Color(0.7, 0.66, 0.6))
 	rc.call(-88.0, 37.0, 0.0, 40.5, Color(0.74, 0.62, 0.46))
 	rc.call(-6.0, -49.0, 6.0, -35.0, Color(0.82, 0.8, 0.74))
-	rc.call(-17.0, -182.0, 17.0, -148.0, Color(0.78, 0.76, 0.74))
-	rc.call(-10.0, -178.0, 10.0, -169.0, Color(0.34, 0.4, 0.72))
+	# the castle: its court, the ward, the palace and its domes; the garden and the lake behind it
+	rc.call(-78.0, -200.0, 78.0, -148.0, Color(0.62, 0.7, 0.48))
+	rc.call(-25.0, -186.0, 25.0, -148.0, Color(0.78, 0.76, 0.74))
+	rc.call(-80.0, -294.0, 80.0, -198.0, Color(0.85, 0.80, 0.70))
+	for d in [[0.0, -235.0, 15.0], [-69.0, -208.0, 8.0], [69.0, -208.0, 8.0], [-69.0, -285.0, 8.0], [69.0, -285.0, 8.0], [0.0, -303.0, 7.0]]:
+		draw_circle(at.call(Vector3(d[0], 0, d[1])), d[2] * u, Color(0.42, 0.61, 0.50))
+	rc.call(-62.0, -364.0, 62.0, -312.0, Color(0.72, 0.66, 0.50))
+	for b in preload("res://scripts/grounds.gd").BEDS:
+		rc.call(b[1] - 5.0, b[2] - 7.0, b[1] + 5.0, b[2] + 7.0, Color(0.36, 0.28, 0.2))
+	rc.call(-75.0, -390.0, 75.0, -369.0, Color(0.42, 0.62, 0.78))
 	for c in Land.COTTAGES:
 		var p: Vector3 = c[0]
 		rc.call(p.x - 4.0, p.z - 3.5, p.x + 4.0, p.z + 3.5, Color(0.66, 0.42, 0.3))
