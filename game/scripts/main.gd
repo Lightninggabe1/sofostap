@@ -55,6 +55,7 @@ var kills := 0
 var busy := false
 var level := "shore"
 var infinite_ult := false
+var sandbox_army := "tonkinese"  # sandbox: whose soldiers the menu brings in
 var passive_enemies := false  # sandbox: soldiers stand still as training dummies
 var sea: MeshInstance3D
 var battle  # the field battle manager, only on the battle level
@@ -915,6 +916,8 @@ func _spawn_wave(index: int) -> void:
 
 func _spawn_enemy(pos: Vector3, rank: int, kind := "melee") -> void:
 	var e = EnemyScript.new()
+	if level in ["shore", "minnashore"]:
+		e.army = sandbox_army
 	e.setup(rank, self, kind)
 	add_child(e)
 	e.global_position = pos + Vector3(0, 0.1, 0)

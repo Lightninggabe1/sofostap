@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/foes_bump.webp-983ab5e1d076e20a7980f7dd25a29a
 
 [params]
 
-compress/mode=4
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.8
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=2.0
 compress/hdr_compression=1

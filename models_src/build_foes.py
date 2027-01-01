@@ -4,18 +4,19 @@
     python3 models_src/build_foes.py ""                 the file the other armies still share -> game/models/parts/foes.glb ...
     ONLY=toad,bark_warty python3 models_src/build_foes.py wilden    just those pieces, for a quick look (then build it whole)"""
 from foekit import *
-import foes, creatures
+import foes, creatures, kingdoms
 from foes import MAKE, PLANT, Now
 KIT = "glasses tophat crystals flasks cape medals goggles greatcoat arm_sleeve".split()
 ARMIES = {
     # the armies that still share the first file, in their first looks, until each gets its own
-    "": "lynx jackal boar lizard ram bear stag field steel bark bark_scaly arm_steel arm_bark arm_scaly leg_boot leg_steel leg_fur leg_scaly bandage sallet kettle hood thorns pack fangs "
-        "mace sword club sickle flask shield_steel shield_bark tail_brush tail_thin".split() + KIT,
+    "": "lynx boar lizard bear stag bark bark_scaly arm_bark arm_scaly leg_fur leg_scaly hood thorns fangs club sickle flask shield_bark tail_brush tail_thin".split() + KIT,
     # every Tonkinese soldier until the king died: the Royalists, in red and gold
     "tonkinese": "tiger buffalo crane jackal boar turtle crab royal arm_royal arm_pincer leg_royal cap_royal tophat_royal horn_gold carapace crown bandage pack radio baton sword mace flask "
                  "shield_riot tail_cat tail_tuft tail_snap tail_brush".split() + KIT,
-    # the frozen north in steel and fur
-    "tinselnee": "lynx ram wolf walrus muskox owl field steel arm_steel leg_boot leg_steel bandage sallet kettle pack mantle mace sword flask shield_steel tail_brush tail_bob wings".split() + KIT,
+    # the tropical kingdom of tin
+    "tinselnee": "leopard sunbear pangolin hornbill lizard tapir tin arm_bare arm_bare_scale arm_bare_plume leg_tin terendak headcloth kris mace flask shield_tin scale_mantle tail_scaled tail_cat tail_thin bandage pack".split() + KIT,
+    # winter warriors, and the modern clothes they hide in
+    "sary": "wolf walrus muskox owl lynx ram parka ruff arm_parka arm_curse leg_bound hood_fur iceaxe sword flask shield_steel tail_brush hoodie arm_hoodie arm_hidden leg_jeans bandage".split() + KIT,
     # the living wood
     "wilden": "stag badger hare toad beetle bark bark_warty bark_chitin arm_bark arm_warty arm_chitin leg_fur leg_hoof leg_warty leg_chitin hood thorns fungus elytra club sickle flask shield_bark tail_bob tail_brush".split() + KIT,
     # what hunts at night
@@ -35,4 +36,4 @@ def build(army):
         if crown: T.tufts[-1] = (part + "_crown",) + T.tufts[-1][1:]
     T.write(); print("%s: %d pieces, %.0f dots to a unit" % (army, len(T.at), T.lo))
 if __name__ == "__main__":
-    for a in sys.argv[1:] or ["", "tonkinese"]: build(a)  # the others are still waiting for their pieces
+    for a in sys.argv[1:] or ["", "tonkinese", "tinselnee", "sary"]: build(a)  # the others are still waiting for their pieces
