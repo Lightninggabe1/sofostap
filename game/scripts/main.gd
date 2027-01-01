@@ -118,7 +118,8 @@ func _ready() -> void:
 	FX.loaded = false
 	if lite:
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-		get_viewport().scaling_3d_scale = 0.8
+		add_child(Sharpness.new())
+	get_viewport().mesh_lod_threshold = 4.0 if lite else 1.5  # how many pixels off a far-away model may be
 	if env("SOFO_LEVEL") != "":
 		level = env("SOFO_LEVEL")
 	elif not _testing():
@@ -258,6 +259,10 @@ func _ready() -> void:
 	if env("SOFO_PROBE") != "":
 		probe()
 		get_tree().quit()
+	if env("SOFO_PERF") != "":
+		var pr = load("res://tools/perf_run.gd").new()
+		add_child(pr)
+		pr.run(self, env("SOFO_PERF"))
 	if env("SOFO_SHOWCASE") != "":
 		_showcase(env("SOFO_SHOWCASE"))
 	if env("SOFO_GADGETTEST") != "":

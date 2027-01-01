@@ -5,6 +5,9 @@ extends Control
 var player  # the toy being controlled
 var main
 var squad_rows := []  # Rect2 per toy, for tapping to switch
+var squad_card := Rect2()  # a big squad folded into one card on phones; empty when every toy has a card of its own
+var squad_open := false
+var squad_t := 0.0  # how long the folded squad has been open
 var shown_hp := {}
 var show_touch := false
 var laid_parkour := false
@@ -346,11 +349,16 @@ func _input(event: InputEvent) -> void:
 						mission.switch_team(ti)
 						done = true
 						break
+				if not done and _squad_folded() and squad_card.grow(4 * u).has_point(cp):
+					squad_open = not squad_open
+					squad_t = 0.0
+					done = true
 				if not done:
 					for idx in squad_rows.size():
 						if (squad_rows[idx] as Rect2).grow(4 * u).has_point(cp):
 							SFX.play("ui_select")
 							main.switch_to(idx)
+							squad_open = false
 							done = true
 							break
 				if not done:
@@ -484,12 +492,20 @@ func _touch_down(i: int, p: Vector2) -> void:
 			touches[i] = "cams"
 			mission.cams.open()
 			return
+	if _squad_folded() and squad_card.grow(6 * u).has_point(p):
+		SFX.play("ui_select")
+		squad_open = not squad_open
+		squad_t = 0.0
+		touches[i] = "squad"
+		return
 	for idx in squad_rows.size():
-		if (squad_rows[idx] as Rect2).grow(6 * u).has_point(p):
+		if (squad_rows[idx] as Rect2).grow((3.0 if squad_open else 6.0) * u).has_point(p):
 			SFX.play("ui_select")
+			squad_open = false
 			main.switch_to(idx)
 			touches[i] = "squad"
 			return
+	squad_open = false  # a touch anywhere else plays on as usual, and folds the squad away
 	# the buttons sit close in the thumb ring, so a touch goes to the nearest one it reaches
 	# (measured against each button's size), never just the first in the list
 	var hit := ""
@@ -596,6 +612,9 @@ func _process(delta: float) -> void:
 	banner_t = maxf(banner_t - delta, 0.0)
 	radio_t = maxf(radio_t - delta, 0.0)
 	hint_t = maxf(hint_t - delta, 0.0)
+	squad_t += delta
+	if squad_t > 6.0:
+		squad_open = false
 	life_t += delta
 	flash_t = maxf(flash_t - delta, 0.0)
 	combo_pop = maxf(combo_pop - delta * 4.0, 0.0)
@@ -644,12 +663,21 @@ func _panel(rect: Rect2, fill: Color, border := EDGE, radius := -1.0, border_w :
 	draw_style_box(sb, rect)
 
 
-## Running stitches round a circular button.
+## Running stitches round a circular button, all in one piece.
 func _stitch_ring(c: Vector2, r: float, col: Color) -> void:
-	var n := 22
-	for i in n:
-		var a0 := TAU * i / n
-		draw_arc(c, r, a0, a0 + TAU / n * 0.5, 3, col, maxf(1.0, 1.2 * u), true)
+	var w := maxf(1.0, 1.2 * u)
+	var key := ["ring", roundf(r), col, w]
+	var mesh: ArrayMesh = UIPatch._meshes.get(key)
+	if mesh == null:
+		var s := UIPatch.Shape.new()
+		var n := 22
+		for i in n:
+			var pts := PackedVector2Array()
+			for k in 3:
+				pts.append(Vector2.from_angle(TAU * (i + k * 0.25) / n) * roundf(r))
+			s.line(pts, col, w)
+		mesh = UIPatch.keep(key, s)
+	draw_mesh(mesh, null, Transform2D(0.0, c))
 
 
 ## Running stitches sewn just inside a panel's edge, along its straight sides.
@@ -742,6 +770,7 @@ func _draw() -> void:
 		mission.cams.draw(self, sz)
 		_draw_squad(28.0 * u)
 		_draw_mission(sz, 28.0 * u)
+		_draw_squad_drawer(28.0 * u)
 		_draw_corner_buttons(sz)
 		_draw_banner(sz, sz.y * 0.3)
 		if menu_open:
@@ -799,6 +828,7 @@ func _draw() -> void:
 				continue
 			_draw_button(role, buttons[role])
 	_draw_ammo(sz)
+	_draw_squad_drawer(m)
 	if menu_open:
 		_draw_menu(sz)
 
@@ -859,11 +889,25 @@ func _draw_cinema(sz: Vector2) -> void:
 	_text(Vector2(0, sz.y - bar * 0.4), "tap to skip" if show_touch else "any key to skip", int(12 * u), Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_CENTER, sz.x - 30 * u)
 
 
+## More toys than this and a phone folds the cards away: thirteen of them used to run down the whole left side, over the
+## joystick, and took the thumb's touches.
+const SQUAD_ROOM := 4
+
+
+func _squad_folded() -> bool:
+	return show_touch and main != null and main.toys.size() > SQUAD_ROOM
+
+
 func _draw_squad(m: float) -> void:
 	# one card per toy; the one you control is wider with a gold edge; tap a card to switch
 	squad_rows.clear()
+	squad_card = Rect2()
 	if main == null:
 		return
+	if _squad_folded():
+		_draw_squad_folded(m)
+		return
+	squad_open = false
 	for idx in main.toys.size():
 		var t = main.toys[idx]
 		var active: bool = t == player
@@ -871,19 +915,72 @@ func _draw_squad(m: float) -> void:
 		var h := 46.0 * u
 		var row := Rect2(Vector2(_left_edge(m), m + idx * (h + 8 * u)), Vector2(w, h))
 		squad_rows.append(row)
-		_panel(row, PANEL if active else Color(PANEL, 0.55), GOLD if active else EDGE, 12 * u, 2.0 if active else 1.5)
-		var dot := row.position + Vector2(20 * u, h * 0.5)
-		draw_circle(dot, 9 * u, _el_color_of(t))
-		_text(dot + Vector2(-4 * u, 5 * u), str(idx + 1), int(13 * u), Color(0.05, 0.05, 0.1))
-		var name_col := RED if t.is_down() else (TEXT if active else SUB)
-		_text(row.position + Vector2(38 * u, 20 * u), t.display_name() + ("  · DOWN" if t.is_down() else ""), int((17 if active else 15) * u), name_col)
-		var ratio: float = t.hp / t.max_hp
-		_bar(Rect2(row.position + Vector2(38 * u, 28 * u), Vector2(w - 52 * u, 8 * u)), ratio, GREEN if ratio > 0.35 else RED, shown_hp.get(t, ratio))
+		_squad_card(row, t, str(idx + 1), active)
+
+
+func _squad_card(row: Rect2, t, tag: String, active: bool) -> void:
+	_panel(row, PANEL if active else Color(PANEL, 0.55), GOLD if active else EDGE, 12 * u, 2.0 if active else 1.5)
+	var dot := row.position + Vector2(20 * u, row.size.y * 0.5)
+	draw_circle(dot, 9 * u, _el_color_of(t))
+	if tag != "":
+		_text(dot + Vector2(-4 * u, 5 * u), tag, int(13 * u), Color(0.05, 0.05, 0.1))
+	var name_col := RED if t.is_down() else (TEXT if active else SUB)
+	_text(row.position + Vector2(38 * u, 20 * u), t.display_name() + ("  · DOWN" if t.is_down() else ""), int((17 if active else 15) * u), name_col)
+	var ratio: float = t.hp / t.max_hp
+	_bar(Rect2(row.position + Vector2(38 * u, 28 * u), Vector2(row.size.x - 52 * u, 8 * u)), ratio, GREEN if ratio > 0.35 else RED, shown_hp.get(t, ratio))
+
+
+## A big squad on a phone: your own card, and under it a pip for everybody else (green fine, red hurt, grey down).
+## Tap the card to open the rest.
+func _draw_squad_folded(m: float) -> void:
+	if player == null:
+		return
+	squad_card = Rect2(Vector2(_left_edge(m), m), Vector2(270, 66) * u)
+	_squad_card(Rect2(squad_card.position, Vector2(270, 46) * u), player, "", true)
+	var tip := squad_card.position + Vector2(251, 15) * u  # the little arrow: there's more here
+	var up := -1.0 if squad_open else 1.0
+	draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -3 * up) * u, tip + Vector2(6, -3 * up) * u, tip + Vector2(0, 4 * up) * u]), GOLD)
+	var s := UIPatch.Shape.new()
+	var x := squad_card.position.x + 14 * u
+	for t in main.toys:
+		var r: float = t.hp / t.max_hp
+		var col := Color(0.55, 0.53, 0.6) if t.is_down() else (GREEN if r > 0.35 else RED)
+		var at := Vector2(x, squad_card.position.y + 57 * u)
+		s.circle(at, 6.4 * u, Color(0.05, 0.03, 0.09, 0.75))
+		s.circle(at, 4.2 * u, col)
+		if t == player:
+			s.circle(at, 2.0 * u, Color.WHITE)
+		x += 18.5 * u
+	s.draw(self)
+
+
+## The whole squad, laid out above the joystick. It closes when you pick somebody, touch anywhere else, or leave it.
+func _draw_squad_drawer(m: float) -> void:
+	if not squad_open or not _squad_folded():
+		return
+	var top := squad_card.end.y + 8 * u
+	var room := stick_home.y - stick_r - 14 * pk - top
+	var gap := 7.0 * pk
+	var rows := maxi(int((room + gap) / (34.0 * pk + gap)), 1)
+	var cols := ceili(main.toys.size() / float(rows))
+	rows = ceili(main.toys.size() / float(cols))
+	var cell := Vector2(104.0 * pk, minf((room - gap * (rows + 1)) / rows, 40.0 * pk))
+	var box := Rect2(Vector2(squad_card.position.x, top), Vector2(cols * (cell.x + gap) + gap, rows * (cell.y + gap) + gap))
+	_panel(box, Color(0.09, 0.06, 0.14, 0.94), EDGE, 14 * u)
+	for idx in main.toys.size():
+		var r := Rect2(box.position + Vector2(gap, gap) + Vector2(idx % cols, idx / cols) * (cell + Vector2(gap, gap)), cell)
+		squad_rows.append(r)
+		var t = main.toys[idx]
+		_panel(r, Color(0.36, 0.27, 0.1, 0.95) if t == player else Color(0.2, 0.15, 0.28, 0.95), EDGE, 10 * u)
+		draw_circle(r.position + Vector2(12 * pk, r.size.y * 0.5), 5.5 * pk, _el_color_of(t))
+		_text(r.position + Vector2(23 * pk, r.size.y * 0.5 - 0.5 * pk), t.display_name(), int(10.5 * pk), RED if t.is_down() else TEXT, HORIZONTAL_ALIGNMENT_LEFT, cell.x - 26 * pk)
+		var k: float = t.hp / t.max_hp
+		_bar(Rect2(r.position + Vector2(23 * pk, r.size.y * 0.5 + 6 * pk), Vector2(cell.x - 32 * pk, 5 * pk)), k, GREEN if k > 0.35 else RED)
 
 
 ## The room just under the squad's cards, for one more bar (missions.gd: the thing you're defending).
 func squad_end() -> Rect2:
-	var last: Rect2 = squad_rows[-1] if not squad_rows.is_empty() else Rect2(Vector2(20, 120) * u, Vector2(210, 46) * u)
+	var last: Rect2 = squad_card if squad_card.has_area() else squad_rows[-1] if not squad_rows.is_empty() else Rect2(Vector2(20, 120) * u, Vector2(210, 46) * u)
 	return Rect2(Vector2(last.position.x, last.end.y + 12 * u), Vector2(210 * u, 40 * u))
 
 
@@ -1567,5 +1664,5 @@ func _cams_button_on() -> bool:
 
 
 func _cams_button_rect() -> Rect2:
-	var y: float = (squad_rows[-1] as Rect2).end.y if not squad_rows.is_empty() else 28.0 * u
+	var y: float = squad_card.end.y if squad_card.has_area() else (squad_rows[-1] as Rect2).end.y if not squad_rows.is_empty() else 28.0 * u
 	return Rect2(Vector2(_left_edge(28.0 * u), y + 14.0 * u), Vector2(250.0 * u, 48.0 * u))

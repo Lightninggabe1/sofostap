@@ -92,6 +92,9 @@ class Dye extends RefCounted:
 
 static var _pieces := {}
 static var _joined := {}
+static var _lods := {}  # file + piece -> its simpler versions
+## A soldier's simpler versions: how far each may stray from the real shape, in metres. Phones start from the first.
+const SLACK := [0.008, 0.02, 0.05, 0.12]
 static var _shader: Shader
 
 
@@ -108,7 +111,9 @@ static func _shelf(file: String) -> Dictionary:
 		var all := {}
 		var sc: Node = (load("res://models/parts/%s.glb" % file) as PackedScene).instantiate()
 		for c in sc.find_children("*", "MeshInstance3D", true, false):
-			all[String(c.name)] = (c as MeshInstance3D).mesh.surface_get_arrays(0)
+			var m: Mesh = (c as MeshInstance3D).mesh
+			all[String(c.name)] = m.surface_get_arrays(0)
+			_lods[file + String(c.name)] = Perf.lods_of(m, 0)
 		sc.free()
 		_pieces[file] = all
 	return _pieces[file]
@@ -132,6 +137,9 @@ static func join(parts: Array, file := "foes") -> ArrayMesh:
 	var uv := PackedVector2Array()
 	var c := PackedColorArray()
 	var ix := PackedInt32Array()
+	var far: Array[PackedInt32Array] = []
+	for k in SLACK:
+		far.append(PackedInt32Array())
 	for p in parts:
 		var a := piece(p[0], file)
 		var xf: Transform3D = p[1]
@@ -141,17 +149,11 @@ static func join(parts: Array, file := "foes") -> ArrayMesh:
 		n.append_array(turn * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
 		uv.append_array(a[Mesh.ARRAY_TEX_UV])
 		c.append_array(a[Mesh.ARRAY_COLOR])
-		var from: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		var at := ix.size()
-		ix.resize(at + from.size())
-		if xf.basis.determinant() < 0.0:
-			for i in range(0, from.size(), 3):
-				ix[at + i] = from[i] + base
-				ix[at + i + 1] = from[i + 2] + base
-				ix[at + i + 2] = from[i + 1] + base
-		else:
-			for i in from.size():
-				ix[at + i] = from[i] + base
+		var flip := xf.basis.determinant() < 0.0
+		var simple: Array = _lods.get(file + p[0], [])
+		_weld(ix, Perf.lod_within(a[Mesh.ARRAY_INDEX], simple, 0.004 if Perf.lite else 0.0), base, flip)
+		for k in SLACK.size():
+			_weld(far[k], Perf.lod_within(a[Mesh.ARRAY_INDEX], simple, SLACK[k]), base, flip)
 	for i in n.size():
 		n[i] = n[i].normalized()
 	var out := []
@@ -162,9 +164,29 @@ static func join(parts: Array, file := "foes") -> ArrayMesh:
 	out[Mesh.ARRAY_COLOR] = c
 	out[Mesh.ARRAY_INDEX] = ix
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	var lods := {}
+	var last := ix.size()
+	for k in SLACK.size():
+		if far[k].size() < last * 0.8:
+			lods[SLACK[k]] = far[k]
+			last = far[k].size()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], lods)
 	_joined[key] = mesh
 	return mesh
+
+
+## Adds triangles to a list, moved along to where their points now are. A mirrored piece is turned the right way out.
+static func _weld(to: PackedInt32Array, from: PackedInt32Array, base: int, flip: bool) -> void:
+	var at := to.size()
+	to.resize(at + from.size())
+	if flip:
+		for i in range(0, from.size(), 3):
+			to[at + i] = from[i] + base
+			to[at + i + 1] = from[i + 2] + base
+			to[at + i + 2] = from[i + 1] + base
+	else:
+		for i in from.size():
+			to[at + i] = from[i] + base
 
 
 static func dye(coat: Color, under: Color, cloth: Color, lamp: Color, file := "foes") -> Dye:

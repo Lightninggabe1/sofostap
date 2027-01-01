@@ -184,8 +184,9 @@ func _draw() -> void:
 			uvs.append(Vector2((at.x + v.x - cam_at.x) / span + 0.5, (at.z + v.y - cam_at.z) / span + 0.5))
 		draw_colored_polygon(pts, Color(1, 1, 1, 0.8), uvs, view.get_texture())
 		draw_circle(c, r, Color(0.04, 0.03, 0.08, 0.25))  # dim it a little so the markers pop
+	var ink := UIPatch.Shape.new()  # walls and markers, all in one draw call
 	if not live and rf.ready:
-		_draw_walls(at, yaw, c, r, k)
+		_draw_walls(ink, at, yaw, c, r, k)
 	var mission = main.mission
 	# interactables
 	if mission and "spots" in mission:
@@ -232,24 +233,27 @@ func _draw() -> void:
 			for i in 7:
 				var t := -half + 2.0 * half * i / 6.0
 				cone.append(sp + fwd.rotated(t) * reach)
-			draw_colored_polygon(cone, Color(WARY if e.suspicion > 0.25 else Color(1, 1, 1), 0.13 * a))
+			ink.poly(cone, Color(WARY if e.suspicion > 0.25 else Color(1, 1, 1), 0.13 * a))
 		var size := 3.2 * u
 		if e.hp_floor > 0.0 or e.size > 1.3:
 			size = 5.5 * u
 		elif e.rank >= 2:
 			size = 4.0 * u
-		draw_circle(sp, size + 1.2 * u, Color(0.05, 0.03, 0.06, 0.8 * a))
-		draw_circle(sp, size, Color(col, a))
-		draw_line(sp, sp + fwd * (size + 3.0 * u), Color(col, a), 1.5 * u)
+		ink.circle(sp, size + 1.2 * u, Color(0.05, 0.03, 0.06, 0.8 * a))
+		ink.circle(sp, size, Color(col, a))
+		ink.line(PackedVector2Array([sp, sp + fwd * (size + 3.0 * u)]), Color(col, a), 1.5 * u)
 		if e.marked:
-			draw_arc(sp, size + 3.0 * u, 0, TAU, 12, Color(1, 1, 1, 0.6 * a), 1.0 * u)
+			var halo := PackedVector2Array()
+			for i in 13:
+				halo.append(sp + Vector2.from_angle(TAU * i / 12.0) * (size + 3.0 * u))
+			ink.line(halo, Color(1, 1, 1, 0.6 * a), 1.0 * u, true)
 	# friendly soldiers
 	for f in main.allies:
 		if not is_instance_valid(f):
 			continue
 		var sp := _to_screen(f.global_position, at, yaw, c, k)
 		if sp.distance_to(c) < r - 3.0 * u:
-			draw_circle(sp, 2.6 * u, Color(ALLY, 0.85))
+			ink.circle(sp, 2.6 * u, Color(ALLY, 0.85))
 	# the squad
 	for t in main.toys:
 		if t == p or not is_instance_valid(t) or not t.is_inside_tree():
@@ -258,11 +262,12 @@ func _draw() -> void:
 		if sp.distance_to(c) > r - 4.0 * u:
 			continue
 		if t.is_down():
-			draw_line(sp - Vector2(3, 3) * u, sp + Vector2(3, 3) * u, Color(0.8, 0.8, 0.85), 1.6 * u)
-			draw_line(sp - Vector2(3, -3) * u, sp + Vector2(3, -3) * u, Color(0.8, 0.8, 0.85), 1.6 * u)
+			ink.line(PackedVector2Array([sp - Vector2(3, 3) * u, sp + Vector2(3, 3) * u]), Color(0.8, 0.8, 0.85), 1.6 * u)
+			ink.line(PackedVector2Array([sp - Vector2(3, -3) * u, sp + Vector2(3, -3) * u]), Color(0.8, 0.8, 0.85), 1.6 * u)
 		else:
-			draw_circle(sp, 4.4 * u, Color(1, 1, 1, 0.9))
-			draw_circle(sp, 3.2 * u, hud._el_color_of(t))
+			ink.circle(sp, 4.4 * u, Color(1, 1, 1, 0.9))
+			ink.circle(sp, 3.2 * u, hud._el_color_of(t))
+	ink.draw(self)
 	# the route
 	var g = _goal(mission, p)
 	var dist_txt := ""
@@ -320,6 +325,7 @@ func _draw_route(pts: Array[Vector2], c: Vector2, r: float, u: float, goal_s: Ve
 	var gap := dash * 0.9
 	var on := true
 	var left := dash
+	var ink := UIPatch.Shape.new()
 	var skip := 9.0 * u  # start clear of your own arrow
 	for i in range(pts.size() - 1):
 		var a: Vector2 = pts[i]
@@ -342,7 +348,7 @@ func _draw_route(pts: Array[Vector2], c: Vector2, r: float, u: float, goal_s: Ve
 		while t < n:
 			var step := minf(left, n - t)
 			if on and t + step > skip:
-				draw_line(a + dir * maxf(t, skip), a + dir * (t + step), Color(ROUTE, 0.95), 2.4 * u)
+				ink.line(PackedVector2Array([a + dir * maxf(t, skip), a + dir * (t + step)]), Color(ROUTE, 0.95), 2.4 * u)
 			t += step
 			left -= step
 			if left <= 0.001:
@@ -350,20 +356,22 @@ func _draw_route(pts: Array[Vector2], c: Vector2, r: float, u: float, goal_s: Ve
 				left = dash if on else gap
 		skip = 0.0
 		if i > 0 and not leaving:
-			draw_circle(a, 1.8 * u, Color(ROUTE, 0.9))  # a corner: turn here
+			ink.circle(a, 1.8 * u, Color(ROUTE, 0.9))  # a corner: turn here
 		if leaving:
 			var tip := c + (a + dir * n - c).normalized() * (r - 3.0 * u)
 			var od := (tip - c).normalized()
 			var side := od.orthogonal()
-			draw_colored_polygon(PackedVector2Array([tip, tip - od * 9.0 * u + side * 5.5 * u, tip - od * 9.0 * u - side * 5.5 * u]), ROUTE)
+			ink.poly(PackedVector2Array([tip, tip - od * 9.0 * u + side * 5.5 * u, tip - od * 9.0 * u - side * 5.5 * u]), ROUTE)
+			ink.draw(self)
 			return
+	ink.draw(self)
 	if goal_s.distance_to(c) < rim:
 		_star(goal_s, 6.5 * u, ROUTE)
 
 
 ## Phones get no top-down picture: draw the walls and big furniture round you instead, the
 ## same solid boxes the route walks round, so the way through the doors makes sense.
-func _draw_walls(at: Vector3, yaw: float, c: Vector2, r: float, k: float) -> void:
+func _draw_walls(ink: UIPatch.Shape, at: Vector3, yaw: float, c: Vector2, r: float, k: float) -> void:
 	var reach := RANGE * 1.42
 	var col := Color(0.78, 0.74, 0.86, 0.42)
 	var circle := PackedVector2Array()
@@ -382,12 +390,11 @@ func _draw_walls(at: Vector3, yaw: float, c: Vector2, r: float, k: float) -> voi
 			if v.distance_to(c) > r - 1.0:
 				outside += 1
 		if outside == 0:
-			if not Geometry2D.triangulate_polygon(q).is_empty():  # a sliver can't be drawn
-				draw_colored_polygon(q, col)
+			ink.poly(q, col)
 		else:
 			for part in Geometry2D.intersect_polygons(q, circle):  # cut off at the rim
-				if part.size() >= 3 and not Geometry2D.triangulate_polygon(part).is_empty():
-					draw_colored_polygon(part, col)
+				if part.size() >= 3:
+					ink.poly(part, col)
 
 
 ## Centred text (the HUD's own helpers draw on the HUD, not here).

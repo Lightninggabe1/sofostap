@@ -40,6 +40,34 @@ static func trim(mesh: Mesh) -> void:
 		mesh.ring_segments = mini(mesh.ring_segments, 10)
 
 
+## The simpler versions the importer made of a surface, for when it's far away: [[how far off it may be, triangles], ...].
+## Meshes put together from parts have to carry these along themselves, or they're drawn in full at any distance.
+static func lods_of(mesh: Mesh, surface: int) -> Array:
+	var out := []
+	var d := RenderingServer.mesh_get_surface(mesh.get_rid(), surface)
+	var short: bool = int(d.get("vertex_count", 0)) < 65536
+	for l in d.get("lods", []):
+		var b: PackedByteArray = l["index_data"]
+		var ix := PackedInt32Array()
+		if short:
+			ix.resize(b.size() / 2)
+			for i in ix.size():
+				ix[i] = b.decode_u16(i * 2)
+		else:
+			ix = b.to_int32_array()
+		out.append([float(l["edge_length"]), ix])
+	return out
+
+
+## The simplest version that's off by no more than `slack`, or the full one.
+static func lod_within(full: PackedInt32Array, lods: Array, slack: float) -> PackedInt32Array:
+	var best := full
+	for l in lods:
+		if l[0] <= slack and (l[1] as PackedInt32Array).size() < best.size():
+			best = l[1]
+	return best
+
+
 ## One shared material per (colour, roughness, metal). Don't change what this returns.
 static func mat(col: Color, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
 	var key := [col, rough, metal]

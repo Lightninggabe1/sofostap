@@ -9,6 +9,7 @@ const SHADE := Color(0.04, 0.024, 0.08, 0.62)
 const CORNER := 0.62  # corner radius as a share of the half-size
 
 static var _tex := {}
+static var _meshes := {}
 
 
 ## The patch outline as one closed loop, starting at the top centre, clockwise.
@@ -55,29 +56,35 @@ static func segment(pts: PackedVector2Array, f0: float, f1: float) -> PackedVect
 	return out
 
 
-## The patch itself: shadow, felt, coloured border, stitches.
+## The patch itself: shadow, felt, coloured border, stitches. Made once per look as a single mesh: drawn stitch by
+## stitch, the buttons alone were 300 draw calls, and all of it was worked out again every frame.
 static func patch(ci: CanvasItem, c: Vector2, r: float, edge: Color, pt: float, fill := FELT) -> void:
-	var outer := loop(c, r)
-	var shadow := PackedVector2Array()
-	for p in outer:
-		shadow.append(p + Vector2(0, 3.0 * pt))
-	ci.draw_colored_polygon(shadow, Color(0.04, 0.02, 0.08, 0.4 * edge.a))
-	ci.draw_colored_polygon(outer, Color(fill, fill.a * edge.a))
-	var bw := 3.0 * pt
-	var ring := loop(c, r, bw * 0.5)
-	ring.append(ring[0])
-	ci.draw_polyline(ring, edge, bw, true)
-	stitches(ci, c, r, bw + 2.6 * pt, Color(edge.lightened(0.35), 0.8 * edge.a), pt)
+	var size := maxf(roundf(r), 1.0)  # a pulsing button is the same mesh, stretched
+	var key := [size, edge, fill, pt]
+	var mesh: ArrayMesh = _meshes.get(key)
+	if mesh == null:
+		var s := Shape.new()
+		var outer := loop(Vector2.ZERO, size)
+		var shadow := PackedVector2Array()
+		for p in outer:
+			shadow.append(p + Vector2(0, 3.0 * pt))
+		s.poly(shadow, Color(0.04, 0.02, 0.08, 0.4 * edge.a))
+		s.poly(outer, Color(fill, fill.a * edge.a))
+		var bw := 3.0 * pt
+		var ring := loop(Vector2.ZERO, size, bw * 0.5)
+		ring.append(ring[0])
+		s.line(ring, edge, bw, true)
+		_stitch_into(s, size, bw + 2.6 * pt, Color(edge.lightened(0.35), 0.8 * edge.a), pt)
+		mesh = keep(key, s)
+	ci.draw_mesh(mesh, null, Transform2D(0.0, Vector2.ONE * (r / size), 0.0, c))
 
 
 ## Running stitches round the inside of the patch.
-static func stitches(ci: CanvasItem, c: Vector2, r: float, inset: float, col: Color, pt: float) -> void:
-	var st := loop(c, r, inset)
-	var closed := st.duplicate()
-	closed.append(st[0])
+static func _stitch_into(shape: Shape, r: float, inset: float, col: Color, pt: float) -> void:
+	var st := loop(Vector2.ZERO, r, inset)
 	var total := 0.0
-	for i in range(1, closed.size()):
-		total += closed[i - 1].distance_to(closed[i])
+	for i in st.size():
+		total += st[i].distance_to(st[(i + 1) % st.size()])
 	var dash := 3.0 * pt
 	var gap := 2.4 * pt
 	var count := maxi(int(total / (dash + gap)), 4)
@@ -86,7 +93,78 @@ static func stitches(ci: CanvasItem, c: Vector2, r: float, inset: float, col: Co
 		var f0 := i * step
 		var s := segment(st, f0, f0 + step * dash / (dash + gap))
 		if s.size() >= 2:
-			ci.draw_polyline(s, col, maxf(1.0, 1.3 * pt), true)
+			shape.line(s, col, maxf(1.0, 1.3 * pt))
+
+
+## Remembers a finished shape. The store empties itself if sizes keep changing (somebody dragging a window about).
+static func keep(key: Array, shape: Shape) -> ArrayMesh:
+	if _meshes.size() > 400:
+		_meshes.clear()
+	var mesh := shape.mesh()
+	_meshes[key] = mesh
+	return mesh
+
+
+## Flat shapes gathered into one list of triangles, in the order they're added, so they cost one draw call together.
+class Shape extends RefCounted:
+	const SOFT := 1.0  # a line's edges fade out over this many pixels
+	var v := PackedVector2Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+
+	## A filled shape without dents (or with every corner in sight of the first).
+	func poly(pts: PackedVector2Array, col: Color) -> void:
+		var base := v.size()
+		v.append_array(pts)
+		for i in pts.size():
+			c.append(col)
+		for i in range(1, pts.size() - 1):
+			ix.append(base)
+			ix.append(base + i)
+			ix.append(base + i + 1)
+
+	func circle(at: Vector2, r: float, col: Color, sides := 14) -> void:
+		var pts := PackedVector2Array()
+		for i in sides:
+			pts.append(at + Vector2.from_angle(TAU * i / sides) * r)
+		poly(pts, col)
+
+	## A line with soft edges through the points.
+	func line(pts: PackedVector2Array, col: Color, w: float, closed := false) -> void:
+		var base := v.size()
+		var n := pts.size()
+		var clear := Color(col, 0.0)
+		var h := w * 0.5
+		for i in n:
+			var into := pts[i] - pts[i - 1] if i > 0 else (pts[0] - pts[n - 2] if closed else pts[1] - pts[0])
+			var out := pts[i + 1] - pts[i] if i < n - 1 else (pts[1] - pts[0] if closed else pts[n - 1] - pts[n - 2])
+			var side := (into.normalized() + out.normalized()).normalized().orthogonal()
+			for k in [h + SOFT, h, -h, -h - SOFT]:
+				v.append(pts[i] + side * k)
+			c.append(clear)
+			c.append(col)
+			c.append(col)
+			c.append(clear)
+			if i > 0:
+				var q := base + i * 4
+				for k in 3:
+					for t in [q - 4 + k, q - 3 + k, q + 1 + k, q - 4 + k, q + 1 + k, q + k]:
+						ix.append(t)
+
+	func mesh() -> ArrayMesh:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_COLOR] = c
+		a[Mesh.ARRAY_INDEX] = ix
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		return m
+
+	## Draws it straight away, for shapes that are different every frame.
+	func draw(ci: CanvasItem) -> void:
+		if not ix.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), ix, v, c)
 
 
 ## Shade the part of the patch from share f to the end (what is not charged / not cooled yet).
