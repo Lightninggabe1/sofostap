@@ -548,7 +548,7 @@ func _draw_map(b: Rect2) -> void:
 		_t((at.call(z[1]) as Vector2) - Vector2(80 * u, 0), z[0], 14, Color(1, 1, 1, 0.92) if z[1].z > 110 or where == "orlov" else Color(0.2, 0.18, 0.12), HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
 	for pl in ch.plants:
 		if pl["t"] <= 0.0:
-			draw_circle(at.call(pl["pos"]), 3.4 * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
+			draw_circle(at.call(pl["pos"]), (2.0 if pl["pos"].z < -310.0 else 3.4) * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
 	draw_circle(at.call(ch.BOARD), 7 * u, Color(0.86, 0.3, 0.34))
 	for l in R.LANTERN_NAMES:
 		var c: Vector2 = at.call(R.LANTERNS[l[0]])
@@ -566,7 +566,8 @@ func _draw_map(b: Rect2) -> void:
 	var w := b.end.x - x
 	_t(Vector2(x, b.position.y + 24 * u), "Travel by lantern", 24, GOLD)
 	for i in R.LANTERN_NAMES.size():
-		_button(Rect2(Vector2(x, b.position.y + (44 + i * 62) * u), Vector2(w, 52 * u)), R.LANTERN_NAMES[i][1], "go:" + R.LANTERN_NAMES[i][0], true, Color(1.0, 0.8, 0.45), 20)
+		var step := 310.0 / maxf(R.LANTERN_NAMES.size(), 5)
+		_button(Rect2(Vector2(x, b.position.y + (44 + i * step) * u), Vector2(w, (step - 8.0) * u)), R.LANTERN_NAMES[i][1], "go:" + R.LANTERN_NAMES[i][0], true, Color(1.0, 0.8, 0.45), 20)
 	var others: Array = R.KINGDOMS.keys().filter(func(q: String) -> bool: return q != R.here)
 	var ow := (w - (others.size() - 1) * 10 * u) / others.size()
 	for i in others.size():
@@ -691,16 +692,16 @@ func _land_balaria(at: Callable, rc: Callable) -> void:
 func _draw_bag(b: Rect2) -> void:
 	var cw := (b.size.x - 40 * u) / 3.0
 	_t(b.position + Vector2(0, 22 * u), "Plants", 22, GOLD)
-	var pw := (cw * 1.45 - 20 * u) / 3.0
+	var pw := (cw * 1.98 - 30 * u) / 4.0  # a column for each kingdom
 	var plants: Array = R.PLANTS.keys()
 	for i in plants.size():
 		var id: String = plants[i]
 		var r := Rect2(b.position + Vector2((i / 3) * (pw + 10 * u), (36 + (i % 3) * 74) * u), Vector2(pw, 64 * u))
 		_box(r, CARD, EDGE if R.PLANT_ORDER.has(id) else Color(EDGE, 0.1), 14.0, 1.0)
 		_plant(id, r.position + Vector2(24 * u, 32 * u), 14 * u)
-		_t(r.position + Vector2(46 * u, 27 * u), R.PLANTS[id]["name"], 15)
-		_t(r.position + Vector2(46 * u, 49 * u), R.KINGDOMS.values()[i / 3], 12.5, SUB)
-		_t(r.position + Vector2(r.size.x - 58 * u, 51 * u), "x%d" % Stash.get_n("plants", id), 19, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
+		_t(r.position + Vector2(46 * u, 27 * u), R.PLANTS[id]["name"], 13)
+		_t(r.position + Vector2(46 * u, 49 * u), R.KINGDOMS.values()[i / 3].get_slice(" ", 0), 12.5, SUB)
+		_t(r.position + Vector2(r.size.x - 56 * u, 49 * u), "x%d" % Stash.get_n("plants", id), 16, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
 	_t(b.position + Vector2(0, 284 * u), "Potions (use them from the gear wheel)", 22, GOLD)
 	var potions: Array = R.POTIONS.keys()
 	for i in potions.size():
@@ -712,7 +713,7 @@ func _draw_bag(b: Rect2) -> void:
 		_t(r.position + Vector2(42 * u, 38 * u), "%d of %d" % [Stash.get_n("potions", id), Stash.CARRY], 12, SUB)
 	_t(b.position + Vector2(0, 474 * u), "Room cosiness %d · jobs start with your ultimate %d%% charged" % [ch.room.cosy(), int(ch.room.rested())], 16, SUB)
 	_t(b.position + Vector2(0, 500 * u), "%d stars · %d jobs done · %d gold earned" % [Missions.total_stars(), Missions.total_wins(), int(Stash.d["earned"])], 16, SUB)
-	var x := b.position.x + cw * 1.45 + 30 * u
+	var x := b.position.x + cw * 1.98 + 26 * u
 	var found: Array = Stash.d["buttons"]
 	_t(Vector2(x, b.position.y + 22 * u), "Moon buttons  %d of %d" % [ch.found_here(), R.BUTTONS.size()], 22, GOLD)
 	for i in R.BUTTONS.size():

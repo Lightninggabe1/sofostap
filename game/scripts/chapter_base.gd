@@ -224,7 +224,7 @@ func _prompt_tick(delta: float) -> void:
 		l.modulate = s["col"] if ready else Color(0.6, 0.6, 0.7, 0.6)
 		l.text = ("◆ " + s["verb"]) if ready else ("◇ " + s["verb"] + " (LOCKED)")
 		var d: float = (p.global_position - s["pos"]).length()
-		if d > REACH or prompt != null:
+		if d > REACH or (prompt != null and prompt["id"] != "hug"):  # a hug gives way to anything else in reach
 			continue
 		prompt = s
 		if s["who"] != "" and p.kit_id != s["who"]:

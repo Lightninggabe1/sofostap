@@ -20,7 +20,7 @@ static var LANTERN_NAMES := [["gate", "Palace gate"], ["garden", "Potion garden"
 static var BUTTON_PRIZE := "hoard"
 static var REGROW := 150.0  # seconds until a picked plant is back
 static var PACKS := []  # enemies that walk about whether there's a job on or not (Orlov only)
-static var PLACE_LABELS := [["GLENWOOD CASTLE", Vector3(0, 0, -240)], ["POTION GARDEN", Vector3(0, 0, -340)], ["VILLAGE", Vector3(-84, 0, -118)], ["FIELDS", Vector3(92, 0, 54)], ["GLENWOOD FOREST", Vector3(-92, 0, 166)], ["OLD CAMP", Vector3(8, 0, 168)]]
+static var PLACE_LABELS := [["GLENWOOD CASTLE", Vector3(0, 0, -240)], ["POTION GARDEN", Vector3(112, 0, -336)], ["VILLAGE", Vector3(-84, 0, -118)], ["FIELDS", Vector3(92, 0, 54)], ["GLENWOOD FOREST", Vector3(-92, 0, 166)], ["OLD CAMP", Vector3(8, 0, 168)]]
 
 
 ## Load one kingdom's tables. roam.gd calls this before it builds anything.

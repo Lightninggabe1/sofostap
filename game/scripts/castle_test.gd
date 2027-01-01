@@ -49,6 +49,13 @@ func run() -> void:
 	await ch._t_wait(0.4)
 	var p = ch.main.player
 	ok.call(ch.in_castle and ch.castle.visible and not ch.floors[ch.F].visible and absf(p.global_position.y - Manor.O.y) < 1.0, "in through the great doors, standing in the Moon Hall")
+	for o in ch.main.toys:  # a friend right beside you at the door: the button is still the door's
+		if o != p:
+			o.global_position = p.global_position + Vector3(0.9, 0.1, 0)
+	ch.still_t = 5.0
+	ch.calm = 1.0
+	await ch._t_wait(0.3)
+	ok.call(ch.hug_with != null and ch.prompt != null and ch.prompt["id"] != "hug", "a friend close by doesn't take the door's button")
 	var been := flood(p.global_position)
 	var up: Dictionary = flood(Manor.O + Vector3(3, 18.1, -72.0))
 	var tip: Dictionary = flood(Manor.at(0, 139, 25.1))
