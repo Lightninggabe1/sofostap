@@ -103,7 +103,7 @@ func _race_test(folder: String) -> void:
 		var c: Dictionary = x.cars[0]
 		var to: Vector3 = x.point(c["s"] + 7.0) - c["body"].global_position
 		x.auto = Vector2(clampf(-2.6 * angle_difference(x.yaw, atan2(-to.x, -to.z)), -1.0, 1.0), 0.0)
-		if x.nectar >= 1.0 and absf(x.auto.x) < 0.15 and OS.get_environment("SOFO_SLOW") == "":
+		if x.charge >= 1.0 and absf(x.auto.x) < 0.15 and OS.get_environment("SOFO_SLOW") == "":
 			x.press("boost")
 		top = maxf(top, x.speed)
 		if not shots.is_empty() and x.raced(c) > shots[0]:

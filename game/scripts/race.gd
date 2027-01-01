@@ -1,33 +1,34 @@
 extends Node
-## A Papillon race in free roam: a hovering butterfly car you drive yourself, three laps against the
-## other two toys in your squad. It goes by itself; you steer, brake, flutter (a hop) and boost.
-## Flowers on the track fill your nectar and a boost drinks a third of it. The tall golden ones need a flutter.
-## One of roam_games.gd's games. A track is a row in TRACKS: a loop of points, flowers by metres along it.
+## A Papillon race in free roam: a Blade (papillon.gd) you drive yourself, three laps against the
+## other two toys in your squad. It goes by itself; you steer, brake, jump and boost.
+## Cells on the track fill your charge and a boost takes a third of it. The high amber ones need a jump.
+## One of roam_games.gd's games. A track is a row in TRACKS: a loop of points, cells by metres along it.
 ## Who may drive: everyone for now. The law (over 16) waits for the toys' ages from Gabriel.
 
 const LAPS := 3
 const TOP := 17.0
 const BOOST := 25.0
-const HOVER := 0.45
+const HOVER := 0.34
 const PAY := [60, 35, 15]
-const COLS := [Color(1.0, 0.45, 0.62), Color(0.35, 0.62, 1.0), Color(1.0, 0.72, 0.25)]
+const COLS := [Color(1.0, 0.45, 0.62), Color(0.35, 0.62, 1.0), Color(1.0, 0.72, 0.25)]  # their colours on the screen
+const PAINTS := [Color(0.30, 0.345, 0.38), Color(0.08, 0.13, 0.26), Color(0.36, 0.20, 0.06)]  # and the metal they are painted
 const TRACKS := {
 	"glenwood": {"id": "fields", "name": "Glenwood Fields", "post": Vector3(-6.5, 0, 47.0), "start": 24.0,
 		"pts": [Vector2(0, 28), Vector2(0, 46), Vector2(3.0, 61), Vector2(0.5, 73), Vector2(3, 88), Vector2(16, 100), Vector2(34, 96), Vector2(50, 90), Vector2(66, 98), Vector2(82, 95),
 			Vector2(88, 84), Vector2(88, 72), Vector2(88, 54), Vector2(88, 36), Vector2(86, 22), Vector2(74, 13), Vector2(56, 13), Vector2(38, 11), Vector2(20, 11), Vector2(6, 16)],
-		"flowers": [44, 48, 52, 88, 92, 96, 128, 132, 136, 186, 190, 194, 232, 236, 240, 268, 272, 276], "tall": [66, 150, 214, 256]},
+		"cells": [44, 48, 52, 88, 92, 96, 128, 132, 136, 186, 190, 194, 232, 236, 240, 268, 272, 276], "tall": [66, 150, 214, 256]},
 }
 
 var ch  # roam.gd
 var track: Dictionary = {}
 var curve: Curve3D
 var length := 0.0
-var cars: Array = []  # {id, body, art, wings, s (metres raced), lane, col, boost_t, place}
+var cars: Array = []  # {id, body, art, s (metres raced), lane, col, boost_t, place}
 var host: Node3D  # everything that's only there during the race
-var flowers: Array = []  # {node, pos, tall, back (seconds until it's open again)}
+var cells: Array = []  # {node, pos, tall, back (seconds until it's open again)}
 var count := 0.0
 var t := 0.0
-var nectar := 1.0
+var charge := 1.0
 var speed := 0.0
 var yaw := 0.0
 var steer := 0.0
@@ -60,11 +61,12 @@ func build() -> void:
 		curve.add_point(Vector3(b.x, 0, b.y), Vector3(-way.x, 0, -way.y) * a.distance_to(b) * 0.33, Vector3(way.x, 0, way.y) * b.distance_to(c) * 0.33)
 	length = curve.get_baked_length()
 	# one parked by the start, so you can see what it is before you race it
-	var parked := papillon(COLS[0])
+	var parked := Papillon.make("blade")
 	ch.floors[ch.F].add_child(parked)
 	parked.set_meta("keep", true)
-	parked.global_position = ch.origin[ch.F] + track["post"] + Vector3(-1.6, HOVER, 1.4)
+	parked.global_position = ch.origin[ch.F] + track["post"] + Vector3(-2.6, 0.1, 2.2)
 	parked.rotation.y = -2.2
+	parked.solid()
 
 
 func point(s: float) -> Vector3:
@@ -89,35 +91,6 @@ static func _paint(col: Color, glow := 0.0) -> StandardMaterial3D:
 	return m
 
 
-## A plush butterfly you sit in. It faces -z like the toys do. Its wing pivots are in the "wings" meta.
-static func papillon(col: Color) -> Node3D:
-	var n := Node3D.new()
-	var body := _paint(col.darkened(0.12))
-	var full := _paint(col, 0.3)
-	for m in [body, full]:
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-	Plush.part(n, "papillon", body, Vector3.ZERO, Vector3.ONE, _paint(Color(0.98, 0.93, 0.84)))
-	var pale := _paint(col.lerp(Color.WHITE, 0.62), 0.25)
-	var wings: Array = []
-	for side in [-1.0, 1.0]:
-		var piv := Node3D.new()
-		piv.position = Vector3(side * 0.42, 0.3, 0.0)
-		n.add_child(piv)
-		Plush.part(piv, "papillon_wing", full, Vector3.ZERO, Vector3(side, 1, 1), pale).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		piv.set_meta("side", side)
-		wings.append(piv)
-	n.set_meta("wings", wings)
-	Plush.add_ground_shadow(n, 0.9)
-	return n
-
-
-func _flap(c: Dictionary, fast: float) -> void:
-	c["beat"] = float(c.get("beat", 0.0)) + fast
-	for w in (c["art"] as Node3D).get_meta("wings"):
-		w.rotation.z = float(w.get_meta("side")) * (0.38 + sin(c["beat"]) * 0.32)
-
-
 # ---------- a race ----------
 
 func start() -> void:
@@ -126,10 +99,10 @@ func start() -> void:
 	host.set_meta("keep", true)
 	ch.floors[F].add_child(host)
 	_edges()
-	for s in track["flowers"]:
-		_flower(float(s), false)
+	for s in track["cells"]:
+		_cell(float(s), false)
 	for s in track["tall"]:
-		_flower(float(s), true)
+		_cell(float(s), true)
 	for i in 6:
 		_arch(float(track["start"]) + length * i / 6.0, i == 0)
 	var ids: Array = [ch.main.player]
@@ -148,16 +121,13 @@ func start() -> void:
 		body.collision_mask = 1 if i == 0 else 0
 		var cs := CollisionShape3D.new()
 		var sh := SphereShape3D.new()
-		sh.radius = 0.6
+		sh.radius = 0.95
 		cs.shape = sh
-		cs.position.y = 0.35
+		cs.position.y = 1.05
 		body.add_child(cs)
 		host.add_child(body)
-		var art := papillon(COLS[i % COLS.size()])
+		var art := Papillon.make("blade", PAINTS[i % PAINTS.size()])
 		body.add_child(art)
-		var who: Node3D = ch.still_toy(toy.kit_id, art, Vector3.ZERO, 0.0)
-		who.position = Vector3(0, 0.12, 0.12)
-		who.scale = Vector3.ONE * 0.92
 		var s: float = float(track["start"]) - (4.0 if i == 0 else 1.6)
 		var lane: float = [0.0, -2.3, 2.3][i % 3]
 		cars.append({"id": toy, "body": body, "art": art, "s": s, "lane": lane, "home": lane, "col": COLS[i % COLS.size()], "boost_t": 0.0, "next_boost": randf_range(6.0, 11.0), "pace": [1.0, 1.06, 1.0][i % 3], "place": i + 1, "v": 0.0, "done": 0.0})
@@ -168,7 +138,7 @@ func start() -> void:
 	speed = 0.0
 	vel = Vector3.ZERO
 	up_v = 0.0
-	nectar = 1.0
+	charge = 1.0
 	t = 0.0
 	lost_t = 0.0
 	end_t = 0.0
@@ -193,25 +163,22 @@ func stop() -> void:
 		host.queue_free()
 	host = null
 	cars.clear()
-	flowers.clear()
+	cells.clear()
 	var rig = ch.main.camera_rig
 	rig.target = ch.main.player
 	rig.drive = 0.0
 	rig.pitch = -0.22
 
 
-## Petals floating just above the wheat along both sides of the track, pink on the left and blue on the right.
+## Marker lights along both sides of the track, lying the way it goes: white on the left, amber on the right.
 func _edges() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var s := SphereMesh.new()
-	s.radius = 0.16
-	s.height = 0.16
-	s.radial_segments = 8
-	s.rings = 4
-	mm.mesh = s
-	var n := int(length / 2.4)
+	var bar := BoxMesh.new()
+	bar.size = Vector3(0.07, 0.07, 0.9)
+	mm.mesh = bar
+	var n := int(length / 3.0)
 	mm.instance_count = n * 2
 	for i in n:
 		var at := length * i / n
@@ -219,8 +186,8 @@ func _edges() -> void:
 		var w := way(at)
 		for k in 2:
 			var side := -1.0 if k == 0 else 1.0
-			mm.set_instance_transform(i * 2 + k, Transform3D(Basis.IDENTITY, p + Vector3(-w.z, 0, w.x) * side * 3.6 + Vector3(0, 1.3, 0)))
-			mm.set_instance_color(i * 2 + k, Color(1.0, 0.5, 0.75) if k == 0 else Color(0.5, 0.8, 1.0))
+			mm.set_instance_transform(i * 2 + k, Transform3D(Basis.looking_at(w), p + Vector3(-w.z, 0, w.x) * side * 3.7 + Vector3(0, 1.0, 0)))
+			mm.set_instance_color(i * 2 + k, Color(0.82, 0.94, 1.0) if k == 0 else Color(1.0, 0.58, 0.18))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	var m := StandardMaterial3D.new()
@@ -232,44 +199,46 @@ func _edges() -> void:
 	mi.global_position = Vector3.ZERO
 
 
-func _arch(s: float, first: bool) -> void:
-	var n := Node3D.new()
+func _piece(id: String) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = Papillon.mesh(id)
+	n.material_override = Papillon.material(Papillon.PAINT["monolith"])
 	host.add_child(n)
+	return n
+
+
+func _arch(s: float, first: bool) -> void:
+	var n := _piece("gate_start" if first else "gate")
 	n.global_position = point(s)
 	var w := way(s)
 	n.rotation.y = atan2(-w.x, -w.z)
-	var vine := _paint(Color(1.0, 0.8, 0.35) if first else Color(0.72, 0.5, 1.0), 0.35)
-	vine.vertex_color_use_as_albedo = true
-	vine.vertex_color_is_srgb = true
-	Plush.part(n, "arch", vine, Vector3.ZERO, Vector3.ONE, _paint(Color(1.0, 0.95, 0.8) if first else Color(1.0, 0.72, 0.88), 0.3))
 	if first:
 		var l := Label3D.new()
 		l.text = "START"
 		l.font_size = 120
-		l.outline_size = 24
-		l.pixel_size = 0.006
-		l.position = Vector3(0, 4.2, 0)
+		l.outline_size = 0
+		l.pixel_size = 0.005
+		l.position = Vector3(0, 4.35, 0)
 		n.add_child(l)
 
 
-func _flower(s: float, tall: bool) -> void:
-	var n := Node3D.new()
-	host.add_child(n)
+## A charge cell to drive through. The high ones hang where only a jump reaches them.
+func _cell(s: float, tall: bool) -> void:
+	var n := _piece("cell_high" if tall else "cell")
 	var w := way(s)
 	var lane := 0.0 if tall else 1.7 * sin(s * 0.09)
-	n.global_position = point(s) + Vector3(-w.z, 0, w.x) * lane + Vector3(0, 2.3 if tall else 0.75, 0)
-	var petal := _paint(Color(1.0, 0.8, 0.25) if tall else Color(1.0, 0.62, 0.85), 0.6)
-	var r := 0.3 if tall else 0.2
-	Plush.part(n, "flower", petal, Vector3.ZERO, Vector3.ONE * r * 2.0, _paint(Color(1.0, 0.95, 0.6), 0.9))
-	flowers.append({"node": n, "tall": tall, "back": 0.0})
+	n.global_position = point(s) + Vector3(-w.z, 0, w.x) * lane + Vector3(0, 3.1 if tall else 1.15, 0)
+	n.scale = Vector3.ONE * (1.15 if tall else 0.85)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cells.append({"node": n, "tall": tall, "back": 0.0})
 
 
 func press(what: String) -> void:
 	if cars.is_empty() or count > 0.0 or end_t > 0.0:
 		return
 	var c: Dictionary = cars[0]
-	if what == "boost" and nectar >= 1.0 and c["boost_t"] <= 0.3:
-		nectar -= 1.0
+	if what == "boost" and charge >= 1.0 and c["boost_t"] <= 0.3:
+		charge -= 1.0
 		c["boost_t"] = 1.7
 		SFX.play("dodge", -2.0)
 		FX.burst(c["body"].global_position, "magic")
@@ -294,7 +263,7 @@ func _wheel() -> Vector2:
 func tick(delta: float) -> void:
 	if cars.is_empty():
 		return
-	for f in flowers:
+	for f in cells:
 		(f["node"] as Node3D).rotation.y += delta * 2.0
 		if f["back"] > 0.0:
 			f["back"] -= delta
@@ -304,8 +273,6 @@ func tick(delta: float) -> void:
 		count -= delta
 		if ceili(count) != was and was <= 4:
 			SFX.play("ui_tap" if count > 0.0 else "horn_charge", -4.0)
-		for c in cars:
-			_flap(c, delta * 7.0)
 		return
 	t += delta
 	_drive(cars[0], delta)
@@ -320,7 +287,7 @@ func tick(delta: float) -> void:
 	elif raced(cars[0]) >= length * LAPS:
 		_finish()
 	elif t > 240.0:
-		ch.games.stop("The wings got tired")
+		ch.games.stop("The engines overheated")
 
 
 ## Metres since the start line.
@@ -364,14 +331,13 @@ func _drive(c: Dictionary, delta: float) -> void:
 	for i in range(1, cars.size()):  # nudging past each other
 		var gap: Vector3 = body.global_position - cars[i]["body"].global_position
 		gap.y = 0.0
-		if gap.length() < 1.7 and gap.length() > 0.01:
-			body.global_position += gap.normalized() * (1.7 - gap.length()) * 0.4
+		if gap.length() < 2.3 and gap.length() > 0.01:
+			body.global_position += gap.normalized() * (2.3 - gap.length()) * 0.4
 			cars[i]["lane"] = clampf(cars[i]["lane"] - signf(gap.dot(_right(cars[i]["s"]))) * 2.0 * delta, -2.4, 2.4)
 	body.rotation.y = yaw
 	c["art"].rotation = Vector3(clampf(up_v * 0.04, -0.2, 0.25), 0, lerpf(c["art"].rotation.z, -steer * 0.42, 1.0 - exp(-8.0 * delta)))
-	_flap(c, delta * (26.0 if c["boost_t"] > 0.0 or up_v > 0.0 else 11.0))
 	if c["boost_t"] > 0.0 and int(t * 20.0) != int((t - delta) * 20.0):
-		FX.puff(body.global_position + fwd * -1.1, c["col"], 3)
+		FX.puff(body.global_position + fwd * -2.5, c["col"], 3)
 	# how far round: only believed when it moves on smoothly, so cutting across a field doesn't count
 	var now := curve.get_closest_offset(body.global_position - ch.origin[ch.F])
 	var off := (point(now) - body.global_position) * Vector3(1, 0, 1)
@@ -383,11 +349,11 @@ func _drive(c: Dictionary, delta: float) -> void:
 		lost_t += delta
 		if lost_t > 2.0:
 			_put_back()
-	for f in flowers:
+	for f in cells:
 		if f["back"] <= 0.0 and (f["node"] as Node3D).global_position.distance_to(body.global_position + Vector3(0, 0.4, 0)) < 1.35:
 			f["back"] = 6.0
 			f["node"].visible = false
-			nectar = minf(nectar + (1.0 if f["tall"] else 0.34), 3.0)
+			charge = minf(charge + (1.0 if f["tall"] else 0.34), 3.0)
 			SFX.play("perfect" if f["tall"] else "pick", -8.0, 0.05)
 			FX.burst(f["node"].global_position, "magic")
 	var rig = ch.main.camera_rig
@@ -435,7 +401,6 @@ func _rival(c: Dictionary, delta: float) -> void:
 	var turn := angle_difference(body.rotation.y, atan2(-w.x, -w.z))
 	body.rotation.y += turn * (1.0 - exp(-10.0 * delta))
 	c["art"].rotation.z = lerpf(c["art"].rotation.z, clampf(turn * 3.0, -0.4, 0.4), 1.0 - exp(-6.0 * delta))
-	_flap(c, delta * (26.0 if c["boost_t"] > 0.0 else 11.0))
 
 
 func _places() -> void:
@@ -503,22 +468,22 @@ func draw(hud, sz: Vector2) -> void:
 	var u: float = hud.u
 	if count > 0.0:
 		hud._text(Vector2(0, sz.y * 0.4), str(mini(ceili(count), 3)), int(90 * u), hud.GOLD, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
-		hud._text(Vector2(0, sz.y * 0.4 + 34 * u), "It goes by itself. You steer." if hud.show_touch else "A and D steer · S brakes · J boosts · SPACE flutters", int(17 * u), hud.TEXT, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		hud._text(Vector2(0, sz.y * 0.4 + 34 * u), "It goes by itself. You steer." if hud.show_touch else "A and D steer · S brakes · J boosts · SPACE jumps", int(17 * u), hud.TEXT, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	elif t < 0.9:
 		hud._text(Vector2(0, sz.y * 0.4), "GO!", int(80 * u), hud.GOLD, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	if end_t <= 0.0:
 		hud._text(Vector2(0, maxf(sz.y * 0.27, hud.chat_bottom + 34 * u)), ["1st", "2nd", "3rd"][cars[0]["place"] - 1], int(34 * u), cars[0]["col"].lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
-	# nectar: three petals over the boost button, or bottom middle with a keyboard
+	# charge: three lights over the boost button, or bottom middle with a keyboard
 	var b := _buttons(sz, hud.pk)
 	var c: Vector2 = b["boost"][0] if hud.show_touch else Vector2(sz.x * 0.5, sz.y - 50 * u)
 	if hud.show_touch:
 		for k in b:
-			var on: bool = k == "hop" or nectar >= 1.0
+			var on: bool = k == "hop" or charge >= 1.0
 			hud.draw_circle(b[k][0], b[k][1], Color(0.12, 0.08, 0.2, 0.75))
-			hud.draw_arc(b[k][0], b[k][1], 0, TAU, 40, (Color(1.0, 0.55, 0.8) if k == "boost" else Color(0.55, 0.85, 1.0)) if on else Color(0.4, 0.36, 0.5), 4 * u, true)
-			hud._text(b[k][0] + Vector2(-60 * u, 6 * u), "BOOST" if k == "boost" else "FLUTTER", int((17 if k == "boost" else 13) * u), hud.TEXT if on else hud.SUB, HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
+			hud.draw_arc(b[k][0], b[k][1], 0, TAU, 40, (Color(1.0, 0.62, 0.25) if k == "boost" else Color(0.55, 0.85, 1.0)) if on else Color(0.4, 0.36, 0.5), 4 * u, true)
+			hud._text(b[k][0] + Vector2(-60 * u, 6 * u), "BOOST" if k == "boost" else "JUMP", int((17 if k == "boost" else 13) * u), hud.TEXT if on else hud.SUB, HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
 	for i in 3:
 		var at := c + (Vector2((i - 1) * 30 * u, -b["boost"][1] - 18 * u) if hud.show_touch else Vector2((i - 1) * 30 * u, 0))
-		var full := clampf(nectar - i, 0.0, 1.0)
+		var full := clampf(charge - i, 0.0, 1.0)
 		hud.draw_circle(at, 11 * u, Color(0.12, 0.08, 0.2, 0.8))
-		hud.draw_circle(at, 9 * u * full, Color(1.0, 0.55, 0.8) if full >= 1.0 else Color(0.75, 0.45, 0.65))
+		hud.draw_circle(at, 9 * u * full, Color(1.0, 0.62, 0.25) if full >= 1.0 else Color(0.7, 0.45, 0.25))

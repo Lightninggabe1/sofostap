@@ -1829,23 +1829,25 @@ func _build_city() -> void:
 		sb.add_child(c)
 	# warm street lamps
 	var lamp_i := 0
+	var lamps: Array[Transform3D] = []
 	for z in [22.0, 6.0, -10.0, -26.0, -42.0, -64.0]:
 		for side in [-1, 1]:
 			var p := Vector3(side * 6.5, 0, z + (4.0 if side == 1 else 0.0))
-			_box(f, Vector3(0.14, 5.2, 0.14), p + Vector3(0, 2.6, 0), _mat(Color(0.1, 0.09, 0.14), 0.4, 0.6), false)
-			_box(f, Vector3(0.7, 0.14, 0.3), p + Vector3(-side * 0.3, 5.2, 0), _glow(Color(1.0, 0.7, 0.4), 5.0), false)
+			lamps.append(_turned(p, side * PI / 2.0))
 			# phones: every other lamp casts light (zig-zag), a little brighter and wider
 			lamp_i += 1
 			if not main.lite:
 				_light(f, p + Vector3(-side * 0.3, 4.9, 0), Color(1.0, 0.66, 0.38), 2.4, 11.0)
 			elif (lamp_i + (lamp_i - 1) / 2) % 2 == 0:
 				_light(f, p + Vector3(-side * 0.3, 4.9, 0), Color(1.0, 0.66, 0.38), 2.9, 14.0)
+	Perf.plant(floors[f], Street.mesh("lamp"), lamps, Street.material(), ORIGIN[f])
+	_shopfronts(f)
 	# Minnashore's rich, shady side: a casino and a jeweller's
 	var trees := ["nature/CommonTree_1.gltf", "nature/CommonTree_2.gltf", "nature/CommonTree_3.gltf"]
 	var ti := 0
 	for z in [14.0, -2.0, -18.0, -34.0, -54.0]:
 		for side in [-1, 1]:
-			var tp := Vector3(side * 7.2, 0, z + (2.0 if side == 1 else -2.0))
+			var tp := Vector3(side * 6.95, 0, z + (2.0 if side == 1 else -2.0))
 			_box(f, Vector3(1.3, 0.3, 1.3), tp + Vector3(0, 0.15, 0), _mat(Color(0.32, 0.3, 0.34), 0.9), false)
 			_prop(f, trees[ti % 3], tp + Vector3(0, 0.3, 0), randf() * TAU, 0.42)
 			_prop(f, "nature/Bush_Common_Flowers.gltf", tp + Vector3(0, 0, 3.2), randf() * TAU, 0.5)
@@ -1855,10 +1857,72 @@ func _build_city() -> void:
 	_sign(f, "OPAL JEWELLERS", Vector3(7.9, 4.5, 0), -PI / 2, Color(0.5, 2.2, 2.6), 80)
 	_light(f, Vector3(6, 4, 0), Color(0.3, 0.95, 1.0), 1.5, 8.0)
 	# parked cars
-	for c in [[Vector3(-5, 0.6, 10), Color(0.5, 0.1, 0.12)], [Vector3(5, 0.6, -18), Color(0.12, 0.2, 0.45)], [Vector3(-5, 0.6, -36), Color(0.15, 0.15, 0.17)]]:
-		_box(f, Vector3(1.8, 1.0, 4.2), c[0], _mat(c[1], 0.3, 0.4))
-		_box(f, Vector3(1.6, 0.6, 2.2), c[0] + Vector3(0, 0.75, 0.2), _mat(Color(0.1, 0.12, 0.16), 0.15, 0.3), false)
+	for c in [[Vector3(-5, 0, 10), Color(0.30, 0.045, 0.055), 0.0], [Vector3(5, 0, -18), Color(0.06, 0.095, 0.21), PI], [Vector3(-5, 0, -36), Color(0.075, 0.078, 0.085), 0.02]]:
+		_solid(f, Vector3(1.8, 1.4, 4.3), c[0] + Vector3(0, 0.7, 0), c[2])
+		var art := Street.stand(floors[f], "saloon", c[1])
+		art.global_position = ORIGIN[f] + c[0]
+		art.rotation.y = c[2]
 
+
+## Something to bump into that isn't drawn.
+func _solid(f: String, size: Vector3, local: Vector3, yaw := 0.0) -> void:
+	var sb := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	c.shape = b
+	sb.add_child(c)
+	floors[f].add_child(sb)
+	sb.global_position = ORIGIN[f] + local
+	sb.rotation.y = yaw
+
+
+func _turned(at: Vector3, yaw: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw), at)
+
+
+## The ground floor of the street, chosen door by door: w a lit shop window, s a shop shut for the night, t a townhouse.
+const FRONTS_LEFT := "twstwwtstwstwtwstw"  # from the bottom of the street up
+const FRONTS_RIGHT := "stwtwwstwsts"  # as far as the alley
+const FRONTS_PAST := "wts"  # beyond it
+const FRONT_W := 5.95
+
+func _shopfronts(f: String) -> void:
+	var rows := {"w": [], "s": [], "t": []}
+	for i in FRONTS_LEFT.length():
+		rows[FRONTS_LEFT[i]].append(_turned(Vector3(-7.99, 0, 26.5 - i * FRONT_W), -PI / 2.0))
+	for i in FRONTS_RIGHT.length():
+		rows[FRONTS_RIGHT[i]].append(_turned(Vector3(7.99, 0, 24.6 - i * FRONT_W), PI / 2.0))
+	for i in FRONTS_PAST.length():
+		rows[FRONTS_PAST[i]].append(_turned(Vector3(7.99, 0, -63.6 - i * FRONT_W), PI / 2.0))
+	# round the square
+	for i in 7:
+		rows["twstwtw"[i]].append(_turned(Vector3(-27.99, 0, -83.2 - i * FRONT_W), -PI / 2.0))
+		rows["wtswtst"[i]].append(_turned(Vector3(27.99, 0, -83.2 - i * FRONT_W), PI / 2.0))
+	for k in rows:
+		var xfs: Array[Transform3D] = []
+		xfs.assign(rows[k])
+		Perf.plant(floors[f], Street.mesh({"w": "shop_window", "s": "shop_shut", "t": "townhouse"}[k]), xfs, Street.material(), ORIGIN[f])
+	# lamplight from the shop windows lies on the pavement in front of them
+	var pools: Array[Transform3D] = []
+	for xf: Transform3D in rows["w"]:
+		pools.append(Transform3D(xf.basis, xf.origin + Vector3(0, 0.03, 0) + xf.basis * Vector3(-0.6, 0, -1.5)))
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(5.0, 3.4)
+	var soft := GradientTexture2D.new()
+	soft.gradient = Gradient.new()
+	soft.gradient.colors = PackedColorArray([Color(1.0, 0.66, 0.34) * 0.42, Color.BLACK])
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	soft.width = 64
+	soft.height = 64
+	var pool := StandardMaterial3D.new()
+	pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool.albedo_texture = soft
+	Perf.plant(floors[f], quad, pools, pool, ORIGIN[f])
 
 
 ## Minnashore's big square at the top of the street, where the
@@ -1898,12 +1962,13 @@ func _build_square() -> void:
 	_box(f, Vector3(14, 0.2, 0.2), Vector3(0, 6.2, -126.8), _glow(Color(0.3, 1.0, 0.55), 3.0), false)
 	for x in [-20.0, 20.0]:
 		_box(f, Vector3(12, 14, 10), Vector3(x, 7, -130), _mat(shop_cols[1 if x < 0 else 2], 0.8))
-	_sign(f, "CAFÉ", Vector3(-27.8, 4, -86), PI / 2, Color(2.4, 1.4, 0.5), 80)
-	_sign(f, "PAWN", Vector3(27.8, 4, -110), -PI / 2, Color(0.5, 1.6, 2.6), 80)
+	_sign(f, "CAFÉ", Vector3(-27.72, 3.56, -86), PI / 2, Color(2.4, 1.4, 0.5), 80)
+	_sign(f, "PAWN", Vector3(27.72, 3.56, -110), -PI / 2, Color(0.5, 1.6, 2.6), 80)
 	# lamps and benches
 	for p in [Vector3(-14, 0, -84), Vector3(14, 0, -84), Vector3(-14, 0, -112), Vector3(14, 0, -112)]:
-		_box(f, Vector3(0.16, 5.0, 0.16), p + Vector3(0, 2.5, 0), _mat(Color(0.1, 0.09, 0.14), 0.4, 0.6), false)
-		_box(f, Vector3(0.5, 0.3, 0.5), p + Vector3(0, 5.1, 0), _glow(Color(1.0, 0.7, 0.4), 5.0), false)
+		var post := Street.stand(floors[f], "lamp")
+		post.global_position = ORIGIN[f] + p
+		post.rotation.y = signf(p.x) * PI / 2.0
 		_light(f, p + Vector3(0, 4.8, 0), Color(1.0, 0.66, 0.38), 2.4, 14.0)
 	var wood := Perf.surface("planks", Color(0.45, 0.32, 0.22), 0.8)
 	for p in [Vector3(-8, 0, -88), Vector3(8, 0, -88), Vector3(-8, 0, -106), Vector3(8, 0, -106)]:
@@ -1927,27 +1992,7 @@ func _build_square() -> void:
 		var v := Node3D.new()
 		v.set_meta("keep", true)
 		floors[f].add_child(v)
-		var body := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(4.6, 2.2, 2.2)
-		body.mesh = bm
-		body.material_override = _mat(Color(0.18, 0.3, 0.22), 0.4, 0.4)
-		body.position.y = 1.4
-		v.add_child(body)
-		var cab := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(1.0, 1.0, 2.0)
-		cab.mesh = cm
-		cab.material_override = _glow(Color(1.0, 0.9, 0.6), 1.2)
-		cab.position = Vector3(-side * 1.9, 1.9, 0)
-		v.add_child(cab)
-		var stripe := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(4.62, 0.25, 2.22)
-		stripe.mesh = sm
-		stripe.material_override = _glow(Color(0.3, 1.0, 0.55), 2.0)
-		stripe.position.y = 1.1
-		v.add_child(stripe)
+		Street.stand(v, "van").rotation.y = side * PI / 2.0  # nose first
 		v.global_position = Vector3(side * 48.0, 0, -112)
 		v.set_meta("to", Vector3(side * 20.0, 0, -114))
 		v.visible = false

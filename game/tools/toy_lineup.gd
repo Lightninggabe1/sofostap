@@ -69,7 +69,7 @@ func _props(world: Node3D) -> void:
 		var w = P.part(world, id, null, Vector3(-5.6 + i * 0.72, 4.0, 0), Vector3.ONE * 1.3)
 		w.rotation = Vector3(PI * 0.5, 0.0, 0.0) if id in ["scythe", "axe", "greatsword", "stormhammer", "smallhammer"] else Vector3(PI * 0.5, PI * 0.42, 0.0)
 		i += 1
-	var car: Node3D = load("res://scripts/race.gd").papillon(Color(0.95, 0.45, 0.7))
+	var car: Node3D = Papillon.make("blade")
 	world.add_child(car)
 	car.position = Vector3(-3.9, 1.0, 0)
 	car.rotation = Vector3(0.45, PI - 0.6, 0)

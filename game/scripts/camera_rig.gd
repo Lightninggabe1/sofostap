@@ -4,10 +4,10 @@ extends Node3D
 ## Desktop: hold right mouse to look around. Phone: right-side drags look around,
 ## and the camera gently swings round to follow joystick steering.
 
-const SHOULDER := 0.95  # how far right of the toy the camera sits: the toy fills the left third, the way ahead stays clear
-const DISTANCE := 2.4  # far enough back to see over the toy's head and where you're going
-const COMBAT_DISTANCE := 3.2  # eases back when soldiers are close, so a fight fits on screen
-const PIVOT_H := 1.15  # the arm swings round a point just above the toy's head (toys are 1 m tall)
+const SHOULDER := 0.72  # how far right of the toy the camera sits: the toy fills the left third, the way ahead stays clear
+const DISTANCE := 1.75  # far enough back to see over the toy's head and where you're going
+const COMBAT_DISTANCE := 2.6  # eases back when soldiers are close, so a fight fits on screen
+const PIVOT_H := 1.03  # the arm swings round a point just above the toy's head (toys are 1 m tall)
 const PITCH := -0.22  # resting tilt: a little above, looking slightly down past the toy
 const FOLLOW_RATE := 0.8  # phones only: how quickly the camera swings round behind sideways movement
 const FOLLOW_PAUSE := 2.5  # seconds after a manual look before auto-follow resumes
@@ -102,9 +102,9 @@ func _process(delta: float) -> void:
 	var fl: float = target.get("flow") if target and target.get("flow") != null else 0.0
 	if drive <= 0.0:
 		speed_fx = lerpf(speed_fx, fl, 1.0 - exp(-3.0 * delta))
-	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx + 2.4 * drive
+	arm.spring_length = lerpf(DISTANCE, COMBAT_DISTANCE, combat) + 0.9 * speed_fx + 5.4 * drive
 	if target:
-		var goal := target.global_position + Vector3(0, PIVOT_H + 0.35 * drive, 0)
+		var goal := target.global_position + Vector3(0, PIVOT_H + 1.25 * drive, 0)
 		if target.get("wallrun_t") != null and float(target.get("wallrun_t")) > 0.0:
 			goal += (target.get("wall_n") as Vector3) * 1.2  # wall-running: stand off the wall, not squashed into it
 		global_position = global_position.lerp(goal, 1.0 - exp(-(12.0 + 14.0 * drive) * delta))

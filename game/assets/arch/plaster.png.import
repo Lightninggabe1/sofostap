@@ -3,25 +3,23 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbrstm1ukuylu"
-path.s3tc="res://.godot/imported/plaster.png-63ac2d69ad7cd66179e14f158f4e7e2b.s3tc.ctex"
-path.etc2="res://.godot/imported/plaster.png-63ac2d69ad7cd66179e14f158f4e7e2b.etc2.ctex"
+path="res://.godot/imported/plaster.png-63ac2d69ad7cd66179e14f158f4e7e2b.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/arch/plaster.png"
-dest_files=["res://.godot/imported/plaster.png-63ac2d69ad7cd66179e14f158f4e7e2b.s3tc.ctex", "res://.godot/imported/plaster.png-63ac2d69ad7cd66179e14f158f4e7e2b.etc2.ctex"]
+dest_files=["res://.godot/imported/plaster.png-63ac2d69ad7cd66179e14f158f4e7e2b.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/rdo_quality_loss=1.5
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

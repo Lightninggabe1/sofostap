@@ -3,25 +3,23 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2j7727iunmkb"
-path.s3tc="res://.godot/imported/stone_n.png-5a27e3f37eff175ed8c4f1c51491ea78.s3tc.ctex"
-path.etc2="res://.godot/imported/stone_n.png-5a27e3f37eff175ed8c4f1c51491ea78.etc2.ctex"
+path="res://.godot/imported/stone_n.png-5a27e3f37eff175ed8c4f1c51491ea78.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/arch/stone_n.png"
-dest_files=["res://.godot/imported/stone_n.png-5a27e3f37eff175ed8c4f1c51491ea78.s3tc.ctex", "res://.godot/imported/stone_n.png-5a27e3f37eff175ed8c4f1c51491ea78.etc2.ctex"]
+dest_files=["res://.godot/imported/stone_n.png-5a27e3f37eff175ed8c4f1c51491ea78.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/rdo_quality_loss=1.5
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0
