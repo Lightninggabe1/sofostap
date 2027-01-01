@@ -14,7 +14,7 @@ import it (`Godot --headless --path game --import`).
 | `folk` | the villagers, servants, soldiers and animals drawn by the hundred | `palace_life.gd` |
 | `dragon` | Dragon, shaped from his four photos: head, jaw, body, wings, tail, arms, feet and one claw | `drake.gd` |
 | `sheepy_arms.py` (its own builder) | Sheepy's Silverwake, Eventide, Duskhammer and Nightpiercer | `arsenal.gd` (metal, light, moving parts), `forms.gd` (how he fights with them) |
-| `foes.py` with `foekit.py` (its own builder) | every enemy soldier in pieces: 7 heads, 7 bodies, arms, legs, tails, headgear, kit, weapons, shields, a crown | `trooper.gd` |
+| `build_foes.py` (with `foes.py`, `creatures.py`, `foekit.py`) | every enemy soldier in pieces: heads, bodies, arms, legs, tails, headgear, kit, weapons, shields. `foes_tonkinese` is the Royalists; `foes` is what the other armies still share | `trooper.gd` |
 | `retro_arms.py` (same tools), wear from `wear_map.py` | Paddington's revolvers, rifle and scanner; Waddle's flipper blades, harpoon and pack | `arsenal.gd` (WORN shader), `forms.gd`, shots in `rounds.gd` |
 
 `Plush.part(parent, "name", material, position, scale)` puts a part on something. Materials named `fur`, `seam`
@@ -30,10 +30,12 @@ triangles for phones. Where his parts join is set once, in `drake.gd` (`HEAD`, `
 **Sheepy** is built whole by `python3 models_src/sheepy_finish.py` (no recipe file); `lambkin.gd` moves him. Beside his photos:
 `res://tools/sheepy_look.tscn`; his weapons close up: `res://tools/sheepy_arms_look.tscn`; every move frame by frame: `res://tools/forms_look.tscn`.
 
-**Enemies** are put together in `trooper.gd` from the pieces in `foes.py` (about 25 seconds to build; `ONLY=lynx,field` for a few).
+**Enemies** are put together in `trooper.gd` from pieces sculpted in `foes.py` and `creatures.py`.
+`python3 models_src/build_foes.py tonkinese` builds the Royalists, `build_foes.py ""` the file the other armies still share (25 seconds each; `ONLY=tiger,royal` for a few).
+An army gets its own file when its new creatures are ready: list its pieces in `ARMIES`, then add it to `FILES` in `trooper.gd`. Plan: `design/enemy-plan/`.
 `ROSTER` there holds every soldier by army and rank, composed by hand and dealt like cards, and `NAMED` the ones with a name. All of them share
-one picture and one material, about 12,000 triangles and 6 draw calls each. Look at them: `res://tools/foe_look.tscn -- out.png tonkinese0`
-(army + rank, or `kinds`), every fighting pose: `res://tools/foe_pose.tscn -- out.png wilden 0 shield`, and a squad in a real level:
+one picture (per army) and one material, about 12,000 triangles and 6 draw calls each. Look at them: `res://tools/foe_look.tscn -- out.png tonkinese0`
+(army + rank, `kinds`, or `named` for King Grumbold and his officers), every fighting pose: `res://tools/foe_pose.tscn -- out.png wilden 0 shield`, and a squad in a real level:
 `SOFO_LEVEL=chapter2 SOFO_ARMY=tinselnee SOFO_LOOKSHOTS=<folder>`. Everything is made by our own scripts, nothing downloaded.
 
 **A new toy's skin** needs these import settings, or the web build grows by 11 MB a picture: `compress/mode=4` (Basis Universal),

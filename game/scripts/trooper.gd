@@ -1,6 +1,6 @@
 class_name Trooper
 extends RefCounted
-## Puts an enemy soldier together from the pieces sculpted by models_src/foes.py: a head, a body, two arms, two legs, a
+## Puts an enemy soldier together from the pieces sculpted by models_src/build_foes.py: a head, a body, two arms, two legs, a
 ## tail, headgear, a weapon and kit. All of one soldier is a single material on six joined meshes, so a crowd of
 ## them costs a phone no more than the old ones did. ROSTER holds every soldier there is, composed by hand.
 
@@ -95,24 +95,36 @@ static var _joined := {}
 static var _shader: Shader
 
 
-static func piece(id: String) -> Array:
-	if _pieces.is_empty():
-		var sc: Node = (load("res://models/parts/foes.glb") as PackedScene).instantiate()
+## The armies that have a model file and a picture of their own. The rest still share the first one.
+const FILES := {"tonkinese": "foes_tonkinese"}
+
+
+static func _file(army: String) -> String:
+	return FILES.get(army, "foes")
+
+
+static func _shelf(file: String) -> Dictionary:
+	if not _pieces.has(file):
+		var all := {}
+		var sc: Node = (load("res://models/parts/%s.glb" % file) as PackedScene).instantiate()
 		for c in sc.find_children("*", "MeshInstance3D", true, false):
-			_pieces[String(c.name)] = (c as MeshInstance3D).mesh.surface_get_arrays(0)
+			all[String(c.name)] = (c as MeshInstance3D).mesh.surface_get_arrays(0)
 		sc.free()
-	return _pieces[id]
+		_pieces[file] = all
+	return _pieces[file]
 
 
-static func has(id: String) -> bool:
-	if _pieces.is_empty():
-		piece("lynx")
-	return _pieces.has(id)
+static func piece(id: String, file := "foes") -> Array:
+	return _shelf(file)[id]
+
+
+static func has(id: String, file := "foes") -> bool:
+	return _shelf(file).has(id)
 
 
 ## Joins pieces into one mesh. parts: [[name, Transform3D], ...]; a mirrored one is turned the right way out.
-static func join(parts: Array) -> ArrayMesh:
-	var key := str(parts)
+static func join(parts: Array, file := "foes") -> ArrayMesh:
+	var key := file + str(parts)
 	if _joined.has(key):
 		return _joined[key]
 	var v := PackedVector3Array()
@@ -121,7 +133,7 @@ static func join(parts: Array) -> ArrayMesh:
 	var c := PackedColorArray()
 	var ix := PackedInt32Array()
 	for p in parts:
-		var a := piece(p[0])
+		var a := piece(p[0], file)
 		var xf: Transform3D = p[1]
 		var base := v.size()
 		v.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
@@ -155,7 +167,7 @@ static func join(parts: Array) -> ArrayMesh:
 	return mesh
 
 
-static func dye(coat: Color, under: Color, cloth: Color, lamp: Color) -> Dye:
+static func dye(coat: Color, under: Color, cloth: Color, lamp: Color, file := "foes") -> Dye:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = CODE
@@ -163,7 +175,7 @@ static func dye(coat: Color, under: Color, cloth: Color, lamp: Color) -> Dye:
 	d.mat = ShaderMaterial.new()
 	d.mat.shader = _shader
 	for k in [["skin", "skin"], ["bump", "bump"], ["dyes", "dye"]]:
-		d.mat.set_shader_parameter(k[0], load("res://models/parts/foes_%s.webp" % k[1]))
+		d.mat.set_shader_parameter(k[0], load("res://models/parts/%s_%s.webp" % [file, k[1]]))
 	d.mat.set_shader_parameter("coat", _muted(coat, 0.36))
 	d.mat.set_shader_parameter("under", _muted(under, 0.30))
 	d.mat.set_shader_parameter("cloth", _muted(cloth, 0.28))
@@ -180,6 +192,7 @@ static func _muted(c: Color, k: float) -> Color:
 ## spec: head, body, arm, leg, tail, build [wide, tall, deep], on_head [], on_body [], right/left (what's in the paws)
 static func assemble(spec: Dictionary, skin: Dye) -> Node3D:
 	var root := Node3D.new()
+	var file: String = spec.get("file", "foes")
 	var body := Plush._frame(root, 0.35)
 	var b: Vector3 = spec.get("build", Vector3.ONE)
 	var wide := Transform3D(Basis.from_scale(b), Vector3.ZERO)
@@ -188,25 +201,25 @@ static func assemble(spec: Dictionary, skin: Dye) -> Node3D:
 		on.append([spec["tail"], Transform3D(Basis.IDENTITY, SEAT * b)])
 	for x in spec.get("on_body", []):
 		on.append([x, wide])
-	_mesh(body, join(on), skin, "Torso")
+	_mesh(body, join(on, file), skin, "Torso")
 	var head := _joint(body, NECK * Vector3(1, b.y, 1), "Head")
 	var up := [[spec["head"], Transform3D.IDENTITY]]
 	for x in spec.get("on_head", []):
 		up.append(x if x is Array else [x, Transform3D.IDENTITY])
-	_mesh(head, join(up), skin, "Skull")
+	_mesh(head, join(up, file), skin, "Skull")
 	var arms: Array[Node3D] = []
 	var legs: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
 		var flip := Transform3D(Basis.from_scale(Vector3(side, 1, 1)), Vector3.ZERO)
 		var arm := _joint(body, SHOULDER * b * Vector3(side, 1, 1), "Arm")
-		var held := [[spec["arm"], flip]]
+		var held := [[spec["arm"] if side > 0.0 else spec.get("arm_left", spec["arm"]), flip]]
 		for x in spec.get("right" if side > 0.0 else "left", []):
 			held.append([x, flip])
-		_mesh(arm, join(held), skin, "Sleeve")
+		_mesh(arm, join(held, file), skin, "Sleeve")
 		arm.rotation = Vector3(0, 0, side * 0.16)
 		arms.append(arm)
 		var leg := _joint(body, HIP * Vector3(side * b.x, b.y, 1), "Leg")
-		_mesh(leg, join([[spec["leg"], flip.scaled(Vector3(1, b.y, 1))]]), skin, "Boot")
+		_mesh(leg, join([[spec["leg"], flip.scaled(Vector3(1, b.y, 1))]], file), skin, "Boot")
 		legs.append(leg)
 	root.set_meta("head", head)
 	root.set_meta("arms", arms)
@@ -243,18 +256,20 @@ const PRUSSIAN := Color(0.15, 0.19, 0.30)
 const MOSS := Color(0.27, 0.36, 0.15)
 const FERN := Color(0.36, 0.43, 0.18)
 const RUST := Color(0.42, 0.29, 0.14)
+const ROYAL := Color(0.47, 0.024, 0.034)  # Tonkinese red; the gold is in the cloth itself
 
 const LAMPS := {"tonkinese": Color(0.25, 1.0, 0.45), "tinselnee": Color(0.72, 0.84, 1.0), "wilden": Color(0.72, 0.95, 0.25), "beast": Color(1.0, 0.72, 0.2)}
 
 ## Fur or hide for each creature: [coat, underside]. Any soldier of that kind may have any of them.
 const COATS := {
 	"tonkinese": {
-		"lynx": [[Color(0.62, 0.48, 0.33), Color(0.86, 0.80, 0.70)], [Color(0.52, 0.50, 0.47), Color(0.84, 0.83, 0.80)], [Color(0.54, 0.35, 0.22), Color(0.80, 0.70, 0.58)]],
+		"tiger": [[Color(0.62, 0.27, 0.05), Color(0.78, 0.72, 0.62)], [Color(0.50, 0.20, 0.04), Color(0.72, 0.65, 0.54)], [Color(0.64, 0.36, 0.12), Color(0.80, 0.76, 0.68)]],
+		"buffalo": [[Color(0.20, 0.17, 0.16), Color(0.46, 0.39, 0.33)], [Color(0.13, 0.115, 0.11), Color(0.38, 0.32, 0.28)], [Color(0.30, 0.22, 0.17), Color(0.52, 0.42, 0.34)]],
+		"crane": [[Color(0.93, 0.92, 0.89), Color(0.11, 0.11, 0.12)], [Color(0.78, 0.79, 0.81), Color(0.15, 0.15, 0.17)]],
 		"jackal": [[Color(0.64, 0.52, 0.36), Color(0.88, 0.82, 0.70)], [Color(0.36, 0.33, 0.31), Color(0.66, 0.62, 0.57)], [Color(0.60, 0.38, 0.22), Color(0.84, 0.74, 0.62)]],
 		"boar": [[Color(0.38, 0.30, 0.24), Color(0.52, 0.43, 0.36)], [Color(0.26, 0.25, 0.26), Color(0.42, 0.40, 0.39)], [Color(0.50, 0.36, 0.25), Color(0.62, 0.50, 0.40)]],
-		"lizard": [[Color(0.42, 0.45, 0.33), Color(0.76, 0.72, 0.54)], [Color(0.36, 0.40, 0.44), Color(0.70, 0.70, 0.66)], [Color(0.54, 0.42, 0.28), Color(0.82, 0.74, 0.55)]],
-		"bear": [[Color(0.36, 0.25, 0.17), Color(0.62, 0.48, 0.34)], [Color(0.20, 0.18, 0.17), Color(0.52, 0.42, 0.31)], [Color(0.56, 0.42, 0.28), Color(0.76, 0.64, 0.48)]],
-		"ram": [[Color(0.66, 0.61, 0.53), Color(0.40, 0.33, 0.28)]],
+		"turtle": [[Color(0.25, 0.28, 0.07), Color(0.56, 0.48, 0.20)], [Color(0.24, 0.18, 0.08), Color(0.48, 0.37, 0.19)]],
+		"crab": [[Color(0.20, 0.23, 0.15), Color(0.52, 0.43, 0.29)], [Color(0.34, 0.15, 0.07), Color(0.56, 0.38, 0.23)]],
 	},
 	"tinselnee": {
 		"ram": [[Color(0.78, 0.76, 0.72), Color(0.28, 0.26, 0.26)], [Color(0.42, 0.40, 0.40), Color(0.68, 0.65, 0.61)], [Color(0.70, 0.64, 0.54), Color(0.54, 0.45, 0.37)]],
@@ -285,41 +300,41 @@ const HUGE := Vector3(1.16, 1.02, 1.18)
 ## Every soldier, by army and rank: head, body, arm, leg, on the head, on the body, weapon, build, cloth.
 ## Rank shows as it always has: 1 dark glasses, 2 a top hat, 3 both.
 const ROSTER := {
-	"tonkinese": [
+	"tonkinese": [  # one uniform, worn the same by everybody: only the animal, the build and the rank change
 		[
-			["lynx", "field", "arm_sleeve", "leg_boot", ["helmet"], [], "baton", PLAIN, OLIVE],
-			["boar", "carrier", "arm_rolled", "leg_boot", ["helmet"], [], "machete", STOUT, OLIVE],
-			["jackal", "field", "arm_rolled", "leg_boot", ["cap_field"], ["pack"], "spade", LEAN, DRAB],
-			["lizard", "carrier", "arm_sleeve", "leg_boot", ["goggles"], [], "machete", PLAIN, LODEN],
-			["bear", "field", "arm_rolled", "leg_boot", ["bandage"], [], "spade", STOUT, DRAB],
-			["lynx", "carrier", "arm_rolled", "leg_boot", ["beret"], ["radio"], "baton", LEAN, LODEN],
-			["jackal", "carrier", "arm_sleeve", "leg_boot", ["helmet", "goggles"], [], "baton", PLAIN, OLIVE],
-			["boar", "field", "arm_sleeve", "leg_boot", ["cap_field"], ["crystals"], "spade", STOUT, LODEN],
-			["lizard", "field", "arm_sleeve", "leg_boot", ["helmet"], ["pack"], "baton", LEAN, DRAB],
-			["bear", "carrier", "arm_sleeve", "leg_boot", [], ["crystals"], "machete", HUGE, OLIVE],
-			["jackal", "field", "arm_sleeve", "leg_boot", ["beret"], ["crystals"], "machete", PLAIN, LODEN],
-			["lynx", "field", "arm_rolled", "leg_boot", ["bandage"], ["pack"], "spade", PLAIN, DRAB],
+			["tiger", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "sword", PLAIN, ROYAL],
+			["boar", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "baton", STOUT, ROYAL],
+			["jackal", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "sword", LEAN, ROYAL],
+			["turtle", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "baton", STOUT, ROYAL],
+			["crane", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "sword", LEAN, ROYAL],
+			["buffalo", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "baton", HUGE, ROYAL],
+			["crab", "royal", "arm_royal", "leg_royal", [], [], "sword", PLAIN, ROYAL],
+			["tiger", "royal", "arm_royal", "leg_royal", ["cap_royal"], ["crystals"], "baton", STOUT, ROYAL],
+			["jackal", "royal", "arm_royal", "leg_royal", ["cap_royal"], ["pack"], "baton", PLAIN, ROYAL],
+			["boar", "royal", "arm_royal", "leg_royal", ["bandage"], [], "sword", PLAIN, ROYAL],
+			["crane", "royal", "arm_royal", "leg_royal", [], ["radio"], "baton", PLAIN, ROYAL],
+			["buffalo", "royal", "arm_royal", "leg_royal", ["cap_royal"], ["crystals"], "sword", STOUT, ROYAL],
 		],
 		[
-			["jackal", "carrier", "arm_rolled", "leg_boot", ["glasses", "beret"], ["radio"], "baton", PLAIN, LODEN],
-			["bear", "carrier", "arm_rolled", "leg_boot", ["glasses", "cap_field"], [], "machete", HUGE, OLIVE],
-			["lynx", "field", "arm_sleeve", "leg_boot", ["glasses", "helmet"], ["crystals"], "baton", PLAIN, NIGHT],
-			["lizard", "carrier", "arm_sleeve", "leg_boot", ["glasses"], ["crystals"], "machete", PLAIN, NIGHT],
-			["boar", "field", "arm_rolled", "leg_boot", ["glasses", "beret"], ["pack"], "spade", STOUT, DRAB],
-			["ram", "carrier", "arm_sleeve", "leg_boot", ["glasses"], ["radio"], "baton", PLAIN, OLIVE],
+			["jackal", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], ["radio"], "sword", PLAIN, ROYAL],
+			["tiger", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], ["crystals"], "sword", PLAIN, ROYAL],
+			["buffalo", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], [], "baton", HUGE, ROYAL],
+			["turtle", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], [], "sword", STOUT, ROYAL],
+			["boar", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], [], "baton", STOUT, ROYAL],
+			["crane", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], [], "sword", LEAN, ROYAL],
 		],
 		[
-			["boar", "greatcoat", "arm_coat", "leg_boot", ["tophat"], ["medals"], "baton", STOUT, LODEN],
-			["lynx", "greatcoat", "arm_coat", "leg_boot", ["tophat"], ["cape"], "machete", LEAN, NIGHT],
-			["bear", "carrier", "arm_coat", "leg_boot", ["tophat"], ["cape", "crystals"], "machete", HUGE, OLIVE],
-			["jackal", "greatcoat", "arm_coat", "leg_boot", ["tophat"], ["medals", "crystals"], "baton", PLAIN, DRAB],
-			["lizard", "greatcoat", "arm_coat", "leg_boot", ["tophat"], ["radio"], "machete", PLAIN, NIGHT],
+			["crane", "royal", "arm_royal", "leg_royal", ["tophat_royal"], ["medals", "cape"], "sword", LEAN, ROYAL],
+			["tiger", "royal", "arm_royal", "leg_royal", ["tophat_royal"], ["medals", "cape"], "sword", PLAIN, ROYAL],
+			["buffalo", "royal", "arm_royal", "leg_royal", ["tophat_royal"], ["medals", "cape"], "baton", HUGE, ROYAL],
+			["crab", "royal", "arm_royal", "leg_royal", ["tophat_royal"], ["medals"], "sword", STOUT, ROYAL],
+			["boar", "royal", "arm_royal", "leg_royal", ["tophat_royal"], ["medals", "cape"], "baton", STOUT, ROYAL],
 		],
 		[
-			["bear", "greatcoat", "arm_coat", "leg_boot", ["tophat", "glasses"], ["cape", "medals", "crystals"], "machete", HUGE, NIGHT],
-			["jackal", "greatcoat", "arm_coat", "leg_boot", ["tophat", "glasses"], ["cape", "medals"], "baton", LEAN, LODEN],
-			["lizard", "greatcoat", "arm_coat", "leg_boot", ["tophat", "glasses"], ["medals", "crystals"], "machete", PLAIN, NIGHT],
-			["boar", "greatcoat", "arm_coat", "leg_boot", ["tophat", "glasses"], ["cape", "crystals"], "baton", STOUT, OLIVE],
+			["tiger", "royal", "arm_royal", "leg_royal", ["tophat_royal", "glasses"], ["cape", "medals"], "sword", HUGE, ROYAL],
+			["crane", "royal", "arm_royal", "leg_royal", ["tophat_royal", "glasses"], ["cape", "medals"], "sword", LEAN, ROYAL],
+			["turtle", "royal", "arm_royal", "leg_royal", ["tophat_royal", "glasses"], ["medals"], "baton", STOUT, ROYAL],
+			["boar", "royal", "arm_royal", "leg_royal", ["tophat_royal", "glasses"], ["cape", "medals"], "sword", LEAN, ROYAL],
 		],
 	],
 	"tinselnee": [
@@ -396,7 +411,7 @@ const ROSTER := {
 	],
 }
 
-const TAILS := {"lynx": "tail_brush", "jackal": "tail_brush", "lizard": "tail_thin"}
+const TAILS := {"tiger": "tail_cat", "buffalo": "tail_tuft", "turtle": "tail_snap", "lynx": "tail_brush", "jackal": "tail_brush", "lizard": "tail_thin"}
 const SHIELDS := {"tonkinese": "shield_riot", "tinselnee": "shield_steel", "wilden": "shield_bark", "beast": "shield_bark"}
 ## Hats are made on the lynx. What it takes to sit them on the others: skull's middle, its size, where the eyes are.
 const SKULLS := {
@@ -406,22 +421,29 @@ const SKULLS := {
 	"lizard": [Vector3(0, 0.152, 0.020), Vector3(0.118, 0.094, 0.138), Vector3(0.064, 0.164, -0.085)],
 	"ram": [Vector3(0, 0.160, 0.012), Vector3(0.114, 0.112, 0.128), Vector3(0.060, 0.165, -0.093)],
 	"bear": [Vector3(0, 0.155, 0.010), Vector3(0.142, 0.128, 0.140), Vector3(0.056, 0.157, -0.110)],
+	"tiger": [Vector3(0, 0.152, 0.010), Vector3(0.136, 0.120, 0.136), Vector3(0.058, 0.155, -0.108)],
+	"buffalo": [Vector3(0, 0.162, 0.014), Vector3(0.124, 0.112, 0.130), Vector3(0.068, 0.166, -0.100)],
+	"crane": [Vector3(0, 0.300, -0.004), Vector3(0.082, 0.072, 0.098), Vector3(0.054, 0.306, -0.062)],
+	"turtle": [Vector3(0, 0.140, 0.004), Vector3(0.120, 0.090, 0.136), Vector3(0.056, 0.162, -0.108)],
+	"crab": [Vector3(0, 0.160, 0.010), Vector3(0.150, 0.090, 0.130), Vector3(0.054, 0.208, -0.148)],
 	"stag": [Vector3(0, 0.160, 0.012), Vector3(0.104, 0.106, 0.124), Vector3(0.057, 0.164, -0.087)],
 }
 
-const ROOM := {"boar": 1.10, "lizard": 1.13, "bear": 1.05, "ram": 1.08}  # heavier brows need a bigger hat
+const ROOM := {"tiger": 1.08, "buffalo": 1.14, "turtle": 1.08, "crab": 0.86, "boar": 1.10, "lizard": 1.13, "bear": 1.05, "ram": 1.08}  # heavier brows need a bigger hat
+
+const LIFT := {"turtle": 0.030, "jackal": 0.022, "tiger": 0.016, "buffalo": 0.018}  # and one that sits above the brow
 
 ## People with a name always look the same: [army, which of the roster or a line of their own, coat].
 const NAMED := {
-	"KING GRUMBOLD IV": ["tonkinese", ["boar", "greatcoat", "arm_coat", "leg_boot", ["crown"], ["cape", "medals"], "", HUGE, NIGHT], 0],
-	"CHAMPION GOLDHORN": ["tonkinese", ["ram", "steel", "arm_steel", "leg_steel", ["tophat", "glasses"], ["cape", "medals"], "sword", HUGE, NIGHT], 0],
-	"GOLDHORN (WITH A CANDLESTICK)": ["tonkinese", ["ram", "steel", "arm_steel", "leg_steel", ["tophat", "glasses"], ["cape", "medals"], "mace", HUGE, NIGHT], 0],
-	"GUARD CAPTAIN": ["tonkinese", 1, 1],
-	"THE COMMANDER": ["tonkinese", 0, 1],
-	"DRILL SERGEANT": ["tonkinese", 0, 0],
-	"COMMODORE CRABBE": ["tonkinese", 2, 1],
-	"FIRST MATE SHELLY": ["tonkinese", 4, 1],
-	"TOLL-MASTER GRUBB": ["tonkinese", 3, 2],
+	"KING GRUMBOLD IV": ["tonkinese", ["boar", "royal", "arm_royal", "leg_royal", ["crown"], ["cape", "medals"], "", HUGE, ROYAL], 0],
+	"CHAMPION GOLDHORN": ["tonkinese", ["buffalo", "royal", "arm_royal", "leg_royal", ["tophat_royal", "glasses", "horn_gold"], ["cape", "medals"], "sword", HUGE, ROYAL], 1],
+	"GOLDHORN (WITH A CANDLESTICK)": ["tonkinese", ["buffalo", "royal", "arm_royal", "leg_royal", ["tophat_royal", "glasses", "horn_gold"], ["cape", "medals"], "mace", HUGE, ROYAL], 1],
+	"GUARD CAPTAIN": ["tonkinese", ["tiger", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], ["medals"], "sword", STOUT, ROYAL], 1],
+	"THE COMMANDER": ["tonkinese", ["jackal", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], ["medals", "cape"], "sword", PLAIN, ROYAL], 1],
+	"DRILL SERGEANT": ["tonkinese", ["crane", "royal", "arm_royal", "leg_royal", ["cap_royal"], [], "baton", LEAN, ROYAL], 0],
+	"COMMODORE CRABBE": ["tonkinese", ["crab", "royal", "arm_royal", "leg_royal", ["tophat_royal"], ["medals"], "sword", HUGE, ROYAL], 1],
+	"FIRST MATE SHELLY": ["tonkinese", ["turtle", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], [], "baton", STOUT, ROYAL], 0],
+	"TOLL-MASTER GRUBB": ["tonkinese", ["boar", "royal", "arm_royal", "leg_royal", ["glasses", "cap_royal"], [], "baton", STOUT, ROYAL], 2],
 	"GENERAL RIVETT": ["tinselnee", 0, 1],
 	"DEMOLITION-MAJOR BRASK": ["tinselnee", 1, 0],
 	"CAPTAIN BOLT": ["tinselnee", 2, 1],
@@ -470,7 +492,7 @@ static func make(army: String, rank: int, kind := "melee", n := -1, coat := -1, 
 	var h: String = row[0]
 	var fur: Array = COATS[army][h]
 	var c: Array = fur[(coat if coat >= 0 else _rng.randi()) % fur.size()]
-	var spec := {"head": h, "body": row[1], "arm": row[2], "leg": row[3], "tail": TAILS.get(h, ""), "build": row[7], "on_body": (row[5] as Array).duplicate()}
+	var spec := {"head": h, "body": row[1], "arm": row[2], "leg": row[3], "tail": TAILS.get(h, ""), "build": row[7], "on_body": (row[5] as Array).duplicate(), "file": _file(army)}
 	var cloth: Color = row[8]
 	var hats: Array = row[4]
 	var weapon: String = row[6]
@@ -488,18 +510,26 @@ static func make(army: String, rank: int, kind := "melee", n := -1, coat := -1, 
 			hats = ["goggles"]
 			weapon = ""
 			cloth = Color(0.86, 0.87, 0.85)
+	match h:
+		"turtle":  # its shell comes through the back of whatever it wears
+			for x in ["cape", "pack"]:
+				spec["on_body"].erase(x)
+			spec["on_body"].append("carapace")
+		"crab":
+			if kind != "scientist":
+				spec["arm_left"] = "arm_pincer"
 	spec["right"] = [weapon] if weapon != "" else []
 	var worn := []
 	for x in hats:
-		worn.append([x, _fit(h, x)])
+		worn.append([x, Transform3D.IDENTITY if x == "horn_gold" else _fit(h, x)])
 	spec["on_head"] = worn
-	if has(h + "_crown") and not hats.any(func(x): return not x in ["glasses", "thorns", "bandage", "goggles"]):
+	if has(h + "_crown", spec["file"]) and not hats.any(func(x): return not x in ["glasses", "thorns", "bandage", "goggles"]):
 		worn.append([h + "_crown", Transform3D.IDENTITY])  # its hair stands up only where no hat holds it down
 	if h == "lizard":
 		for k in [["body", "bark"], ["arm", "arm_bark"], ["leg", "leg_fur"]]:
 			if spec[k[0]] == k[1]:
 				spec[k[0]] = {"bark": "bark_scaly", "arm_bark": "arm_scaly", "leg_fur": "leg_scaly"}[k[1]]
-	var skin := dye(c[0], c[1], cloth, LAMPS[army])
+	var skin := dye(c[0], c[1], cloth, LAMPS[army], spec["file"])
 	var root := assemble(spec, skin)
 	root.set_meta("eyes", SKULLS[h][2])
 	root.set_meta("who", "%s%d/%d %s" % [army, rank, n, h])
@@ -535,8 +565,8 @@ static func _still(root: Node3D) -> Node3D:
 ## One piece on its own (the king's crown on the roof).
 static func lone(id: String, col := Color.WHITE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = join([[id, Transform3D.IDENTITY]])
-	mi.material_override = dye(col, col, col, col).mat
+	mi.mesh = join([[id, Transform3D.IDENTITY]], "foes_tonkinese")
+	mi.material_override = dye(col, col, col, col, "foes_tonkinese").mat
 	mi.set_meta("keep", true)
 	return mi
 
@@ -548,4 +578,4 @@ static func _fit(head: String, what: String) -> Transform3D:
 		var wide: float = b[2].x / a[2].x
 		return Transform3D(Basis.from_scale(Vector3(maxf(wide, b[1].x / a[1].x), 1, 1)), Vector3(0, b[2].y - a[2].y, b[2].z - a[2].z))
 	var k: Vector3 = b[1] / a[1] * float(ROOM.get(head, 1.02))
-	return Transform3D(Basis.from_scale(k), b[0] - a[0] * k)
+	return Transform3D(Basis.from_scale(k), b[0] - a[0] * k + Vector3(0, float(LIFT.get(head, 0.0)), 0))

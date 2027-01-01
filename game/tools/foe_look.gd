@@ -40,6 +40,9 @@ func _ready() -> void:
 				row.append(Trooper.make(a, 0, k, 1, 0))
 		row.append(Trooper.make("tonkinese", 0, "scientist", 6, 0))
 		row.append(Trooper.make("beast", 0, "melee", 0, 0))
+	elif army == "named":  # the Tonkinese everybody knows
+		for t in ["KING GRUMBOLD IV", "CHAMPION GOLDHORN", "GUARD CAPTAIN", "THE COMMANDER", "COMMODORE CRABBE", "FIRST MATE SHELLY"]:
+			row.append(Trooper.named(t, 3))
 	else:
 		var rank := int(what.substr(army.length()))
 		for n in (Trooper.ROSTER[army][rank] as Array).size():

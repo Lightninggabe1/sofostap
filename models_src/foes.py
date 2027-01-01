@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Sculpts the enemy soldiers: heads of seven kinds of creature, bodies, arms, legs, headgear, weapons and kit for three armies.
-    python3 models_src/foes.py            -> game/models/parts/foes.glb, foes_skin.webp, foes_bump.webp, foes_dye.webp
-    ONLY=lynx,field python3 models_src/foes.py   just those pieces, for a quick look (then run it whole again)
-trooper.gd puts soldiers together from these, dyes their coats and cloth, and moves them. Original creatures: nobody else's."""
+"""Pieces of enemy soldiers: seven heads, bodies, arms, legs, headgear, weapons and kit. creatures.py has the other heads and
+the limbs, wings, shells and tails that go with them; build_foes.py builds every army. Original creatures: nobody else's."""
 from foekit import *
-T = Army("foes")
-ONLY = [x for x in os.environ.get("ONLY", "").split(",") if x]
-MAKE = []
-def piece(fn): MAKE.append(fn); return fn
+class Now:
+    """Whichever army is being built: pieces are written once and put into every army that uses them."""
+    army = None
+    def __getattr__(s, k): return getattr(Now.army, k)
+T = Now()
+MAKE = {}
+def piece(fn): MAKE[fn.__name__] = fn; return fn
 LEATHER, BLACK, STRAPS = hide(), hide((.060, .055, .055), .35, 75), webbing(.50)
 STEEL, DARK, BRASS = iron((.30, .315, .335), .7, 81, .35), iron((.105, .110, .120), .9, 85), iron((.52, .38, .17), .5, 88)
 
@@ -278,7 +279,7 @@ def scaly(q, n, size=.0125):
     """Diamond scales like a snake's, laid round a body or a limb."""
     u = np.arctan2(q[:, 0], -q[:, 2]) * np.maximum(np.hypot(q[:, 0], q[:, 2]).mean(), .045) / (size * 1.5) + .10 * noise3(q, .03, 169); r = q[:, 1] / (size * 1.9); a, b = u + r, u - r; e = np.minimum(.5 - np.abs(a % 1 - .5), .5 - np.abs(b % 1 - .5)); ln = 1 - step(e - .075, .05); tone = noise3(np.stack([np.floor(a) * .37, np.floor(b) * .53, 0 * u], 1), .3, 167)
     return .70 + .13 * tone + .16 * e - .30 * ln + .07 * noise3(q, .05, 168), .0035 * np.minimum(e, .3) - .0008 * ln
-def furred(q, n, flow, L=.022, size=.0024, scales=False): return scaly(q, n) if scales else fur(q, n, flow, L=L, size=size)
+def furred(q, n, flow, L=.022, size=.0024, scales=False): return scales(q, n) if callable(scales) else scaly(q, n) if scales else fur(q, n, flow, L=L, size=size)
 def bark_paint(q, n):
     a, b = noise3(q * [1, .24, 1], .013, 161), noise3(q * [1, .4, 1], .035, 162); cr = np.clip(1 - np.abs(a) * 3.2, 0, 1); g = step(noise3(q, .04, 163) - .45, .35) * .9
     return A([.27, .205, .145]) * (1 + .22 * b + .20 * a - .55 * cr)[:, None] * (1 - g[:, None]) + A([.20, .27, .10]) * (.9 + .4 * noise3(q, .006, 164))[:, None] * g[:, None], .003 * a - .003 * cr + .001 * g, np.zeros((len(q), 3))
@@ -379,7 +380,7 @@ def arm_steel():
     gear("arm_steel", block(FIST + A([.028, .010, 0]), (.010, .026, .036), .006, turn(0, 0, .1)), STEEL, metal=1.)
 def bark_arm(name, scales):
     f = lambda q: smin(limb(q, (.068, .066, .054, .047, .038)) - .003 * noise3(q, .05, 182), fist(q), .012)
-    def paint(q, n): v, h = scaly(q, n, .0105) if scales else hairy(q, n); kn = np.clip(-np.sin((q[:, 2] + .001) * 2 * np.pi / .021) - .6, 0, 1) * step(-(q[:, 1] + .31), .02); return grey(v * (1 - .7 * kn)), h, dye(np.ones(len(q)), 0)
+    def paint(q, n): v, h = scales(q, n) if callable(scales) else scaly(q, n, .0105) if scales else hairy(q, n); kn = np.clip(-np.sin((q[:, 2] + .001) * 2 * np.pi / .021) - .6, 0, 1) * step(-(q[:, 1] + .31), .02); return grey(v * (1 - .7 * kn)), h, dye(np.ones(len(q)), 0)
     T.put(name, mesh_of(f, (-.09, -.41, -.13), (.10, .09, .09), .0074), paint, 700, .85, key="skin"); claws(name); r = np.random.default_rng(4)
     for w in np.linspace(-1.5, 1.5, 4): d = A([np.cos(w), 0, np.sin(w)]); c = A([.008, -.228, -.008]) + d * .050; s = np.cross(d, A([0, 1., 0])); R = np.stack([s, A([0, 1., 0]), -d], 1) @ turn(-.35 * np.sin(w), 0, 0); gear(name, block(c, (.021, .050 + r.uniform(-.008, .008), .008), .005, R, .9), bark_paint)
     w = np.linspace(0, 6 * np.pi, 40); T.put(name, tube(np.stack([.008 + np.cos(w) * .064, -.200 - w / w[-1] * .055, -.002 - w / w[-1] * .018 + np.sin(w) * .062], 1), .0045, 4), flat((.30, .25, .15), .3))
@@ -406,7 +407,7 @@ def fur_leg(name, scales):
         d = chain(q, P, (.084, .078, .056, .042, .040), .03); d = smin(d, cap(q, (.004, -.336, .008), (.010, -.342, -.080), .036, .030), .02)
         for x in (-.026, .010, .046): d = smin(d, ell(q, (x, -.346, -.106), (.019, .019, .028)), .008)
         return np.maximum(d, -.365 - q[:, 1]) - .003 * noise3(q, .05, 191)
-    def paint(q, n): v, h = scaly(q, n, .0115) if scales else fur(q, n, np.tile(A([0, -1., -.1]), (len(q), 1)), L=.026); w = step(.034 - np.abs(q[:, 1] + .275), .004); a, b, _ = webbing(.6, .0075)(q, n); ln = np.clip(np.sin((q[:, 1] + .25 * q[:, 0]) * 2 * np.pi / .015) - .3, 0, 1); toe = bell(np.abs(q[:, 0] - .010) - .018, .0035) * (q[:, 2] < -.075); rgb = grey(v * (1 - .6 * toe)) * (1 - w[:, None]) + a * (.95 - .5 * ln[:, None]) * w[:, None]; rgb, _ = muddy(rgb, rgb, dirt(q + A([0, .365, 0]), .2, .4)); return rgb, h * (1 - w) + (b - .002 * ln) * w, dye(1 - w, 0) + dye(w, 2)
+    def paint(q, n): v, h = scales(q, n) if callable(scales) else scaly(q, n, .0115) if scales else fur(q, n, np.tile(A([0, -1., -.1]), (len(q), 1)), L=.026); w = step(.034 - np.abs(q[:, 1] + .275), .004); a, b, _ = webbing(.6, .0075)(q, n); ln = np.clip(np.sin((q[:, 1] + .25 * q[:, 0]) * 2 * np.pi / .015) - .3, 0, 1); toe = bell(np.abs(q[:, 0] - .010) - .018, .0035) * (q[:, 2] < -.075); rgb = grey(v * (1 - .6 * toe)) * (1 - w[:, None]) + a * (.95 - .5 * ln[:, None]) * w[:, None]; rgb, _ = muddy(rgb, rgb, dirt(q + A([0, .365, 0]), .2, .4)); return rgb, h * (1 - w) + (b - .002 * ln) * w, dye(1 - w, 0) + dye(w, 2)
     T.put(name, mesh_of(f, (-.10, -.375, -.15), (.11, .09, .10), .0080), paint, 820, .9, key="skin"); T.put(name, join(*[tube([(x, -.345, -.125), (x, -.346, -.142), (x, -.360, -.154)], [.0075, .0055, .0015], 5) for x in (-.026, .010, .046)]), CLAW, gloss=.15)
     gear(name, block((.004, -.200, -.078), (.030, .046, .009), .006, turn(-.10, 0, 0), .8), bark_paint)
     if not scales: PLANT.append((name, "skin", 36, .050, 0, lambda q, m: np.tile(A([0, -1., 0]), (len(q), 1)), lambda v, m: (v[:, 1] > -.20) & (v[:, 1] < -.06), 34, 1.0))
@@ -580,15 +581,3 @@ def shield_bark():
     r = np.random.default_rng(21)
     for i, x in enumerate(np.linspace(-.205, .045, 5)): h = .245 + r.uniform(-.03, .03) - .05 * abs(i - 2); gear("shield_bark", block((x, .455 + r.uniform(-.015, .015), -.268 + .018 * abs(i - 2)), (.0345, h, .013), .009, turn(0, (i - 2) * -.16, r.uniform(-.03, .03)), r.uniform(.8, .95)), bark_paint, big=.8)
     for y in (.570, .340): T.put("shield_bark", tube([(-.245, y, -.245), (-.16, y + .012, -.283), (-.08, y, -.290), (0, y - .010, -.283), (.085, y, -.245)], .0095, 5), flat((.32, .26, .15), .35))
-
-for m in MAKE:
-    if not ONLY or m.__name__ in ONLY: print(m.__name__); m()
-T.slim(); print("painting"); T.paint()
-N1 = ((.10, .10, .10), (.60, .60, .60), (1., 1., 1.))
-T.bunches(0, [N1], length=(60, 100), width=(2.6, 3.9), curl=.08); T.bunches(1, [N1], length=(54, 92), width=(2.6, 3.9), curl=.08, seed=8)
-CELLS = [[(4 + i * 120, FULL + 6 + s * 124) for i in range(17)] for s in (0, 1)]
-for part, key, n, size, slot, flow, where, seed, flat_, *crown in PLANT:
-    if part not in T.at: continue
-    T.plant(part, key, n, size, CELLS[slot], flow, where, seed=seed, flat=flat_ * .62, aspect=.50)
-    if crown: T.tufts[-1] = (part + "_crown",) + T.tufts[-1][1:]
-T.write()
