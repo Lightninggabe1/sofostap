@@ -1219,15 +1219,32 @@ func _window_texture() -> ImageTexture:
 	return tex
 
 
+## Rows of windows at night: each a frame with a bar across, some lit, some with a blind or curtains half drawn,
+## brighter towards the ceiling; the dark ones just catch a little sky.
 func _make_window_texture() -> ImageTexture:
-	var img := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	var img := Image.create(256, 512, false, Image.FORMAT_RGB8)
 	img.fill(Color.BLACK)
-	var palette := [Color(1.0, 0.8, 0.5), Color(1.0, 0.68, 0.38), Color(0.55, 0.9, 1.0), Color(0.85, 0.75, 1.0)]
+	var palette := [Color(1.0, 0.76, 0.46), Color(1.0, 0.66, 0.36), Color(0.98, 0.84, 0.62), Color(0.62, 0.74, 0.9)]
 	for y in 14:
 		for x in 6:
-			if randf() < 0.42:
-				var c: Color = palette[randi() % palette.size()] * randf_range(0.35, 1.0)
-				img.fill_rect(Rect2i(x * 10 + 3, y * 9 + 2, 5, 5), c)
+			var at := Vector2i(x * 42 + 12, y * 36 + 7)
+			var lit := randf() < 0.36
+			var c: Color = palette[mini(randi() % 5, 3)] * randf_range(0.30, 0.85) if lit else Color(0.020, 0.026, 0.045)
+			for row in 24:
+				img.fill_rect(Rect2i(at.x, at.y + row, 20, 1), c * (1.0 - 0.55 * row / 24.0))
+			if lit:
+				match randi() % 4:
+					0:  # a blind, part way down
+						img.fill_rect(Rect2i(at.x, at.y, 20, randi_range(6, 16)), c * 0.42)
+					1:  # curtains
+						img.fill_rect(Rect2i(at.x, at.y, 5, 24), c * 0.30)
+						img.fill_rect(Rect2i(at.x + 15, at.y, 5, 24), c * 0.30)
+					2:  # a lamp in the corner of the room
+						img.fill_rect(Rect2i(at.x + 12, at.y + 9, 4, 4), c * 1.15)
+			img.fill_rect(Rect2i(at.x + 9, at.y, 2, 24), Color.BLACK)
+			img.fill_rect(Rect2i(at.x, at.y + 9, 20, 2), Color.BLACK)
+			img.fill_rect(Rect2i(at.x - 2, at.y + 24, 24, 2), Color(0.03, 0.03, 0.04))
+	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 
