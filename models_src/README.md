@@ -30,7 +30,7 @@ triangles for phones. Where his parts join is set once, in `drake.gd` (`HEAD`, `
 **Sheepy** is built whole by `python3 models_src/sheepy_finish.py` (no recipe file); `lambkin.gd` moves him. Beside his photos:
 `res://tools/sheepy_look.tscn`; his weapons close up: `res://tools/sheepy_arms_look.tscn`; every move frame by frame: `res://tools/forms_look.tscn`.
 
-**Enemies** are put together in `trooper.gd` from pieces sculpted in `foes.py`, `creatures.py` and `kingdoms.py`. Elbows and knees are bent by the shader (`bend`); `enemy.gd` `_animate` decides how far, and how each side moves.
+**Enemies** are put together in `trooper.gd` from pieces sculpted in `foes.py`, `creatures.py` and `kingdoms.py`. Keep `generate_lods` on in every `foes*.glb.import`: soldiers far away use the simpler shapes. Elbows and knees are bent by the shader (`bend`); `enemy.gd` `_animate` decides how far, and how each side moves.
 `python3 models_src/build_foes.py tonkinese` builds the Royalists, `build_foes.py ""` the file the other armies still share (up to 90 seconds each; `tinselnee` and `sary` work the same way; `ONLY=tiger,royal` for a few).
 An army gets its own file when its new creatures are ready: list its pieces in `ARMIES`, then add it to `FILES` in `trooper.gd`. Plan: `design/enemy-plan/`.
 `ROSTER` there holds every soldier by army and rank, composed by hand and dealt like cards, and `NAMED` the ones with a name. All of them share
