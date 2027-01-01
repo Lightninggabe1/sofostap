@@ -30,6 +30,7 @@ var _rect := Rect2()
 var _grass: Array = []    # what the survey found, painted in grow()
 var _stops: Array = []
 var _lawn: MultiMeshInstance3D
+var _wheaty := false  # wheat grows here
 var _lawn_mat: ShaderMaterial
 var _vp: SubViewport
 var _cam: Camera3D
@@ -322,6 +323,7 @@ func grow(area: Rect2) -> void:
 	_img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(_img)
 	var green := not _grass.is_empty()
+	_wheaty = _stops.any(func(s): return s[3])
 	_grass.clear()
 	_stops.clear()
 	RenderingServer.global_shader_parameter_set("land_map", tex)
@@ -354,7 +356,13 @@ void vertex() {
 	vec2 mid = CAMERA_POSITION_WORLD.xz + normalize(look + vec2(0.0001)) * span * 0.27;
 	vec2 at = MODEL_MATRIX[3].xz;
 	at = mid + mod(at - mid + span * 0.5, vec2(span)) - span * 0.5;
+	// nothing to draw outside the picture or where nothing grows: stop before the costly part
+	vec4 seen = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at.x, 0.3, at.y, 1.0));
 	vec3 map = textureLod(land_map, (at - land_rect.xy) / land_rect.zw, 0.0).rgb;
+	if (seen.w < -1.5 || abs(seen.x) > seen.w + 2.5 || max(map.r, map.g) < 0.34) {
+		VERTEX = vec3(0.0, 0.0, 10.0);
+		col = vec3(0.0);
+	} else {
 	float w = step(0.5, map.g);
 	float rnd = fract(sin(dot(floor(MODEL_MATRIX[3].xz * 50.0), vec2(12.99, 78.23))) * 43758.5);
 	float patchy = 0.62 + 0.38 * sin(at.x * 0.31 + sin(at.y * 0.23) * 2.0) * sin(at.y * 0.27 + 1.3);
@@ -388,6 +396,7 @@ void vertex() {
 	col = mix(gc, wc, w);
 	float s = textureLod(sun_map, (at - sun_rect.xy) / sun_rect.zw, 0.0).r * sun_shade.a;
 	col *= mix(vec3(1.0), sun_shade.rgb, s);
+	}
 }
 
 void fragment() {
@@ -398,7 +407,8 @@ void fragment() {
 """
 
 
-func _tuft(blades: int) -> ArrayMesh:
+## A grass blade ends in a point, so one triangle draws it. Wheat has a fat ear at the top and needs the full strip.
+func _tuft(blades: int, pointed := false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
 	var st := SurfaceTool.new()
@@ -409,10 +419,12 @@ func _tuft(blades: int) -> ArrayMesh:
 		var side := Vector3(cos(a), 0, sin(a)) * 0.019
 		var lean := Vector3(-sin(a), 0, cos(a)) * rng.randf_range(0.2, 1.0)
 		var h := rng.randf_range(0.15, 0.3)
-		for v in [[-1.0, 0.0], [1.0, 0.0], [1.0, 1.0], [-1.0, 0.0], [1.0, 1.0], [-1.0, 1.0]]:
+		var corners := [[-1.0, 0.0], [1.0, 0.0], [0.0, 1.0]] if pointed else [[-1.0, 0.0], [1.0, 0.0], [1.0, 1.0], [-1.0, 0.0], [1.0, 1.0], [-1.0, 1.0]]
+		for v in corners:
 			st.set_uv(Vector2(v[0], v[1]))
 			st.set_normal(lean)
 			st.add_vertex(root + side * v[0] + Vector3(0, h * v[1], 0))
+	st.index()  # corners shared by two triangles are worked out once
 	return st.commit()
 
 
@@ -428,7 +440,7 @@ func _plant() -> void:
 	_lawn_mat.set_shader_parameter("feet", _four)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _tuft(7 if lite else 9)
+	mm.mesh = _tuft(7 if lite else 9, not _wheaty)
 	mm.instance_count = 6400 if lite else 12000
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2

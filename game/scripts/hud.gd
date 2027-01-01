@@ -21,6 +21,7 @@ var banner_sub := ""
 var banner_t := 0.0
 var finisher_ready := false
 var takedown_ready := false  # an unaware guard in reach: the attack button does a silent takedown
+var _odd := false
 var touches := {}  # touch index -> role
 var touch_last := {}  # touch index -> last position (our own deltas; the browser's are unreliable)
 var buttons := {}  # role -> {c, r, label}
@@ -622,7 +623,11 @@ func _process(delta: float) -> void:
 	combo_pop = maxf(combo_pop - delta * 4.0, 0.0)
 	finisher_ready = player != null and player.finisher_target != null and player.finisher_target.is_staggered()
 	takedown_ready = player != null and player.finisher_target != null and not player.finisher_target.is_staggered()
-	queue_redraw()
+	# laying out every button and line of text again is slow on a phone: every other picture is enough,
+	# except while a thumb is on the glass, when the stick has to follow it
+	_odd = not _odd
+	if _odd or not show_touch or not touches.is_empty() or menu_open or cinema:
+		queue_redraw()
 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
