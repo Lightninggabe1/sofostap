@@ -331,6 +331,112 @@ static func part(parent: Node3D, id: String, mat: Material, pos: Vector3, scl :=
 	return mi
 
 
+## Phones: joins the little pieces that move together (a head's ears, muzzle, nose and eyes...) into one mesh for each
+## kind of cloth. A toy was some thirty pieces, and every piece is a draw call; now it's about one per moving part.
+## Anything the toy keeps hold of to move by itself, and anything with a name, is left alone.
+static func weld(root: Node3D) -> void:
+	var keep := {}
+	for k in root.get_meta_list():
+		var v = root.get_meta(k)
+		for n in (v if v is Array else [v]):
+			if n is Node:
+				keep[n] = true
+	for joint in [root] + root.find_children("*", "Node3D", true, false):
+		if not is_instance_valid(joint):
+			continue  # a piece that has been joined already
+		if joint is MeshInstance3D and joint.get_child_count() == 0:
+			continue
+		var by := {}  # material -> the pieces made of it
+		var pieces: Array = []
+		for c in joint.get_children():
+			var mi := c as MeshInstance3D
+			if mi == null or mi.mesh == null or keep.has(mi) or not mi.visible or mi.get_script() != null or mi.get_child_count() > 0 or not str(mi.name).begins_with("@"):
+				continue
+			var fine := true
+			for i in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(i) as StandardMaterial3D
+				if m == null or m.next_pass != null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or (m.normal_enabled and not m.uv1_triplanar):
+					fine = false
+			if fine:
+				pieces.append(mi)
+		if pieces.size() < 2:
+			continue
+		for mi in pieces:
+			for i in mi.mesh.get_surface_count():
+				var m: Material = mi.get_active_material(i)
+				if not by.has(m):
+					by[m] = []
+				by[m].append([mi.mesh, i, mi.transform])
+		var whole := ArrayMesh.new()
+		for m in by:
+			whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _welded(by[m]))
+			whole.surface_set_material(whole.get_surface_count() - 1, _joined_cloth(m))
+		var one := MeshInstance3D.new()
+		one.name = "Welded"
+		one.mesh = whole
+		joint.add_child(one)
+		for mi in pieces:
+			joint.remove_child(mi)
+			mi.free()
+
+
+static func _welded(parts: Array) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var ix := PackedInt32Array()
+	for p in parts:
+		var a: Array = (p[0] as Mesh).surface_get_arrays(p[1])
+		var xf: Transform3D = p[2]
+		var base := v.size()
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		v.append_array(xf * vs)
+		var turn := xf.basis.inverse().transposed()
+		for q in (a[Mesh.ARRAY_NORMAL] as PackedVector3Array):
+			n.append((turn * q).normalized())
+		if a[Mesh.ARRAY_COLOR] != null:
+			c.append_array(a[Mesh.ARRAY_COLOR])
+		else:
+			var plain := PackedColorArray()
+			plain.resize(vs.size())
+			plain.fill(Color.WHITE)
+			c.append_array(plain)
+		if a[Mesh.ARRAY_TEX_UV] != null:
+			uv.append_array(a[Mesh.ARRAY_TEX_UV])
+		else:
+			uv.resize(v.size())
+		var from := PackedInt32Array(range(vs.size()))
+		if a[Mesh.ARRAY_INDEX] != null:
+			from = a[Mesh.ARRAY_INDEX]
+		var flip := xf.basis.determinant() < 0.0
+		for i in range(0, from.size() - 2, 3):
+			ix.append(from[i] + base)
+			ix.append(from[i + (2 if flip else 1)] + base)
+			ix.append(from[i + (1 if flip else 2)] + base)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = v
+	out[Mesh.ARRAY_NORMAL] = n
+	out[Mesh.ARRAY_COLOR] = c
+	out[Mesh.ARRAY_TEX_UV] = uv
+	out[Mesh.ARRAY_INDEX] = ix
+	return out
+
+
+## The cloth's weave is laid on by each piece's own size. Joined pieces are measured in metres, so it's laid on finer.
+static func _joined_cloth(m: StandardMaterial3D) -> StandardMaterial3D:
+	if not (m.uv1_triplanar or m.uv2_triplanar):
+		return m
+	var key := ["joined", m]
+	if not _cache.has(key):
+		var d: StandardMaterial3D = m.duplicate()
+		d.uv1_scale *= 4.5
+		d.uv2_scale *= 4.5
+		_cache[key] = d
+	return _cache[key]
+
+
 static func eyes(head: Node3D, x: float, y: float, z: float, r := 0.024, look := "eye") -> void:
 	var m: StandardMaterial3D = gloss(Color.WHITE)
 	m.vertex_color_use_as_albedo = true

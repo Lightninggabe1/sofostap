@@ -555,6 +555,8 @@ func _ready() -> void:
 		_:
 			model = Plush.make_rabbit(kit.get("fur", Color(0.74, 0.62, 0.48)))
 	model.scale = Vector3.ONE * kit["scale"]
+	if FX.lite and not kit["model"] in ["lambkin", "bruin", "pip", "reindeer", "scan"]:
+		Plush.weld(model)
 	add_child(model)
 	pivot = model.get_meta("pivot")
 	body = model.get_meta("body")

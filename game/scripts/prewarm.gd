@@ -41,6 +41,10 @@ func _ready() -> void:
 	_aim()
 
 
+func progress() -> float:
+	return float(_i) / maxf(views.size(), 1.0)
+
+
 func _aim() -> void:
 	if _i < views.size():
 		_cam.look_at_from_position(views[_i][0], views[_i][1])

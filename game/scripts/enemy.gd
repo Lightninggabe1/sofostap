@@ -96,6 +96,12 @@ var view_cos := 0.68  # about 47 degrees either side
 var cone: MeshInstance3D
 var cone_mat: StandardMaterial3D
 var cone_t := 0.0
+static var _places := PackedVector3Array()
+static var _cone_ix := PackedInt32Array()
+static var _places_at := -1
+var _shove_calm := false
+var nap := 0.0  # time saved up by a far-away guard between looks
+var shove := Vector3.ZERO  # the last answer of _separation()
 var marked := false
 var mark_t := 0.0  # seconds before a timed tag fades (0: for good)
 var mark_tag: Label3D
@@ -121,6 +127,7 @@ var arms: Array
 var legs: Array
 var head: Node3D
 var army := "tonkinese"  # whose soldier: tonkinese | tinselnee | wilden | beast (trooper.gd)
+var turn := int(get_instance_id() % 12)  # spreads out the work that needn't be done every step
 var look := float(get_instance_id() % 1000) * 0.037  # so no two breathe or look round in step
 var skin: Trooper.Dye
 var warn: Label3D
@@ -241,6 +248,17 @@ func _physics_process(delta: float) -> void:
 		_mark_tick(delta)
 	state_t += delta
 	if unaware:
+		# a guard far away or on another floor looks and steps 15 times a second instead of 60: nobody can tell
+		var p = main.player
+		if p != null and mark_tag == null and (absf(p.global_position.y - global_position.y) > 4.0 or p.global_position.distance_squared_to(global_position) > 900.0):
+			nap += delta
+			if (Engine.get_physics_frames() + turn) % 4 != 0:
+				return
+			var long := nap
+			nap = 0.0
+			_stealth(long, long / delta)
+			return
+		nap = 0.0
 		_stealth(delta)
 		return
 	if kind == "scientist":
@@ -874,18 +892,29 @@ func _turn_to(dir: Vector3, yaw: float, delta: float, rate: float) -> float:
 	return lerp_angle(yaw, atan2(-dir.x, -dir.z), 1.0 - exp(-rate * delta))
 
 
+## Keeps soldiers from standing inside each other. Everyone checking everyone is the dearest sum in a big fight, so the
+## places are noted down once a step for all of them, and each soldier works it out every third step.
 func _separation() -> Vector3:
-	var push := Vector3.ZERO
-	var enemies: Array = get_tree().get_nodes_in_group("enemies")
-	for e in enemies:
-		if e == self:
+	var now := Engine.get_physics_frames()
+	if (now + turn) % 3 != 0 and unaware == _shove_calm:
+		return shove
+	_shove_calm = unaware
+	if _places_at != now:
+		_places_at = now
+		_places.clear()
+		for e in get_tree().get_nodes_in_group("enemies"):
+			_places.append(e.global_position)
+	shove = Vector3.ZERO
+	var me := global_position
+	for q in _places:
+		var x := me.x - q.x
+		if x > 1.1 or x < -1.1:
 			continue
-		var away: Vector3 = global_position - e.global_position
-		away.y = 0.0
-		var d := away.length()
+		var z := me.z - q.z
+		var d := sqrt(x * x + z * z)
 		if d < 1.1 and d > 0.001:
-			push += away / d * (1.1 - d)
-	return push
+			shove += Vector3(x, 0, z) / d * (1.1 - d)
+	return shove
 
 
 func _animate(delta: float) -> void:
@@ -1184,26 +1213,33 @@ func _update_cone() -> void:
 	var half := acos(view_cos)
 	var space := get_world_3d().direct_space_state
 	var eye := global_position + Vector3(0, 0.9, 0)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pts: Array = []
+	var base := Vector3(global_position.x, global_position.y + 0.06, global_position.z)
+	var fan := PackedVector3Array([base])
+	var q := PhysicsRayQueryParameters3D.create(eye, eye, 1)
 	for i in rays + 1:
 		var a := face_yaw - half + (2.0 * half) * i / rays
 		var dir := Vector3(-sin(a), 0, -cos(a))
-		var q := PhysicsRayQueryParameters3D.create(eye, eye + dir * view_range, 1)
+		q.to = eye + dir * view_range
 		var hit := space.intersect_ray(q)
-		var reach: float = view_range if hit.is_empty() else eye.distance_to(hit["position"])
-		pts.append(dir * reach)
-	var base := Vector3(global_position.x, global_position.y + 0.06, global_position.z)
-	for i in rays:
-		st.add_vertex(base)
-		st.add_vertex(base + pts[i])
-		st.add_vertex(base + pts[i + 1])
-	cone.mesh = st.commit()
+		fan.append(base + dir * (view_range if hit.is_empty() else eye.distance_to(hit["position"])))
+	if _cone_ix.is_empty():
+		for i in rays:
+			_cone_ix.append_array([0, i + 1, i + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = fan
+	arrays[Mesh.ARRAY_INDEX] = _cone_ix
+	var flat := cone.mesh as ArrayMesh
+	if flat == null:
+		flat = ArrayMesh.new()
+		cone.mesh = flat
+	flat.clear_surfaces()
+	flat.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	cone.global_transform = Transform3D.IDENTITY
 
 
-func _stealth(delta: float) -> void:
+## `stretch` is how many physics steps this one stands for (far-away guards take fewer, longer ones).
+func _stealth(delta: float, stretch := 1.0) -> void:
 	var spd := speed * 0.42
 	var desired := Vector3.ZERO
 	# patrol: walk between points, pause and glance around at each
@@ -1259,20 +1295,23 @@ func _stealth(delta: float) -> void:
 
 	cone_t -= delta
 	if cone_t <= 0.0:
-		cone_t = 0.08
-		_update_cone()
+		cone_t = 0.1
+		if stretch == 1.0:
+			_update_cone()
 	if cone:
-		cone.visible = true
+		cone.visible = stretch == 1.0
 		var c := Color(1, 1, 1, 0.1).lerp(Color(1.0, 0.25, 0.15, 0.35), suspicion)
 		if suspicion > 0.0 and suspicion < 0.5:
 			c = Color(1.0, 0.9, 0.3, 0.18 + suspicion * 0.2)
 		cone_mat.albedo_color = c
 
 	desired += _separation()
-	velocity.x = desired.x
-	velocity.z = desired.z
+	velocity.x = desired.x * stretch
+	velocity.z = desired.z * stretch
 	_vertical(delta)
 	move_and_slide()
+	velocity.x = desired.x
+	velocity.z = desired.z
 	_animate(delta)
 
 
