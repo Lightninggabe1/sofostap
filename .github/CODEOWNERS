@@ -1,0 +1,8 @@
+# Brumbo's files need Gabriel's review before they change.
+models_src/brumbo.py                 @Lightninggabe1
+game/models/brumbo.glb               @Lightninggabe1
+game/models/brumbo.glb.import        @Lightninggabe1
+game/tools/brumbo_look.*             @Lightninggabe1
+game/scripts/brumbo*.gd*             @Lightninggabe1
+game/scenes/brumbo*                  @Lightninggabe1
+design/brumbo-kit.md                 @Lightninggabe1
