@@ -145,6 +145,16 @@ func _ready() -> void:
 	if level == "title":
 		await _title()
 		return
+	if level == "storm10":  # Chapter 10's lightning, being tried out on its own
+		var storm = load("res://scripts/storm10.gd").new()
+		storm.main = self
+		add_child(storm)
+		storm.build()
+		_cover_layer.queue_free()
+		load_label = null
+		load_fill = null
+		FX.loaded = true
+		return
 	if level == "mission" or level in CHAPTERS:
 		FX.set_setting("last_level", level)  # the title screen's Continue
 	if level == "minnashore":
