@@ -1,165 +1,103 @@
 #!/usr/bin/env python3
-"""Snorlax's new body: Brumbo's shape (models_src/brumbo.py) in three pieces, so the arms can swing.
-    python3 models_src/snorlax.py   -> game/models/parts/snorlax_toy.glb
-The name stays SNORLAX everywhere in the game; this only changes how he looks.
-Nodes: "body" (everything but the arms), "arm_l" and "arm_r" (each arm's own shape, origin at its shoulder).
-Axes are Godot's: +y up, -z his front. Model units as in brumbo.py; the game scales them by 0.316."""
-import pathlib, sys
-import numpy as np, trimesh
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from toykit import ell, cap, smin, noise3, mesh_of, tube, ROOT
-from brumbo import legs_and_feet, colour
-A = np.array
+"""Snorlax's body, sewn: the shape he had (Brumbo's, models_src/brumbo.py) cut in woven plush, with a back seam, a tummy
+panel stitched in, and his stuffing settled low.
+    python3 models_src/snorlax.py    -> game/models/parts/snorlax_toy.glb, snorlax_skin.webp, snorlax_bump.webp
+snorlax.gd moves him, and holds the numbers for where his parts join.
+To change him: TEAL, CREAM, BONE and SUEDE are his colours (dark, middle, light). Each shape below is one piece of him:
+ell is a ball (centre, size), cap a rounded stick (from, to, thickness there), smin melts two together. -z is his front."""
+from toykit import *
+C = consts("snorlax.gd")
+AT = {"body": np.zeros(3), "head": C("HEAD_AT"), "arm": C("ARM_AT"), "leg": C("LEG_AT")}
+T = Toy("snorlax", AT, split=("arm", "leg"), loose={"body": "arm", "arm": "body"})
+S = 1500.0  # how fine the cloth is
+def cloth(seed, along, across, size=640):  # brushed threads: long one way, fine the other
+    r = np.random.default_rng(seed); a = ndi.gaussian_filter(r.normal(size=(size, size)), (along, across), mode="wrap"); b = ndi.gaussian_filter(r.normal(size=(size, size)), 1.1, mode="wrap")
+    t = a / a.std() + .40 * b / b.std(); return ((t - t.mean()) / t.std()).astype(np.float32)
+NAP, FELT = cloth(31, 3.6, 1.0), cloth(32, 1.4, 1.4)
+TEAL = ((.040, .150, .160), (.110, .330, .345), (.250, .510, .515))
+CREAM = ((.60, .53, .40), (.850, .785, .640), (.95, .90, .78))
+BONE = ((.80, .78, .72), (.965, .955, .920), (1.0, .995, .97))
+SUEDE = ((.20, .125, .080), (.360, .235, .155), (.49, .345, .240))
+THREAD = A([.040, .034, .036])
+def sym(q): return np.stack([np.abs(q[:, 0]), q[:, 1], q[:, 2]], 1)
+def panel(x, y, wide, tall):  # how far outside a round-cornered panel a spot is
+    a, b = np.abs(x) - wide + .07, np.abs(y) - tall + .07
+    return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - .07
 
-SHOULDER = {-1: A([-0.80, 1.55, -0.15]), 1: A([0.80, 1.55, -0.15])}
-TEAL = A([0.13, 0.44, 0.46])
-IVORY = A([0.96, 0.95, 0.90])
-DARK = A([0.06, 0.05, 0.05])
-LIFT = 0.042  # the feet sit at -0.042; the game lifts him by this (in model units)
+def torso(q):  # the weight sits low: a wide bottom, with the belly hanging forward over it
+    f = smin(ell(q, (0, .268, .010), (.322, .246, .268)), ell(q, (0, .262, -.072), (.266, .206, .226)), .07)
+    f = smin(f, ell(q, (0, .470, -.008), (.226, .160, .186)), .14)
+    return np.maximum(f, .034 - q[:, 1])
+def bib(q): return np.where(q[:, 2] < .0, panel(q[:, 0], q[:, 1] - .330, .212, .196), 9.0)
+def body(q):
+    groove = .0060 * np.exp(-(bib(q) / .006) ** 2)
+    spine = .0055 * np.exp(-(q[:, 0] / .006) ** 2) * (q[:, 2] > .02)
+    fold = .0065 * np.exp(-((q[:, 1] - .125 - .4 * q[:, 0] ** 2) / .016) ** 2) * np.clip(np.abs(q[:, 0]) / .2, 0, 1)
+    return torso(q) + groove + spine + fold - lumps(q, 11, 1.4) - .0042 * noise3(q, .15, 13)
+def skull(q):
+    f = smin(ell(q, (0, .050, -.006), (.232, .196, .216)), ell(q, (0, -.010, -.016), (.240, .124, .208)), .07)  # heavy jowls
+    return smin(f, ell(q, (0, -.006, -.160), (.140, .066, .068)), .06)
+def mask(q): return np.where(q[:, 2] < -.03, panel(q[:, 0], q[:, 1] - .018, .188, .122), 9.0)
+def eyes(q):  # shut: the lids hang in a shallow, level curve, and the ends turn up, not down
+    x = np.abs(q[:, 0]) - .092; y = q[:, 1] - .066 - 7.0 * x ** 2
+    return np.hypot(np.maximum(np.abs(x) - .036, 0), y) + 9.0 * (q[:, 2] > -.05)
+def mouth(q): return np.hypot(np.maximum(np.abs(q[:, 0]) - .125, 0), q[:, 1] + .030 - .30 * q[:, 0] ** 2) + 9.0 * (q[:, 2] > -.05)
+def head(q):
+    f = skull(q) + .0052 * np.exp(-(mask(q) / .0055) ** 2) + .0060 * np.exp(-(mouth(q) / .006) ** 2) + .0040 * np.exp(-(eyes(q) / .006) ** 2)
+    return f + .0045 * np.exp(-(q[:, 0] / .006) ** 2) * (q[:, 2] > .03) - lumps(q, 21, .9)
+def ear(q):  # a cone that narrows all the way to a small soft tip
+    p = sym(q); t = np.clip((p[:, 1] - .170) / .135, 0, 1)
+    return np.maximum(cap(p, (.128, .175, .004), (.173, .296, .010), .066, .0135), -ell(p, (.158, .225, -.052), (.030, .058, .030))) * .85 - lumps(q, 41, .4) * (1 - t)
+def arm(q):
+    f = smin(cap(q, (-.010, .006, .005), (.034, -.105, -.100), .084, .068), ell(q, (.040, -.140, -.140), (.082, .068, .080)), .045)
+    return f + .0035 * np.exp(-((q[:, 0] - .055) / .0055) ** 2) * (q[:, 2] > -.09) - lumps(q, 51, .8)
+def leg(q):
+    f = smin(ell(q, (.010, -.052, -.062), (.114, .062, .148)), cap(q, (0, .050, .012), (0, -.030, .005), .110, .100), .05)
+    return np.maximum(f, -(q[:, 1] + .108)) - lumps(q, 61, .7)
+def on_skin(fn, x, y):  # how far forward he comes at a spot, to sew something there
+    z = np.linspace(-.5, 0, 2000); return z[np.argmax(fn(np.stack([np.full(2000, x), np.full(2000, y), z], 1)) < 0)]
+GUM, LIP = on_skin(head, .062, -.034), on_skin(head, .064, .018)
+def fangs(q): return cap(sym(q), (.062, -.034, GUM - .004), (.064, .022, min(LIP, GUM) - .007), .0150, .0045)
+def tooth(q): return np.where(q[:, 2] < -.05, cap(np.stack([np.abs(q[:, 0]), q[:, 1], np.zeros(len(q))], 1), (.062, -.034, 0), (.064, .022, 0), .0150, .0045), 9.0)
+def claws(tips, r0, r1):
+    def f(q):
+        d = np.full(len(q), 9.0)
+        for a, b in tips: d = np.minimum(d, cap(q, a, b, r0, r1))
+        return d
+    return f
+HAND = [((.040 + x, -.158 - .010 * (1 - abs(x) / .05), -.200 + 7.0 * x * x), (.040 + x * 1.22, -.184, -.240 + 7.5 * x * x)) for x in (-.052, -.026, 0, .026, .052)]
+TOES = [((.010 + x, -.078, -.186 + 3.0 * x * x), (.010 + x * 1.12, -.092, -.234 + 3.2 * x * x)) for x in (-.052, 0, .052)]
 
+def plush(part):
+    def paint(v, n):
+        q = v + AT[part]; k = wrap(NAP, q, n, S) * .30 + .16 * noise3(q, .055, 95); shade = (1 + .13 * noise3(q, .20, 94))[:, None]
+        col = ramp(k, *TEAL) * shade; on = np.full(len(v), -9.0); ink = np.zeros(len(v)); seam = np.zeros(len(v))  # -9: no cream at all
+        if part == "body": on, seam = -bib(v), np.maximum(np.exp(-(bib(v) / .0030) ** 2), .8 * np.exp(-(v[:, 0] / .0026) ** 2) * (n[:, 2] > .1))
+        if part == "head":
+            on, seam = -mask(v), np.maximum(np.exp(-(mask(v) / .0028) ** 2), .8 * np.exp(-(v[:, 0] / .0026) ** 2) * (n[:, 2] > .1))
+            near = np.exp(-(np.maximum(tooth(v), 0) / .0050) ** 2)
+            ink = np.clip((np.minimum(eyes(v) - .0062, mouth(v) - .0042)) / -.0012, 0, 1)
+        if part != "head": near = np.zeros(len(v))
+        if part == "arm": seam = .8 * np.exp(-((v[:, 0] - .055) / .0026) ** 2) * (v[:, 2] > -.09) * (n[:, 0] > .1)
+        on = np.clip((on + k * .0030) / .0022, 0, 1)[:, None]
+        col = col * (1 - on) + ramp(k * .8, *CREAM) * (1 + .05 * noise3(q, .12, 96))[:, None] * on
+        if part == "leg":  # the sole
+            pad = np.clip((.000 - (np.hypot((v[:, 0] - .010) / .078, (v[:, 2] + .060) / .112) - 1) * .08) / .002, 0, 1)[:, None] * (n[:, 1] < -.5)[:, None]
+            col = col * (1 - pad) + ramp(wrap(FELT, v, n, S) * .3, *SUEDE) * pad
+        st = .5 + .5 * np.sin((v[:, 0] + v[:, 1]) * 900); col = col * (1 - .62 * near[:, None])
+        col = col * (1 - (.45 + .25 * st) [:, None] * seam[:, None])
+        return col * (1 - ink[:, None]) + THREAD * (1 + .9 * st[:, None]) * ink[:, None], k * .0044 - .0018 * seam + .0018 * ink * st
+    return paint
+def felted(r, amp=.26, h=.0008, t=FELT):
+    def paint(v, n): k = wrap(t, v, n, S) * amp; return ramp(k, *r), k * h
+    return paint
 
-def body_noarm(q):
-    """Brumbo's body_shape without the two arm lines."""
-    body = ell(q, (0, 1.0, 0), (0.98, 0.98, 0.84))
-    belly = ell(q, (0, 1.05, -0.22), (0.80, 0.80, 0.66))
-    body = smin(body, belly, 0.20)
-    head = ell(q, (0, 2.02, -0.12), (0.78, 0.70, 0.74))
-    d = smin(body, head, 0.30)
-    d = smin(d, legs_and_feet(q), 0.08)
-    for s in (-1, 1):
-        d = smin(d, cap(q, (s * 0.42, 2.50, 0.00), (s * 0.55, 2.84, 0.05), 0.20, 0.03), 0.08)   # short pointed ears
-    return d
-
-
-def fur(d, q):
-    return d - 0.008 * noise3(q, 0.06, 4) - 0.004 * noise3(q, 0.02, 5)
-
-
-def body_fur(q):
-    return fur(body_noarm(q), q)
-
-
-def arm_fur(q, s):
-    """The arm's cap and hand, smoothed together, with Brumbo's fur noise."""
-    d = smin(cap(q, (s * 0.80, 1.55, -0.15), (s * 0.90, 1.20, -0.50), 0.22, 0.19),
-             ell(q, (s * 0.92, 1.08, -0.62), (0.26, 0.20, 0.24)), 0.06)
-    return fur(d, q)
-
-
-def body_claws(q):
-    """The two fangs and the toe claws (the non-arm half of brumbo's fangs_claws)."""
-    d = 1e9
-    for s in (-1, 1):
-        d = np.minimum(d, cap(q, (s * 0.20, 1.70, -0.80), (s * 0.20, 1.92, -0.84), 0.05, 0.01))
-        fx = s * 0.52
-        for j in range(3):
-            x = fx + (j - 1) * 0.12
-            d = np.minimum(d, cap(q, (x, 0.06, -0.56), (x, 0.02, -0.68), 0.03, 0.010))
-    return d
-
-
-def arm_claws(q, s):
-    """The five claws on one paw (the arm half of brumbo's fangs_claws)."""
-    d = 1e9
-    px = s * 0.92
-    for i in range(5):
-        x = px + (i - 2) * 0.075
-        d = np.minimum(d, cap(q, (x, 1.00, -0.84), (x + (i - 2) * 0.01, 0.95, -0.98), 0.025, 0.008))
-    return d
-
-
-def dark_line_tubes(surface_z):
-    """Eyes and mouth as thin dark tubes that follow the face. surface_z(x, y) gives the face's z there;
-    the tube's centre line sits 0.01 in front of it (toward -z)."""
-    parts = []
-    for s in (-1, 1):
-        xs = np.linspace(0.20, 0.42, 24)
-        ys = 2.10 + 0.02 * (xs - 0.20) / 0.22                     # the same slant as colour() uses
-        pts = np.stack([s * xs, ys, [surface_z(s * x, y) - 0.01 for x, y in zip(xs, ys)]], 1)
-        parts.append(tube(pts, 0.025, n=6))
-    xs = np.linspace(-0.50, 0.50, 40)
-    pts = np.stack([xs, np.full_like(xs, 1.72), [surface_z(x, 1.72) - 0.01 for x in xs]], 1)
-    parts.append(tube(pts, 0.018, n=6))
-    return parts
-
-
-def surface_z(x, y):
-    """March the body's surface from in front (z = -1.5) towards +z and return where it is crossed."""
-    zs = np.arange(-1.5, 0.6, 0.001)
-    P = np.stack([np.full_like(zs, x), np.full_like(zs, y), zs], 1)
-    d = body_fur(P)
-    i = int(np.argmax(d < 0))
-    t = d[i - 1] / (d[i - 1] - d[i] + 1e-12)
-    return float(zs[i - 1] + t * 0.001)
-
-
-def teal_fur(V):
-    """Brumbo's fur colour, without the cream face patch (the arms are teal all over)."""
-    rng = 0.12 * noise3(V, 0.05, 9)
-    return TEAL[None] * (1 + rng)[:, None]
-
-
-def body_colour(V):
-    """Brumbo's colour(): fur, cream face and belly patch, brown soles, ivory fangs and toe claws.
-    The eye and mouth lines are left out here, they are their own tubes."""
-    rgb = teal_fur(V)
-    patch = np.clip((-V[:, 2] - 0.35) / 0.12, 0, 1) * (V[:, 1] > 0.75) * (V[:, 1] < 2.35) * (np.abs(V[:, 0]) < 0.75)
-    rgb = rgb * (1 - patch[:, None]) + A([0.93, 0.87, 0.72])[None] * patch[:, None]
-    for s in (-1, 1):
-        c = A([s * 0.52, 0.0, -0.05])
-        pad = (V[:, 1] < 0.04) * (np.linalg.norm((V - c) / A([0.22, 1, 0.30]), axis=1) < 1)
-        rgb = rgb * (1 - pad[:, None]) + A([0.36, 0.22, 0.12])[None] * pad[:, None]
-    f = body_claws(V)
-    ivory = (f < 0.012) * 1.0
-    rgb = rgb * (1 - ivory[:, None]) + IVORY[None] * ivory[:, None]
-    return np.clip(rgb, 0, 1)
-
-
-def paint(v, f, c):
-    m = trimesh.Trimesh(v, f, process=False)
-    m.visual.vertex_colors = np.concatenate([(np.clip(c, 0, 1) * 255).astype(np.uint8), np.full((len(c), 1), 255, np.uint8)], 1)
-    return m
-
-
-def main():
-    # body: fur on a coarser grid, the small fangs and toe claws on a finer one
-    bv, bf = mesh_of(body_fur, (-1.35, -0.05, -1.25), (1.35, 2.95, 1.10), 0.05)
-    body_fur_m = paint(bv, bf, body_colour(bv))
-    cv, cf = mesh_of(body_claws, (-0.72, -0.07, -0.95), (0.72, 2.00, -0.45), 0.014)
-    claws_m = paint(cv, cf, np.tile(IVORY, (len(cv), 1)))
-    # the eyes and the mouth: thin dark tubes on the face
-    tubes = dark_line_tubes(surface_z)
-    line_m = [paint(v, f, np.tile(DARK, (len(v), 1))) for v, f in tubes]
-    body = trimesh.util.concatenate([body_fur_m, claws_m] + line_m)
-
-    arms = {}
-    for s, name in ((-1, "arm_l"), (1, "arm_r")):
-        xc = s * 0.86
-        av, af = mesh_of(lambda q, s=s: arm_fur(q, s), (xc - 0.5, 0.70, -1.05), (xc + 0.5, 1.95, 0.25), 0.05)
-        fur_m = paint(av, af, teal_fur(av))
-        kv, kf = mesh_of(lambda q, s=s: arm_claws(q, s), (s * 0.92 - 0.20, 0.85, -1.05), (s * 0.92 + 0.20, 1.15, -0.70), 0.014)
-        claw_m = paint(kv, kf, np.tile(IVORY, (len(kv), 1)))
-        arm = trimesh.util.concatenate([fur_m, claw_m])
-        arm.vertices = arm.vertices - SHOULDER[s]            # origin at the shoulder
-        arms[name] = arm
-
-    scene = trimesh.Scene()
-    scene.add_geometry(body, node_name="body", geom_name="body")
-    scene.add_geometry(arms["arm_l"], node_name="arm_l", geom_name="arm_l")
-    scene.add_geometry(arms["arm_r"], node_name="arm_r", geom_name="arm_r")
-    out = ROOT / "game/models/parts/snorlax_toy.glb"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    from trimesh.exchange.gltf import export_glb
-    out.write_bytes(export_glb(scene, include_normals=True))
-
-    total = 0
-    for name, m in [("body", body), ("arm_l", arms["arm_l"]), ("arm_r", arms["arm_r"])]:
-        total += len(m.faces)
-        print("%-6s %6d triangles, %6d vertices" % (name, len(m.faces), len(m.vertices)))
-    print("total triangles:", total, "(limit 30000)")
-    print("wrote", out)
-    print("body height (model units):", round(body.vertices[:, 1].min(), 3), "to", round(body.vertices[:, 1].max(), 3))
-
-
-if __name__ == "__main__":
-    main()
+T.add("body", mesh_of(body, (-.37, .01, -.35), (.37, .67, .32), .0225), plush("body"), key="fur")
+T.add("head", mesh_of(head, (-.29, -.18, -.28), (.29, .30, .26), .0172), plush("head"), key="fur", big=1.45)
+T.add("head", mesh_of(ear, (-.25, .09, -.09), (.25, .33, .09), .0105), felted(TEAL, .30, .0036, NAP), key="ears")
+T.add("head", mesh_of(fangs, (-.10, -.07, -.32), (.10, .05, -.10), .0060), felted(BONE), key="fangs", big=1.2)
+T.add("arm", mesh_of(arm, (-.12, -.25, -.25), (.15, .12, .12), .0165), plush("arm"), key="fur")
+T.add("arm", mesh_of(claws(HAND, .0125, .0040), (-.07, -.22, -.28), (.15, -.12, -.12), .0070), felted(BONE), key="claws")
+T.add("leg", mesh_of(leg, (-.14, -.13, -.24), (.15, .18, .14), .0190), plush("leg"), key="fur")
+T.add("leg", mesh_of(claws(TOES, .0165, .0055), (-.09, -.12, -.27), (.11, -.05, -.14), .0085), felted(BONE), key="claws")
+print("painting"); T.paint(); T.write()
