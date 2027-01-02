@@ -1,6 +1,6 @@
 extends Node3D
 ## Chapter 10, scene 2: The Last Ferry, in grey. All sixteen shots with timing and sound, to settle the cuts before anything is
-## made pretty. The people are plain grey figures; Sheepy and Snorlax are themselves. The shots are in _first() and _second(),
+## made pretty. The citizens are rough creatures (citizen10.gd); Sheepy and Snorlax are themselves. The shots are in _first() and _second(),
 ## in film.gd's form. The town climbs away from the sea along +z, the ferry lies at the quay, and the black ships are far out at -z.
 
 const WARM := Color(1.0, 0.72, 0.40)
@@ -10,107 +10,8 @@ const TOP_Z := 60.0
 const ROOM := Vector3(200, 0, 0)
 const KITCHEN := Vector3(300, 0, 0)
 const FERRY := Vector3(0, 0, -8.2)
+const STOOL := 0.42  # Wren stands on one to reach the window
 const QUAY := -4.2  # the quay's edge
-
-
-## One grey person: feet at 0, facing -z. Walks by itself when it is moved, and turns its head to what it is looking at.
-class Soul extends Node3D:
-	var tall := 1.5
-	var head: Node3D
-	var arms: Array = []
-	var legs: Array = []
-	var gaze = null
-	var nod := 0.0
-	var eyes: Array = []
-	var was := Vector3.INF
-	var stride := randf() * TAU
-	var walk := 0.0
-	var blink := randf_range(1.0, 4.0)
-	var reach := [0.0, 0.0]  # how far each arm is raised forward; swinging is added when walking
-
-	func _init(h: float, cloth: float, wide := 1.0) -> void:
-		tall = h
-		var c := Perf.mat(Color(cloth, cloth, cloth * 1.05))
-		var skin := Perf.mat(Color(0.70, 0.68, 0.66))
-		_cap(self, c, Vector3(0, 0.58 * h, 0), 0.115 * h * wide, 0.46 * h)
-		_cap(self, c, Vector3(0, 0.44 * h, 0), 0.125 * h * wide, 0.32 * h)
-		head = Node3D.new()
-		head.position = Vector3(0, 0.82 * h, 0)
-		add_child(head)
-		_ball(head, skin, Vector3(0, 0.09 * h, 0), Vector3(0.088, 0.105, 0.095) * h)
-		_ball(head, skin, Vector3(0, 0.08 * h, -0.095 * h), Vector3(0.016, 0.022, 0.02) * h)
-		for s in [-1.0, 1.0]:
-			eyes.append(_ball(head, Perf.mat(Color(0.05, 0.05, 0.06), 0.3), Vector3(s * 0.034 * h, 0.105 * h, -0.084 * h), Vector3(0.011, 0.014, 0.008) * h))
-			var a := Node3D.new()
-			a.position = Vector3(s * 0.145 * h * wide, 0.765 * h, 0)
-			a.rotation.z = s * 0.10
-			add_child(a)
-			_cap(a, c, Vector3(0, -0.14 * h, 0), 0.036 * h, 0.32 * h)
-			_ball(a, skin, Vector3(0, -0.32 * h, 0), Vector3.ONE * 0.036 * h)
-			arms.append(a)
-			var l := Node3D.new()
-			l.position = Vector3(s * 0.06 * h, 0.36 * h, 0)
-			add_child(l)
-			_cap(l, Perf.mat(Color(cloth, cloth, cloth) * 0.6), Vector3(0, -0.17 * h, 0), 0.046 * h, 0.38 * h)
-			legs.append(l)
-
-	static func _cap(p: Node3D, m: Material, at: Vector3, r: float, l: float) -> MeshInstance3D:
-		var c := CapsuleMesh.new()
-		c.radius = r
-		c.height = maxf(l, r * 2.0)
-		c.radial_segments = 12
-		c.rings = 3
-		var mi := MeshInstance3D.new()
-		mi.mesh = c
-		mi.material_override = m
-		mi.position = at
-		p.add_child(mi)
-		return mi
-
-	static func _ball(p: Node3D, m: Material, at: Vector3, r: Vector3) -> MeshInstance3D:
-		var s := SphereMesh.new()
-		s.radius = 1.0
-		s.height = 2.0
-		s.radial_segments = 14
-		s.rings = 8
-		var mi := MeshInstance3D.new()
-		mi.mesh = s
-		mi.material_override = m
-		mi.position = at
-		mi.scale = r
-		p.add_child(mi)
-		return mi
-
-	func hand(i: int) -> Vector3:
-		return arms[i].global_transform * Vector3(0, -0.34 * tall, 0)
-
-	func _process(d: float) -> void:
-		if d <= 0.0 or not is_visible_in_tree():
-			was = Vector3.INF
-			return
-		var v := 0.0
-		if was != Vector3.INF:
-			v = Vector2(global_position.x - was.x, global_position.z - was.z).length() / d
-		was = global_position
-		if v > 12.0:
-			v = 0.0
-		walk = lerpf(walk, clampf(v / 1.1, 0.0, 1.0), 1.0 - exp(-10.0 * d))
-		stride += d * 7.0 * walk / (tall / 1.5)
-		for i in 2:
-			legs[i].rotation.x = sin(stride + PI * i) * 0.5 * walk
-			arms[i].rotation.x = lerpf(arms[i].rotation.x, reach[i] + (sin(stride + PI * (1 - i)) * 0.35 * walk if reach[i] == 0.0 else 0.0), 1.0 - exp(-9.0 * d))
-		var want := Vector2(nod, sin(stride * 0.1) * 0.06)
-		if gaze != null:
-			var g: Vector3 = gaze.global_position if gaze is Node3D else gaze
-			var to := (global_transform.affine_inverse() * g) - head.position - Vector3(0, 0.1 * tall, 0)
-			want = Vector2(clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.8, 0.6), clampf(atan2(-to.x, -to.z), -1.25, 1.25))
-		head.rotation.x = lerpf(head.rotation.x, want.x, 1.0 - exp(-5.0 * d))
-		head.rotation.y = lerpf(head.rotation.y, want.y, 1.0 - exp(-6.0 * d))
-		blink -= d
-		for e in eyes:
-			e.scale.y = (0.002 if blink < 0.0 else 0.014) * tall
-		if blink < -0.12:
-			blink = randf_range(1.8, 4.5)
 
 
 var main
@@ -137,18 +38,18 @@ var bell: Node3D
 var rope: MeshInstance3D
 var mooring: MeshInstance3D
 var gate: Node3D
-var marrow: Soul
-var tilda: Soul
-var boy: Soul
-var wren: Soul
-var osk: Soul
+var marrow: Citizen10
+var tilda: Citizen10
+var boy: Citizen10
+var wren: Citizen10
+var osk: Citizen10
 var sisters: Array = []
 var sheepy: Node3D
 var snorlax: Node3D
 var claw: Node3D
 var bag: MeshInstance3D
 var coat: MeshInstance3D
-var worn: MeshInstance3D
+var worn: Node3D
 var lantern: Node3D
 var lamp: OmniLight3D
 var holder: Callable  # where the lantern hangs from
@@ -259,6 +160,13 @@ func build() -> void:
 	dim = _mat(0.07)
 	_town()
 	_quay()
+	# the street and the ships never move: joined up, they cost a few calls instead of hundreds
+	var still := Node3D.new()
+	add_child(still)
+	for m in get_children():
+		if m is MeshInstance3D and not m in windows + [wren_pane, gate_pane, street_pane, mooring]:
+			m.reparent(still)
+	Perf.merge_static(still)
 	_kitchen()
 	_wrens_room()
 	_people()
@@ -484,6 +392,10 @@ func _wrens_room() -> void:
 	_box(k, Vector3(1.6, 0.85, 0.14), Vector3(0, 2.38, 3.6), 0.34)
 	_box(k, Vector3(0.14, 2.8, 3.6), Vector3(-2.3, 1.4, 1.8), 0.32)
 	_box(k, Vector3(1.5, 0.04, 0.05), Vector3(0, 1.45, 0), 0.42)
+	_box(k, Vector3(0.40, 0.05, 0.40), Vector3(0, STOOL - 0.025, 0.55), 0.46)
+	for x in [-0.15, 0.15]:
+		for z in [0.40, 0.70]:
+			_box(k, Vector3(0.05, STOOL - 0.05, 0.05), Vector3(x, STOOL * 0.5 - 0.025, z), 0.40)
 	_box(k, Vector3(0.95, 0.4, 1.7), Vector3(-1.7, 0.2, 2.4), 0.42)  # a small bed
 	_box(k, Vector3(0.8, 0.12, 0.4), Vector3(-1.7, 0.45, 3.0), 0.62)
 	_box(k, Vector3(4, 2.8, 0.1), Vector3(0, 1.4, 7.6), 0.2)
@@ -508,44 +420,63 @@ func _rain() -> void:
 	add_child(rain)
 
 
+## One of the crowd: two in five come from nowhere but Moonlit (a toadstool newt, a dandelion lion, a mole with a shell).
+func _somebody(k: int, r: RandomNumberGenerator) -> Citizen10:
+	var who: Array = [["newt", Color(0.30, 0.40, 0.38)], ["goat", Color(0.58, 0.54, 0.48)], ["dandelion", Color(0.58, 0.46, 0.27)], ["fox", Color(0.50, 0.28, 0.17)],
+		["shell", Color(0.31, 0.27, 0.28)], ["hare", Color(0.45, 0.39, 0.32)], ["crow", Color(0.13, 0.13, 0.17)], ["newt", Color(0.44, 0.36, 0.26)]][k % 8]
+	var coat: Color = [Color(0.20, 0.25, 0.33), Color(0.36, 0.20, 0.19), Color(0.25, 0.30, 0.23), Color(0.39, 0.35, 0.28), Color(0.19, 0.19, 0.22)][(k * 3 + 1) % 5]
+	var size: Array = {"newt": [0.90, 1.15], "goat": [0.95, 1.20], "dandelion": [1.20, 1.50], "fox": [0.85, 1.05], "shell": [0.75, 0.90], "hare": [1.05, 1.30], "crow": [0.80, 1.00]}[who[0]]
+	var h := r.randf_range(size[0], size[1]) if k % 9 != 1 else 1.65  # now and then somebody as big as William
+	var look := {"fur": who[1], "bare": k % 2 == 1, "cap": Color(0.48, 0.19, 0.17) if who[0] == "newt" and k % 8 == 0 else Color(0.50, 0.40, 0.25)}
+	if who[0] == "crow":
+		look.merge({"beak": Color(0.16, 0.16, 0.18), "crest": 2, "pale": Color(0.20, 0.20, 0.26)})
+	return Citizen10.new(who[0], h, coat, look)
+
+
 func _people() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 4
 	for k in 20:
-		var p := Soul.new(r.randf_range(1.38, 1.62) if k % 5 != 4 else r.randf_range(0.9, 1.05), r.randf_range(0.22, 0.46), r.randf_range(0.9, 1.15))
+		var p := _somebody(k, r)
 		add_child(p)
-		if k % 3 == 0:
-			_box(p.arms[0], Vector3(0.16, 0.26, 0.36), Vector3(0, -0.62, 0), 0.2)
+		if k % 2 == 0 and not p.kind in Citizen10.FOURS:
+			_box(p.arms[0], Vector3(0.10, 0.17, 0.24) * p.tall, Vector3(0, -0.41, 0) * p.tall, 0.2)
 		crowd.append(p)
 	for k in 13:
-		var p := Soul.new(r.randf_range(1.38, 1.62) if k % 4 != 3 else 1.0, r.randf_range(0.22, 0.46), r.randf_range(0.9, 1.15))
+		var p := _somebody(k + 3, r)
 		ferry.add_child(p)
-		p.position = Vector3(-2.2 + (k % 7) * 1.15 + r.randf_range(-0.2, 0.2), 0, -2.2 + floorf(k / 7.0) * 1.1 + r.randf_range(-0.2, 0.2))
+		p.position = Vector3(-1.3 + (k % 7) * 1.25 + r.randf_range(-0.2, 0.2), 0, -2.2 + floorf(k / 7.0) * 1.1 + r.randf_range(-0.2, 0.2))
 		p.rotation.y = PI + r.randf_range(-0.6, 0.6)
 		aboard.append(p)
-	marrow = Soul.new(1.55, 0.20, 1.1)
+	marrow = Citizen10.new("walrus", 1.50, Color(0.13, 0.15, 0.20), {"fur": Color(0.37, 0.33, 0.33), "pale": Color(0.55, 0.49, 0.45)})
 	ferry.add_child(marrow)
-	_box(marrow.head, Vector3(0.30, 0.09, 0.30), Vector3(0, 0.27, 0), 0.12)
-	_box(marrow.head, Vector3(0.22, 0.02, 0.12), Vector3(0, 0.23, -0.18), 0.08)
-	tilda = Soul.new(1.5, 0.34, 1.05)
+	# Tilda's family: the same bird three times over, and Wren's tail stands up like a real wren's
+	tilda = Citizen10.new("bird", 1.30, Color(0.26, 0.32, 0.36), {"fur": Color(0.44, 0.33, 0.23), "pale": Color(0.74, 0.66, 0.53), "tip": Color(0.25, 0.17, 0.12)})
 	ferry.add_child(tilda)
-	_box(tilda, Vector3(0.30, 0.46, 0.04), Vector3(0, 0.66, -0.185), 0.24)
-	Soul._ball(tilda.head, _mat(0.14), Vector3(0, 0.19, 0.08), Vector3(0.14, 0.13, 0.13))
-	boy = Soul.new(1.12, 0.42)
+	_box(tilda, Vector3(0.24, 0.30, 0.03), Vector3(0, 0.43, -0.185), 0.42)
+	boy = Citizen10.new("bird", 0.95, Color(0.36, 0.24, 0.20), {"fur": Color(0.47, 0.36, 0.25), "pale": Color(0.76, 0.68, 0.55), "crest": 2, "cock": 0.5})
 	ferry.add_child(boy)
-	wren = Soul.new(0.92, 0.66)
+	wren = Citizen10.new("bird", 0.75, Color(0.56, 0.52, 0.46), {"fur": Color(0.52, 0.38, 0.25), "pale": Color(0.80, 0.72, 0.58), "crest": 1, "cock": 1.15})
 	add_child(wren)
-	Soul._ball(wren.head, _mat(0.16), Vector3(0, 0.105, 0.025), Vector3(0.094, 0.105, 0.09))
-	worn = Soul._cap(wren, _mat(0.80), Vector3(0, 0.50, 0), 0.155, 0.50)
-	osk = Soul.new(1.62, 0.28, 1.3)
+	worn = Node3D.new()  # the little coat, once it is on
+	wren.add_child(worn)
+	for c in [[0.285, 0.142, 0.22], [0.405, 0.112, 0.12]]:
+		var cm := CylinderMesh.new()
+		cm.bottom_radius = c[1]
+		cm.top_radius = c[1] * 0.74
+		cm.height = c[2]
+		cm.radial_segments = 16
+		var m := MeshInstance3D.new()
+		m.mesh = cm
+		m.material_override = _mat(0.80)
+		m.position.y = c[0]
+		worn.add_child(m)
+	osk = Citizen10.new("ox", 1.81, Color(0.20, 0.23, 0.28), {"fur": Color(0.30, 0.24, 0.20), "pale": Color(0.56, 0.48, 0.40)})
 	add_child(osk)
-	Soul._ball(osk.head, _mat(0.66), Vector3(0, 0.215, 0.01), Vector3(0.158, 0.125, 0.170))
-	_box(osk.head, Vector3(0.30, 0.02, 0.38), Vector3(0, 0.215, -0.03), 0.60)
 	for k in 2:
-		var s := Soul.new(1.32 - 0.05 * k, 0.40 + 0.12 * k)
+		var s := Citizen10.new("moth", 1.08 - 0.06 * k, [Color(0.40, 0.36, 0.42), Color(0.34, 0.38, 0.36)][k],
+			{"fur": [Color(0.56, 0.52, 0.50), Color(0.50, 0.46, 0.38)][k], "pale": Color(0.84, 0.80, 0.72), "wing": [Color(0.44, 0.37, 0.46), Color(0.38, 0.43, 0.33)][k]})
 		add_child(s)
-		Soul._ball(s.head, _mat(0.80), Vector3(0, 0.145, 0.03), Vector3(0.118, 0.13, 0.11))
-		Soul._cap(s, _mat(0.56 - 0.14 * k), Vector3(0, 0.90, 0), 0.19, 0.38)
 		sisters.append(s)
 	sheepy = _toy("sheepy")
 	snorlax = _toy("snorlax")
@@ -553,7 +484,7 @@ func _people() -> void:
 	claw.position = Vector3(0.045, -0.185, -0.235)
 	(_part(snorlax, "arms")[1] as Node3D).add_child(claw)
 	bag = _box(self, Vector3(0.34, 0.36, 0.56), Vector3.ZERO, 0.17)
-	coat = _box(self, Vector3(0.24, 0.36, 0.06), Vector3.ZERO, 0.80)
+	coat = _box(self, Vector3(0.24, 0.32, 0.06), Vector3.ZERO, 0.80)
 	_box(coat, Vector3(0.13, 0.05, 0.08), Vector3(0, 0.19, 0), 0.62)
 	for y in [0.10, 0.0, -0.10]:
 		_box(coat, Vector3(0.022, 0.022, 0.08), Vector3(0.02, y, 0), 0.12)
@@ -578,7 +509,16 @@ func _people() -> void:
 	for x in [-0.07, 0.07]:
 		for z in [-0.07, 0.07]:
 			_box(lantern, Vector3(0.014, 0.2, 0.014), Vector3(x, -0.22, z), 0.10)
-	Soul._ball(lantern, Perf.glow(WARM, 3.2), Vector3(0, -0.22, 0), Vector3(0.042, 0.062, 0.042))
+	var flame := SphereMesh.new()
+	flame.radius = 0.042
+	flame.height = 0.124
+	flame.radial_segments = 14
+	flame.rings = 8
+	var fm := MeshInstance3D.new()
+	fm.mesh = flame
+	fm.material_override = Perf.glow(WARM, 3.2)
+	fm.position.y = -0.22
+	lantern.add_child(fm)
 	lamp = _light(lantern, Vector3(0, -0.2, 0), 5.5, 1.7)
 
 
@@ -612,9 +552,9 @@ func _windows(on: int) -> void:  # how many are lit, counting from the far end
 
 func _marrow_at_bell() -> void:
 	marrow.visible = true
-	marrow.position = Vector3(2.925, 0, 2.425)
+	marrow.position = Vector3(2.84, 0, 2.52)
 	marrow.rotation.y = PI * 0.5
-	marrow.reach = [0.0, 1.72]
+	marrow.reach = [0.0, 2.10]
 	marrow.gaze = null
 	marrow.nod = 0.0
 
@@ -622,7 +562,7 @@ func _marrow_at_bell() -> void:
 func _ring(t: float, pull: float) -> void:  # the rope goes down, the bell swings and settles
 	var d := t - pull
 	var k := clampf(d / 0.35, 0.0, 1.0) * clampf(1.0 - (d - 0.5) / 0.7, 0.0, 1.0) if d > 0.0 else 0.0
-	marrow.reach[1] = 1.72 - 0.38 * k
+	marrow.reach[1] = 2.10 - 0.36 * k
 	rope.position.y = 1.62 - 0.13 * k
 	bell.rotation.z = 0.5 * sin(maxf(d - 0.1, 0.0) * 5.2) * exp(-maxf(d, 0.0) * 0.55) if d > 0.1 else 0.0
 
@@ -669,7 +609,7 @@ func _in_room() -> void:
 	_everyone_aboard()
 	rain.visible = false
 	wren.visible = true
-	wren.position = ROOM + Vector3(0, 0, 0.55)
+	wren.position = ROOM + Vector3(0, STOOL, 0.55)
 	wren.rotation.y = 0.0
 	wren.gaze = null
 	wren.nod = 0.0
@@ -690,8 +630,8 @@ func _snor_arm(l: float, r: float) -> void:
 	a[1].rotation.x = r
 
 
-func _kneel(k: float) -> void:  # down on his knees: his eyes come level with a child's
-	snorlax.position.y = -0.50 * k
+func _kneel(k: float) -> void:  # down on his knees: his eyes come level with Wren's
+	snorlax.position.y = -0.32 * k
 	snorlax.rotation.x = -0.10 * k
 
 
@@ -703,7 +643,7 @@ func _ease(t: float, from: float, secs: float) -> float:
 
 func _first() -> Array:
 	var out: Array = []
-	out.append({"n": 1, "secs": 5.2, "a": [Vector3(1.75, 1.42, -4.55), Vector3(2.39, 1.30, -6.0)], "b": [Vector3(1.70, 1.40, -4.45), Vector3(2.46, 1.84, -6.0)], "fov": [10.5, 38.0], "dark": [1.4, 0.0],
+	out.append({"n": 1, "secs": 5.2, "a": [Vector3(1.75, 1.30, -4.55), Vector3(2.25, 1.15, -6.0)], "b": [Vector3(1.70, 1.40, -4.45), Vector3(2.46, 1.84, -6.0)], "fov": [10.5, 38.0], "dark": [1.4, 0.0],
 		"see": [rope],
 		"start": func():
 			_hide_all()
@@ -735,7 +675,7 @@ func _first() -> Array:
 			rain.visible = false
 			steps_want = 0.16,
 		"cues": [[1.8, "harbour_bell", -15.0]]})
-	out.append({"n": 4, "secs": 7.0, "hand": 1.6, "fov": [40.0, 30.0], "on": sisters[0], "a": [Vector3(0.35, 1.05, -2.3), Vector3(0.28, 1.12, 0)], "b": [Vector3(0.45, 0.80, -1.55), Vector3(0.27, 0.56, 0)],
+	out.append({"n": 4, "secs": 7.0, "hand": 1.6, "fov": [40.0, 30.0], "on": sisters[0], "a": [Vector3(0.33, 0.86, -2.0), Vector3(0.23, 0.80, 0)], "b": [Vector3(0.40, 0.58, -1.30), Vector3(0.22, 0.36, 0)],
 		"see": [sisters[0], sisters[1]],
 		"start": func():
 			_hide_all()
@@ -747,11 +687,11 @@ func _first() -> Array:
 				p.set_meta("x", x + (1.15 if x > 0.0 else -1.15) * (1.0 - absf(x) / 3.4))
 			for k in 2:
 				sisters[k].visible = true
-				_stand(sisters[k], 0.56 * k - 0.28, 30.0, 0.0)
+				_stand(sisters[k], 0.46 * k - 0.23, 30.0, 0.0)
 				sisters[k].reach = [0.0, 0.30] if k == 0 else [0.30, 0.0],
 		"act": func(t, _u):
 			for k in 2:
-				_walk_to(sisters[k], 0.56 * k - 0.28, 30.0 - t * 0.85)
+				_walk_to(sisters[k], 0.46 * k - 0.23, 30.0 - t * 0.85)
 				(sisters[k].arms[1 - k] as Node3D).rotation.z = (0.34 if k == 0 else -0.34)
 				sisters[k].gaze = sisters[1 - k] if t > 1.2 + k * 0.7 and t < 3.4 else null
 			_crowd_goes(t),
@@ -854,7 +794,7 @@ func _takes_the_bag(t: float) -> void:
 func _second() -> Array:
 	var out: Array = []
 	var spot := Vector3(-1.05, 0, 2.45)  # beside the boy: where Wren should be standing
-	out.append({"n": 8, "secs": 6.6, "on": ferry, "a": [Vector3(0.9, 1.35, 3.9), Vector3(-1.5, 0.98, 1.9)], "b": [Vector3(0.55, 1.30, 3.7), Vector3(-1.45, 0.98, 1.95)], "fov": [38.0, 32.0], "hand": 0.8, "dark": [0.5, 0.0],
+	out.append({"n": 8, "secs": 6.6, "on": ferry, "a": [Vector3(0.9, 1.15, 3.9), Vector3(-1.5, 0.78, 1.9)], "b": [Vector3(0.55, 1.08, 3.7), Vector3(-1.45, 0.78, 1.95)], "fov": [38.0, 32.0], "hand": 0.8, "dark": [0.5, 0.0],
 		"see": [tilda, boy],
 		"start": func():
 			_everyone_aboard()
@@ -862,24 +802,25 @@ func _second() -> Array:
 		"act": func(t, _u):
 			var on_boy: bool = (t > 0.7 and t < 1.7) or (t > 3.9 and t < 4.9)
 			var on_gap: bool = (t >= 1.7 and t < 3.4) or t >= 4.9
-			tilda.gaze = boy if on_boy else ((ferry.global_transform * (spot + Vector3(0, 0.75, 0))) if on_gap else null)
+			tilda.gaze = boy if on_boy else ((ferry.global_transform * (spot + Vector3(0, 0.5, 0))) if on_gap else null)
 			tilda.rotation.y = lerp_angle(tilda.rotation.y, PI * 0.78 if on_boy else (PI * 1.14 if on_gap else PI * 0.9), 0.12)
 			tilda.reach = [0.0, 0.95 if on_boy or on_gap else 0.0]
 			if t > 5.6:
 				tilda.reach = [0.0, 0.0]})
-	out.append({"n": 9, "secs": 3.8, "a": [Vector3(-0.35, 0.86, -5.25), Vector3(-1.26, 0.72, -6.6)], "b": [Vector3(-0.45, 0.74, -5.45), Vector3(-1.26, 0.62, -6.6)], "fov": 27.0,
+	out.append({"n": 9, "secs": 3.8, "a": [Vector3(-0.35, 0.80, -4.95), Vector3(-1.22, 0.56, -6.3)], "b": [Vector3(-0.45, 0.66, -5.10), Vector3(-1.22, 0.44, -6.3)], "fov": 27.0,
 		"see": [coat],
 		"start": func():
 			_everyone_aboard()
 			tilda.rotation.y = PI * 1.1
-			tilda.gaze = ferry.global_transform * (spot + Vector3(0, 0.5, 0))
+			tilda.gaze = ferry.global_transform * (spot + Vector3(0, 0.3, 0))
 			engine_want = 1.0
+			tilda.reach = [0.95, 0.0]
 			coat.visible = true,
 		"act": func(t, _u):
 			engine_want = 1.0 - _ease(t, 0.2, 2.2)
-			coat.position = tilda.hand(0) + Vector3(0, -0.20, 0)
+			coat.position = tilda.hand(0) + Vector3(0, -0.17, 0)
 			coat.rotation = Vector3(0, tilda.rotation.y + 0.25, 0.05 * sin(t * 1.4))})
-	out.append({"n": 10, "secs": 5.4, "a": [Vector3(-0.55, 1.62, -8.1), Vector3(-0.1, 6.2, 30)], "b": [Vector3(-0.50, 1.66, -7.9), Vector3(0.0, 9.6, 55)], "fov": [44.0, 17.0],
+	out.append({"n": 10, "secs": 5.4, "a": [Vector3(-0.55, 1.30, -8.1), Vector3(-0.1, 6.0, 30)], "b": [Vector3(-0.50, 1.36, -7.9), Vector3(0.0, 9.6, 55)], "fov": [44.0, 17.0],
 		"see": [wren_pane],
 		"start": func():
 			_everyone_aboard()
@@ -889,13 +830,13 @@ func _second() -> Array:
 			tilda.rotation.y = PI
 			tilda.gaze = wren_pane,
 		"say": [[2.9, "TILDA", "Wren.", 1.9]]})
-	out.append({"n": 11, "secs": 6.4, "a": [Vector3(2.35, 1.42, -2.1), Vector3(0.95, 1.38, -8.0)], "b": [Vector3(2.75, 1.30, -2.1), Vector3(1.05, 0.88, -6.0)], "fov": [30.0, 38.0],
+	out.append({"n": 11, "secs": 6.4, "a": [Vector3(2.35, 1.35, -2.1), Vector3(0.95, 1.24, -8.0)], "b": [Vector3(2.75, 1.25, -2.1), Vector3(1.05, 0.80, -6.0)], "fov": [30.0, 38.0],
 		"see": [marrow],
 		"start": func():
 			_everyone_aboard()
 			mooring.visible = false
 			for p in aboard:
-				p.visible = p.position.x < -0.6
+				p.visible = p.position.x < 0.2
 			tilda.position = Vector3(0.15, 0, 2.2)
 			tilda.rotation.y = -PI * 0.5
 			tilda.gaze = marrow
@@ -962,7 +903,7 @@ func _second() -> Array:
 			_down_the_steps(0.0),
 		"act": func(t, _u): _down_the_steps(t),
 		"cues": [[0.8, "war_drum", -24.0], [2.6, "war_drum", -23.0], [4.4, "war_drum", -22.0], [6.2, "war_drum", -20.0], [8.0, "war_drum", -18.0]]})
-	out.append({"n": 16, "secs": 11.0, "on": ferry, "a": [Vector3(-1.05, 1.28, 1.15), Vector3(0.10, 0.92, 5.2)], "b": [Vector3(-1.25, 1.42, 0.75), Vector3(0.05, 1.0, 5.2)], "fov": [42.0, 27.0], "dark": [0.0, 1.5],
+	out.append({"n": 16, "secs": 11.0, "on": ferry, "a": [Vector3(-1.05, 1.05, 1.35), Vector3(0.10, 0.88, 5.2)], "b": [Vector3(-1.25, 1.22, 0.80), Vector3(0.05, 0.72, 5.2)], "fov": [42.0, 27.0], "dark": [0.0, 1.5],
 		"see": [wren, snorlax, lantern],
 		"start": func():
 			_everyone_aboard()
@@ -1004,7 +945,7 @@ func _down_the_steps(t: float) -> void:
 	var z := 26.5 - t * 1.15
 	_walk_to(snorlax, 0.55, z)
 	snorlax.rotation = Vector3.ZERO
-	_walk_to(wren, -0.34, z - 0.18)
+	_walk_to(wren, -0.26, z - 0.18)
 	wren.rotation.y = 0.0
 	wren.gaze = null
 	wren.reach = [0.0, 0.55]  # holding on to his other paw
@@ -1161,11 +1102,13 @@ func _watch() -> void:
 					_wrong("shot %d: %s is out of the picture" % [s["n"], n])
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
+			if part == 0.5:  # what it costs to draw; the phone's limit is 350 calls and 600k triangles
+				print("COST shot %02d: %d calls, %d k triangles" % [s["n"], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 			get_viewport().get_texture().get_image().save_jpg("%s/ferry_%s.jpg" % [shots_to, id])
 
 
 func _middle(n: Node3D) -> Vector3:
-	if n is Soul:
+	if n is Citizen10:
 		return n.global_position + Vector3(0, n.tall * 0.8, 0)
 	return n.global_position + (Vector3(0, 0.7, 0) if n == sheepy else (Vector3(0, 1.15, 0) if n == snorlax else Vector3.ZERO))
 
