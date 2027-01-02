@@ -47,3 +47,9 @@ other people's characters only get the plain shared parts.
 
 Look at the result: `Godot --path game res://tools/toy_lineup.tscn -- /tmp/toys.png` (put `props` or `folk` in the
 picture's name for those).
+
+**Fine furniture (Horrd).** Six pieces in Glenwood castle come from Horrd's own CC0 library (horrd.com), not from us: tiered chandelier
+(`universal-home-836`), crystal chandelier (`-838`), tufted chaise (`-578`), secretary desk (`-534`), hourglass (`-873`) and wingback (`-505`).
+The originals (71 MB, 620,000 triangles) aren't kept here. Download them again from their pages, name them as in `PIECES`, and run
+`Godot --headless --path game -s res://tools/make_fine.gd -- <folder>` to remake `game/models/parts/fine/`. `fine.gd` holds their one shared material;
+`tools/fine_look.tscn` photographs each of them.
