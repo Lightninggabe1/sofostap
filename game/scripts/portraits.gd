@@ -25,8 +25,6 @@ static func make(kit: Dictionary) -> Node3D:
 			mdl = preload("res://scripts/pip.gd").build()
 		"reindeer":
 			mdl = preload("res://scripts/reindeer.gd").build()
-		"snorlax":
-			mdl = preload("res://scripts/snorlax.gd").build()
 		"scan":
 			mdl = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:

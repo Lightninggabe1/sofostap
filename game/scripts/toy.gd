@@ -143,7 +143,7 @@ const KITS := {
 		"ult": {"name": "CARROT RAIN", "dur": 1.8, "anim": "raise", "fx": [{"t": "barrage", "at": 0.1, "count": 12, "interval": 0.12, "dmg": 18.0, "stagger": 20.0, "speed": 9.0, "lob": true, "radius": 1.4, "color": CARROT, "size": 0.09}]},
 	},
 	"snorlax": {
-		"name": "SNORLAX", "el": "dust", "hp": 200.0, "speed": 3.6, "scale": 1.85, "model": "snorlax",
+		"name": "SNORLAX", "el": "dust", "hp": 200.0, "speed": 3.6, "scale": 1.85, "model": "simple",
 		"spec": {"col": Color(0.15, 0.32, 0.38), "head": Color(0.15, 0.32, 0.38), "belly": Color(0.93, 0.88, 0.74), "body": Vector3(0.3, 0.28, 0.26), "head_r": 0.17, "ears": "pointy"},
 		"light": L_HEAVY, "heavy": H_SLAM,
 		"abilities": [
@@ -550,14 +550,12 @@ func _ready() -> void:
 			model = preload("res://scripts/pip.gd").build()
 		"reindeer":
 			model = preload("res://scripts/reindeer.gd").build()
-		"snorlax":
-			model = preload("res://scripts/snorlax.gd").build()
 		"scan":
 			model = ToyModel.make_scanned(kit["scan"], kit["height"], kit.get("scan_yaw", 0.0), kit.get("props", []), kit.get("fabric", "fleece"))
 		_:
 			model = Plush.make_rabbit(kit.get("fur", Color(0.74, 0.62, 0.48)))
 	model.scale = Vector3.ONE * kit["scale"]
-	if FX.lite and not kit["model"] in ["lambkin", "bruin", "pip", "reindeer", "snorlax", "scan"]:
+	if FX.lite and not kit["model"] in ["lambkin", "bruin", "pip", "reindeer", "scan"]:
 		Plush.weld(model)
 	add_child(model)
 	pivot = model.get_meta("pivot")
