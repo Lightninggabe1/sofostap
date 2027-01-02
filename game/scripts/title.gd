@@ -6,7 +6,7 @@ extends Node3D
 const DayScript := preload("res://scripts/daylight.gd")
 const STORY := [["mission", "chapter1", "1", "Minnashore", "The powder bank"], ["chapter2", "chapter2", "2", "Quincer", "The siege"], ["chapter3", "chapter3", "3", "Balaria", "Over the mountains"],
 	["chapter4", "chapter4", "4", "Glenwood", "The palace"], ["chapter5", "chapter5", "5", "Powder Ball", "The heist"], ["chapter6", "chapter6", "6", "Green Storm", "The storm at home"], ["chapter7", "chapter7", "7", "Orlov Forest", "Into the dark"]]
-const PLAY := [["glenwood", "Free roam", "Glenwood in peacetime: jobs, potions, your own room"], ["quincer", "Free roam: Quincer", "A castle, a town and two camps nobody told to go home"], ["balaria", "Free roam: Balaria", "Boardwalks, a beach and the best fishing anywhere"], ["orlov", "Free roam: Orlov Forest", "The hardest place there is. Rare plants grow there"], ["battle", "Glenwood Fields", "Command a whole battle"], ["shore", "Seh'b Shore", "Sandbox: spawn soldiers, try every toy"],
+const PLAY := [["glenwood", "Free roam", "Glenwood in peacetime: jobs, potions, your own room"], ["quincer", "Free roam: Quincer", "A castle, a town and two camps nobody told to go home"], ["balaria", "Free roam: Balaria", "Boardwalks, a beach and the best fishing anywhere"], ["orlov", "Free roam: Orlov Forest", "The hardest place there is. Rare plants grow there"], ["storm10", "Call the Storm", "Chapter 10's lightning: bring the storm down on the fleet"], ["ferry10", "The Last Ferry", "Chapter 10: ten minutes to empty the docks"], ["battle", "Glenwood Fields", "Command a whole battle"], ["shore", "Seh'b Shore", "Sandbox: spawn soldiers, try every toy"],
 	["minnashore", "Bank courtyard", "Waves of soldiers"], ["worldmap", "World map", "The war table"], ["moonlitmap", "Moonlit map", "The kingdom from above"]]
 const SEATS := [["ellen", Vector3(-0.95, 0.0, -1.75), 0.32], ["william", Vector3(0.75, 0, -1.9), -0.25], ["sheepy", Vector3(2.2, 0, -0.55), -1.05], ["hedwig", Vector3(-2.35, 0, -0.85), 1.15], ["haneda", Vector3(3.5, 0, -1.9), -0.95], ["bruno", Vector3(-3.25, 0, -2.3), 0.7]]
 
@@ -383,7 +383,8 @@ class TitleUI extends Control:
 			var w := 410 * u
 			for i in list.size():
 				var many := list.size() > 8  # a fifth row has to clear the Back button
-				var r := Rect2(x + (i % 2) * (w + 18 * u), ((116 if many else 132) + (i / 2) * (97 if many else 104)) * u, w, (86 if many else 90) * u)
+				var tall: float = 90.0 if not many else (86.0 if list.size() <= 10 else 72.0)  # and a sixth
+				var r := Rect2(x + (i % 2) * (w + 18 * u), ((116 if many else 132) + (i / 2) * (tall + (14 if not many else (11 if list.size() <= 10 else 8)))) * u, w, tall * u)
 				if story:
 					var s: Array = list[i]
 					_button(r, "%s  %s" % [s[2], s[3]], s[4], "go:" + s[0])

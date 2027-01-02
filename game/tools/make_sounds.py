@@ -650,11 +650,37 @@ def make_rain():
     save("amb_rain", crossfade_loop(mix(bed, drops * 0.5)), 0.36, loop=True)
 
 
+def make_ferry():
+    """Chapter 10's Last Ferry, rough: the harbour bell, the engine, and the sounds people and a giant make on wet stone."""
+    d = 4.5
+    toll = sum(a * sine(f, d) * env(d, 0.002, curve=c) for f, a, c in
+               [(196, .5, 3), (392, 1.0, 4), (470, .55, 5), (588, .4, 6), (784, .35, 7), (1180, .18, 10), (1645, .1, 14)])
+    save("harbour_bell", reverb(mix(toll, at(hp(noise(.03), 1800) * env(.03, .0005, curve=8) * .5, 0, d)), .35, .12)[:int(SR * d)], .8)
+    secs = 4.0
+    beat = np.clip(sine(8.0, secs), 0, 1) ** 3
+    hum = .6 * sine(41, secs) + .4 * sine(82, secs) + .25 * sine(123.25, secs)
+    save("ferry_engine", crossfade_loop(mix(hum * (.45 + .55 * beat), lp(noise(secs), 260) * beat * .9)), .6, loop=True)
+    save("giant_step", reverb(mix(thump(.45, 78, 30), lp(noise(.45), 300) * env(.45, .004, curve=7) * .6), .3, .09), .9)
+    for name, hz, n in [("steps_crowd", 1500, 46)]:
+        secs = 5.0
+        x = np.zeros(int(SR * secs))
+        for k in range(n):
+            x += at(bp(noise(.07), 250, hz) * env(.07, .002, curve=7) * rng.uniform(.25, 1), rng.uniform(0, secs - .1), secs)
+        save(name, crossfade_loop(reverb(x, .2, .07)[:int(SR * secs)]), .45, loop=True)
+    creak = bp(noise(.55), 500, 1500) * (np.clip(sine(np.linspace(38, 22, int(SR * .55)), .55), 0, 1) ** 4) * env(.55, .05, curve=2)
+    clank = sum(a * sine(f, .5) * env(.5, .001, curve=9) for f, a in [(612, 1), (987, .6), (1730, .35)])
+    save("rope_iron", mix(creak * 1.3, at(clank * .5, .42, .95)), .7)
+    save("shutter", mix(thump(.16, 210, 110) * .8, hp(noise(.05), 1200) * env(.05, .001, curve=8) * .5), .5)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "storm":
         make_storm()  # only Chapter 6's new sounds; leaves every other file alone
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "ferry":
+        make_ferry()
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "rain":
         make_rain()
@@ -680,4 +706,5 @@ if __name__ == "__main__":
     make_dragon()
     make_arsenal()
     make_casework()
+    make_ferry()
     print("wrote", len([f for f in os.listdir(OUT) if f.endswith(".wav")]), "sounds to", os.path.abspath(OUT))
