@@ -193,10 +193,116 @@ def crane():
 def seawall():
     """The long sea wall, curving out to a white lighthouse. Its lamp is out: that is why the boats need Wren's."""
     M = M_("seawall"); P = np.stack([smooth(np.linspace(0, 1, 26), [0, .3, .65, 1], [-28, -41, -49, -44]), np.linspace(-3, -125, 26)], 1); d = np.gradient(P, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]; n = np.stack([-d[:, 1], d[:, 0]], 1); prof = [(-3.4, -4), (-2.6, .9), (-1.7, .95), (-1.65, 2.1), (-1.0, 2.1), (-.95, .9), (2.4, .85), (3.2, -4)]
-    M.grid([[(p[0] + m[0] * a, y, p[1] + m[1] * a) for p, m in zip(P, n)] for a, y in prof], lambda r, c: SETTS if r == 5 else (STONE_ if r in (1, 3) else GRANITE), True, 20); c = (-44, .8, -127); w_ = mat("c9cac6", REND, .7)
+    M.grid([[(p[0] + m[0] * a, y, p[1] + m[1] * a) for p, m in zip(P, n)] for a, y in prof], lambda r, c: SETTS if r == 5 else (STONE_ if r in (1, 3) else GRANITE), True, 20); return M
+def beacon():
+    """The lighthouse as it is seen from the quay, far off."""
+    M = M_("beacon"); c = (-44, .8, -127); w_ = mat("c9cac6", REND, .7)
     M.lathe([(5.2, -5), (5.0, 0), (4.6, .3), (3.0, .3)][::-1], GRANITE, c, 22); M.lathe([(2.6, .2), (2.5, 2), (2.1, 9), (1.8, 15), (1.78, 15.4), (2.2, 15.9), (2.6, 16.0), (2.6, 16.2), (1.4, 16.2)][::-1], w_, c, 24); M.lathe([(1.25, 16.2), (1.25, 17.0)][::-1], w_, c, 14); M.lathe([(1.2, 17.0), (1.2, 18.8)][::-1], lit("20242a", 3), c, 12); M.lathe([(1.45, 18.8), (1.4, 18.95), (.8, 19.8), (.18, 20.1), (.14, 20.6), (.001, 20.9)][::-1], mat("23282d", STEEL, .5, .5), c, 14)
     for i in range(12): a = i * pi / 6; M.tube([(c[0] + 2.5 * np.cos(a), c[1] + 16.2, c[2] + 2.5 * np.sin(a)), (c[0] + 2.5 * np.cos(a), c[1] + 17.2, c[2] + 2.5 * np.sin(a))], .035, IRON, 4); M.box((c[0] + 1.22 * np.cos(a), c[1] + 17.9, c[2] + 1.22 * np.sin(a)), (.07, 1.8, .07), IRON)
     a = np.linspace(0, 2 * pi, 19); M.tube(np.stack([c[0] + 2.5 * np.cos(a), 0 * a + c[1] + 17.2, c[2] + 2.5 * np.sin(a)], 1), .035, IRON, 4); return M
+def headland():
+    """The land the town stands in front of, for when it is seen from out at sea: two dark arms of moor ending in cliffs, and a hill behind."""
+    import scipy.ndimage as nd; M = M_("headland"); q = np.random.default_rng(8); x, z = np.linspace(-210, 210, 85), np.linspace(-14, 190, 42); X, Z = np.meshgrid(x, z); n = nd.gaussian_filter(q.normal(size=X.shape), 2.2); n /= np.abs(n).max(); f = nd.gaussian_filter(q.normal(size=X.shape), .8); f /= np.abs(f).max(); sm = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
+    shore = -6 + 34 * sm((np.abs(X) - 70) / 130) + 9 * n; cliff = sm((Z - shore) / 9) * sm((np.abs(X) - 31) / 9); back = sm((Z - 66) / 16); H = -5 + np.maximum(cliff, back) * (13 + 5 * n + 1.3 * f) + 17 * sm((Z - 66) / 90) * (1 + .5 * n); H = np.where((np.abs(X) < 46) & (Z < 66), np.minimum(H, -3 + .1 * Z), H)
+    G = np.stack([X, H, Z], 2); st = np.gradient(H, z, axis=0) ** 2 + np.gradient(H, x, axis=1) ** 2; tone = q.uniform(.75, 1.2, X.shape); M.grid(G, lambda a, b: shade(GRANITE, .55 * tone[a, b]) if st[a, b] > .45 or H[a, b] < 1.5 else shade(mat("39402c", CLOTH, .95), tone[a, b]), True, 40); return M
+def rock(M, c, r, q, m=GRANITE):
+    """A boulder: a ball pushed about by a few flat cuts."""
+    import trimesh; b = trimesh.creation.icosphere(2, 1.); v = A(b.vertices); d = q.normal(size=(11, 3)); d /= np.linalg.norm(d, axis=1)[:, None]; k = q.uniform(.55, .95, 11); h = v @ d.T; v = v * np.min(np.where(h > 1e-3, k / np.maximum(h, 1e-3), 9), axis=1).clip(0, 1)[:, None]; M.tri(v * A(r) + A(c), b.faces, m, 24)
+def lighthouse():
+    """The great light at the end of the wall, close to: its gallery is 34 up, and somebody has to stand on it in a storm. Its middle is 4.9 behind the place he stands."""
+    M = M_("lighthouse"); q = np.random.default_rng(3); C = A([0, 0, 4.9]); w_ = mat("c9cac6", REND, .7); S = lambda p, m, n=40: M.lathe(p[::-1], m, C, n)
+    S([(13.5, -5), (12.2, -.4), (11.6, .9), (11.3, 1.0), (6.9, 1.05)], GRANITE); S([(7.1, 1.0), (7.0, 2.6), (6.85, 2.7)], STONE_)
+    R_ = lambda y: 4.75 + 2.1 * (1 - (y - 2.7) / 29.6) ** 1.7
+    for a, b, m in ((2.7, 13, w_), (13, 18.5, w_), (18.5, 32.3, w_)): S([(R_(y), y) for y in np.linspace(a, b, 7)], m)
+    for y in (13, 18.5, 30.6): S([(R_(y), y - .14), (R_(y) + .10, y - .10), (R_(y) + .10, y + .10), (R_(y), y + .14)], STONE_)
+    S([(4.75, 32.2), (5.2, 32.5), (5.35, 32.9), (7.35, 33.45), (7.62, 33.52), (7.70, 33.60), (7.70, 33.92), (7.62, 34.0)], STONE_, 64); S([(7.62, 34.0), (7.10, 34.0)], DARKG, 64); S([(7.10, 34.0), (2.1, 34.0)], GRANITE, 64)
+    for i in range(28):
+        t = i * 2 * pi / 28
+        with M.go(C, roty(t)): M.box((0, 32.95, -5.9), (.30, .62, 1.5), STONE_, .05, rotx(.24))
+    for i in range(44):
+        t = i * 2 * pi / 44; x, z = 7.42 * np.sin(t), 7.42 * np.cos(t); big = i % 4 == 0; M.tube([C + A([x, 34, z]), C + A([x, 34.55 + .06 * big, z])], .034 if big else .016, IRON, 6)
+        if big: M.lathe([(.001, 0), (.05, .03), (.06, .065), (.04, .11), (.001, .125)][::-1], IRON, C + A([x, 34.60, z]), 8); M.lathe([(.09, 0), (.08, .03), (.04, .05)][::-1], IRON, C + A([x, 34, z]), 8)
+    a = np.linspace(0, 2 * pi, 65)
+    for y, rr in ((34.55, .034), (34.28, .015), (34.10, .015)): M.tube(np.stack([7.42 * np.sin(a), 0 * a + y, 4.9 + 7.42 * np.cos(a)], 1), rr, IRON, 6)
+    # the lantern house. Its lamp is out
+    S([(2.1, 34), (2.1, 34.9), (2.22, 34.95), (2.22, 35.08), (2.0, 35.08)], w_, 32); S([(1.95, 35.05), (1.95, 37.9)], lit("20242a", 3), 24); S([(2.35, 37.85), (2.38, 38.05), (2.2, 38.15), (1.8, 38.9), (1.1, 39.5), (.45, 39.75), (.42, 40.0), (.55, 40.15), (.50, 40.5), (.12, 40.72), (.05, 40.8), (.02, 43.2), (.001, 43.3)], mat("2b3a3c", STEEL, .5, .5), 32)
+    for i in range(12):
+        t = i * pi / 6; x, z = np.sin(t), np.cos(t); M.tube([C + A([1.99 * x, 35.05, 1.99 * z]), C + A([1.99 * x, 37.9, 1.99 * z])], .035, IRON, 5); u = t + pi / 6; M.tube([C + A([1.98 * x, 36.45, 1.98 * z]), C + A([1.98 * np.sin(u), 36.45, 1.98 * np.cos(u)])], .024, IRON, 5)
+    for t, y in ((.5, 9), (2.3, 15.7), (4.1, 22), (5.9, 27), (3.2, 27), (1.3, 22)):  # slit windows up the stair
+        with M.go(C, roty(t)): rr = R_(y); M.box((0, y, -rr + .05), (.62, 1.5, .30), STONE_, .04); M.slab((0, y, -rr - .112), (.34, 1.15, .01), lit("20242a", 3)); M.box((0, y, -rr - .12), (.03, 1.15, .03), IRON); M.box((0, y - .78, -rr - .08), (.80, .12, .30), STONE_, .03)
+    with M.go(C, roty(pi)): M.box((0, 2.3, -6.95), (1.9, 2.9, .5), STONE_, .06); M.slab((0, 2.1, -7.21), (1.15, 2.1, .04), mat("27414a", WY, .5), .01)
+    for i in range(46): t = q.uniform(0, 2 * pi); rr = q.uniform(11.2, 15.5); k = q.uniform(.9, 2.3) * (1.15 - (rr - 11) * .08); rock(M, (rr * np.sin(t), q.uniform(-.9, .35) - (rr - 11) * .22, 4.9 + rr * np.cos(t)), k * q.uniform(.75, 1.2, 3) * A([1, .72, 1]), q, shade(GRANITE, q.uniform(.55, .85)))
+    return M
+def warship(hit=False):
+    """A Royalist ship of the line, close to: bow at -z. hit: the lightning has been down her main mast."""
+    M = M_("warship_hit" if hit else "warship"); q = np.random.default_rng(5); TAR = mat("232126", WZ, .5); RED = mat("7c1a1c", WZ, .5); GOLD = mat("b08a45", PLAIN, .32, .85); SP = mat("4a3626", WY, .6); SX = mat("4a3626", WX, .6); CL = mat("7e3029", CLOTH, .95); CHAR = mat("0d0b0b", CLOTH, .95); EM = lambda k: lit("ff5a18", 1, k)
+    z = np.r_[np.linspace(-7.9, 3.3, 20), np.linspace(3.5, 7.4, 7)]; w = 2.35 * np.sqrt(np.clip(1 - np.clip((-z - 1) / 6.95, 0, 1) ** 2.2, .004, 1)) * np.interp(z, [-8, 3, 7.4], [1, 1, .76]); up = .020 * z ** 2 + .85 * (z > 3.4) + .35 * np.clip((-z - 5) / 2, 0, 1)
+    hs = [1, .955, .95, .78, .73, .72, .62, .52, .42, .30, .16, .0, -.3]; prof = [(np.interp(h, [-.3, .2, .6, 1], [.62, .96, 1.03, 1.0]), h) for h in hs]; tone = q.uniform(.75, 1.25, 20); cols = lambda r, c: GOLD if r in (0, 4) else (shade(RED, tone[r]) if r in (2, 3) else shade(TAR, tone[r]))
+    Y = lambda h, u: np.where(h > 0, h * (2.95 + u), h * 4)
+    for s in (-1, 1): M.grid([[(s * k * a, y, b) for a, b, y in zip(w, z, Y(h, up))] for k, h in prof], cols, s < 0, 24)
+    f = [[(s * w[0] * k * 1.01, float(Y(h, up[0])), -7.9) for s in (-1, 1)] for k, h in prof]; M.grid(f, TAR, False); M.grid(f, TAR, True); M.tube([(0, 3.5, -7.9), (0, 1.6, -7.98), (0, -1.1, -7.9)], .20, shade(TAR, 1.2), 8)
+    for s in (-1, 1): M.grid([[(s * (a - .12) * (a > .2), y, b) for a, b, y in zip(w, z, Y(1, up) - d)] for d in (0, .75)], shade(TAR, 1.5), s > 0); M.grid([[(s * max(a - o, 0), y + .03, b) for a, b, y in zip(w, z, Y(1, up))] for o in (-.06, .16)], SX, s < 0)
+    e = [(s * w[-1] * k, Y(h, up[-1]), 7.4) for s in (1, -1) for k, h in prof]; n = len(prof); M.tri(e, [f for i in range(n - 1) for f in ([i, i + 1, n + i], [i + 1, n + i + 1, n + i])] + [f for i in range(n - 1) for f in ([i, n + i, i + 1], [i + 1, n + i, n + i + 1])], RED)
+    zs = np.linspace(-2.2, 2.2, 17)
+    for lo, hi, dy in ((-7.6, 3.4, 2.25), (3.4, 7.35, 3.25)):  # decks
+        k = (z >= lo - .2) & (z <= hi + .1); M.grid([[(s * a * .97, dy - .012 + .020 * b * b * (dy < 3), b) for a, b in zip(w[k], z[k])] for s in (-1, 1)], mat('1c1712', WZ, .7), False)
+        for xa, xb in zip(zs, zs[1:]):
+            m_ = max(abs(xa), abs(xb)); ok = np.linspace(lo, hi, 60); ok = ok[np.interp(ok, z, w) > m_ + .05]
+            if len(ok) < 3 or ok[-1] - ok[0] < .8: continue
+            cut = np.r_[ok[0], np.sort(q.uniform(ok[0] + .3, ok[-1] - .3, 2)), ok[-1]]
+            for a, b in zip(cut, cut[1:]): f_ = lambda t: dy + .020 * t * t * (dy < 3); m = shade(mat("77664f", WZ, .55), q.uniform(.6, 1.1) * (.35 if hit and abs((a + b) / 2) < 3 else 1)); quad(M, (xb - .008, f_(a), a), (xa + .008, f_(a), a), (xa + .008, f_(b), b), (xb - .008, f_(b), b), m)
+    M.slab((0, 2.95, 3.4), (4.3, 1.5, .10), shade(TAR, 1.4)); [M.slab((x, 2.95, 3.33), (.5, .55, .03), lit("ffb264", 0, .9)) for x in (-1.35, 1.35)]; M.slab((0, 2.85, 3.33), (.7, 1.1, .04), RED)
+    with M.go((0, 0, 7.43), roty(pi)):
+        for i in range(4): x = -1.05 + .7 * i; inside(M, x - .22, x + .22, 2.45, 3.05, -.01, 0, 1., i); [M.box((x + o, 2.75, -.03), (.05, .66, .05), GOLD, .01) for o in (-.24, 0, .24)]; M.box((x, 2.75, -.03), (.48, .04, .05), GOLD, .01)
+    M.box((0, 2.30, 7.47), (3.2, .10, .08), GOLD, .02); M.box((0, 3.22, 7.47), (3.2, .10, .08), GOLD, .02)
+    for x in (-1.25, 1.25): M.tube([(x, 4.5, 7.2), (x, 5.25, 7.4)], .05, IRON, 6); M.lathe([(.001, 0), (.14, .03), (.18, .12), (.16, .42), (.08, .52), (.001, .58)][::-1], lit("ffc070", 0, 1.8), (x, 5.25, 7.4), 10); M.lathe([(.18, .44), (.05, .66), (.001, .70)][::-1], GOLD, (x, 5.25, 7.4), 10)
+    for s in (-1, 1):  # gun ports, their lids up
+        for zz in (-4.4, -2.5, -.6, 1.3, 3.2, 5.1):
+            a, u = np.interp(zz, z, w), np.interp(zz, z, up); y = float(Y(.40, u))
+            with M.go((s * (a * 1.005), y, zz), roty(-s * pi / 2)): M.slab((0, 0, 0), (.52, .46, .06), mat("050505", PLAIN, .9)); M.slab((0, .36, -.18), (.56, .05, .40), RED, .01); M.lathe([(.001, 0), (.09, .02), (.09, .40), (.12, .46), (.06, .46)], IRON, (0, 0, 0), 9, "z") if 0 else M.tube([(0, 0, .1), (0, 0, -.42)], .095, IRON, 8)
+        M.tube([(s * .95, 2.6, -6.7), (s * 1.25, 1.1, -6.9)], .03, IRON, 4); M.box((s * 1.27, .9, -6.9), (.08, .9, .08), IRON); M.box((s * 1.27, .5, -6.9), (.08, .10, .7), IRON, .02)
+    M.tube([(0, 3.3, -6.6), (0, 5.0, -10.6), (0, 5.7, -12.4)], [.19, .12, .05], SP, 8); M.box((0, 2.42, -2.2), (1.3, .24, 1.3), shade(TAR, 1.3), .03); [M.slab((0, 2.56, -2.75 + .22 * i), (1.1, .03, .06), shade(SX, .7)) for i in range(6)]
+    M.lathe([(.001, .75), (.34, .72), (.36, .62), (.20, .55), (.18, .2), (.30, .05), (.30, 0)], SP, (0, 2.3, -5.4), 12)
+    with M.go((.0, 2.62, 1.95)): g = [[(k * .62 * np.sin(t), .42 - .42 * np.cos(t * .98), v) for t in np.linspace(-1.45, 1.45, 7)] for v, k in ((-1.15, .15), (-.7, .8), (0, 1), (.7, .9), (1.05, .7))]; M.grid(g, shade(SX, 1.5), False); M.grid(g, shade(SX, 1.1), True)
+    def sail(at, R, a, b, wa, wb, torn, c=CL, seed=0):
+        """One square sail, bellied by the wind. torn: how much of it the fire has had."""
+        nx, ny = (18, 12) if torn else (12, 6); r_ = np.random.default_rng(seed); u, t = np.linspace(-1, 1, nx + 1), np.linspace(0, 1, ny + 1)
+        def pt(x, k): return (x * (wa + (wb - wa) * k), a + (b - a) * k + .5 * (1 - k) * x * x, -.1 - 1.05 * np.sin(pi * (k * .8 + .1)) * (1 - .6 * x * x))
+        with M.go(at, R):
+            M.tube([(-wb - .45, b + .1, 0), (0, b + .12, 0), (wb + .45, b + .1, 0)], [.05, .10, .05], SX, 6)
+            if not torn:
+                g = [[pt(x, k) for x in u] for k in t]; m = lambda r, k: shade(c, (.86 if k % 3 == 0 else 1) * (.6 + .5 * r / ny)); M.grid(g, m, False, 50); M.grid(g, m, True, 50); return
+            import scipy.ndimage as nd; F = nd.gaussian_filter(r_.random((ny + 1, nx + 1)), (1.5, .9)); F = (F - F.min()) / np.ptp(F) + .9 * (t[:, None] - .5); lim = np.quantile(F, torn); v, f, ms = [], [], []
+            for i in range(ny):  # every small triangle of cloth is cut along the line the fire reached
+                for k in range(nx):
+                    for tri in (((i, k), (i, k + 1), (i + 1, k)), ((i, k + 1), (i + 1, k + 1), (i + 1, k))):
+                        o = []
+                        for (r0, c0), (r1, c1) in zip(tri, tri[1:] + tri[:1]):
+                            e0, e1 = F[r0, c0] - lim, F[r1, c1] - lim
+                            if e0 > 0: o.append((c0, r0))
+                            if e0 * e1 < 0: h = e0 / (e0 - e1); o.append((c0 + (c1 - c0) * h, r0 + (r1 - r0) * h))
+                        if len(o) < 3: continue
+                        n0 = len(v); v += [pt(2 * x / nx - 1, y / ny) for x, y in o]; d = np.mean([F[q_] for q_ in tri]) - lim; m = EM(1.1) if d < .035 else CHAR if d < .14 else shade(c, .55); q_ = [[n0, n0 + j + 1, n0 + j + 2] for j in range(len(o) - 2)]; f += q_; ms += [m] * len(q_)
+            M.tri(v, f, ms, 50); M.tri(v, [x[::-1] for x in f], ms, 50)
+    for j, (mz, H) in enumerate(((-4.4, 13.0), (.3, 15.0), (4.8, 11.5))):
+        y0 = 2.2 if mz < 3 else 3.2; hh = H * A([.36, .62, .82, .95]); broken = hit and j == 1; I = np.eye(3)
+        if broken:
+            M.tube([(0, y0, mz), (.03, 6.2, mz)], [.25, .21], shade(SP, .35), 9); [M.tube([(.14 * np.cos(t), 6.0, mz + .14 * np.sin(t)), (.17 * np.cos(t) + .05, 6.0 + l, mz + .17 * np.sin(t))], [.07, .008], EM(1.3) if i % 2 else shade(SP, 1.9), 4) for i, (t, l) in enumerate(zip(np.linspace(0, 5.6, 8), q.uniform(.5, 1.5, 8)))]
+            R = rotz(-1.95) @ roty(.3); o = A([.5, 6.1, mz - .2]); D = o - R @ A([0, 6.2, 0])
+            with M.go(D, R): M.tube([(0, 6.3, 0), (0, H, 0)], [.20, .07], shade(SP, .5), 8)
+            for i in range(1, 3): sail(D, R, hh[i] + .25, hh[i + 1] - .25, 3.7 - .8 * i, 3.3 - .8 * i, .55, seed=40 + i)
+            sail((0, 0, mz), I, 3.9, 5.5, 3.5, 3.3, .62, seed=9); continue
+        M.tube([(0, y0, mz), (0, H * .5, mz), (0, H, mz)], [.25, .19, .06], SP, 9); [M.lathe([(.27 - .1 * k / H, 0), (.27 - .1 * k / H, .12)][::-1], IRON, (0, k, mz), 9) for k in (y0 + 1, H * .5)]; M.lathe([(.12, 0), (.75, .05), (.78, .14), (.10, .15)][::-1], SP, (0, H * .60, mz), 12); M.lathe([(.001, 0), (.10, .04), (.10, .10), (.001, .16)][::-1], GOLD, (0, H, mz), 8)
+        for i in range(3):
+            a, b = hh[i] + .25, hh[i + 1] - .25; wa, wb = (3.9 - .85 * i) * (.88 if j == 2 else 1), (3.5 - .85 * i) * (.88 if j == 2 else 1); sail((0, 0, mz), I, a, b, wa, wb, (.42 + .1 * i) if hit else 0, CL if i != 1 else shade(CL, 1.25), 10 * j + i)
+        for s in (-1, 1):
+            for k in (.35, .9, 1.45): M.tube([(s * .1, H * .60, mz), (s * np.interp(mz + k, z, w) * .98, float(Y(1, np.interp(mz + k, z, up))), mz + k)], .032, K_, 4)
+        f = np.linspace(0, 1, 9); g = [[(.1 + 2.3 * t, H - .15 - .34 * v * (1 - .6 * t) - .35 * t * t + .10 * np.sin(t * 9), mz + .22 * np.sin(t * 7)) for t in f] for v in (0, 1)]; [M.grid(g, mat("a01f22", CLOTH, .9), s) for s in (False, True)] if not hit else None
+    for a, b in (((0, 12.4, -4.4), (0, 5.6, -12.2)), ((0, 9.2, -4.4), (0, 5.0, -10.4)), ((0, 14.4, .3), (0, 8.2, -4.3)), ((0, 11, 4.8), (0, 7, .5))): (M.tube([a, b], .032, K_, 4) if not (hit and a[1] == 14.4) else None)
+    if not hit: j = [(0, 11.6, -4.9), (0, 4.9, -5.4), (0, 5.6, -11.6)]; M.tri(j, [[0, 1, 2], [0, 2, 1]], CL)
+    return M
+K_ = mat("17130f", PLAIN, .9)
+
 def ship():
     """One of the Royalists' black ships: three masts, square sails taken in by the storm."""
     M = M_("ship"); K = mat("0b0c10", PLAIN, .9); S = mat("101218", PLAIN, .95); z = np.linspace(-7.6, 7.4, 17); w = 2.3 * np.sqrt(np.clip(1 - np.clip((-z - 1) / 6.7, 0, 1) ** 2.2, .001, 1)) * np.interp(z, [-8, 4, 7.4], [1, 1, .72]); top = 2.6 + .022 * z ** 2 + .7 * (z > 4.2); g = [[(s * ww * k, yy, zz) for zz, ww, yy in zip(z, w, t)] for s, k, t in ((1, 1, top), (1, 1.05, top * .5), (1, .72, top * 0 - 1), (-1, .72, top * 0 - 1), (-1, 1.05, top * .5), (-1, 1, top), (1, 1, top))]
@@ -416,5 +522,5 @@ def room():
     a = np.linspace(0, 2 * pi, 29); [M.grid([[(r * .95 * np.cos(t) + .1, .006 + .002 * (i % 2), 2.1 + r * .62 * np.sin(t)) for t in a] for r in (r0, r0 + .145)], mat(c, CLOTH, .95), True) for i, (r0, c) in enumerate(((.001, "7a3a30"), (.15, "a08a60"), (.30, "44586a"), (.45, "a08a60"), (.60, "7a3a30"), (.75, "4c5a48")))]
     return M
 STOOL = .42
-ALL = [lambda k=k, u=u: house(k, u) for k in STYLES for u in (1, -1)] + [wren_house, wren_window, steps, hill, quay, bollard_, warehouse, crane, seawall, ship, ferry, bell, rope, mooring, gangway, gate, gatepost, lamppost, creels, boxes, stall, barrels, duffel, little_coat, lantern, flame, suitcase, kitchen, room]
+ALL = [lambda k=k, u=u: house(k, u) for k in STYLES for u in (1, -1)] + [wren_house, wren_window, steps, hill, quay, bollard_, warehouse, crane, seawall, beacon, headland, lighthouse, warship, lambda: warship(True), ship, ferry, bell, rope, mooring, gangway, gate, gatepost, lamppost, creels, boxes, stall, barrels, duffel, little_coat, lantern, flame, suitcase, kitchen, room]
 if __name__ == "__main__": write([f() for f in ALL])

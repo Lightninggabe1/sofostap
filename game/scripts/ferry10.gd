@@ -186,54 +186,16 @@ func _loop(id: String) -> AudioStreamPlayer:
 
 
 func _town() -> void:
-	Harbour10.stand(self, "steps")
-	Harbour10.stand(self, "hill")
-	for k in range(8, -1, -1):  # far to near, so the windows come out in the order they light
-		var z := 9.0 + k * 5.8
-		for s in [-1.0, 1.0]:
-			var kind: String = ["a", "b", "d", "c", "a", "d", "b", "c", "d"][(k + (4 if s > 0.0 else 0)) % 9]
-			# its door is uphill, so a house on the right is a mirrored one
-			var h := Harbour10.stand(self, "house_" + kind + ("r" if s > 0.0 else "l"), Vector3(s * 3.72, ground(z - 2.6), z), s * PI * 0.5)
-			for i in 3:
-				windows.append([h, z])
-			solid.append(AABB(Vector3(3.72 if s > 0.0 else -7.52, -1, z - 2.85), Vector3(3.8, 15, 5.7)))
-	var at := [[], [], [], []]  # the town on its terraces, looking at the sea
-	for t in 4:
-		for j in 6:
-			for s in [-1, 1]:
-				if (t * 5 + j * 3 + (1 if s > 0 else 0)) % 7 < 2:
-					continue
-				var turn := Basis(Vector3.UP, 0.06 * sin(t * 3.1 + j * 1.7 + s))
-				at[(t + j * 2 + (1 if s > 0 else 0)) % 4].append(Transform3D(turn, Vector3(s * (11.8 + 6.1 * j + 0.5 * sin(j * 2.3 + t)), 1.15 + 1.9 * t, 17.6 + 11.5 * t + 0.6 * sin(j * 4.0))))
-	for k in 4:
-		uphill.append(Harbour10.row(self, ["house_al", "house_br", "house_cl", "house_dr"][k], at[k]))
-	# Wren's house, at the head of the steps: its window looks down the whole street and out to sea
-	var y := ground(TOP_Z)
-	Harbour10.stand(self, "wren_house", Vector3(0, y, TOP_Z + 2.5))
-	wren_pane = Harbour10.stand(self, "wren_window", Vector3(0, y + 4.7, TOP_Z + 2.5))
-	solid.append(AABB(Vector3(-3.9, y, TOP_Z + 2.5), Vector3(7.8, 8, 5)))
+	var t := Harbour10.town(self, solid)
+	windows = t["windows"]
+	uphill = t["uphill"]
+	wren_pane = t["wren_pane"]
 	street_warm = _light(self, Vector3(0, ground(20) + 2.6, 20), 11.0, 1.1)
 
 
 func _quay() -> void:
-	Harbour10.stand(self, "quay")
-	for x in [-12.65, -22.7, 12.65, 22.7]:
-		Harbour10.stand(self, "warehouse", Vector3(x, 0, 5.5))
-		solid.append(AABB(Vector3(x - 5, -1, 5.5), Vector3(10, 10, 8)))
-	Harbour10.stand(self, "crane", Vector3(-15.5, 0, -0.15))
-	Harbour10.stand(self, "seawall", Vector3(0, -0.6, 0))
-	Harbour10.stand(self, "stall", Vector3(-7.4, 0, 2.9), 0.10)
-	Harbour10.stand(self, "stall", Vector3(8.2, 0, 2.7), -0.14)
-	Harbour10.stand(self, "fishboxes", Vector3(-5.1, 0, 2.5), 0.4)
-	Harbour10.stand(self, "fishboxes", Vector3(5.6, 0, 1.6), 2.2)
-	Harbour10.stand(self, "fishboxes", Vector3(-9.6, 0, 1.9), 1.3)
-	Harbour10.stand(self, "creels", Vector3(-6.6, 0, -2.2), 0.15)
-	Harbour10.stand(self, "creels", Vector3(5.4, 0, -2.3), -0.2)
-	Harbour10.stand(self, "drums", Vector3(-8.6, 0, 4.6), 0.3)
-	Harbour10.stand(self, "drums", Vector3(6.3, 0, 4.9), 1.9)
-	var car := Street.stand(self, "saloon", Color(0.10, 0.13, 0.16))
-	car.position = Vector3(-10.8, 0, 3.6)
-	car.rotation.y = 0.35
+	Harbour10.quayside(self, solid)
+	Harbour10.stand(self, "beacon", Vector3(0, -0.6, 0))
 	# the sea, and the black ships on it
 	var sea := MeshInstance3D.new()
 	var pm := PlaneMesh.new()

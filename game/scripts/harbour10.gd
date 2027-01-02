@@ -305,6 +305,70 @@ static func row(parent: Node3D, id: String, xfs: Array, material: Material = nul
 	return mi
 
 
+const STEP_L := 1.5
+const STEP_H := 0.22
+const TOP_Z := 60.0
+
+
+static func ground(z: float) -> float:
+	return 0.0 if z < 6.0 else (floorf((minf(z, TOP_Z) - 6.0) / STEP_L) + 1.0) * STEP_H
+
+
+## The steps, their houses and the town on its terraces. Gives back the windows, far to near, as [house, z], three to a house.
+static func town(parent: Node3D, solid: Array) -> Dictionary:
+	var windows: Array = []
+	var uphill: Array = []
+	stand(parent, "steps")
+	stand(parent, "hill")
+	for k in range(8, -1, -1):  # far to near, so the windows come out in the order they light
+		var z := 9.0 + k * 5.8
+		for s in [-1.0, 1.0]:
+			var kind: String = ["a", "b", "d", "c", "a", "d", "b", "c", "d"][(k + (4 if s > 0.0 else 0)) % 9]
+			# its door is uphill, so a house on the right is a mirrored one
+			var h := stand(parent, "house_" + kind + ("r" if s > 0.0 else "l"), Vector3(s * 3.72, ground(z - 2.6), z), s * PI * 0.5)
+			for i in 3:
+				windows.append([h, z])
+			solid.append(AABB(Vector3(3.72 if s > 0.0 else -7.52, -1, z - 2.85), Vector3(3.8, 15, 5.7)))
+	var at := [[], [], [], []]  # the town on its terraces, looking at the sea
+	for t in 4:
+		for j in 6:
+			for s in [-1, 1]:
+				if (t * 5 + j * 3 + (1 if s > 0 else 0)) % 7 < 2:
+					continue
+				var turn := Basis(Vector3.UP, 0.06 * sin(t * 3.1 + j * 1.7 + s))
+				at[(t + j * 2 + (1 if s > 0 else 0)) % 4].append(Transform3D(turn, Vector3(s * (11.8 + 6.1 * j + 0.5 * sin(j * 2.3 + t)), 1.15 + 1.9 * t, 17.6 + 11.5 * t + 0.6 * sin(j * 4.0))))
+	for k in 4:
+		uphill.append(row(parent, ["house_al", "house_br", "house_cl", "house_dr"][k], at[k]))
+	# Wren's house, at the head of the steps: its window looks down the whole street and out to sea
+	var y := ground(TOP_Z)
+	stand(parent, "wren_house", Vector3(0, y, TOP_Z + 2.5))
+	var wren_pane := stand(parent, "wren_window", Vector3(0, y + 4.7, TOP_Z + 2.5))
+	solid.append(AABB(Vector3(-3.9, y, TOP_Z + 2.5), Vector3(7.8, 8, 5)))
+	return {"windows": windows, "uphill": uphill, "wren_pane": wren_pane}
+
+
+## The quay with its warehouses, crane, sea wall and market.
+static func quayside(parent: Node3D, solid: Array) -> void:
+	stand(parent, "quay")
+	for x in [-12.65, -22.7, 12.65, 22.7]:
+		stand(parent, "warehouse", Vector3(x, 0, 5.5))
+		solid.append(AABB(Vector3(x - 5, -1, 5.5), Vector3(10, 10, 8)))
+	stand(parent, "crane", Vector3(-15.5, 0, -0.15))
+	stand(parent, "seawall", Vector3(0, -0.6, 0))
+	stand(parent, "stall", Vector3(-7.4, 0, 2.9), 0.10)
+	stand(parent, "stall", Vector3(8.2, 0, 2.7), -0.14)
+	stand(parent, "fishboxes", Vector3(-5.1, 0, 2.5), 0.4)
+	stand(parent, "fishboxes", Vector3(5.6, 0, 1.6), 2.2)
+	stand(parent, "fishboxes", Vector3(-9.6, 0, 1.9), 1.3)
+	stand(parent, "creels", Vector3(-6.6, 0, -2.2), 0.15)
+	stand(parent, "creels", Vector3(5.4, 0, -2.3), -0.2)
+	stand(parent, "drums", Vector3(-8.6, 0, 4.6), 0.3)
+	stand(parent, "drums", Vector3(6.3, 0, 4.9), 1.9)
+	var car := Street.stand(parent, "saloon", Color(0.10, 0.13, 0.16))
+	car.position = Vector3(-10.8, 0, 3.6)
+	car.rotation.y = 0.35
+
+
 static func noise() -> NoiseTexture2D:
 	var t := NoiseTexture2D.new()
 	var n := FastNoiseLite.new()
