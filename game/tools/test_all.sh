@@ -33,7 +33,7 @@ TESTS=(
   "orlov_games SOFO_LEVEL=orlov SOFO_CHTEST=$F SOFO_PART=d" "orlov_spots SOFO_LEVEL=orlov SOFO_SOLIDAUDIT=1"
   "orlov_extras SOFO_LEVEL=orlov SOFO_CHTEST=$F SOFO_PART=e"
   "roam_spots SOFO_LEVEL=glenwood SOFO_SOLIDAUDIT=1"
-  "storm_good SOFO_LEVEL=storm10 SOFO_STORMTEST=$F SOFO_BOT=good" "storm_clumsy SOFO_LEVEL=storm10 SOFO_STORMTEST=$F SOFO_BOT=clumsy" "storm_idle SOFO_LEVEL=storm10 SOFO_STORMTEST=$F SOFO_BOT=idle"
+  "storm_good SOFO_LEVEL=storm10 SOFO_STORMTEST=$F SOFO_BOT=good" "storm_clumsy SOFO_LEVEL=storm10 SOFO_STORMTEST=$F SOFO_BOT=clumsy" "storm_idle SOFO_LEVEL=storm10 SOFO_STORMTEST=$F SOFO_BOT=idle" "ferry SOFO_LEVEL=ferry10 SOFO_FILMTEST=$F"
   "dragon SOFO_LEVEL=shore SOFO_DRAGONTEST=$F"
 )
 for i in 1 2 3; do TESTS+=("moves$i SOFO_FXTEST=1 SOFO_SLICE=$i/3"); done

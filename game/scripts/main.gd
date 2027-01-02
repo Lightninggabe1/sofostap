@@ -145,8 +145,8 @@ func _ready() -> void:
 	if level == "title":
 		await _title()
 		return
-	if level == "storm10":  # Chapter 10's lightning, being tried out on its own
-		var storm = load("res://scripts/storm10.gd").new()
+	if level in ["storm10", "ferry10"]:  # Chapter 10's lightning and its citizens' scene, being tried out on their own
+		var storm = load("res://scripts/%s.gd" % level).new()
 		storm.main = self
 		add_child(storm)
 		storm.build()
