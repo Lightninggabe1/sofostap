@@ -92,11 +92,11 @@ const DOORS := [
 ]
 const SIZES := {"3": [3.0, 4.2], "5": [5.0, 5.2], "rail": [5.0, 5.2], "glass": [3.6, 6.0], "club": [3.0, 4.2]}  # wide, high
 
-const SOFT := ["chandelier", "pendant", "sconce2", "tablelamp", "drape_blue", "drape_cream", "drape_rust", "casing3", "casing5", "moonlamp", "bag"]
+const SOFT := ["chandelier", "crystal_chandelier", "tiered_chandelier", "hourglass", "pendant", "sconce2", "tablelamp", "drape_blue", "drape_cream", "drape_rust", "casing3", "casing5", "moonlamp", "bag"]
 ## Furniture is modelled a little small beside the toys, who stand 1.3 to 1.6 m tall: this much bigger, unless a line says otherwise.
 const ROOMY := {"sofa_blue": 1.45, "sofa_moss": 1.45, "sofa_rust": 1.45, "tub_cream": 1.45, "tub_rust": 1.45, "tub_rose": 1.45, "coffee": 1.5, "sidet": 1.35, "arclamp": 1.5, "tablelamp": 1.35,
 	"globe": 1.5, "gramophone": 1.5, "bust": 1.35, "bench2": 1.4, "palm": 1.45, "fern": 1.5, "desk2": 1.3, "hearth": 1.3, "piano": 1.35, "harp": 1.35, "sconce2": 1.5, "pendant": 1.5, "chandelier": 1.5,
-	"dchair_moss": 1.25, "dchair_blue": 1.25, "longtable": 1.2, "readtable": 1.25, "radio": 1.3, "lounger": 1.3, "hospbed": 1.3, "rattan": 1.35, "stool": 1.2, "cabinet": 1.3, "armplinth": 1.25, "easel": 1.3, "billiard": 1.15, "roundmap": 1.15, "lift": 1.15}
+	"dchair_moss": 1.25, "dchair_blue": 1.25, "longtable": 1.2, "readtable": 1.25, "radio": 1.3, "lounger": 1.3, "hospbed": 1.3, "rattan": 1.35, "stool": 1.2, "cabinet": 1.3, "armplinth": 1.25, "easel": 1.3, "chaise": 1.45, "wingback": 1.42, "secretary_desk": 1.4, "hourglass": 2.1, "crystal_chandelier": 4.4, "tiered_chandelier": 3.9, "billiard": 1.15, "roundmap": 1.15, "lift": 1.15}
 const SLIM := {"arclamp": 0.5, "palm": 0.9, "fern": 0.55, "column7": 1.1, "column15": 1.5}  # how wide the part you bump into is
 
 static var _meshes := {}
@@ -125,6 +125,8 @@ static func mesh(id: String) -> Mesh:
 		for mi in sc.find_children("*", "MeshInstance3D", true, false):
 			_meshes[str(mi.name)] = mi.mesh
 		sc.free()
+	if id in Fine.PIECES:
+		return Fine.mesh(id)
 	return _meshes[id] if _meshes.has(id) else Bank.mesh(id)
 
 
@@ -362,7 +364,7 @@ func _plant_pieces(n: Node3D) -> void:
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.name = (id + part).capitalize().replace(" ", "")
-			mi.material_override = ManorWalls.beam_material() if id == "beam" else (Bank.glass() if part != "" else Bank.material())
+			mi.material_override = ManorWalls.beam_material() if id == "beam" else _stuff(id, part != "")
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.set_meta("keep", true)
 			mi.set_meta("spots", list)
@@ -370,6 +372,12 @@ func _plant_pieces(n: Node3D) -> void:
 	todo = {}
 
 static var beam: ArrayMesh
+
+
+static func _stuff(id: String, pane: bool) -> Material:
+	if id in Fine.PIECES:
+		return Fine.glass() if pane else Fine.material()
+	return Bank.glass() if pane else Bank.material()
 
 
 func _begin(id: String) -> void:
@@ -526,7 +534,7 @@ func _moon() -> void:
 	two("palm", 12.4, -8.6)
 	two("sconce2", 13.72, -6.0, "W", 2.6)
 	two("sconce2", 13.72, 3.0, "W", 2.6)
-	two("chandelier", 9.0, 0, "S", 11.5, 0.8)
+	two("tiered_chandelier", 9.0, 0, "S", 11.5)
 	lamp(0, 0, 8.0, 2.6, 19.0, Color(0.96, 0.92, 0.80))
 	lamp(0, -7.0, 4.5, 1.2, 12.0)
 	life.folk("in:moon", "footman", at(-3.6, 51.3) - O, PI, life.STILL)
@@ -652,8 +660,8 @@ func _lounge() -> void:
 	p("sofa_rust", -8.8, 3.4, "S")
 	p("sofa_rust", -8.8, -3.4, "N")
 	p("coffee", -8.8, 0)
-	p("tub_cream", -5.0, 1.3, "W")
-	p("tub_cream", -5.0, -1.3, "W")
+	p("wingback", -5.0, 1.3, "W")
+	p("wingback", -5.0, -1.3, "W")
 	p("sidet", -11.4, 3.5)
 	p("tablelamp", -11.4, 3.5, "S", 0.71)
 	p("sidet", -11.4, -3.5)
@@ -676,9 +684,9 @@ func _lounge() -> void:
 	for q in [[-8.6, "painting_a"], [8.6, "painting_b"]]:
 		p(q[1], q[0], 9.74, "S", 3.9, 2.4)
 	# along the back wall: writing, records, something green
-	p("desk2", -8.6, 8.9, "S")
-	p("dchair_moss", -8.6, 7.6, "N")
-	p("tablelamp", -9.7, 8.9, "S", 0.92)
+	p("secretary_desk", -8.6, 9.2, "S")
+	p("dchair_moss", -8.6, 7.8, "N")
+	p("hourglass", -9.0, 9.35, "S", 1.54)
 	p("gramophone", 13.9, 8.2, "W")
 	p("globe", -3.2, 8.2, "S")
 	p("palm", 13.4, -8.2)
@@ -687,8 +695,8 @@ func _lounge() -> void:
 	p("bust", 10.0, 8.8, "S")
 	two("sconce2", 14.72, 6.0, "W", 2.6)
 	two("sconce2", 14.72, -6.0, "W", 2.6)
-	p("chandelier", -8.6, 0, "S", 7.5)
-	p("chandelier", 8.0, 0.4, "S", 7.5)
+	p("tiered_chandelier", -8.6, 0, "S", 7.5)
+	p("tiered_chandelier", 8.0, 0.4, "S", 7.5)
 	lamp(-7.0, 0, 4.4, 1.5, 12.0)
 	lamp(8.0, 0.4, 4.4, 1.7, 13.0)
 	life.folk("in:lounge", "maid", at(25.5, 67.0) - O, 0.0, life.WORK, life.SWEEP)
@@ -718,7 +726,7 @@ func _library() -> void:
 				p("dchair_moss", x + s, y - 1.15, "N")
 	p("globe", -12.4, -0.6, "E")
 	p("globe", 12.4, -0.6, "W")
-	two("tub_rust", 13.4, -6.4, "N")
+	two("wingback", 13.4, -6.4, "N")
 	two("arclamp", 14.6, -5.0, "W")
 	p("chandelier", -8.5, 0, "S", 15.5, 1.5)
 	p("chandelier", 8.5, 0, "S", 15.5, 1.5)
@@ -764,7 +772,7 @@ func _court() -> void:
 
 
 func _stair() -> void:
-	p("chandelier", 0, 1.5, "S", 16.5, 2.0)
+	p("crystal_chandelier", 0, 1.5, "S", 16.5, 1.9)
 	p("lift", -7.6, -5.0, "S")
 	p("lift", 7.6, -5.0, "S")
 	two("bust", 4.6, -6.4, "S", 0.0, 1.15)
@@ -792,7 +800,7 @@ func _throne() -> void:
 	two("sconce2", 13.72, -3.6, "W", 2.8)
 	two("bench2", 12.6, 3.6, "W")
 	two("bench2", 12.6, -3.6, "W")
-	p("chandelier", 0, 2.5, "S", 15.5, 1.7)
+	p("crystal_chandelier", 0, 2.5, "S", 15.5, 1.8)
 	lamp(0, 2.5, 8.0, 2.4, 19.0)
 	lamp(0, -6.0, 5.0, 1.5, 11.0, Color(0.9, 0.88, 1.0))
 	life.folk("in:throne", "footman", at(-4.6, 98.0) - O, PI, life.STILL)
@@ -972,14 +980,14 @@ func _ball() -> void:
 	p("drape_blue", 5.4, 11.9, "S", 1.0, 1.6)
 	for x in [-26.6, 26.6]:
 		p("sofa_blue", x, 3.4, "E" if x < 0 else "W")
-		p("sofa_blue", x, -4.0, "E" if x < 0 else "W")
+		p("chaise", x, -4.0, "E" if x < 0 else "W")
 		p("sidet", x, 5.4)
 	two("palm", 28.2, 10.8)
 	two("palm", 28.2, -10.8)
 	for x in [-22.0, -13.8, 13.8, 22.0]:
 		p("bench2", x, -11.4, "N")
 	for x in [-17.0, 0.0, 17.0]:
-		p("chandelier", x, 0, "S", 15.5, 2.1)
+		p("crystal_chandelier", x, 0, "S", 15.5, 2.1)
 	lamp(-17.0, 0, 7.6, 2.5, 20.0)
 	lamp(0.0, 0, 7.6, 2.5, 20.0)
 	lamp(17.0, 0, 7.6, 2.5, 20.0)
@@ -1079,6 +1087,7 @@ func _map() -> void:
 func _dragon() -> void:
 	p("desk2", 0, 4.6, "S", 0.0, 1.45)
 	p("throne_king", 0, 6.9, "S", 0.0, 0.85)
+	p("hourglass", -1.6, 4.9, "S", 1.33)
 	p("hearth", 9.4, -1.0, "W")
 	fire(8.6, -1.0)
 	p("sofa_rust", 5.0, 1.8, "S")
@@ -1088,7 +1097,7 @@ func _dragon() -> void:
 	p("libbay", -7.4, 9.3, "S", 0.0, 0.94)
 	p("globe", -7.6, 0.4, "E")
 	p("armwall", -9.6, 4.6, "E")
-	p("chandelier", 0, 0, "S", 6.5, 0.8)
+	p("tiered_chandelier", 0, 0, "S", 6.5, 0.9)
 	lamp(-2.0, 0, 4.4, 1.7, 12.0)
 	toy("dragon", -3.6, 1.0, "E", ["I had a plan for today. It's on fire. That was the plan.", "William says knock first. It's MY office.", "From the roof you can see the whole kingdom. I check on it every morning."])
 
@@ -1147,8 +1156,8 @@ func _music() -> void:
 	p("palm", -10.8, -17.6)
 	p("bust", -11.2, 4.0, "E")
 	p("bust", -11.2, -5.0, "E")
-	p("chandelier", 0, 8.0, "S", 6.5, 0.8)
-	p("chandelier", 0, -7.0, "S", 6.5, 0.8)
+	p("crystal_chandelier", 0, 8.0, "S", 6.5, 0.8)
+	p("crystal_chandelier", 0, -7.0, "S", 6.5, 0.8)
 	lamp(0, 8.0, 4.2, 1.9, 15.0)
 	lamp(0, -8.0, 4.2, 1.6, 15.0)
 	spot("m_piano", -2.2, 5.0, "PLAY", "Play the piano", 0.2, func() -> void: tune("lullaby", 0.0, 8.0))
@@ -1182,6 +1191,9 @@ func _king() -> void:
 	p("coffee", -8.0, 0)
 	p("desk2", 4.0, 2.0, "S", 0.0, 1.15)
 	p("dchair_blue", 4.0, 3.8, "S")
+	p("hourglass", 2.85, 2.2, "S", 1.06)
+	p("wingback", 3.1, -0.4, -0.3)
+	p("wingback", 5.0, -0.4, 0.3)
 	p("libbay", 11.8, -4.0, "W", 0.0, 0.94)
 	p("libbay", 11.8, 0.0, "W", 0.0, 0.94)
 	p("libbay", 11.8, 4.0, "W", 0.0, 0.94)
@@ -1189,7 +1201,7 @@ func _king() -> void:
 	p("scope", 8.0, 8.6, 0.5)
 	p("globe", -5.0, 8.4, "S")
 	p("armplinth", 0, -4.0)
-	p("chandelier", 0, 0, "S", 6.5, 0.85)
+	p("crystal_chandelier", 0, 0, "S", 6.5, 0.85)
 	lamp(0, 0, 4.4, 1.9, 14.0)
 
 
@@ -1204,11 +1216,12 @@ func _queen() -> void:
 	p("readtable", -4.0, -4.0)
 	p("dchair_blue", -4.0, -5.3, "N")
 	windows("N", [-7, 0, 7], "drape_cream", false)
-	p("tub_rose", 3.0, 8.0, 2.4)
-	p("tub_rose", -2.6, 8.4, 3.8)
+	p("chaise", 3.2, 9.4, "S")
+	p("secretary_desk", -11.6, 0.0, "E")
+	p("dchair_blue", -10.2, 0.0, "W")
 	p("palm", -10.6, 10.4)
 	p("harp", 9.4, 8.8, 0.6, 0.0, 1.2)
-	p("chandelier", 0, 0, "S", 6.5, 0.85)
+	p("crystal_chandelier", 0, 0, "S", 6.5, 0.85)
 	lamp(0, 0, 4.4, 1.9, 14.0)
 
 
@@ -1217,17 +1230,19 @@ func _yours() -> void:
 	p("sofa_moss", 0, 3.4, "S")
 	p("coffee", 0, 1.0)
 	two("libbay", 11.9, 2.0, "W", 0.0, 1.0)
-	p("desk2", -6.6, -8.0, "N")
-	p("dchair_moss", -6.6, -9.4, "N")
+	p("secretary_desk", -11.5, -3.0, "E")
+	p("dchair_moss", -10.1, -3.0, "W")
+	p("hourglass", -11.6, -3.4, "E", 1.54)
+	p("chaise", -7.0, 9.6, "S")
 	p("gramophone", 7.0, -9.0, "N")
 	two("fern", 11.0, -11.0)
 	two("painting_a", 5.4, -12.24, "N", 3.9, 1.9)
-	two("tub_cream", 2.6, 0.8, "W")
+	two("wingback", 2.8, 0.8, "W")
 	windows("N", [-7, 7], "drape_rust", false)
 	two("palm", 10.6, 10.4)
 	two("bust", 10.9, -4.0, "W")
 	p("casing3", 0, 12.4)
-	p("chandelier", 0, 0, "S", 6.5, 0.8)
+	p("tiered_chandelier", 0, 0, "S", 6.5, 0.9)
 	lamp(0, 0, 4.4, 1.9, 14.0)
 	spot("m_room", 0, 9.6, "YOUR ROOM", "Go in and decorate", 0.3, func() -> void: ch.enter_room())
 

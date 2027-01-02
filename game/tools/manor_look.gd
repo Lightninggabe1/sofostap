@@ -40,6 +40,17 @@ func _ready() -> void:
 			await get_tree().process_frame
 			ch.castle.look_from(cam.global_position)
 		await RenderingServer.frame_post_draw
+		if OS.has_environment("SOFO_TIME"):  # how long the graphics chip takes over this view
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			get_viewport().scaling_3d_scale = 2.0
+			get_viewport().msaa_3d = Viewport.MSAA_4X
+			for k in 20:
+				await RenderingServer.frame_post_draw
+			var f0 := Time.get_ticks_usec()
+			for k in 150:
+				ch.castle.look_from(cam.global_position)
+				await RenderingServer.frame_post_draw
+			print("TIME ", a, " frame %.2f ms" % ((Time.get_ticks_usec() - f0) / 150000.0))
 		get_viewport().get_texture().get_image().save_png("%s/m_%s.png" % [args[0], a.replace(",", "_")])
 		print(a, " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " rooms ", ch.castle._seen.size())
 	get_tree().quit()
