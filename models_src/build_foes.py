@@ -4,7 +4,7 @@
     python3 models_src/build_foes.py ""                 the file the other armies still share -> game/models/parts/foes.glb ...
     ONLY=toad,bark_warty python3 models_src/build_foes.py wilden    just those pieces, for a quick look (then build it whole)"""
 from foekit import *
-import foes, creatures, kingdoms
+import foes, creatures, kingdoms, citizens
 from foes import MAKE, PLANT, Now
 KIT = "glasses tophat crystals flasks cape medals goggles greatcoat arm_sleeve".split()
 ARMIES = {
@@ -21,10 +21,13 @@ ARMIES = {
     "wilden": "stag badger hare toad beetle bark bark_warty bark_chitin arm_bark arm_warty arm_chitin leg_fur leg_hoof leg_warty leg_chitin hood thorns fungus elytra club sickle flask shield_bark tail_bob tail_brush".split() + KIT,
     # what hunts at night
     "beast": "bear hyena vulture bat rat brute brute_plume arm_brute arm_plume leg_brute leg_talon thorns fangs bones chains club cleaver flask shield_bark wings batwings tail_brush tail_rat tail_bob".split() + KIT,
+    # the people of Hallow Harbour: those with names, and everybody else
+    "harbour_named": "marrow wren stoneox moth peacoat jumper_bird raincoat workvest mothdress wings mane apron arm_wing arm_moth arm_hoodie arm_sleeve leg_bird leg_moth leg_boot tail_fan tail_tuft sailor hardhat".split(),
+    "harbour_crowd": "newt toadcap seedlion mole spiral hare fernfox inkcrow owl ram jumper jumper_bird raincoat hoodie scarf four panniers scarf_four arm_wing arm_hoodie leg_bird leg_paw leg_newt leg_jeans tail_fan tail_fern tail_newt tail_bob tail_tuft".split(),
 }
 ONLY = [x for x in os.environ.get("ONLY", "").split(",") if x]
 def build(army):
-    Now.army = T = Army("foes_" + army if army else "foes"); PLANT.clear()
+    Now.army = T = Army(army if army.startswith("harbour") else "foes_" + army if army else "foes"); PLANT.clear()
     for id in ARMIES[army]:
         if not ONLY or id in ONLY: MAKE[id]()
     T.slim(); T.paint(); N1 = ((.10, .10, .10), (.60, .60, .60), (1., 1., 1.))

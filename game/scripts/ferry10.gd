@@ -1,6 +1,6 @@
 extends Node3D
-## Chapter 10, scene 2: The Last Ferry, in grey. All sixteen shots with timing and sound, to settle the cuts before anything is
-## made pretty. The citizens are rough creatures (citizen10.gd); Sheepy and Snorlax are themselves. The shots are in _first() and _second(),
+## Chapter 10, scene 2: The Last Ferry, sixteen shots. The harbour is models_src/harbour.py, put up by harbour10.gd; the citizens are
+## citizen10.gd; Sheepy and Snorlax are themselves. The shots are in _first() and _second(),
 ## in film.gd's form. The town climbs away from the sea along +z, the ferry lies at the quay, and the black ships are far out at -z.
 
 const WARM := Color(1.0, 0.72, 0.40)
@@ -27,9 +27,11 @@ var card_t := 0.0
 var over := false
 var clock := 0.0
 
-var windows: Array = []  # [mesh, z], far to near
-var lit: Material
-var dim: Material
+var windows: Array = []  # [house, its z], far to near, three to a house
+var uphill: Array = []  # the houses on the terraces behind
+var street_warm: OmniLight3D  # what all those windows add up to
+var shades: MultiMeshInstance3D  # a soft dark patch under everybody
+var splash: MultiMeshInstance3D
 var wren_pane: MeshInstance3D
 var ferry: Node3D
 var aboard: Array = []
@@ -75,23 +77,6 @@ var pictured := {}
 
 
 # ---------- the grey harbour ----------
-
-func _mat(g: float) -> Material:
-	return Perf.mat(Color(g, g, g * 1.06))
-
-
-func _box(p: Node3D, size: Vector3, at: Vector3, g: float, wall := false) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = size
-	var m := MeshInstance3D.new()
-	m.mesh = b
-	m.material_override = _mat(g)
-	m.position = at
-	p.add_child(m)
-	if wall:
-		solid.append(AABB(at - size * 0.5, size))
-	return m
-
 
 func _flat(c: Color) -> Material:  # far away: its own colour, whatever the light and the fog do
 	var m := StandardMaterial3D.new()
@@ -140,33 +125,26 @@ func _part(n: Node3D, what: String):
 func build() -> void:
 	font = ThemeDB.fallback_font
 	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.050, 0.056, 0.080)
+	env.background_mode = Environment.BG_SKY
+	env.sky = Harbour10.sky()
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.50, 0.56, 0.74)
-	env.ambient_light_energy = 0.52
+	env.ambient_light_energy = 0.40
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.065, 0.072, 0.105)
 	env.fog_density = 0.006
+	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
-	moon.rotation = Vector3(-0.95, 0.7, 0)
+	moon.rotation = Vector3(-0.62, PI - 0.75, 0)  # from the pale strip of sky over the sea, onto the town
 	moon.light_color = Color(0.66, 0.74, 1.0)
-	moon.light_energy = 0.42
+	moon.light_energy = 0.50
 	add_child(moon)
-	lit = Perf.glow(WARM, 1.5)
-	dim = _mat(0.07)
 	_town()
 	_quay()
-	# the street and the ships never move: joined up, they cost a few calls instead of hundreds
-	var still := Node3D.new()
-	add_child(still)
-	for m in get_children():
-		if m is MeshInstance3D and not m in windows + [wren_pane, gate_pane, street_pane, mooring]:
-			m.reparent(still)
-	Perf.merge_static(still)
 	_kitchen()
 	_wrens_room()
 	_people()
@@ -208,229 +186,177 @@ func _loop(id: String) -> AudioStreamPlayer:
 
 
 func _town() -> void:
-	for k in int((TOP_Z - 6.0) / STEP_L):
-		_box(self, Vector3(7.4, 3.0, STEP_L), Vector3(0, (k + 1) * STEP_H - 1.5, 6.0 + (k + 0.5) * STEP_L), 0.30 + 0.025 * (k % 2))
-	_box(self, Vector3(30, 3, 14), Vector3(0, ground(TOP_Z) - 1.5, TOP_Z + 7), 0.3)
-	var r := RandomNumberGenerator.new()
-	r.seed = 10
+	Harbour10.stand(self, "steps")
+	Harbour10.stand(self, "hill")
 	for k in range(8, -1, -1):  # far to near, so the windows come out in the order they light
 		var z := 9.0 + k * 5.8
 		for s in [-1.0, 1.0]:
-			var h := r.randf_range(4.6, 6.6)
-			var y := ground(z - 2.6)
-			_box(self, Vector3(6, h + 3, 5.6), Vector3(s * 6.7, y + h * 0.5 - 1.5, z), r.randf_range(0.20, 0.30), true)
-			var roof := PrismMesh.new()
-			roof.size = Vector3(5.9, 1.7, 6.3)
-			var m := MeshInstance3D.new()
-			m.mesh = roof
-			m.material_override = _mat(0.15)
-			m.position = Vector3(s * 6.7, y + h + 0.85, z)
-			m.rotation.y = PI * 0.5
-			add_child(m)
-			_box(self, Vector3(0.1, 1.9, 1.0), Vector3(s * 3.68, y + 1.25, z + 1.6), 0.11)
-			for w in [[-1.2, 1.75], [-1.2, 3.75], [1.3, 3.75]]:
-				var at := Vector3(s * 3.66, y + w[1], z + w[0])
-				_box(self, Vector3(0.14, 1.3, 1.15), at + Vector3(s * 0.05, 0, 0), 0.36)
-				windows.append(_box(self, Vector3(0.14, 1.1, 0.95), at, 0.07))
+			var kind: String = ["a", "b", "d", "c", "a", "d", "b", "c", "d"][(k + (4 if s > 0.0 else 0)) % 9]
+			# its door is uphill, so a house on the right is a mirrored one
+			var h := Harbour10.stand(self, "house_" + kind + ("r" if s > 0.0 else "l"), Vector3(s * 3.72, ground(z - 2.6), z), s * PI * 0.5)
+			for i in 3:
+				windows.append([h, z])
+			solid.append(AABB(Vector3(3.72 if s > 0.0 else -7.52, -1, z - 2.85), Vector3(3.8, 15, 5.7)))
+	var at := [[], [], [], []]  # the town on its terraces, looking at the sea
+	for t in 4:
+		for j in 6:
+			for s in [-1, 1]:
+				if (t * 5 + j * 3 + (1 if s > 0 else 0)) % 7 < 2:
+					continue
+				var turn := Basis(Vector3.UP, 0.06 * sin(t * 3.1 + j * 1.7 + s))
+				at[(t + j * 2 + (1 if s > 0 else 0)) % 4].append(Transform3D(turn, Vector3(s * (11.8 + 6.1 * j + 0.5 * sin(j * 2.3 + t)), 1.15 + 1.9 * t, 17.6 + 11.5 * t + 0.6 * sin(j * 4.0))))
+	for k in 4:
+		uphill.append(Harbour10.row(self, ["house_al", "house_br", "house_cl", "house_dr"][k], at[k]))
 	# Wren's house, at the head of the steps: its window looks down the whole street and out to sea
 	var y := ground(TOP_Z)
-	_box(self, Vector3(8, 7.5, 5), Vector3(0, y + 3.75, TOP_Z + 5), 0.27, true)
-	var top := PrismMesh.new()
-	top.size = Vector3(8.8, 2.6, 5.8)
-	var tm := MeshInstance3D.new()
-	tm.mesh = top
-	tm.material_override = _mat(0.15)
-	tm.position = Vector3(0, y + 8.8, TOP_Z + 5)
-	add_child(tm)
-	_box(self, Vector3(1.75, 1.75, 0.14), Vector3(0, y + 4.7, TOP_Z + 2.48), 0.36)
-	wren_pane = _box(self, Vector3(1.45, 1.45, 0.14), Vector3(0, y + 4.7, TOP_Z + 2.43), 0.07)
+	Harbour10.stand(self, "wren_house", Vector3(0, y, TOP_Z + 2.5))
+	wren_pane = Harbour10.stand(self, "wren_window", Vector3(0, y + 4.7, TOP_Z + 2.5))
+	solid.append(AABB(Vector3(-3.9, y, TOP_Z + 2.5), Vector3(7.8, 8, 5)))
+	street_warm = _light(self, Vector3(0, ground(20) + 2.6, 20), 11.0, 1.1)
 
 
 func _quay() -> void:
-	_box(self, Vector3(60, 4, 10.2), Vector3(0, -2, QUAY + 5.1), 0.30)
-	for s in [-1.0, 1.0]:
-		_box(self, Vector3(20, 4.5, 6), Vector3(s * 17.5, 2.25, 8.5), 0.22, true)
-	_box(self, Vector3(900, 1, 600), Vector3(0, -1.9, QUAY - 300), 0.10)
-	var band := _box(self, Vector3(900, 46, 1), Vector3(0, 10, -330), 0.1)
-	band.material_override = _flat(Color(0.105, 0.125, 0.185))
-	var high := _box(self, Vector3(900, 26, 1), Vector3(0, 44, -329), 0.1)
-	high.material_override = _flat(Color(0.075, 0.088, 0.130))
-	var from := get_child_count()
-	for k in 21:  # the black ships
-		var x := (k - 10) * 21.0 + sin(k * 2.3) * 6.0
-		var z := -235.0 - 22.0 * absf(sin(k * 1.7))
-		_box(self, Vector3(4.5, 5, 13), Vector3(x, 0.4, z), 0.025)
-		_box(self, Vector3(0.5, 19, 0.5), Vector3(x, 10, z), 0.025)
-		_box(self, Vector3(9, 10, 0.4), Vector3(x, 12, z), 0.03)
-	for k in range(from, get_child_count()):
-		(get_child(k) as MeshInstance3D).material_override = _flat(Color(0.016, 0.018, 0.028))
+	Harbour10.stand(self, "quay")
+	for x in [-12.65, -22.7, 12.65, 22.7]:
+		Harbour10.stand(self, "warehouse", Vector3(x, 0, 5.5))
+		solid.append(AABB(Vector3(x - 5, -1, 5.5), Vector3(10, 10, 8)))
+	Harbour10.stand(self, "crane", Vector3(-15.5, 0, -0.15))
+	Harbour10.stand(self, "seawall", Vector3(0, -0.6, 0))
+	Harbour10.stand(self, "stall", Vector3(-7.4, 0, 2.9), 0.10)
+	Harbour10.stand(self, "stall", Vector3(8.2, 0, 2.7), -0.14)
+	Harbour10.stand(self, "fishboxes", Vector3(-5.1, 0, 2.5), 0.4)
+	Harbour10.stand(self, "fishboxes", Vector3(5.6, 0, 1.6), 2.2)
+	Harbour10.stand(self, "fishboxes", Vector3(-9.6, 0, 1.9), 1.3)
+	Harbour10.stand(self, "creels", Vector3(-6.6, 0, -2.2), 0.15)
+	Harbour10.stand(self, "creels", Vector3(5.4, 0, -2.3), -0.2)
+	Harbour10.stand(self, "drums", Vector3(-8.6, 0, 4.6), 0.3)
+	Harbour10.stand(self, "drums", Vector3(6.3, 0, 4.9), 1.9)
+	var car := Street.stand(self, "saloon", Color(0.10, 0.13, 0.16))
+	car.position = Vector3(-10.8, 0, 3.6)
+	car.rotation.y = 0.35
+	# the sea, and the black ships on it
+	var sea := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1000, 640)
+	sea.mesh = pm
+	sea.material_override = Harbour10.sea()
+	sea.position = Vector3(0, -1.4, QUAY - 319.9)
+	add_child(sea)
+	var fleet: Array = []
+	for k in 21:
+		var turn := Basis(Vector3.UP, (1.0 if k % 3 else -1.0) * (1.15 + 0.25 * sin(k * 2.9))).scaled(Vector3.ONE * (1.0 + 0.25 * sin(k * 1.9)))
+		fleet.append(Transform3D(turn, Vector3((k - 10) * 21.0 + sin(k * 2.3) * 6.0, -1.4, -235.0 - 22.0 * absf(sin(k * 1.7)))))
+	Harbour10.row(self, "ship", fleet, _flat(Color(0.030, 0.034, 0.050)))
 	# the ferry: everything on it is its child, so it can leave
 	ferry = Node3D.new()
 	ferry.position = FERRY
 	add_child(ferry)
-	_box(ferry, Vector3(15, 2.2, 6.4), Vector3(0, -1.1, 0), 0.24)
-	_box(ferry, Vector3(15.2, 0.16, 6.6), Vector3(0, -0.05, 0), 0.38)
-	_box(ferry, Vector3(5, 2.5, 2.8), Vector3(-4.6, 1.25, -1.2), 0.44)
-	_box(ferry, Vector3(3, 1.5, 2.2), Vector3(-4.6, 3.2, -1.2), 0.38)
-	_box(ferry, Vector3(0.9, 2.0, 0.9), Vector3(-6.2, 4.6, -1.2), 0.2)
-	for x in [-7.3, -5.0, -2.7, 2.0, 4.6, 7.3]:
-		_box(ferry, Vector3(0.07, 1.0, 0.07), Vector3(x, 0.5, 3.15), 0.5)
-		_box(ferry, Vector3(0.07, 1.0, 0.07), Vector3(x, 0.5, -3.15), 0.5)
-	_box(ferry, Vector3(4.6, 0.06, 0.06), Vector3(-5.0, 1.0, 3.15), 0.5)
-	_box(ferry, Vector3(5.3, 0.06, 0.06), Vector3(4.65, 1.0, 3.15), 0.5)
-	_box(ferry, Vector3(14.6, 0.06, 0.06), Vector3(0, 1.0, -3.15), 0.5)
-	_box(ferry, Vector3(0.1, 2.5, 0.1), Vector3(1.75, 1.25, 1.75), 0.4)
-	_box(ferry, Vector3(0.85, 0.08, 0.08), Vector3(2.08, 2.45, 1.98), 0.4).rotation.y = -0.6
-	bell = Node3D.new()
-	bell.position = Vector3(2.4, 2.42, 2.2)
-	ferry.add_child(bell)
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.07
-	cone.bottom_radius = 0.17
-	cone.height = 0.26
-	cone.radial_segments = 20
-	var cm := MeshInstance3D.new()
-	cm.mesh = cone
-	cm.material_override = Perf.mat(Color(0.55, 0.50, 0.42), 0.4, 0.5)
-	cm.position.y = -0.18
-	bell.add_child(cm)
-	rope = _box(ferry, Vector3(0.025, 1.1, 0.025), Vector3(2.4, 1.62, 2.2), 0.62)
-	ferry_light = _light(ferry, Vector3(0.6, 2.9, 1.4), 7.5, 1.5)
-	_box(ferry, Vector3(0.22, 0.22, 0.22), Vector3(0.6, 3.0, 1.4), 0.5).material_override = lit
-	_box(ferry, Vector3(0.07, 3.0, 0.07), Vector3(0.6, 1.5, 1.28), 0.4)
+	_on(Harbour10.stand(ferry, "ferry"), true)
+	bell = Harbour10.stand(ferry, "bell", Vector3(2.4, 2.42, 2.2))
+	rope = Harbour10.stand(ferry, "rope", Vector3(2.4, 1.62, 2.2))
+	ferry_light = _light(ferry, Vector3(0.5, 2.7, 1.6), 8.5, 2.6)
 	# the slip: gangway, gate posts, the gate Sheepy holds, a lamp, and the iron post the rope goes round
-	_box(self, Vector3(2.2, 0.08, 1.4), Vector3(0, 0.02, QUAY - 0.45), 0.42)
+	Harbour10.stand(self, "gangway", Vector3(0, 0, QUAY - 0.45))
 	for s in [-1.0, 1.0]:
-		_box(self, Vector3(0.16, 1.5, 0.16), Vector3(s * 1.35, 0.75, -3.3), 0.42)
-	gate = Node3D.new()
-	gate.position = Vector3(-1.35, 0, -3.3)
-	gate.rotation.y = -1.9
-	add_child(gate)
-	for h in [0.35, 0.75, 1.15]:
-		_box(gate, Vector3(1.9, 0.07, 0.06), Vector3(1.0, h, 0), 0.5)
-	_box(self, Vector3(0.1, 3.4, 0.1), Vector3(-2.4, 1.7, -3.2), 0.3)
-	gate_pane = _box(self, Vector3(0.28, 0.3, 0.28), Vector3(-2.4, 3.4, -3.2), 0.5)
-	gate_lamp = _light(self, Vector3(-2.2, 3.1, -2.9), 8.5, 1.9)
-	var mid := ground(27.0)
-	_box(self, Vector3(0.1, 3.2, 0.1), Vector3(-3.35, mid + 1.6, 27), 0.3)
-	street_pane = _box(self, Vector3(0.26, 0.3, 0.26), Vector3(-3.35, mid + 3.2, 27), 0.5)
-	street_lamp = _light(self, Vector3(-3.0, mid + 2.9, 27), 8.0, 1.5)
-	var post := CylinderMesh.new()
-	post.top_radius = 0.17
-	post.bottom_radius = 0.13
-	post.height = 0.5
-	post.radial_segments = 14
-	var pm := MeshInstance3D.new()
-	pm.mesh = post
-	pm.material_override = _mat(0.16)
-	pm.position = Vector3(1.66, 0.25, -3.72)
-	add_child(pm)
-	mooring = _box(self, Vector3(0.06, 0.06, 1.5), Vector3(1.66, 0.42, -4.5), 0.62)
-	mooring.rotation.x = -0.12
+		Harbour10.stand(self, "gatepost", Vector3(s * 1.35, 0, -3.3))
+	gate = Harbour10.stand(self, "gate", Vector3(-1.35, 0, -3.3), -1.9)
+	gate_pane = Harbour10.stand(self, "lamppost", Vector3(-2.4, 0, -3.2))
+	gate_lamp = _light(self, Vector3(-2.15, 3.0, -2.9), 9.0, 2.8)
+	street_pane = Harbour10.stand(self, "lamppost", Vector3(-3.35, ground(27.0), 27))
+	street_lamp = _light(self, Vector3(-3.0, ground(27.0) + 2.9, 27), 8.5, 2.4)
+	Harbour10.stand(self, "bollard", Vector3(1.66, 0, -3.72))
+	mooring = Harbour10.stand(self, "mooring", Vector3(1.66, 0.40, -4.52))
+	mooring.rotation.x = -0.10
 
 
 func _kitchen() -> void:
 	var k := Node3D.new()
 	k.position = KITCHEN
 	add_child(k)
-	_box(k, Vector3(6, 0.1, 6), Vector3(0, -0.05, 0), 0.30)
-	_box(k, Vector3(6, 3, 0.1), Vector3(0, 1.5, 2.4), 0.38)
-	_box(k, Vector3(0.1, 3, 6), Vector3(-2.6, 1.5, 0), 0.34)
-	_box(k, Vector3(1.0, 1.95, 0.05), Vector3(1.35, 0.98, 2.36), 0.03)  # the front door, left open on the dark
-	var leaf := _box(k, Vector3(0.06, 1.95, 0.95), Vector3(1.88, 0.98, 1.88), 0.24)
-	leaf.rotation.y = 0.35
-	_box(k, Vector3(1.5, 0.06, 0.95), Vector3(0, 0.74, 0.3), 0.46)
-	for x in [-0.66, 0.66]:
-		for z in [-0.1, 0.7]:
-			_box(k, Vector3(0.07, 0.72, 0.07), Vector3(x, 0.36, z), 0.4)
+	_on(Harbour10.stand(k, "kitchen", Vector3.ZERO, 0.0, false), true)
 	for x in [-0.38, 0.34]:
-		var c := CylinderMesh.new()
-		c.top_radius = 0.125
-		c.bottom_radius = 0.07
-		c.height = 0.08
-		c.radial_segments = 20
-		var m := MeshInstance3D.new()
-		m.mesh = c
-		m.material_override = _mat(0.72)
-		m.position = Vector3(x, 0.81, 0.25)
-		k.add_child(m)
-		_box(k, Vector3(0.02, 0.015, 0.19), Vector3(x + 0.2, 0.78, 0.25), 0.75)
 		for i in 4:
 			var q := QuadMesh.new()
-			q.size = Vector2(0.09, 0.16)
+			q.size = Vector2(0.15, 0.24)
 			var s := MeshInstance3D.new()
 			s.mesh = q
 			var sm := StandardMaterial3D.new()
 			sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			sm.albedo_texture = _puff()
 			s.material_override = sm
 			k.add_child(s)
-			steam.append([s, Vector3(x, 0.86, 0.25), i / 4.0 + x])
-	var chair := Node3D.new()  # knocked over
-	chair.position = Vector3(0.75, 0.22, -0.55)
-	chair.rotation = Vector3(0, 0.5, PI * 0.5)
-	k.add_child(chair)
-	_box(chair, Vector3(0.42, 0.05, 0.42), Vector3.ZERO, 0.5)
-	_box(chair, Vector3(0.05, 0.5, 0.42), Vector3(-0.2, 0.28, 0), 0.5)
-	for x in [-0.17, 0.17]:
-		for z in [-0.17, 0.17]:
-			_box(chair, Vector3(0.045, 0.42, 0.045), Vector3(x, -0.23, z), 0.45)
-	_light(k, Vector3(-0.1, 2.0, 0.2), 4.5, 1.6)
+			steam.append([s, Vector3(x, 0.88, 0.25), i / 4.0 + x])
+	_light(k, Vector3(-0.1, 1.88, 0.2), 4.8, 1.5)
+
+
+func _puff() -> Texture2D:  # a soft round edge
+	var t := GradientTexture2D.new()
+	t.gradient = Gradient.new()
+	t.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(0.5, 0.0)
+	t.width = 64
+	t.height = 64
+	return t
 
 
 func _wrens_room() -> void:
 	var k := Node3D.new()
 	k.position = ROOM
 	add_child(k)
-	_box(k, Vector3(5, 0.1, 9), Vector3(0, -0.05, 3.5), 0.30)
-	for s in [-1.0, 1.0]:
-		_box(k, Vector3(1.75, 2.8, 0.14), Vector3(s * 1.6, 1.4, 0), 0.34)  # either side of the window
-		_box(k, Vector3(1.7, 2.8, 0.14), Vector3(s * 1.62, 1.4, 3.6), 0.34)  # either side of the door
-	_box(k, Vector3(1.5, 0.55, 0.14), Vector3(0, 0.27, 0), 0.34)
-	_box(k, Vector3(1.5, 0.7, 0.14), Vector3(0, 2.45, 0), 0.34)
-	_box(k, Vector3(1.6, 0.85, 0.14), Vector3(0, 2.38, 3.6), 0.34)
-	_box(k, Vector3(0.14, 2.8, 3.6), Vector3(-2.3, 1.4, 1.8), 0.32)
-	_box(k, Vector3(1.5, 0.04, 0.05), Vector3(0, 1.45, 0), 0.42)
-	_box(k, Vector3(0.40, 0.05, 0.40), Vector3(0, STOOL - 0.025, 0.55), 0.46)
-	for x in [-0.15, 0.15]:
-		for z in [0.40, 0.70]:
-			_box(k, Vector3(0.05, STOOL - 0.05, 0.05), Vector3(x, STOOL * 0.5 - 0.025, z), 0.40)
-	_box(k, Vector3(0.95, 0.4, 1.7), Vector3(-1.7, 0.2, 2.4), 0.42)  # a small bed
-	_box(k, Vector3(0.8, 0.12, 0.4), Vector3(-1.7, 0.45, 3.0), 0.62)
-	_box(k, Vector3(4, 2.8, 0.1), Vector3(0, 1.4, 7.6), 0.2)
+	Harbour10.stand(k, "room", Vector3.ZERO, 0.0, false)
 	door_light = _light(k, Vector3(0.3, 2.3, 6.6), 4.2, 0.9, Color(0.62, 0.72, 1.0))
 
 
 func _rain() -> void:
-	var q := BoxMesh.new()
-	q.size = Vector3(0.006, 0.34, 0.006)
+	var b := BoxMesh.new()
+	b.size = Vector3(0.0045, 0.42, 0.0045)
+	rain = Harbour10.drops(self, Harbour10.RAIN, b, 300)
+	var q := PlaneMesh.new()
+	q.size = Vector2(0.13, 0.13)
+	splash = Harbour10.drops(self, Harbour10.SPLASH, q, 110)
+	# a soft dark patch under everybody, so they stand on the ground
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = q
-	mm.instance_count = 260
-	rain = MultiMeshInstance3D.new()
-	rain.multimesh = mm
+	var p := PlaneMesh.new()
+	p.size = Vector2.ONE
+	mm.mesh = p
+	mm.instance_count = 48
+	shades = MultiMeshInstance3D.new()
+	shades.multimesh = mm
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.72, 0.78, 0.92, 0.26)
-	rain.material_override = m
-	rain.extra_cull_margin = 50.0
-	add_child(rain)
+	m.albedo_color = Color(0, 0, 0, 0.62)
+	m.albedo_texture = _puff()
+	m.render_priority = -1
+	shades.material_override = m
+	shades.custom_aabb = AABB(Vector3(-500, -500, -500), Vector3(1000, 1000, 1000))
+	add_child(shades)
 
 
-## One of the crowd: two in five come from nowhere but Moonlit (a toadstool newt, a dandelion lion, a mole with a shell).
-func _somebody(k: int, r: RandomNumberGenerator) -> Citizen10:
-	var who: Array = [["newt", Color(0.30, 0.40, 0.38)], ["goat", Color(0.58, 0.54, 0.48)], ["dandelion", Color(0.58, 0.46, 0.27)], ["fox", Color(0.50, 0.28, 0.17)],
-		["shell", Color(0.31, 0.27, 0.28)], ["hare", Color(0.45, 0.39, 0.32)], ["crow", Color(0.13, 0.13, 0.17)], ["newt", Color(0.44, 0.36, 0.26)]][k % 8]
-	var coat: Color = [Color(0.20, 0.25, 0.33), Color(0.36, 0.20, 0.19), Color(0.25, 0.30, 0.23), Color(0.39, 0.35, 0.28), Color(0.19, 0.19, 0.22)][(k * 3 + 1) % 5]
-	var size: Array = {"newt": [0.90, 1.15], "goat": [0.95, 1.20], "dandelion": [1.20, 1.50], "fox": [0.85, 1.05], "shell": [0.75, 0.90], "hare": [1.05, 1.30], "crow": [0.80, 1.00]}[who[0]]
-	var h := r.randf_range(size[0], size[1]) if k % 9 != 1 else 1.65  # now and then somebody as big as William
-	var look := {"fur": who[1], "bare": k % 2 == 1, "cap": Color(0.48, 0.19, 0.17) if who[0] == "newt" and k % 8 == 0 else Color(0.50, 0.40, 0.25)}
-	if who[0] == "crow":
-		look.merge({"beak": Color(0.16, 0.16, 0.18), "crest": 2, "pale": Color(0.20, 0.20, 0.26)})
-	return Citizen10.new(who[0], h, coat, look)
+func _shade_everybody() -> void:
+	var k := 0
+	for n in crowd + aboard + sisters + [tilda, boy, wren, osk, marrow, sheepy, snorlax]:
+		if not n.is_visible_in_tree() or k >= 48:
+			continue
+		var wide: float = n.tall * (0.95 if n.fours else 0.72) if n is Citizen10 else (0.95 if n == sheepy else 1.25)
+		var g: Vector3 = n.global_position
+		shades.multimesh.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(wide, 1, wide)), Vector3(g.x, maxf(g.y, 0.0) + 0.035, g.z)))
+		k += 1
+	shades.multimesh.visible_instance_count = k
+
+
+## One of the crowd: most come from nowhere but Moonlit (a newt under its own toadstool, a lion with a dandelion's mane, a mole with a shell).
+func _somebody(k: int, r: RandomNumberGenerator, stands := false) -> Citizen10:
+	var who: String = ["newt", "ram", "seedlion", "fernfox", "mole", "hare", "inkcrow", "owl", "newt", "hare"][k % 10]
+	var coat: Color = [Color(0.17, 0.22, 0.31), Color(0.36, 0.16, 0.14), Color(0.22, 0.29, 0.21), Color(0.44, 0.35, 0.17), Color(0.22, 0.20, 0.24), Color(0.30, 0.35, 0.37)][(k * 5 + 1) % 6]
+	var size: Array = {"newt": [0.85, 1.05], "ram": [0.95, 1.20], "seedlion": [1.15, 1.40], "fernfox": [0.85, 1.05], "mole": [0.75, 0.90], "hare": [0.95, 1.20], "inkcrow": [0.80, 0.95], "owl": [0.95, 1.25]}[who]
+	var h := r.randf_range(size[0], size[1]) if k % 9 != 1 else 1.60  # now and then somebody as big as William
+	return Citizen10.new(who, h, coat, k / 3, stands)
 
 
 func _people() -> void:
@@ -439,43 +365,29 @@ func _people() -> void:
 	for k in 20:
 		var p := _somebody(k, r)
 		add_child(p)
-		if k % 2 == 0 and not p.kind in Citizen10.FOURS:
-			_box(p.arms[0], Vector3(0.10, 0.17, 0.24) * p.tall, Vector3(0, -0.41, 0) * p.tall, 0.2)
+		if k % 2 == 0 and not p.fours:
+			Harbour10.stand(p.arms[0], "suitcase", Vector3(0, -0.50, -0.10))
 		crowd.append(p)
 	for k in 13:
-		var p := _somebody(k + 3, r)
+		var p := _somebody(k + 3, r, true)
 		ferry.add_child(p)
 		p.position = Vector3(-1.3 + (k % 7) * 1.25 + r.randf_range(-0.2, 0.2), 0, -2.2 + floorf(k / 7.0) * 1.1 + r.randf_range(-0.2, 0.2))
 		p.rotation.y = PI + r.randf_range(-0.6, 0.6)
 		aboard.append(p)
-	marrow = Citizen10.new("walrus", 1.50, Color(0.13, 0.15, 0.20), {"fur": Color(0.37, 0.33, 0.33), "pale": Color(0.55, 0.49, 0.45)})
+	marrow = Citizen10.new("marrow", 1.45)
 	ferry.add_child(marrow)
-	# Tilda's family: the same bird three times over, and Wren's tail stands up like a real wren's
-	tilda = Citizen10.new("bird", 1.30, Color(0.26, 0.32, 0.36), {"fur": Color(0.44, 0.33, 0.23), "pale": Color(0.74, 0.66, 0.53), "tip": Color(0.25, 0.17, 0.12)})
+	# Tilda's family: the same bird three times over, and their tails stand up like a real wren's
+	tilda = Citizen10.new("tilda", 1.25)
 	ferry.add_child(tilda)
-	_box(tilda, Vector3(0.24, 0.30, 0.03), Vector3(0, 0.43, -0.185), 0.42)
-	boy = Citizen10.new("bird", 0.95, Color(0.36, 0.24, 0.20), {"fur": Color(0.47, 0.36, 0.25), "pale": Color(0.76, 0.68, 0.55), "crest": 2, "cock": 0.5})
+	boy = Citizen10.new("boy", 0.90)
 	ferry.add_child(boy)
-	wren = Citizen10.new("bird", 0.75, Color(0.56, 0.52, 0.46), {"fur": Color(0.52, 0.38, 0.25), "pale": Color(0.80, 0.72, 0.58), "crest": 1, "cock": 1.15})
+	wren = Citizen10.new("wren", 0.72)
 	add_child(wren)
-	worn = Node3D.new()  # the little coat, once it is on
-	wren.add_child(worn)
-	for c in [[0.285, 0.142, 0.22], [0.405, 0.112, 0.12]]:
-		var cm := CylinderMesh.new()
-		cm.bottom_radius = c[1]
-		cm.top_radius = c[1] * 0.74
-		cm.height = c[2]
-		cm.radial_segments = 16
-		var m := MeshInstance3D.new()
-		m.mesh = cm
-		m.material_override = _mat(0.80)
-		m.position.y = c[0]
-		worn.add_child(m)
-	osk = Citizen10.new("ox", 1.81, Color(0.20, 0.23, 0.28), {"fur": Color(0.30, 0.24, 0.20), "pale": Color(0.56, 0.48, 0.40)})
+	worn = wren.wear("raincoat", Color(0.56, 0.40, 0.11))  # the little coat, once it is on
+	osk = Citizen10.new("osk", 1.72)
 	add_child(osk)
 	for k in 2:
-		var s := Citizen10.new("moth", 1.08 - 0.06 * k, [Color(0.40, 0.36, 0.42), Color(0.34, 0.38, 0.36)][k],
-			{"fur": [Color(0.56, 0.52, 0.50), Color(0.50, 0.46, 0.38)][k], "pale": Color(0.84, 0.80, 0.72), "wing": [Color(0.44, 0.37, 0.46), Color(0.38, 0.43, 0.33)][k]})
+		var s := Citizen10.new(["sister_a", "sister_b"][k], 1.02 - 0.06 * k)
 		add_child(s)
 		sisters.append(s)
 	sheepy = _toy("sheepy")
@@ -483,42 +395,11 @@ func _people() -> void:
 	claw = Node3D.new()
 	claw.position = Vector3(0.045, -0.185, -0.235)
 	(_part(snorlax, "arms")[1] as Node3D).add_child(claw)
-	bag = _box(self, Vector3(0.34, 0.36, 0.56), Vector3.ZERO, 0.17)
-	coat = _box(self, Vector3(0.24, 0.32, 0.06), Vector3.ZERO, 0.80)
-	_box(coat, Vector3(0.13, 0.05, 0.08), Vector3(0, 0.19, 0), 0.62)
-	for y in [0.10, 0.0, -0.10]:
-		_box(coat, Vector3(0.022, 0.022, 0.08), Vector3(0.02, y, 0), 0.12)
-	for s in [-1.0, 1.0]:
-		var sl := _box(coat, Vector3(0.075, 0.28, 0.05), Vector3(s * 0.15, 0.02, 0), 0.72)
-		sl.rotation.z = s * 0.22
-	lantern = Node3D.new()
-	add_child(lantern)
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.045
-	ring.outer_radius = 0.058
-	ring.rings = 16
-	ring.ring_segments = 6
-	var rm := MeshInstance3D.new()
-	rm.mesh = ring
-	rm.material_override = _mat(0.10)
-	rm.rotation.x = PI * 0.5
-	rm.position.y = -0.04
-	lantern.add_child(rm)
-	for y in [-0.11, -0.33]:
-		_box(lantern, Vector3(0.17, 0.03, 0.17), Vector3(0, y, 0), 0.10)
-	for x in [-0.07, 0.07]:
-		for z in [-0.07, 0.07]:
-			_box(lantern, Vector3(0.014, 0.2, 0.014), Vector3(x, -0.22, z), 0.10)
-	var flame := SphereMesh.new()
-	flame.radius = 0.042
-	flame.height = 0.124
-	flame.radial_segments = 14
-	flame.rings = 8
-	var fm := MeshInstance3D.new()
-	fm.mesh = flame
-	fm.material_override = Perf.glow(WARM, 3.2)
-	fm.position.y = -0.22
-	lantern.add_child(fm)
+	bag = Harbour10.stand(self, "duffel")
+	coat = Harbour10.stand(self, "little_coat")
+	lantern = Harbour10.stand(self, "lantern", Vector3.ZERO, 0.0, false)
+	_on(lantern, true)
+	_on(Harbour10.stand(lantern, "flame", Vector3(0, -0.225, 0), 0.0, false), true)
 	lamp = _light(lantern, Vector3(0, -0.2, 0), 5.5, 1.7)
 
 
@@ -529,7 +410,7 @@ func _hide_all() -> void:
 		n.visible = false
 	ferry.position = FERRY
 	rain.visible = true
-	env.background_color = Color(0.050, 0.056, 0.080)
+	street_warm.position = Vector3(0, ground(20) + 2.6, 20)
 	lamp.light_energy = 1.7
 	lamp.omni_range = 5.5
 	engine_want = 0.0
@@ -540,14 +421,28 @@ func _hide_all() -> void:
 
 func _lamps(gate_on: bool, street_on: bool) -> void:
 	gate_lamp.visible = gate_on
-	gate_pane.material_override = lit if gate_on else dim
+	_on(gate_pane, gate_on)
 	street_lamp.visible = street_on
-	street_pane.material_override = lit if street_on else dim
+	_on(street_pane, street_on)
+
+
+func _on(m: GeometryInstance3D, on: bool) -> void:
+	m.set_instance_shader_parameter("lamps", Vector4.ONE if on else Vector4.ZERO)
 
 
 func _windows(on: int) -> void:  # how many are lit, counting from the far end
-	for k in windows.size():
-		windows[k].material_override = lit if k < on else dim
+	var from := 999.0
+	for k in range(0, windows.size(), 3):
+		var l := Vector4.ZERO
+		for i in 3:
+			l[i] = 1.0 if k + i < on else 0.0
+		if l.x > 0.0:
+			from = windows[k][1] - 2.9
+		windows[k][0].set_instance_shader_parameter("lamps", l)
+	for k in uphill.size():
+		uphill[k].set_instance_shader_parameter("lamps", [Vector4(1, 0, 1, 0), Vector4(0, 1, 0, 0), Vector4(1, 1, 0, 0), Vector4(0, 0, 1, 0)][k] if on > 54 else Vector4.ZERO)
+	Harbour10.mat().set_shader_parameter("lit_from", from)
+	street_warm.visible = on > 20
 
 
 func _marrow_at_bell() -> void:
@@ -585,7 +480,7 @@ func _everyone_aboard() -> void:
 	_hide_all()
 	_windows(0)
 	_lamps(true, false)
-	wren_pane.material_override = lit
+	_on(wren_pane, true)
 	for p in aboard:
 		p.visible = true
 	for n in [tilda, boy]:
@@ -648,12 +543,12 @@ func _first() -> Array:
 		"start": func():
 			_hide_all()
 			_windows(0)
-			wren_pane.material_override = dim
+			_on(wren_pane, false)
 			_marrow_at_bell(),
 		"act": func(t, _u): _ring(t, 2.5),
 		"cues": [[2.75, "harbour_bell", 0.0]]})
 	out.append({"n": 2, "secs": 6.5, "a": [Vector3(0.6, 4.0, 7.2), Vector3(-0.1, 6.0, 40)], "b": [Vector3(0.4, 3.5, 6.6), Vector3(-0.1, 5.2, 40)], "fov": 50.0,
-		"see": [windows[20], windows[45], crowd[4]],
+		"see": [windows[20][0], windows[45][0], crowd[4]],
 		"start": func():
 			_hide_all()
 			_marrow_at_bell()
@@ -664,7 +559,7 @@ func _first() -> Array:
 			if on > 0 and on % 5 == 0:
 				SFX.play("shutter", -16.0 + on * 0.16, 0.12, 0.2)
 			_windows(on)
-			wren_pane.material_override = lit if t > 0.3 else dim
+			_on(wren_pane, t > 0.3)
 			for p in crowd:
 				p.visible = t > 0.6 + (58.0 - p.get_meta("z")) * 0.06
 			_crowd_goes(maxf(t - 1.0, 0.0)),
@@ -690,6 +585,7 @@ func _first() -> Array:
 				_stand(sisters[k], 0.46 * k - 0.23, 30.0, 0.0)
 				sisters[k].reach = [0.0, 0.30] if k == 0 else [0.30, 0.0],
 		"act": func(t, _u):
+			street_warm.position = Vector3(-2.7, sisters[0].position.y + 1.9, sisters[0].position.z - 1.3)  # from the windows they pass
 			for k in 2:
 				_walk_to(sisters[k], 0.46 * k - 0.23, 30.0 - t * 0.85)
 				(sisters[k].arms[1 - k] as Node3D).rotation.z = (0.34 if k == 0 else -0.34)
@@ -898,16 +794,16 @@ func _second() -> Array:
 		"see": [snorlax, wren],
 		"start": func():
 			_everyone_aboard()
-			wren_pane.material_override = dim
+			_on(wren_pane, false)
 			_lamps(false, false)
 			_down_the_steps(0.0),
 		"act": func(t, _u): _down_the_steps(t),
 		"cues": [[0.8, "war_drum", -24.0], [2.6, "war_drum", -23.0], [4.4, "war_drum", -22.0], [6.2, "war_drum", -20.0], [8.0, "war_drum", -18.0]]})
-	out.append({"n": 16, "secs": 11.0, "on": ferry, "a": [Vector3(-1.05, 1.05, 1.35), Vector3(0.10, 0.88, 5.2)], "b": [Vector3(-1.25, 1.22, 0.80), Vector3(0.05, 0.72, 5.2)], "fov": [42.0, 27.0], "dark": [0.0, 1.5],
+	out.append({"n": 16, "secs": 11.0, "on": ferry, "a": [Vector3(-1.05, 0.98, 1.20), Vector3(0.10, 0.66, 5.2)], "b": [Vector3(-1.25, 1.05, 0.65), Vector3(0.05, 0.50, 5.2)], "fov": [42.0, 27.0], "dark": [0.0, 1.5],
 		"see": [wren, snorlax, lantern],
 		"start": func():
 			_everyone_aboard()
-			wren_pane.material_override = dim
+			_on(wren_pane, false)
 			mooring.visible = false
 			tilda.visible = false
 			boy.visible = false
@@ -992,17 +888,10 @@ func _process(delta: float) -> void:
 		var k := fposmod(clock * 0.28 + s[2], 1.0)
 		s[0].position = s[1] + Vector3(0.03 * sin(k * 6.0 + s[2] * 9.0), k * 0.42, 0)
 		s[0].scale = Vector3.ONE * (0.6 + k)
-		(s[0].material_override as StandardMaterial3D).albedo_color = Color(0.9, 0.88, 0.85, 0.20 * sin(k * PI))
-	if rain.visible:
-		var c := cam.global_position - cam.global_transform.basis.z * 5.0
-		for k in rain.multimesh.instance_count:
-			var x := fposmod(k * 7.31, 11.0) - 5.5
-			var z := fposmod(k * 3.77, 11.0) - 5.5
-			var y := 4.0 - fposmod(k * 1.93 + clock * (8.5 + fposmod(k * 0.7, 2.0)), 8.0)
-			var at := c + Vector3(x, y, z)
-			if Vector2(at.x - cam.global_position.x, at.z - cam.global_position.z).length() < 2.0:
-				at.y -= 50.0
-			rain.multimesh.set_instance_transform(k, Transform3D(Basis.IDENTITY, at))
+		(s[0].material_override as StandardMaterial3D).albedo_color = Color(0.9, 0.88, 0.85, 0.10 * sin(k * PI))
+	splash.visible = rain.visible
+	(splash.material_override as ShaderMaterial).set_shader_parameter("ferry_z", ferry.position.z)
+	_shade_everybody()
 	_fade(engine, engine_want, -7.0, delta)
 	_fade(steps, steps_want, -8.0, delta)
 	ui.queue_redraw()
@@ -1061,7 +950,7 @@ func _draw_ui() -> void:
 	if card != "":
 		ui.draw_rect(Rect2(Vector2.ZERO, sz), Color.BLACK)
 		_mid(sz.y * 0.44, card, 28, pale)
-		_mid(sz.y * 0.44 + 28 * pk, "Ten minutes to empty the docks" if not over else "Chapter 10, scene 2, in grey", 15, Color(pale, 0.7))
+		_mid(sz.y * 0.44 + 28 * pk, "Ten minutes to empty the docks" if not over else "Chapter 10, scene 2", 15, Color(pale, 0.7))
 		if over:
 			for k in 2:
 				var b := _button(k)

@@ -29,22 +29,27 @@ func _ready() -> void:
 	add_child(sh)
 	sh.position = Vector3(4.55, 0.05, 0)
 	sh.rotation.y = PI - 0.35
+	var cast := ["marrow", "tilda", "boy", "wren", "osk", "sister_a", "sister_b", "newt", "ram", "seedlion", "fernfox", "mole", "hare", "inkcrow", "owl"]
+	var tall := [1.45, 1.25, 0.92, 0.75, 1.70, 1.05, 1.0, 0.95, 1.15, 1.3, 0.95, 0.85, 1.1, 0.9, 1.1]
+	var one := OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size() > 1 else ""
 	for row in 2:
-		var f = load("res://scripts/ferry10.gd").new()  # only to borrow its cast
-		f.ferry = Node3D.new()
-		f.add_child(f.ferry)
-		f._people()
-		var cast: Array = [f.marrow, f.tilda, f.boy, f.wren, f.osk, f.sisters[0], f.sisters[1]] + f.crowd.slice(0, 7)
 		for k in cast.size():
-			var c: Node3D = cast[k]
-			c.get_parent().remove_child(c)
+			if one != "" and cast[k] != one:
+				continue
+			var c := Citizen10.new(cast[k], 1.0 if one != "" else tall[k])
 			add_child(c)
-			c.position = Vector3(-4.35 + (k % 7) * 1.28, 2.3 if k < 7 else 0.05, 0) if row == 0 else Vector3(-4.35 + (k % 7) * 1.28 + 0.55, 2.3 if k < 7 else 0.05, -1.5)
+			c.blink = 9.0
+			c.position = Vector3(-4.45 + (k % 8) * 1.20, 2.3 if k < 8 else 0.05, 0) if row == 0 else Vector3(-4.45 + (k % 8) * 1.20 + 0.55, 2.3 if k < 8 else 0.05, -1.5)
 			c.rotation.y = PI - 0.35 if row == 0 else 0.5
 			if row == 1:
-				c.scale = Vector3.ONE * 0.62
-			if c == f.wren:
-				f.worn.visible = row == 1
+				c.scale = Vector3.ONE * 0.55
+			if one != "":
+				c.scale = Vector3.ONE
+				c.position = Vector3(-0.55 + 1.1 * row, 0, 0)
+	if one != "":
+		sh.hide()
+		cam.size = 1.35
+		cam.position.y = 0.55
 
 
 func _process(_d: float) -> void:
