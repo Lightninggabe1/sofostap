@@ -33,7 +33,7 @@ func on() -> bool:
 
 
 func tick(delta: float) -> void:
-	if ch.director.busy() or ch.games.on() or ch.in_room or ch.room.editing:
+	if ch.director.busy() or ch.games.on() or ch.in_room or ch.in_castle or ch.room.editing:
 		if on():
 			stop()
 		wait = maxf(wait, 25.0)  # some peace after a job

@@ -9,6 +9,7 @@ const F := "glenwood"
 
 # where things are (world x, z)
 const PALACE := Vector3(0, 0, -165)
+const NORTH := -392.0  # the far side of the palace grounds
 const GATE_Z := -149.0  # the palace's south wall and gate
 const VILLAGE := Vector3(0, 0, -100)
 const GREEN := Vector3(-20, 0, -98.5)  # the village green and its well (north of the lane)
@@ -153,6 +154,7 @@ func build() -> void:
 
 func _ground() -> void:
 	ch._box(F, Vector3(300, 1, 440), Vector3(0, -0.5, 0), m("grass"))
+	ch._box(F, Vector3(300, 1, 200), Vector3(0, -0.5, -320), m("grass"))  # the palace and its grounds
 	# the road from the palace gate, through the village, over the bridge, through the fields
 	# and into the forest
 	ch._box(F, Vector3(6, 0.04, 80), Vector3(0, 0.02, -110), m("cobble"), false)
@@ -170,66 +172,19 @@ func _ground() -> void:
 ## The world stops at the sea cliffs (west), the downs (east), behind the palace and deep in
 ## the forest.
 func _edges() -> void:
-	block(Vector3(2, 10, 440), Vector3(-146, 5, 0))
-	block(Vector3(2, 10, 440), Vector3(146, 5, 0))
-	block(Vector3(300, 10, 2), Vector3(0, 5, -214))
+	block(Vector3(2, 10, 620), Vector3(-146, 5, -90))
+	block(Vector3(2, 10, 620), Vector3(146, 5, -90))
+	block(Vector3(300, 10, 2), Vector3(0, 5, NORTH))
 	block(Vector3(300, 10, 2), Vector3(0, 5, 196))
 
 
 # ---------- the palace (rebuilt after Chapter 4: whole again, and this time it holds) ----------
 
 func _palace() -> void:
-	const S := 4.0
-	var p := PALACE
-	ch._box(F, Vector3(34, 0.06, 34), p + Vector3(0, 0.03, 0), m("cobble"), false)
-	for i in 7:
-		ch._prop(F, "castle/wall.glb", p + Vector3(-12.0 + i * 4.0, 0, -16), 0.0, S)
-		ch._prop(F, "castle/wall.glb", p + Vector3(-16, 0, -12.0 + i * 4.0), PI * 0.5, S)
-		ch._prop(F, "castle/wall.glb", p + Vector3(16, 0, -12.0 + i * 4.0), PI * 0.5, S)
-	for x in [-14.0, -10.0, -6.0, 6.0, 10.0, 14.0]:
-		ch._prop(F, "castle/wall.glb", p + Vector3(x, 0, 16), 0.0, S)
-	block(Vector3(34, 6, 1.6), p + Vector3(0, 3, -16))
-	block(Vector3(1.6, 6, 34), p + Vector3(-16, 3, 0))
-	block(Vector3(1.6, 6, 34), p + Vector3(16, 3, 0))
-	block(Vector3(12, 6, 1.6), p + Vector3(-10, 3, 16))
-	block(Vector3(12, 6, 1.6), p + Vector3(10, 3, 16))
-	for c in [Vector3(-16, 0, -16), Vector3(16, 0, -16), Vector3(-16, 0, 16), Vector3(16, 0, 16)]:
-		ch._prop(F, "castle/tower-square-base.glb", p + c, 0.0, S, true)
-		ch._prop(F, "castle/tower-square-mid-windows.glb", p + c + Vector3(0, 1.01 * S, 0), 0.0, S)
-		ch._prop(F, "castle/tower-square-top-roof-high.glb", p + c + Vector3(0, 2.02 * S, 0), 0.0, S)
-	# the gatehouse
-	for x in [-4.0, 4.0]:
-		ch._prop(F, "castle/tower-square-base.glb", p + Vector3(x, 0, 16), 0.0, S, true)
-		ch._prop(F, "castle/tower-square-mid-windows.glb", p + Vector3(x, 1.01 * S, 16), 0.0, S)
-		ch._prop(F, "castle/tower-square-top-roof.glb", p + Vector3(x, 2.02 * S, 16), 0.0, S)
-	ch._box(F, Vector3(6.0, 1.6, 2.4), p + Vector3(0, 6.2, 16), m("ashlar"), false)
-	# the keep: tall, lit windows, blue roof, two spires: you see it from the forest
-	var keep := p + Vector3(0, 0, -9)
-	ch._box(F, Vector3(20, 10, 9), keep + Vector3(0, 5, 0), m("ashlar"))
-	var glass: Material = ch._glow(Color(1.0, 0.78, 0.45), 1.6)
-	for x in [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]:
-		ch._box(F, Vector3(1.0, 2.4, 0.1), keep + Vector3(x, 6.0, 4.55), glass, false)
-		if absf(x) > 2.0:
-			ch._box(F, Vector3(1.0, 1.6, 0.1), keep + Vector3(x, 2.2, 4.55), glass, false)
-	ch._box(F, Vector3(3.2, 4.0, 0.2), keep + Vector3(0, 2.0, 4.6), ch._mat(Color(0.3, 0.2, 0.14)), false)
-	var roof := MeshInstance3D.new()
-	var pm := PrismMesh.new()
-	pm.size = Vector3(21.0, 4.5, 10.0)
-	roof.mesh = pm
-	roof.material_override = m("moon")
-	ch.floors[F].add_child(roof)
-	roof.global_position = keep + Vector3(0, 12.25, 0)
-	for side in [-1.0, 1.0]:
-		var y := 0.0
-		for part in [["castle/tower-hexagon-base.glb", 1.31], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-mid.glb", 0.46], ["castle/tower-hexagon-roof.glb", 0.83]]:
-			ch._prop(F, part[0], keep + Vector3(side * 8.5, y, -2.0), 0.0, 5.0, y == 0.0)
-			y += part[1] * 5.0
-		ch._prop(F, "castle/flag-wide.glb", keep + Vector3(side * 8.5, y, -2.0), 0.0, 3.0)
-	# the wall-walk over the gate: home guard cannons pointing south
-	# (the cannons themselves are palace6.gd's)
-	ch._prop(F, "dungeon/banner_green.gltf", p + Vector3(-9, 0.4, 17.0), PI, 1.2)
-	ch._prop(F, "dungeon/banner_green.gltf", p + Vector3(9, 0.4, 17.0), PI, 1.2)
-	ch._sign(F, "MOONLIT PALACE", keep + Vector3(0, 8.0, 4.7), 0.0, Color(0.85, 0.9, 1.0), 72)
+	ch._box(F, Vector3(31, 0.06, 36), PALACE + Vector3(0, 0.03, -2), m("cobble"), false)
+	preload("res://scripts/castle_glenwood.gd").new(self).build()
+	ch._prop(F, "dungeon/banner_green.gltf", PALACE + Vector3(-9, 0.4, 17.2), PI, 1.2)
+	ch._prop(F, "dungeon/banner_green.gltf", PALACE + Vector3(9, 0.4, 17.2), PI, 1.2)
 
 
 # ---------- the village ----------

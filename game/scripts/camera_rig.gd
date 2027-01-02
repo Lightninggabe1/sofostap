@@ -26,6 +26,7 @@ var tip: Node3D  # where the spring arm says the camera should be; the camera ea
 var combat := 0.0  # 0..1, eased
 var combat_check := 0.0
 var combat_want := 0.0
+var room := SHOULDER  # how far right there is space to stand before a wall, eased
 var speed_fx := 0.0  # parkour flow, eased: widens the view as the toy speeds up
 
 
@@ -119,7 +120,12 @@ func _process(delta: float) -> void:
 	cam.fov = 62.0 + 4.0 * combat + 12.0 * speed_fx - fov_kick
 	var s := trauma * trauma
 	noise_t += delta * 40.0
-	cam.h_offset = SHOULDER * (1.0 - drive) + sin(noise_t * 1.3) * 0.14 * s
+	# the arm keeps the camera out of the wall behind you; this keeps its step to the right out of the wall beside you
+	var side := want.basis.x
+	var beside := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + side * (SHOULDER + 0.3), 1))
+	var free := SHOULDER if beside.is_empty() else maxf(cam.global_position.distance_to(beside["position"]) - 0.3, 0.0)
+	room = free if free < room else lerpf(room, free, 1.0 - exp(-5.0 * delta))  # in at once, out gently
+	cam.h_offset = room * (1.0 - drive) + sin(noise_t * 1.3) * 0.14 * s
 	cam.v_offset = cos(noise_t * 1.7) * 0.11 * s
 	cam.rotation.z = sin(noise_t * 0.9) * 0.035 * s
 

@@ -35,6 +35,7 @@ class Valley extends "res://scripts/chapter2.gd":
 		gate_label.queue_free()
 		courier.queue_free()
 		clock_label.text = "6:15"
+		Solids.add(self, floors)
 		for f in floors:
 			Perf.merge_static(floors[f], 128.0, true)
 
@@ -43,7 +44,7 @@ class Valley extends "res://scripts/chapter2.gd":
 	func _clutter() -> void:
 		preload("res://scripts/palace_life.gd").new(self).build_fill([
 			["castle", Rect2(26, -24, 40, 76), 0.0, "veg", false],
-			["castle", Rect2(-20, 26, 40, 28), 0.0, "stable", false],
+			["castle", Rect2(-64, 28, 42, 26), 0.0, "stable", false],
 			["castle", Rect2(-62, -100, 50, 66), 0.0, "road", false, 0.0, 0.22],
 			["castle", Rect2(8, -100, 52, 66), 0.0, "road", false, 0.0, 0.22],
 			["camp", Rect2(-62, -140, 56, 46), 0.0, "training", false, 0.0, 0.7],
@@ -131,29 +132,39 @@ const CLOTH := [Color(0.85, 0.62, 0.25), Color(0.72, 0.22, 0.24), Color(0.95, 0.
 ## knights on the east side, the feast at the south end (Chapter 2's) and Snowy on the west.
 func _dress_courtyard() -> void:
 	var L := PalaceLife.new(self)
+	# the old spring: a worn basin inside a ring of standing stones. The castle was built round it, not the other way about
 	var c := Vector3(0, 0, -5.0)
-	L.bit(F, "cyl", c + Vector3(0, 0.3, 0), STONE, Vector3(4.2, 0.6, 4.2))
-	L.bit(F, "cyl", c + Vector3(0, 0.6, 0), Color(0.32, 0.55, 0.68), Vector3(3.7, 0.06, 3.7), 0.0, 0.3)
-	L.bit(F, "cyl", c + Vector3(0, 1.0, 0), STONE_DK, Vector3(0.5, 1.4, 0.5))
-	L.bit(F, "cyl", c + Vector3(0, 1.7, 0), STONE, Vector3(1.7, 0.16, 1.7))
-	L.bit(F, "ball", c + Vector3(0, 1.98, 0), CHEESE, Vector3(0.9, 0.5, 0.9), 0.0, 0.3)  # King Aldwyn chose the design himself: a cheese
-	for k in 6:  # water running over the rim
-		var a := k * TAU / 6.0
-		L.bit(F, "cyl", c + Vector3(cos(a) * 0.82, 1.14, sin(a) * 0.82), Color(0.62, 0.8, 0.92), Vector3(0.07, 1.1, 0.07), 0.0, 0.4)
-	land.block(Vector3(3.6, 0.7, 3.6), c + Vector3(0, 0.35, 0))
-	# two lawns with a clipped hedge along the outside and a flower bed at each end
-	for s in [-1.0, 1.0]:
-		var g := Vector3(s * 7.4, 0, -5.0)
-		_box(F, Vector3(5.6, 0.05, 9.6), g + Vector3(0, 0.05, 0), Perf.surface("grass", Color(0.44, 0.6, 0.3), 0.95), false)
-		for q in [[Vector3(0, 0.07, -4.9), Vector3(5.9, 0.14, 0.22)], [Vector3(0, 0.07, 4.9), Vector3(5.9, 0.14, 0.22)], [Vector3(-2.9, 0.07, 0), Vector3(0.22, 0.14, 10.0)], [Vector3(2.9, 0.07, 0), Vector3(0.22, 0.14, 10.0)]]:
-			L.bit(F, "box", g + q[0], STONE, q[1])
-		L.bit(F, "box", g + Vector3(s * 2.3, 0.42, 0), LEAF, Vector3(0.7, 0.75, 8.6))
-		land.block(Vector3(0.7, 0.8, 8.6), g + Vector3(s * 2.3, 0.4, 0))
-		for z in [-4.1, 4.1]:
-			for k in 7:
-				var p := g + Vector3(-1.9 + k * 0.55 - s * 0.3, 0.1, z + (0.16 if k % 2 else -0.16))
-				L.bit(F, "cyl", p + Vector3(0, 0.12, 0), LEAF, Vector3(0.04, 0.26, 0.04))
-				L.bit(F, "ball", p + Vector3(0, 0.29, 0), [Color(0.95, 0.75, 0.25), Color(0.85, 0.28, 0.3), Color(0.98, 0.95, 0.88)][k % 3], Vector3(0.18, 0.13, 0.18))
+	var K := CastleKit.new(floors[F], Vector3.ZERO, true)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var drum := func(r0: float, r1: float, h: float, y: float, col: Color, sides := 20) -> void:
+		var m := CylinderMesh.new()
+		m.bottom_radius = r0
+		m.top_radius = r1
+		m.height = h
+		m.radial_segments = sides
+		m.rings = 1
+		CastleKit.add_mesh(st, m, Transform3D(Basis(), c + Vector3(0, y + h * 0.5, 0)), col, 0.5, 0.95)
+	drum.call(3.3, 3.1, 0.22, 0.0, Color(0.44, 0.4, 0.33))
+	drum.call(2.3, 2.15, 0.62, 0.2, Color(0.5, 0.46, 0.38), 12)
+	drum.call(0.62, 0.34, 2.1, 0.5, Color(0.4, 0.38, 0.33), 9)
+	L.bit(F, "cyl", c + Vector3(0, 0.84, 0), Color(0.16, 0.3, 0.32), Vector3(3.7, 0.04, 3.7), 0.0, 0.15)
+	land.block(Vector3(4.2, 0.9, 4.2), c + Vector3(0, 0.45, 0))
+	for k in 8:
+		var a := (k + 0.5) * TAU / 8.0
+		var p := c + Vector3(cos(a) * 7.4, 0, sin(a) * 7.4)
+		var tall: float = [2.9, 3.6, 2.4, 3.2, 3.9, 2.6, 3.4, 2.2][k]
+		var m := CylinderMesh.new()
+		m.bottom_radius = 0.62
+		m.top_radius = 0.34
+		m.height = tall
+		m.radial_segments = 5
+		m.rings = 2
+		CastleKit.add_mesh(st, m, Transform3D(Basis(Vector3(sin(a), 0, cos(a)), 0.05 * (k % 3 - 1)) * Basis(Vector3.UP, k * 1.7) * Basis.from_scale(Vector3(1.0, 1.0, 0.62)), p + Vector3(0, tall * 0.5 - 0.1, 0)), Color(0.43, 0.42, 0.37).darkened(0.06 * (k % 3)), 0.35, 0.95)
+		land.block(Vector3(0.9, tall, 0.9), p + Vector3(0, tall * 0.5, 0))
+		for j in 3:  # moss and weeds in their lee
+			L.bit(F, "ball", p + Vector3(cos(a + 2.0 * j) * 0.7, 0.04, sin(a + 2.0 * j) * 0.7), LEAF.darkened(0.25 + 0.1 * j), Vector3(0.5, 0.14, 0.4), a)
+	K.add_built(st)
 	# the practice yard: sand underfoot, three dummies, a rack and a bench to sit and be told off on
 	var y := Vector3(15.4, 0, -10.4)
 	_box(F, Vector3(6.4, 0.05, 6.4), y + Vector3(0, 0.05, 0), Perf.surface("sand", Color(0.86, 0.74, 0.52), 0.95), false)

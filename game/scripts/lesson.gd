@@ -18,6 +18,16 @@ const LESSONS := {
 			{"say": "Wear him out, then press {finisher}", "n": 1, "what": "beaten", "drill": ["swing"], "tip": "Fill the bar under his health and he'll wobble. That's your moment."},
 		],
 		"bye": "That's all there is to it. The rest is just doing it when you're frightened."},
+	"hall": {"who": "FLOPSY", "name": "Sparring", "gold": 20, "foe": "soldier", "floor": "in",
+		"spot": Manor.O + Vector3(-67.5, 0.1, -88.0), "ring": Manor.O + Vector3(-67.5, 0.1, -90.0),
+		"hello": "Round one! He's only straw. Show me everything!",
+		"steps": [
+			{"say": "Land {light} over and over", "n": 12, "what": "hits", "drill": ["swing"], "tip": "Don't stop for the bags. The bags aren't going anywhere."},
+			{"say": "Roll out of the way with {dodge}", "n": 4, "what": "dodged", "drill": ["swing", "overhead"], "tip": "Roll THROUGH him. It feels wrong. It's right."},
+			{"say": "Hold {block}", "n": 3, "what": "block", "drill": ["swing"], "tip": "Feet apart, ears back."},
+			{"say": "Finish it! {finisher}", "n": 1, "what": "beaten", "drill": ["combo"], "tip": "Wear him out first, then go."},
+		],
+		"bye": "You're getting good at this! Same time tomorrow?"},
 	"dragon": {"who": "DRAGON", "name": "Dragon's lesson", "gold": 60, "foe": "beast",
 		"spot": Vector3(-15.0, 0, 120.5), "ring": Vector3(-9.0, 0, 111.0),
 		"hello": "This one's only smoke. The real ones do that, but it hurts.",
@@ -81,6 +91,10 @@ func start(which: String) -> void:
 func _new_foe() -> void:
 	var L: Dictionary = LESSONS[id]
 	foe = ch.practice_foe(L["foe"], L["ring"])
+	if L.has("floor"):
+		var at: Vector3 = foe.global_position
+		foe.reparent(ch.floors[L["floor"]])
+		foe.global_position = at
 	foe.damage = 0.0
 	foe.max_hp = 9999.0
 	foe.hp = 9999.0

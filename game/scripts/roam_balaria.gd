@@ -57,6 +57,7 @@ class Bay extends "res://scripts/chapter3.gd":
 		(caged["cage_3"] as Node3D).global_position = Vector3(-71.6, 0, -47.8)
 		for id in caged:
 			(caged[id] as Node3D).set_meta("keep", true)
+		Solids.add(self, floors)
 		for f in floors:
 			Perf.merge_static(floors[f], 128.0, true)
 

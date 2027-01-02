@@ -85,7 +85,7 @@ func _input(e: InputEvent) -> void:
 
 
 func _t(p: Vector2, s: String, fs: float, col: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(font, p, s, al, w, int(fs * u), col)
+	draw_string(Letters.fit(fs, s), p, s, al, w, int(fs * u), col)
 
 
 func _box(r: Rect2, col: Color, border: Color, bw: float, radius := 18.0) -> void:

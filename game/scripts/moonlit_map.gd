@@ -486,6 +486,7 @@ func _build_region_labels() -> void:
 
 func _make_label(text: String, at: Vector2, y: float) -> Label3D:
 	var l := Label3D.new()
+	l.font = Letters.head()
 	l.text = text
 	l.font_size = 52
 	l.outline_size = 14

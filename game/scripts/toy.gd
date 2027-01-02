@@ -525,7 +525,7 @@ func _ready() -> void:
 	# toys are on their own layer (3): they walk through each other, so a crowd of squadmates
 	# never boxes the player in, but still bump into the world (1) and enemies (2)
 	collision_layer = 4
-	collision_mask = 3
+	collision_mask = 3 | CrowdBodies.LAYER  # the world, enemies, and passers-by
 	# stairs: stay stuck to the steps running down (the default 0.1 m snap launched toys off each
 	# flight in little hops) and keep full speed going up
 	floor_snap_length = 0.45
@@ -1728,7 +1728,7 @@ func _state_ability(delta: float) -> void:
 	if dash_t > 0.0:
 		dash_t -= delta
 		if dash_fx.has("time"):  # through them, not up against them
-			collision_mask = 1 if dash_t > 0.0 else 3
+			collision_mask = 1 if dash_t > 0.0 else 3 | CrowdBodies.LAYER
 		velocity.x = dash_dir.x * dash_speed
 		velocity.z = dash_dir.z * dash_speed
 		for e in _enemies():
@@ -1744,7 +1744,7 @@ func _state_ability(delta: float) -> void:
 		_damp(delta, 10.0)
 	if state_t >= ability["dur"]:
 		state = S.FREE
-		collision_mask = 3
+		collision_mask = 3 | CrowdBodies.LAYER  # the world, enemies, and passers-by
 
 
 func _run_effect(fx: Dictionary) -> void:

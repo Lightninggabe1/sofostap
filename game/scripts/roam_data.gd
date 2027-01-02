@@ -13,13 +13,14 @@ static var _own := {}  # Glenwood's tables, kept while another kingdom's are in 
 static var HOME := Vector3(2.2, 0, -132.5)  # where you arrive
 static var BOARD := Vector3(-29.0, 0, -101.2)  # the notice board
 static var TABLE := Vector3(-12.4, 0, -157.3)  # Snowy's brewing table
-static var DOOR := Vector3(0, 0, -167.9)  # up to your room (only Glenwood has one)
-static var LANTERNS := {"gate": Vector3(6, 0, -141), "green": Vector3(-11, 0, -94), "bridge": Vector3(9, 0, -50), "mill": Vector3(-52, 0, 38), "forest": Vector3(-88, 0, 106)}
-static var LANTERN_NAMES := [["gate", "Palace gate"], ["green", "Village green"], ["bridge", "Stone bridge"], ["mill", "Windmill"], ["forest", "Forest edge"]]
+static var DOOR := Vector3(0, 1.5, -195.4)  # the castle's great doors (only Glenwood has an inside)
+const GARDEN_DOOR := Vector3(42.5, 0.1, -298.0)  # from the conservatory to the gardens
+static var LANTERNS := {"gate": Vector3(6, 0, -141), "garden": Vector3(8, 0, -313), "green": Vector3(-11, 0, -94), "bridge": Vector3(9, 0, -50), "mill": Vector3(-52, 0, 38), "forest": Vector3(-88, 0, 106)}
+static var LANTERN_NAMES := [["gate", "Palace gate"], ["garden", "Potion garden"], ["green", "Village green"], ["bridge", "Stone bridge"], ["mill", "Windmill"], ["forest", "Forest edge"]]
 static var BUTTON_PRIZE := "hoard"
 static var REGROW := 150.0  # seconds until a picked plant is back
 static var PACKS := []  # enemies that walk about whether there's a job on or not (Orlov only)
-static var PLACE_LABELS := [["PALACE", Vector3(50, 0, -164)], ["VILLAGE", Vector3(-84, 0, -118)], ["FIELDS", Vector3(92, 0, 54)], ["GLENWOOD FOREST", Vector3(-92, 0, 166)], ["OLD CAMP", Vector3(8, 0, 168)]]
+static var PLACE_LABELS := [["GLENWOOD CASTLE", Vector3(0, 0, -240)], ["POTION GARDEN", Vector3(112, 0, -336)], ["VILLAGE", Vector3(-84, 0, -118)], ["FIELDS", Vector3(92, 0, 54)], ["GLENWOOD FOREST", Vector3(-92, 0, 166)], ["OLD CAMP", Vector3(8, 0, 168)]]
 
 
 ## Load one kingdom's tables. roam.gd calls this before it builds anything.
@@ -61,7 +62,7 @@ static var PATCHES := {
 	"moonpetal": [
 		Vector3(25.5, 0, -119.6), Vector3(31.5, 0, -119.4), Vector3(37.6, 0, -118.6), Vector3(40.2, 0, -109.0),  # between the gravestones
 		Vector3(-13.0, 0, -101.6), Vector3(-29.2, 0, -96.2), Vector3(-18.6, 0, -94.6),  # round the green
-		Vector3(12.6, 0, -145.6), Vector3(-12.6, 0, -145.6), Vector3(22.0, 0, -160.0), Vector3(-22.0, 0, -166.0),  # outside the palace walls
+		Vector3(12.6, 0, -145.6), Vector3(-12.6, 0, -145.6), Vector3(30.0, 0, -160.0), Vector3(-30.0, 0, -166.0),  # outside the palace walls
 	],
 	"emberroot": [
 		Vector3(-68.6, 0, 34.0), Vector3(-58.0, 0, 34.6), Vector3(-92.0, 0, 34.0), Vector3(-44.0, 0, 6.6),

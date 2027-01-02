@@ -90,6 +90,7 @@ func build() -> void:
 	_build_ship()
 	_build_rocks()
 	_build_fort()
+	Solids.add(self, floors)
 	for f in floors:
 		Perf.merge_static(floors[f])
 	_make_fade()
@@ -944,6 +945,7 @@ func _build_ship() -> void:
 	queen.add_child(crown)
 	crown.position = Vector3(0, 1.3, 0)
 	var tag := Label3D.new()
+	tag.font = Letters.head()
 	tag.text = "TIDE-QUEEN MARESSA"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.font_size = 44

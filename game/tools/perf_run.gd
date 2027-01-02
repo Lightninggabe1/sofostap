@@ -29,6 +29,8 @@ func run(main: Node, folder: String) -> void:
 		if k == 0 and folder.begins_with("/"):
 			main._save_shot("%s/perf_%s.png" % [folder, main.level])
 	print("PERF %s %.2fms draws=%d (most %d) tris=%dk foes=%d toys=%d" % [main.level, ms, draws, worst, tris, get_tree().get_nodes_in_group("enemies").size(), main.toys.size()])
+	if OS.get_environment("SOFO_AB") != "":
+		await ab(main)
 	if OS.get_environment("SOFO_OWNERS") != "":
 		owners(main)
 	if OS.get_environment("SOFO_PARTS") != "":
@@ -177,3 +179,24 @@ func _crowds(list: Array) -> void:
 	for r in rows: all += r[0]
 	print("CROWD total %dk in %d" % [all / 1000, rows.size()])
 	for r in rows.slice(0, 12): print("CROWD %dk = %s" % [r[0] / 1000, r[1]])
+
+
+## Turns things off and on by turns, many times over, and prints the middle time of each: steadier than one reading. (SOFO_AB=1)
+func ab(main: Node) -> void:
+	var castle := []
+	for g in main.find_children("*", "GeometryInstance3D", true, false):
+		if g.visible and g.material_override is ShaderMaterial and "ashlar" in (g.material_override as ShaderMaterial).shader.code:
+			castle.append(g)
+	var sets := {"everything": [], "no castle": castle, "no buttons": main.find_children("*", "CanvasLayer", true, false).filter(func(c): return c.visible)}
+	var got := {}
+	for turn in 9:
+		for what in sets:
+			for n in sets[what]: n.visible = false
+			for i in 6: await get_tree().process_frame
+			var t := Time.get_ticks_usec()
+			for i in 24: await get_tree().process_frame
+			got.get_or_add(what, []).append((Time.get_ticks_usec() - t) / 24000.0)
+			for n in sets[what]: n.visible = true
+	for what in got:
+		got[what].sort()
+		print("AB %s %.2f (best %.2f) things=%d" % [what, got[what][4], got[what][0], sets[what].size()])

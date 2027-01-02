@@ -76,7 +76,6 @@ func build() -> void:
 	_fountain()
 	_kitchen()
 	_muster()
-	_keep()
 	_builders()
 	_stable()
 	L._flush()
@@ -105,8 +104,8 @@ func _gatehouse() -> void:
 		m("Torch_Metal", Vector3(s * 2.3, 3.0, 18.1), PI, 1.0)
 		b("ball", Vector3(s * 2.3, 3.55, 18.2), FIRE, Vector3(0.22, 0.34, 0.22), 0.0, 2.5)
 	# the two guards waving people in
-	soldier(Vector3(-3.2, 0, 19.8), 0.3)
-	soldier(Vector3(3.2, 0, 19.8), -0.3)
+	soldier(Vector3(-3.4, 0, 22.4), 0.3)
+	soldier(Vector3(3.4, 0, 22.4), -0.3)
 
 
 # 2 ---------- the wall-walk: stairs up, cannons, the beacon ----------
@@ -255,22 +254,6 @@ func _muster() -> void:
 	soldier(Vector3(7.0, 0, 0.8), PI * 0.5 + 0.2, L.WANDER, 1.2)
 
 
-# 6 ---------- the keep's front ----------
-
-func _keep() -> void:
-	for k in 3:  # a low stoop, too shallow to stop anyone
-		b("box", Vector3(0, 0.06 + k * 0.06, -4.0 + k * 0.4 - 0.4), STONE, Vector3(4.8 - k * 0.6, 0.12 + k * 0.12, 1.9 - k * 0.6))
-	for s in [-1.0, 1.0]:
-		m("Banner_1", Vector3(s * 2.6, 3.6, -4.35), 0.0, 1.2, Color(0.55, 0.6, 0.95))
-		# planters with clipped bushes
-		b("box", Vector3(s * 5.2, 0.35, -3.9), STONE_DK, Vector3(1.2, 0.7, 1.2))
-		b("ball", Vector3(s * 5.2, 1.0, -3.9), LEAF, Vector3(1.1, 0.9, 1.1))
-		solid(Vector3(1.2, 0.7, 1.2), Vector3(s * 5.2, 0, -3.9))
-		m("Lantern_Wall", Vector3(s * 1.9, 3.2, -4.4), 0.0, 1.0)
-	soldier(Vector3(-2.8, 0, -3.2), 0.0)
-	soldier(Vector3(2.8, 0, -3.2), 0.0)
-
-
 # 7 ---------- the builders' corner: finished just in time ----------
 
 func _builders() -> void:
@@ -284,20 +267,6 @@ func _builders() -> void:
 	b("cyl", Vector3(-11.6, 0.58, -6.3), Color(0.82, 0.8, 0.74), Vector3(0.95, 0.04, 0.95))
 	b("box", Vector3(-11.3, 0.66, -6.2), IRON, Vector3(0.3, 0.02, 0.16), 0.4, 0.0, 0.3)
 	solid(Vector3(1.1, 0.6, 1.1), Vector3(-11.6, 0, -6.3))
-	# the scaffold still up on the keep's west wall: poles, two lifts of planks, a ladder
-	for z in [-12.5, -9.0, -5.5]:
-		for x in [-10.4, -11.6]:
-			b("cyl", Vector3(x, 4.5, z), WOOD, Vector3(0.12, 9.0, 0.12))
-		solid(Vector3(1.4, 9.0, 0.2), Vector3(-11.0, 0, z))
-	for y in [3.4, 6.8]:
-		b("box", Vector3(-11.0, y, -9.0), WOOD, Vector3(1.4, 0.08, 7.4))
-		for z in [-12.5, -5.5]:
-			b("box", Vector3(-11.0, y - 0.1, z), WOOD_DK, Vector3(1.5, 0.1, 0.1))
-		b("cyl", Vector3(-11.65, y + 0.9, -9.0), WOOD, Vector3(0.06, 7.0, 0.06), PI * 0.5, 0.0, PI * 0.5)
-	for x in [-12.0, -12.5]:
-		b("cyl", Vector3(x, 1.8, -7.6), WOOD, Vector3(0.06, 3.8, 0.06), 0.0, 0.0, 0.0)
-	for k in 9:
-		b("box", Vector3(-12.25, 0.3 + k * 0.4, -7.6), WOOD, Vector3(0.55, 0.05, 0.05))
 
 
 # 8 ---------- the messenger stable (east, behind the keep) ----------

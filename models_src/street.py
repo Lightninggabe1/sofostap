@@ -58,7 +58,7 @@ class Mesh:
             P = A(pts)
             from scipy.spatial import ConvexHull
             h = ConvexHull(P); f = [list(t) if np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]) @ P[t].mean(0) > 0 else [t[0], t[2], t[1]] for t in h.simplices]
-        P = A(pts) @ (np.eye(3) if rot is None else A(rot).T) + A(c); s.tri(P, f, m, 50 if b > 0 else 10)
+        P = A(pts) @ (np.eye(3) if rot is None else A(rot).T) + A(c); s.tri(P, f, m, 80 if b > 0 else 10)
     def slab(s, c, d, m, bev=.0):
         """A block standing on a wall: only the front, its softened edges and its sides, since nobody sees the back."""
         x, y, z = c; w, h, t = A(d) / 2; b = bev; F = [(-w + b, -h + b, -t), (w - b, -h + b, -t), (w - b, h - b, -t), (-w + b, h - b, -t)]; E = [(-w, -h, -t + b), (w, -h, -t + b), (w, h, -t + b), (-w, h, -t + b)]; B = [(-w, -h, t), (w, -h, t), (w, h, t), (-w, h, t)]
@@ -77,7 +77,7 @@ class Mesh:
         for i, p in enumerate(path):
             t = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]; t /= np.linalg.norm(t); a = np.cross(up, t); a = a if np.linalg.norm(a) > .05 else last; a /= np.linalg.norm(a); last = a; b = np.cross(t, a); w = np.linspace(0, 2 * np.pi, n + 1)
             r = rad[i] if hasattr(rad, "__len__") else rad; g.append(p + r * (np.cos(w)[:, None] * a + np.sin(w)[:, None] * b))
-        s.grid(g, m, True)
+        s.grid(g, m, False)
 def smooth(x, xs, ys):  # a soft curve through points
     from scipy.interpolate import PchipInterpolator
     return PchipInterpolator(xs, ys)(x)

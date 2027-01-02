@@ -21,7 +21,7 @@ const POTION_ORDER := ["stoneskin", "quicksyrup", "thundercork"]
 const PATCHES := {
 	"sunthistle": [  # in the sun along the castle walls and the king's fields
 		Vector3(-14.0, 0, -23.4), Vector3(14.0, 0, -23.4), Vector3(23.4, 0, -10.0), Vector3(23.4, 0, 8.0), Vector3(-23.4, 0, 14.0),
-		Vector3(23.4, 0, 30.0), Vector3(10.0, 0, 23.6), Vector3(-10.0, 0, 23.6), Vector3(68.5, 0, 0.0), Vector3(68.5, 0, 26.0),
+		Vector3(23.4, 0, 30.0), Vector3(16.0, 0, 27.6), Vector3(-16.0, 0, 27.6), Vector3(68.5, 0, 0.0), Vector3(68.5, 0, 26.0),
 	],
 	"ironfern": [  # where metal has lain in the ground: old barricades, carts and camp fences
 		Vector3(-22.4, 0, -33.6), Vector3(20.4, 0, -33.6), Vector3(-14.8, 0, -54.0), Vector3(16.8, 0, -62.0), Vector3(-32.8, 0, -72.0),
@@ -112,7 +112,7 @@ const FRIENDS := [
 ]
 
 const RUNS := [
-	["q_walls", "Round the walls", Vector3(5.6, 0, -25.0), [Vector2(12, -26), Vector2(24.4, -24), Vector2(24.4, 0), Vector2(24.4, 23), Vector2(0, 23.4), Vector2(-24, 23.4), Vector2(-24.4, 0), Vector2(-24.4, -24), Vector2(-10, -26), Vector2(0, -26), Vector2(0, -14)]],
+	["q_walls", "Round the walls", Vector3(5.6, 0, -25.0), [Vector2(12, -26), Vector2(25.2, -24), Vector2(24.8, 0), Vector2(25.6, 23), Vector2(24.8, 0), Vector2(25.2, -24), Vector2(0, -27), Vector2(-25.2, -24), Vector2(-10, -26), Vector2(0, -26), Vector2(0, -14)]],
 	["q_charge", "The long charge", Vector3(4.6, 0, -36.0), [Vector2(0, -44), Vector2(-3, -56), Vector2(3, -66), Vector2(0, -78), Vector2(-12, -81), Vector2(-26, -82), Vector2(-34, -87), Vector2(-34, -98), Vector2(-34, -86), Vector2(-24, -82), Vector2(-12, -81), Vector2(0, -74), Vector2(0, -58), Vector2(0, -40), Vector2(0, -26)]],
 	["q_town", "Cheese run", Vector3(-28.0, 0, -12.4), [Vector2(-40, -9.5), Vector2(-54, -9.5), Vector2(-68, -9.5), Vector2(-68, 1.5), Vector2(-54, 1.5), Vector2(-40, 1.5), Vector2(-25, 1.5), Vector2(-25, 12.5), Vector2(-40, 12.5), Vector2(-54, 12.5), Vector2(-68, 12.5), Vector2(-68, 1.5), Vector2(-46, 1.5), Vector2(-25, 1.5)]],
 ]

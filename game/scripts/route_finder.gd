@@ -18,6 +18,7 @@ const MARGIN := 40  # metres of grid round you and the goal, so the way can go r
 const MAX_CELLS := 160000  # the biggest grid we lay (400 x 400 m)
 
 var boxes: Array[AABB] = []
+var props := PackedByteArray()  # 1 for each box that is only a barrel or a bench: routes go round it, the map leaves it out
 var buckets := {}  # Vector2i -> PackedInt32Array of box indices
 var ramps: Array = []  # [low end, high end]
 var ready := false
@@ -33,6 +34,7 @@ var grid_rect := Rect2i()
 
 func start(root: Node) -> void:
 	boxes.clear()
+	props.clear()
 	buckets.clear()
 	ramps.clear()
 	ready = false
@@ -74,6 +76,7 @@ func step(budget := 2500) -> bool:
 			continue  # the ground, the sea
 		var i := boxes.size()
 		boxes.append(b)
+		props.append(1 if body.has_meta("prop") else 0)
 		for bx in range(floori(b.position.x / BUCKET), floori(b.end.x / BUCKET) + 1):
 			for bz in range(floori(b.position.z / BUCKET), floori(b.end.z / BUCKET) + 1):
 				var k := Vector2i(bx, bz)
@@ -93,7 +96,7 @@ static func blocks(b: AABB, y: float) -> bool:
 
 
 ## Every box touching the rectangle (world x/z), each once.
-func near(r: Rect2) -> Array[AABB]:
+func near(r: Rect2, walls_only := false) -> Array[AABB]:
 	var out: Array[AABB] = []
 	if not ready:
 		return out
@@ -107,6 +110,8 @@ func near(r: Rect2) -> Array[AABB]:
 				if _stamp[i] == _stamp_n:
 					continue
 				_stamp[i] = _stamp_n
+				if walls_only and props[i] == 1:
+					continue
 				var b: AABB = boxes[i]
 				if b.end.x >= r.position.x and b.position.x <= r.end.x and b.end.z >= r.position.y and b.position.z <= r.end.y:
 					out.append(b)

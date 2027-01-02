@@ -224,7 +224,7 @@ func _prompt_tick(delta: float) -> void:
 		l.modulate = s["col"] if ready else Color(0.6, 0.6, 0.7, 0.6)
 		l.text = ("◆ " + s["verb"]) if ready else ("◇ " + s["verb"] + " (LOCKED)")
 		var d: float = (p.global_position - s["pos"]).length()
-		if d > REACH or prompt != null:
+		if d > REACH or (prompt != null and prompt["id"] != "hug"):  # a hug gives way to anything else in reach
 			continue
 		prompt = s
 		if s["who"] != "" and p.kit_id != s["who"]:
@@ -270,6 +270,7 @@ func _check_assault() -> void:
 func _named(e, title: String, col := Color(0.85, 0.9, 1.0)):
 	Trooper.dress_named(e, title)
 	var tag := Label3D.new()
+	tag.font = Letters.head()
 	tag.text = title
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = false  # a name over a head stays behind walls (it read as a glitch through them)
@@ -754,6 +755,7 @@ func _light(f: String, local: Vector3, col: Color, energy := 2.0, rng := 9.0) ->
 
 func _sign(f: String, text: String, local: Vector3, yaw: float, col: Color, size := 64) -> void:
 	var l := Label3D.new()
+	l.font = Letters.head()
 	l.text = text
 	l.font_size = size
 	l.pixel_size = 0.006
@@ -1069,6 +1071,7 @@ func _crowd(f: String, center: Vector3, size: Vector2, count: int, col: Color, y
 	mat.vertex_color_is_srgb = true
 	mi.material_override = mat
 	mi.set_meta("keep", true)
+	mi.set_meta("ghostly", true)  # a far-off army, and it marches
 	floors[f].add_child(mi)
 	mi.global_transform = Transform3D(Basis(Vector3.UP, yaw), origin[f] + center)
 	return mi

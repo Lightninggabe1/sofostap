@@ -19,7 +19,7 @@ const PLACE_LABELS := [["MARKET QUAY", Vector3(0, 0, -24)], ["GLIMMORA STAR", Ve
 const PLANT_ORDER := ["kelpcurl", "pearlbud", "saltstar"]
 const POTION_ORDER := ["tidetonic", "whirlpot", "pearlglow"]
 const PATCHES := {
-	"kelpcurl": [Vector3(-13.6, 0, -31), Vector3(13.9, 0, -46), Vector3(-46, 0, -60), Vector3(-46.4, 0, -67), Vector3(-78, 0, -61.6), Vector3(-63.2, 0, -40.1), Vector3(-46, 0, -49.6), Vector3(29, 0, -68.4), Vector3(46, 0, -67.4), Vector3(72, 0, -67.2), Vector3(86.4, 0, -72)],
+	"kelpcurl": [Vector3(-13.6, 0, -31), Vector3(13.9, 0, -46), Vector3(-46, 0, -60), Vector3(-46.4, 0, -67), Vector3(-78, 0, -61.6), Vector3(-62.6, 0, -39.2), Vector3(-46, 0, -49.6), Vector3(29, 0, -68.4), Vector3(46, 0, -67.4), Vector3(72, 0, -67.2), Vector3(86.4, 0, -72)],
 	"pearlbud": [Vector3(-77.6, 0, -69), Vector3(-73, 0, -71.6), Vector3(-59, 0, -71.4), Vector3(-46, 0, -72), Vector3(-52.5, 0, -55.8), Vector3(-68.4, 0, -49.2), Vector3(-77.8, 0, -56), Vector3(14, 0, -31), Vector3(-60.6, 0, -54.4), Vector3(-51.6, 0, -48.6)],
 	"saltstar": [Vector3(34, 0, -80.4), Vector3(41, 0, -73), Vector3(52, 0, -89.6), Vector3(68.6, 0, -75.4), Vector3(84, 0, -88), Vector3(86, 0, -79.4), Vector3(30.4, 0, -98), Vector3(75.6, 0, -99.6), Vector3(50, 0, -72), Vector3(62.4, 0, -87.6)],
 }
@@ -94,8 +94,8 @@ const FRIENDS := [
 ]
 
 const RUNS := [
-	["b_deck", "Bow to stern", Vector3(3.2, 0, -31.6), [Vector2(0.00, -27.00), Vector2(0.00, -20.00), Vector2(0.00, -13.00), Vector2(1.60, -6.00), Vector2(-1.60, 0.00), Vector2(1.40, 6.00), Vector2(-1.80, 8.00), Vector2(0.00, 1.00), Vector2(1.60, -6.00), Vector2(0.00, -13.00), Vector2(0.00, -22.00), Vector2(0.00, -33.00)]],
-	["b_kelp", "Kelp dash", Vector3(-12.6, 0, -32.6), [Vector2(-13.40, -36.00), Vector2(-20.00, -38.60), Vector2(-30.00, -43.75), Vector2(-40.00, -48.90), Vector2(-47.60, -55.60), Vector2(-48.20, -65.60), Vector2(-56.00, -64.80), Vector2(-60.00, -63.20), Vector2(-68.00, -64.00), Vector2(-67.00, -54.60), Vector2(-59.00, -53.40), Vector2(-51.00, -53.60), Vector2(-40.00, -48.90), Vector2(-28.00, -42.70), Vector2(-16.00, -36.50)]],
+	["b_deck", "Bow to stern", Vector3(3.2, 0, -31.6), [Vector2(0.00, -27.00), Vector2(1.50, -20.00), Vector2(1.50, -13.00), Vector2(1.60, -6.00), Vector2(-1.60, 0.00), Vector2(-1.60, 4.60), Vector2(1.60, 5.20), Vector2(1.60, 1.00), Vector2(1.60, -6.00), Vector2(-1.50, -13.00), Vector2(-1.50, -22.00), Vector2(0.00, -33.00)]],
+	["b_kelp", "Kelp dash", Vector3(-12.6, 0, -32.6), [Vector2(-13.40, -36.00), Vector2(-20.00, -38.60), Vector2(-30.00, -43.75), Vector2(-40.00, -48.90), Vector2(-47.60, -55.60), Vector2(-48.20, -65.60), Vector2(-56.00, -64.80), Vector2(-60.00, -63.20), Vector2(-67.30, -64.40), Vector2(-67.30, -54.60), Vector2(-59.00, -53.40), Vector2(-51.00, -53.60), Vector2(-40.00, -48.90), Vector2(-28.00, -42.70), Vector2(-16.00, -36.50)]],
 	["b_sand", "Beach belt", Vector3(40, 0, -67), [Vector2(50.00, -69.00), Vector2(64.00, -70.00), Vector2(78.00, -70.00), Vector2(85.00, -76.00), Vector2(84.00, -85.00), Vector2(76.00, -93.00), Vector2(60.00, -98.00), Vector2(46.00, -95.00), Vector2(38.00, -93.00), Vector2(39.00, -84.00), Vector2(40.00, -75.00), Vector2(48.00, -71.40), Vector2(60.00, -71.00), Vector2(50.00, -68.00)]],
 ]
 

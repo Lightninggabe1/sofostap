@@ -119,6 +119,7 @@ func build() -> void:
 	if OS.get_environment("SOFO_ZFIGHT") != "":
 		Scans.zfights(floors)
 	nature_start(night.moon)
+	Solids.add(self, floors)
 	if OS.get_environment("SOFO_SOLIDAUDIT") == "":
 		Perf.merge_static(floors[F], 64.0)
 		nature_grow(Rect2(-75, -190, 150, 340), [floors[F]])

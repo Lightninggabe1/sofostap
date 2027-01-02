@@ -126,6 +126,7 @@ func build() -> void:
 	if OS.get_environment("SOFO_ZFIGHT") != "":
 		Scans.zfights(floors)
 	nature_start(storm.sun)
+	Solids.add(self, floors)
 	if OS.get_environment("SOFO_SOLIDAUDIT") == "":
 		Perf.merge_static(floors[F], 128.0, true)  # big cells, plain colours baked together: fewer draw calls on a phone
 		nature_grow(Rect2(-150, -200, 300, 400), [floors[F]])

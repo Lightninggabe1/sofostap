@@ -324,11 +324,11 @@ func _box(r: Rect2, fill: Color, border := Color.TRANSPARENT, radius := 14.0, bw
 
 
 func _t(p: Vector2, s: String, fs: float, col := TEXT, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(font, p, s, al, w, int(fs * u), col)
+	draw_string(Letters.fit(fs, s), p, s, al, w, int(fs * u), col)
 
 
 func _w(s: String, fs: float) -> float:
-	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * u)).x
+	return Letters.fit(fs, s).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * u)).x
 
 
 func _wrap(s: String, fs: float, w: float) -> Array:
@@ -525,10 +525,10 @@ func _draw_map(b: Rect2) -> void:
 	var mr := Rect2(b.position, Vector2(560 * u, b.size.y))
 	_box(mr, Color(0.52, 0.66, 0.4), Color(0.4, 0.28, 0.18), 14.0, 4.0)
 	var where: String = ch.kingdom()
-	var k: float = {"glenwood": minf(mr.size.x / 300.0, mr.size.y / 385.0), "quincer": mr.size.y / 290.0, "balaria": mr.size.y / 190.0, "orlov": mr.size.y / 345.0}[where]
-	var wide := 1.35 if where != "balaria" else 1.0
+	var k: float = {"glenwood": mr.size.y / 590.0, "quincer": mr.size.y / 290.0, "balaria": mr.size.y / 190.0, "orlov": mr.size.y / 345.0}[where]
+	var wide: float = {"glenwood": 1.9, "balaria": 1.0}.get(where, 1.35)
 	var mid := mr.get_center()
-	var zc: float = {"glenwood": 6.0, "quincer": 80.0, "balaria": 54.0, "orlov": 18.0}[where]
+	var zc: float = {"glenwood": 98.0, "quincer": 80.0, "balaria": 54.0, "orlov": 18.0}[where]
 	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x * k * wide, (p.z + zc) * k)
 	var rc := func(x0: float, z0: float, x1: float, z1: float, col: Color) -> void:
 		var a: Vector2 = at.call(Vector3(x0, 0, z0))
@@ -548,7 +548,7 @@ func _draw_map(b: Rect2) -> void:
 		_t((at.call(z[1]) as Vector2) - Vector2(80 * u, 0), z[0], 14, Color(1, 1, 1, 0.92) if z[1].z > 110 or where == "orlov" else Color(0.2, 0.18, 0.12), HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
 	for pl in ch.plants:
 		if pl["t"] <= 0.0:
-			draw_circle(at.call(pl["pos"]), 3.4 * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
+			draw_circle(at.call(pl["pos"]), (2.0 if pl["pos"].z < -310.0 else 3.4) * u, (R.PLANTS[pl["kind"]]["col"] as Color).lightened(0.1))
 	draw_circle(at.call(ch.BOARD), 7 * u, Color(0.86, 0.3, 0.34))
 	for l in R.LANTERN_NAMES:
 		var c: Vector2 = at.call(R.LANTERNS[l[0]])
@@ -566,7 +566,8 @@ func _draw_map(b: Rect2) -> void:
 	var w := b.end.x - x
 	_t(Vector2(x, b.position.y + 24 * u), "Travel by lantern", 24, GOLD)
 	for i in R.LANTERN_NAMES.size():
-		_button(Rect2(Vector2(x, b.position.y + (44 + i * 62) * u), Vector2(w, 52 * u)), R.LANTERN_NAMES[i][1], "go:" + R.LANTERN_NAMES[i][0], true, Color(1.0, 0.8, 0.45), 20)
+		var step := 310.0 / maxf(R.LANTERN_NAMES.size(), 5)
+		_button(Rect2(Vector2(x, b.position.y + (44 + i * step) * u), Vector2(w, (step - 8.0) * u)), R.LANTERN_NAMES[i][1], "go:" + R.LANTERN_NAMES[i][0], true, Color(1.0, 0.8, 0.45), 20)
 	var others: Array = R.KINGDOMS.keys().filter(func(q: String) -> bool: return q != R.here)
 	var ow := (w - (others.size() - 1) * 10 * u) / others.size()
 	for i in others.size():
@@ -592,8 +593,16 @@ func _land_glenwood(at: Callable, rc: Callable) -> void:
 	rc.call(-50.0, -92.5, 50.0, -87.5, Color(0.7, 0.66, 0.6))
 	rc.call(-88.0, 37.0, 0.0, 40.5, Color(0.74, 0.62, 0.46))
 	rc.call(-6.0, -49.0, 6.0, -35.0, Color(0.82, 0.8, 0.74))
-	rc.call(-17.0, -182.0, 17.0, -148.0, Color(0.78, 0.76, 0.74))
-	rc.call(-10.0, -178.0, 10.0, -169.0, Color(0.34, 0.4, 0.72))
+	# the castle: its court, the ward, the palace and its domes; the garden and the lake behind it
+	rc.call(-78.0, -200.0, 78.0, -148.0, Color(0.62, 0.7, 0.48))
+	rc.call(-25.0, -186.0, 25.0, -148.0, Color(0.78, 0.76, 0.74))
+	rc.call(-80.0, -294.0, 80.0, -198.0, Color(0.85, 0.80, 0.70))
+	for d in [[0.0, -235.0, 15.0], [-69.0, -208.0, 8.0], [69.0, -208.0, 8.0], [-69.0, -285.0, 8.0], [69.0, -285.0, 8.0], [0.0, -303.0, 7.0]]:
+		draw_circle(at.call(Vector3(d[0], 0, d[1])), d[2] * u, Color(0.42, 0.61, 0.50))
+	rc.call(-62.0, -364.0, 62.0, -312.0, Color(0.72, 0.66, 0.50))
+	for b in preload("res://scripts/grounds.gd").BEDS:
+		rc.call(b[1] - 5.0, b[2] - 7.0, b[1] + 5.0, b[2] + 7.0, Color(0.36, 0.28, 0.2))
+	rc.call(-75.0, -390.0, 75.0, -369.0, Color(0.42, 0.62, 0.78))
 	for c in Land.COTTAGES:
 		var p: Vector3 = c[0]
 		rc.call(p.x - 4.0, p.z - 3.5, p.x + 4.0, p.z + 3.5, Color(0.66, 0.42, 0.3))
@@ -683,16 +692,16 @@ func _land_balaria(at: Callable, rc: Callable) -> void:
 func _draw_bag(b: Rect2) -> void:
 	var cw := (b.size.x - 40 * u) / 3.0
 	_t(b.position + Vector2(0, 22 * u), "Plants", 22, GOLD)
-	var pw := (cw * 1.45 - 20 * u) / 3.0
+	var pw := (cw * 1.98 - 30 * u) / 4.0  # a column for each kingdom
 	var plants: Array = R.PLANTS.keys()
 	for i in plants.size():
 		var id: String = plants[i]
 		var r := Rect2(b.position + Vector2((i / 3) * (pw + 10 * u), (36 + (i % 3) * 74) * u), Vector2(pw, 64 * u))
 		_box(r, CARD, EDGE if R.PLANT_ORDER.has(id) else Color(EDGE, 0.1), 14.0, 1.0)
 		_plant(id, r.position + Vector2(24 * u, 32 * u), 14 * u)
-		_t(r.position + Vector2(46 * u, 27 * u), R.PLANTS[id]["name"], 15)
-		_t(r.position + Vector2(46 * u, 49 * u), R.KINGDOMS.values()[i / 3], 12.5, SUB)
-		_t(r.position + Vector2(r.size.x - 58 * u, 51 * u), "x%d" % Stash.get_n("plants", id), 19, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
+		_t(r.position + Vector2(46 * u, 27 * u), R.PLANTS[id]["name"], 13)
+		_t(r.position + Vector2(46 * u, 49 * u), R.KINGDOMS.values()[i / 3].get_slice(" ", 0), 12.5, SUB)
+		_t(r.position + Vector2(r.size.x - 56 * u, 49 * u), "x%d" % Stash.get_n("plants", id), 16, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 50 * u)
 	_t(b.position + Vector2(0, 284 * u), "Potions (use them from the gear wheel)", 22, GOLD)
 	var potions: Array = R.POTIONS.keys()
 	for i in potions.size():
@@ -704,7 +713,7 @@ func _draw_bag(b: Rect2) -> void:
 		_t(r.position + Vector2(42 * u, 38 * u), "%d of %d" % [Stash.get_n("potions", id), Stash.CARRY], 12, SUB)
 	_t(b.position + Vector2(0, 474 * u), "Room cosiness %d · jobs start with your ultimate %d%% charged" % [ch.room.cosy(), int(ch.room.rested())], 16, SUB)
 	_t(b.position + Vector2(0, 500 * u), "%d stars · %d jobs done · %d gold earned" % [Missions.total_stars(), Missions.total_wins(), int(Stash.d["earned"])], 16, SUB)
-	var x := b.position.x + cw * 1.45 + 30 * u
+	var x := b.position.x + cw * 1.98 + 26 * u
 	var found: Array = Stash.d["buttons"]
 	_t(Vector2(x, b.position.y + 22 * u), "Moon buttons  %d of %d" % [ch.found_here(), R.BUTTONS.size()], 22, GOLD)
 	for i in R.BUTTONS.size():

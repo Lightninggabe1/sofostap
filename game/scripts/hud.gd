@@ -643,8 +643,8 @@ func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_A
 			x += over
 		var o := Vector2(x, pos.y)
 		draw_polyline(PackedVector2Array([o + Vector2(0.08, -0.34) * size, o + Vector2(0.28, -0.1) * size, o + Vector2(0.66, -0.64) * size]), col, size * 0.13, true)
-	draw_string_outline(font, pos, s, align, width, size, maxi(int(5 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.7))
-	draw_string(font, pos, s, align, width, size, col)
+	draw_string_outline(Letters.fit(size / u, s), pos, s, align, width, size, maxi(int(5 * u), 2), Color(0.02, 0.02, 0.07, col.a * 0.7))
+	draw_string(Letters.fit(size / u, s), pos, s, align, width, size, col)
 
 
 ## Text vertically centred in a rect.
@@ -813,7 +813,7 @@ func _draw() -> void:
 		_text(Vector2(cx - 300 * u, cy), "%d" % combo, s, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 300 * u - 70 * u)
 		_text(Vector2(cx - 66 * u, cy - 4 * u), "HITS", int(16 * u), SUB)
 	_draw_banner(sz, maxf(sz.y * 0.3, chat_bottom + 4 * u) if mission else sz.y * 0.2)
-	if mission and "games" in mission and mission.games and mission.games.kind == "race":
+	if mission and "games" in mission and mission.games and mission.games.kind in ["race", "beds"]:
 		if show_touch:
 			_draw_stick()
 	elif not show_touch:
@@ -1015,7 +1015,7 @@ func _draw_banner(sz: Vector2, y: float, max_w := -1.0) -> void:
 	var is_rai := banner == "RAI"
 	var title_size := int((20 if is_rai else 40) * u)
 	var sub_size := int(18 * u)
-	var w := maxf(font.get_string_size(banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_size).x, font.get_string_size(banner, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x) + 60 * u
+	var w := maxf(font.get_string_size(banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_size).x, Letters.fit(title_size / u, banner).get_string_size(banner, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x) + 60 * u
 	w = minf(w, sz.x * 0.8 if max_w < 0.0 else max_w)
 	var h := (title_size + (sub_size + 14 * u if banner_sub != "" else 0.0)) + 30 * u
 	var r := Rect2(Vector2(sz.x * 0.5 - w * 0.5, y), Vector2(w, h))

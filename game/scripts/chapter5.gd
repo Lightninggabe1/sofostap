@@ -331,8 +331,8 @@ func _collect_solids() -> void:
 		if skip:
 			continue
 		var ab := mm.mesh.get_aabb()
-		for i in mm.instance_count:
-			var xf := g.global_transform * mm.get_instance_transform(i)
+		for at in Perf.spots(g):
+			var xf: Transform3D = g.global_transform * (at as Transform3D)
 			_solid_add(ab.size * xf.basis.get_scale(), Transform3D(xf.basis.orthonormalized(), xf * ab.get_center()), str(g.get_meta("model", "bit")))
 
 
@@ -359,8 +359,8 @@ func _solid_scatter(g: MultiMeshInstance3D) -> void:
 	if mm == null or mm.mesh == null:
 		return
 	var ab := mm.mesh.get_aabb()
-	for i in mm.instance_count:
-		_solid_plant(ab, g.global_transform * mm.get_instance_transform(i), "scatter " + mm.mesh.resource_path.get_file())
+	for at in Perf.spots(g):
+		_solid_plant(ab, g.global_transform * (at as Transform3D), "scatter " + mm.mesh.resource_path.get_file())
 
 
 ## Flicker finder (SOFO_ZFIGHT=1): opaque boxes whose faces lie in the same plane and overlap

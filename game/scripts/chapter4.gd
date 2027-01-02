@@ -111,6 +111,7 @@ func build() -> void:
 	_clutter()
 	# only three lamps on the whole map, so big merge cells are fine: far fewer draw calls
 	nature_start(sun)
+	Solids.add(self, floors)
 	for f in floors:
 		Perf.merge_static(floors[f], 64.0)
 	nature_grow(Rect2(-120, -90, 250, 200), floors.values())
@@ -1177,6 +1178,7 @@ func _build_palace() -> void:
 	keep.add_child(roof_mesh)
 	roof_mesh.position = Vector3(0, 11.0, 0)
 	var name_tag := Label3D.new()
+	name_tag.font = Letters.head()
 	name_tag.text = "MOONLIT PALACE"
 	name_tag.font_size = 72
 	name_tag.outline_size = 12
