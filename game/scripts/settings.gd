@@ -15,6 +15,7 @@ const ROWS := [
 	["sfx_vol", "Sounds", "slide", 1.0],
 	["look_speed", "Look speed", "slide", 0.5],
 	["shake", "Camera shake", "slide", 1.0],
+	["flashes", "Lightning flashes", "pick", 0, ["Normal", "Softer"]],
 	["invert_y", "Look up and down", "pick", 0, ["Normal", "Flipped"]],
 	["button_size", "Button size", "pick", "M", ["S", "M", "L"]],
 	["graphics", "Graphics", "pick", 0, ["Automatic", "Best looking", "Fastest"]],
